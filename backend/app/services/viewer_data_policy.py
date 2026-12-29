@@ -72,15 +72,15 @@ async def resolve_step_data(
     (app/services/row_owner.py). A step that belongs to no conversation — a
     published dashboard's copy, or an orphan — is withheld.
     """
-    from app.services.bow_source_access import step_access, can_read
+    from app.services.bow_source_access import can_read_report, step_access
+    from app.services.row_owner import step_report_id as _step_conversation
     step_report_id = None
     if report is None:
-        from app.services.row_owner import step_report_id as _owner_report_id
-        step_report_id = await _owner_report_id(db, step)
+        step_report_id = await _step_conversation(db, step)
         if step_report_id is None:
             return StepDataResolution(data={}, withheld=True)
     bow_access = await step_access(db, step)
-    if bow_access and not await can_read(db, bow_access, requesting_user):
+    if bow_access and not await can_read_report(db, step_report_id or await _step_conversation(db, step), requesting_user):
         return StepDataResolution(data={}, withheld=True)
     if report is not None and await report_has_company_policy(
         db, report.id, getattr(report, "organization_id", None)

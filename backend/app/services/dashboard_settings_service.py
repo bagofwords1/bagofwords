@@ -28,13 +28,21 @@ from app.services.dashboard_access import published_release
 logger = logging.getLogger(__name__)
 
 
-async def dashboard_for(db, dashboard_id: str, user: User, organization, need: str) -> Artifact:
+async def dashboard_for(db, dashboard_id: str, user: User, organization, need: str, *,
+                        in_own_conversation: bool = False) -> Artifact:
     """The dashboard, if `user` holds the capability `need` on it
     (dashboard_access.capabilities, collab01) and may still read what it is
     built on (monitoring access, as on the conversation). A publish refused
-    only because the dashboard runs as its creator says so."""
+    only because the dashboard runs as its creator says so.
+
+    `in_own_conversation`: for what works on the caller's own conversation
+    (Edit, Publish), not on the published rows: someone who has one is asked
+    about that conversation, so a release another editor ran does not lock
+    them out of their own work."""
     from app.services import dashboard_access
-    from app.services.bow_source_access import assert_read, report_access
+    from app.services.bow_source_access import assert_read, assert_read_report, report_access
+    from app.services.dashboard_collab import my_conversation
+    from app.services.usage_sharing import rows_are_theirs
 
     artifact = (await db.execute(
         select(Artifact).where(
@@ -53,9 +61,18 @@ async def dashboard_for(db, dashboard_id: str, user: User, organization, need: s
                                      "Only the owner can publish a dashboard that runs with the owner's credentials")
         raise AppError.forbidden()
     release = await published_release(db, artifact)
-    access = release.bow_source_access if release is not None else (
-        await report_access(db, artifact.report_id) if artifact.report_id else None)
-    await assert_read(db, access, user)
+    own = await my_conversation(db, artifact, user) if in_own_conversation or release is None else None
+    if need == dashboard_access.CAP_SHARE:
+        # Showing the rows to more people takes managing the agents still,
+        # whoever built it.
+        await assert_read(db, release.bow_source_access if release is not None else (
+            await report_access(db, artifact.report_id)), user)
+    elif own is not None:
+        await assert_read_report(db, own, user)
+    elif release is None:
+        await assert_read_report(db, artifact.report_id, user)
+    elif not await rows_are_theirs(db, release, user):
+        await assert_read(db, release.bow_source_access, user)
     return artifact
 
 

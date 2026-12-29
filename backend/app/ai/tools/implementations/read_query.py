@@ -488,13 +488,13 @@ class ReadQueryTool(Tool):
             results.append(r)
 
         # Saved monitoring data is gated before any rows, code, or titles reach the model.
-        from app.services.bow_source_access import can_read, report_access, protect_report
+        from app.services.bow_source_access import can_read_report, report_access, protect_report
         from app.services.row_owner import query_report_id
         checked = []
         for r in results:
             rid = await query_report_id(db, r.query_id) if r.query_id else None
             access = await report_access(db, rid)
-            if not await can_read(db, access, runtime_ctx.get("user")):
+            if not await can_read_report(db, rid, runtime_ctx.get("user")):
                 checked.append(ReadQueryResult(query_id=r.query_id, error="Access denied"))
                 continue
             if access:

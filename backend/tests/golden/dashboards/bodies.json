@@ -10757,6 +10757,91 @@
   "total_steps_created": 0,
   "total_widgets_created": 0
  },
+ "1ff3385f93378564": [
+  {
+   "created_at": "<ts>",
+   "credential_scoped": false,
+   "default_step": {
+    "applied_params": null,
+    "code": "def generate_df(ds_clients, excel_files):\n    import pandas as pd\n    return pd.DataFrame({'חודש': ['ינואר', 'פברואר'], 'הכנסות': [120, 140]})\n",
+    "created_at": "<ts>",
+    "created_entity_id": null,
+    "data": {
+     "columns": [
+      {
+       "field": "חודש"
+      },
+      {
+       "field": "הכנסות"
+      }
+     ],
+     "rows": [
+      {
+       "הכנסות": 100,
+       "חודש": "הכנסות לפי חודש 1"
+      },
+      {
+       "הכנסות": 101,
+       "חודש": "הכנסות לפי חודש 2"
+      }
+     ]
+    },
+    "data_model": {},
+    "description": "",
+    "error_code": null,
+    "id": "<bow_source/q_sales/step>",
+    "prompt": "",
+    "query_id": "<bow_source/q_sales>",
+    "slug": "bow-source-q-sales-step",
+    "snapshot_withheld": false,
+    "status": "success",
+    "status_reason": null,
+    "title": "הכנסות לפי חודש · ריצה",
+    "type": "table",
+    "view": {
+     "encoding": null,
+     "legacy": null,
+     "options": null,
+     "type": null,
+     "version": "v2",
+     "view": null
+    },
+    "viewer_result": null
+   },
+   "default_step_id": "<bow_source/q_sales/step>",
+   "id": "<bow_source/q_sales>",
+   "last_run": {
+    "ran_at": "<ts>",
+    "status": "success",
+    "status_reason": null
+   },
+   "organization_id": "<org>",
+   "parameters": [],
+   "report_id": "<bow_source>",
+   "source_refs": null,
+   "title": "הכנסות לפי חודש",
+   "updated_at": "<ts>",
+   "user_id": "<user:owner>",
+   "visualizations": [
+    {
+     "id": "<bow_source/q_sales/viz>",
+     "query_id": "<bow_source/q_sales>",
+     "report_id": "<bow_source>",
+     "status": "success",
+     "title": "הכנסות לפי חודש",
+     "view": {
+      "encoding": null,
+      "legacy": null,
+      "options": null,
+      "type": "bar_chart",
+      "version": "v2",
+      "view": null
+     }
+    }
+   ],
+   "widget_id": "<bow_source/q_sales/widget>"
+  }
+ ],
  "20315a9505b4a1e4": {
   "busy_completion_id": null,
   "compaction": {
@@ -13231,6 +13316,89 @@
    "viewer_result": null
   }
  },
+ "281710aab79e5293": {
+  "created_at": "<ts>",
+  "credential_scoped": false,
+  "default_step": {
+   "applied_params": null,
+   "code": "def generate_df(ds_clients, excel_files):\n    import pandas as pd\n    return pd.DataFrame({'חודש': ['ינואר', 'פברואר'], 'הכנסות': [120, 140]})\n",
+   "created_at": "<ts>",
+   "created_entity_id": null,
+   "data": {
+    "columns": [
+     {
+      "field": "חודש"
+     },
+     {
+      "field": "הכנסות"
+     }
+    ],
+    "rows": [
+     {
+      "הכנסות": 100,
+      "חודש": "הכנסות לפי חודש 1"
+     },
+     {
+      "הכנסות": 101,
+      "חודש": "הכנסות לפי חודש 2"
+     }
+    ]
+   },
+   "data_model": {},
+   "description": "",
+   "error_code": null,
+   "id": "<bow_source/q_sales/step>",
+   "prompt": "",
+   "query_id": "<bow_source/q_sales>",
+   "slug": "bow-source-q-sales-step",
+   "snapshot_withheld": false,
+   "status": "success",
+   "status_reason": null,
+   "title": "הכנסות לפי חודש · ריצה",
+   "type": "table",
+   "view": {
+    "encoding": null,
+    "legacy": null,
+    "options": null,
+    "type": null,
+    "version": "v2",
+    "view": null
+   },
+   "viewer_result": null
+  },
+  "default_step_id": "<bow_source/q_sales/step>",
+  "id": "<bow_source/q_sales>",
+  "last_run": {
+   "ran_at": "<ts>",
+   "status": "success",
+   "status_reason": null
+  },
+  "organization_id": "<org>",
+  "parameters": [],
+  "report_id": "<bow_source>",
+  "source_refs": null,
+  "title": "הכנסות לפי חודש",
+  "updated_at": "<ts>",
+  "user_id": "<user:owner>",
+  "visualizations": [
+   {
+    "id": "<bow_source/q_sales/viz>",
+    "query_id": "<bow_source/q_sales>",
+    "report_id": "<bow_source>",
+    "status": "success",
+    "title": "הכנסות לפי חודש",
+    "view": {
+     "encoding": null,
+     "legacy": null,
+     "options": null,
+     "type": "bar_chart",
+     "version": "v2",
+     "view": null
+    }
+   }
+  ],
+  "widget_id": "<bow_source/q_sales/widget>"
+ },
  "2820d4b35085cf32": [
   {
    "artifact_id": "<conv_public/dash>",
@@ -13644,6 +13812,120 @@
    ]
   }
  ],
+ "2a7f13cd1b83149f": {
+  "agent_folder_id": null,
+  "agent_folder_ids": [],
+  "app_version": "<volatile>",
+  "artifact_chat_data_source_ids": null,
+  "artifact_chat_enabled": false,
+  "artifact_chat_model_id": null,
+  "artifact_count": 1,
+  "artifact_modes": [],
+  "artifact_shared_group_ids": [],
+  "artifact_shared_user_ids": [],
+  "artifact_visibility": "internal",
+  "broadcast_message": null,
+  "conversation_include_data": false,
+  "conversation_share_enabled": false,
+  "conversation_share_token": null,
+  "conversation_shared_group_ids": [],
+  "conversation_shared_user_ids": [],
+  "conversation_visibility": "none",
+  "created_at": "<ts>",
+  "cron_schedule": null,
+  "dashboard_layout_versions": [],
+  "data_sources": [
+   {
+    "connections": [
+     {
+      "allowed_user_auth_modes": null,
+      "auth_policy": "system_only",
+      "connector_key": null,
+      "data_shape": "tables",
+      "id": "<new#1>",
+      "is_active": true,
+      "name": "sqlite-1",
+      "type": "sqlite",
+      "user_status": null
+     }
+    ],
+    "conversation_starters": null,
+    "created_at": "<ts>",
+    "description": null,
+    "icon": null,
+    "icon_token": "type:sqlite",
+    "id": "<ds:chinook>",
+    "is_active": true,
+    "is_public": true,
+    "max_permission_mode": null,
+    "name": "חנות מוזיקה",
+    "organization_id": "<org>",
+    "owner_user_id": "<user:admin>",
+    "publish_status": "published",
+    "reliability_status": "training",
+    "summary": null,
+    "type": null,
+    "updated_at": "<ts>",
+    "use_llm_sync": false
+   }
+  ],
+  "external_platform": null,
+  "focused_data_source_ids": [],
+  "follow_ups": null,
+  "forked_from_artifact_id": null,
+  "forked_from_id": null,
+  "forked_from_title": null,
+  "forked_from_user_name": null,
+  "general": null,
+  "harness_id": null,
+  "has_rls": false,
+  "has_scheduled_prompts": false,
+  "has_user_scoped": false,
+  "id": "<bow_source>",
+  "include_data_tab": true,
+  "instruction_count": 0,
+  "is_starred": false,
+  "last_activity_at": "<ts>",
+  "last_run_at": null,
+  "mode": "chat",
+  "model_id": null,
+  "notification_subscribers": null,
+  "origin_app": null,
+  "permission_mode": null,
+  "project": null,
+  "project_id": null,
+  "public_sharing_allowed": true,
+  "query_count": 1,
+  "reasoning_effort": null,
+  "refresh_on_view": true,
+  "report_type": "regular",
+  "scheduled_prompt_count": 0,
+  "scheduled_prompt_id": null,
+  "shared_run_identity": "viewer",
+  "show_widget_info": false,
+  "slug": "bow-source",
+  "status": "published",
+  "suggest_instructions": null,
+  "theme_name": null,
+  "theme_overrides": {},
+  "thumbnail_url": null,
+  "title": "לוח מכירות",
+  "tools": null,
+  "updated_at": "<ts>",
+  "user": {
+   "email": "owner@corpus.com",
+   "external_user_mappings": [],
+   "id": "<user:owner>",
+   "image_url": null,
+   "last_login": "<volatile>",
+   "last_seen": "<volatile>",
+   "name": "corpus owner"
+  },
+  "viewer_can_view_trace": false,
+  "webhook_count": 0,
+  "webhook_id": null,
+  "widgets": []
+ },
  "2b6fff6e3ab4ecab": {
   "step": {
    "applied_params": null,
@@ -34871,6 +35153,55 @@
     "y": 0
    }
   ]
+ },
+ "6ce130029d386f95": {
+  "step": {
+   "applied_params": null,
+   "code": "def generate_df(ds_clients, excel_files):\n    import pandas as pd\n    return pd.DataFrame({'חודש': ['ינואר', 'פברואר'], 'הכנסות': [120, 140]})\n",
+   "created_at": "<ts>",
+   "created_entity_id": null,
+   "data": {
+    "columns": [
+     {
+      "field": "חודש"
+     },
+     {
+      "field": "הכנסות"
+     }
+    ],
+    "rows": [
+     {
+      "הכנסות": 100,
+      "חודש": "הכנסות לפי חודש 1"
+     },
+     {
+      "הכנסות": 101,
+      "חודש": "הכנסות לפי חודש 2"
+     }
+    ]
+   },
+   "data_model": {},
+   "description": "",
+   "error_code": null,
+   "id": "<bow_source/q_sales/step>",
+   "prompt": "",
+   "query_id": "<bow_source/q_sales>",
+   "slug": "bow-source-q-sales-step",
+   "snapshot_withheld": false,
+   "status": "success",
+   "status_reason": null,
+   "title": "הכנסות לפי חודש · ריצה",
+   "type": "table",
+   "view": {
+    "encoding": null,
+    "legacy": null,
+    "options": null,
+    "type": null,
+    "version": "v2",
+    "view": null
+   },
+   "viewer_result": null
+  }
  },
  "6ce186eeae4145e2": [
   {

@@ -78,7 +78,7 @@ class ReadQueryMCPTool(MCPTool):
     async def _find(self, db: AsyncSession, data: MCPReadQueryInput, user: User, organization: Organization):
         """(query id, report) when the caller may read it, else None. A
         published dashboard's copy belongs to no conversation: not found."""
-        from app.services.bow_source_access import can_read, report_access
+        from app.services.bow_source_access import can_read_report
         from app.services.file_access_service import CONVERSATION_OR_ARTIFACT, user_can_view_report
         from app.services.row_owner import query_report_id
 
@@ -109,7 +109,7 @@ class ReadQueryMCPTool(MCPTool):
             db, user, organization, report, CONVERSATION_OR_ARTIFACT,
         ):
             return None
-        if not await can_read(db, await report_access(db, report_id), user):
+        if not await can_read_report(db, report_id, user):
             return None
         if str(report.user_id) == str(user.id):
             from app.services.folder_service import can_read_folder_output
