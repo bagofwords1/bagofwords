@@ -12067,7 +12067,7 @@
     },
     "hints": {
       "instructions": {
-        "copy": "Its own copies, edited separately",
+        "copy": "Its own copies, pending changes included",
         "link": "Same instructions; edits show on both",
         "none": "Global instructions only"
       },
@@ -12084,6 +12084,8 @@
     "linkBlocked": "These instructions are also used by agents or folders you don't manage, so they can't be shared. Copy them instead, or ask someone who manages them.",
     "linkPending": "These instructions have changes waiting for approval, so they can't be shared yet. Approve or reject those changes first, or copy the instructions instead.",
     "notInFolder": "You don't manage the folder of {name}, so the new agent was created at the top level.",
+    "pendingHidden": "Not copied because you can't view them: {count} instructions waiting for approval.",
+    "pendingNotShared": "Not shared because they aren't approved yet: {count} instructions.",
     "done": "Created {name}",
     "failed": "Couldn't clone the agent"
   },

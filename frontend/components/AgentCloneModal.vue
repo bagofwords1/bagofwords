@@ -159,12 +159,19 @@ async function submit() {
       if (status === 409) { nameError.value = t('agentClone.nameTaken'); return }
       throw new Error(typeof detail === 'string' ? detail : t('agentClone.failed'))
     }
-    // The only part a clone can leave behind: its folder, when the cloner
-    // doesn't manage it (the clone then sits at the top level).
-    const outOfFolder = (data.value?.summary?.folder?.skipped || []).length > 0
+    // What the clone left behind, and why: its folder, when the cloner doesn't
+    // manage it (the clone then sits at the top level), and instruction
+    // changes waiting for approval that couldn't come along.
+    const left: string[] = []
+    if ((data.value?.summary?.folder?.skipped || []).length) left.push(t('agentClone.notInFolder', { name: props.agent.name }))
+    const skipped: { reason: string }[] = data.value?.summary?.instructions?.skipped || []
+    for (const [reason, key] of [['pending_hidden', 'pendingHidden'], ['pending_not_shared', 'pendingNotShared']]) {
+      const count = skipped.filter(s => s.reason === reason).length
+      if (count) left.push(t(`agentClone.${key}`, { count }))
+    }
     toast.add({
       title: t('agentClone.done', { name: data.value?.data_source?.name }),
-      description: outOfFolder ? t('agentClone.notInFolder', { name: props.agent.name }) : undefined,
+      description: left.join(' ') || undefined,
       color: 'green',
     })
     emit('update:modelValue', false)

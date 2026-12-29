@@ -10015,7 +10015,7 @@
     },
     "hints": {
       "instructions": {
-        "copy": "Egna kopior, redigeras separat",
+        "copy": "Egna kopior, även väntande ändringar",
         "link": "Samma instruktioner; ändringar syns i båda",
         "none": "Bara globala instruktioner"
       },
@@ -10032,6 +10032,8 @@
     "linkBlocked": "De här instruktionerna används också av agenter eller mappar som du inte förvaltar, så de kan inte delas. Kopiera dem i stället, eller fråga någon som förvaltar dem.",
     "linkPending": "De här instruktionerna har ändringar som väntar på godkännande, så de kan inte delas än. Godkänn eller avvisa ändringarna först, eller kopiera instruktionerna i stället.",
     "notInFolder": "Du förvaltar inte mappen för {name}, så den nya agenten skapades på översta nivån.",
+    "pendingHidden": "Kopierades inte eftersom du inte får se dem: {count} instruktioner som väntar på godkännande.",
+    "pendingNotShared": "Delades inte eftersom de inte är godkända än: {count} instruktioner.",
     "done": "{name} skapades",
     "failed": "Det gick inte att klona agenten"
   },

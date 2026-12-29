@@ -35,6 +35,8 @@ class CloneSkipped(BaseModel):
 class CloneComponent(BaseModel):
     copied: int = 0
     linked: int = 0
+    # Instructions copied with a change that waits for approval on the clone too.
+    pending: int = 0
     skipped: List[CloneSkipped] = []
 
 

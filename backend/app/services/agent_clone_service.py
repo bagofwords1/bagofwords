@@ -11,7 +11,8 @@ Always carried over: the agent's settings, its connections (the same ones,
 linked, with what the agent set for each: Slack channels, the rule for new
 tables), its tables (with their selection and hidden columns), its tool
 policies, its agent prompts and its files (the same files, shared).
-Instructions follow the caller's choice (copy / link / none) and so does
+Instructions follow the caller's choice (copy, with the changes waiting for
+approval / link / none) and so does
 access (same people / only me). The clone starts in Training.
 
 Never carried over: saved queries, evals, lists, conversations, dashboards,
@@ -86,6 +87,8 @@ class CloneContext:
     summary: Dict[str, CloneComponent] = field(default_factory=dict)
     # Set when instructions went into a build promoted to main.
     promoted_build_id: Optional[str] = None
+    # Builds holding the copied changes that wait for approval.
+    pending_build_ids: List[str] = field(default_factory=list)
     # Names an @mention can resolve to (load_mention_matcher).
     mention_matcher: Any = None
     # The source's name is also one of its tables' (see _means_a_table).
@@ -516,6 +519,13 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
                                                          build_id=ctx.promoted_build_id)
         except Exception:
             logger.warning("clone: reliability scheduling failed", exc_info=True)
+    if ctx.pending_build_ids:
+        try:
+            from app.services.agent_clone_pending import announce
+            await announce(db, str(organization.id), ctx.pending_build_ids)
+        except Exception:
+            logger.warning("clone: review feed items failed", exc_info=True)
+            await db.rollback()
     try:
         from app.core.telemetry import telemetry
         await telemetry.capture(
