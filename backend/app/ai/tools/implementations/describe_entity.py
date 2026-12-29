@@ -97,7 +97,7 @@ class DescribeEntityTool(Tool):
         still match, all of them are returned for the caller to list, never
         one picked arbitrarily.
         """
-        from sqlalchemy.orm import selectinload
+        from sqlalchemy.orm import lazyload, load_only, selectinload
 
         from app.models.data_source import DataSource
 
@@ -129,7 +129,22 @@ class DescribeEntityTool(Tool):
                     return here
             return await rows_for(conditions, limit)
 
-        from app.services.entity_former_names import find_by_former_name, named
+        from app.services.entity_former_names import find_by_former_name, named, on_agents, usable_by
+
+        async def called(*where) -> List[Entity]:
+            """The entities of that slug or title. Among several, one the
+            viewer may not use is no choice, and is not named to them."""
+            found = list((await db.execute(
+                select(Entity)
+                .options(lazyload("*"), load_only(Entity.id), selectinload(Entity.data_sources))
+                .where(named(name_or_id), *where, Entity.organization_id == organization_id,
+                       offered_clause(Entity, viewer_id), Entity.deleted_at == None)
+                .order_by(Entity.updated_at.desc(), Entity.id)
+            )).scalars().all())
+            if len(found) > 1:
+                found = await usable_by(db, organization_id, viewer_id, found) or found[:1]
+            ids = [str(e.id) for e in found[:MAX_AMBIGUOUS + 1]]
+            return await rows_for((Entity.id.in_(ids),), len(ids)) if ids else []
 
         # A name given exactly (id, slug, title) that fits several entities is
         # reported as ambiguous: any of them could be the one meant. Slug and
@@ -141,14 +156,13 @@ class DescribeEntityTool(Tool):
         if attached:
             # As load_entity reads it: a name an entity of this conversation
             # used to have, before a namesake elsewhere.
-            here = Entity.data_sources.any(DataSource.id.in_(attached))
-            rows = await rows_for((named(name_or_id), here), MAX_AMBIGUOUS + 1)
+            rows = await called(on_agents(attached))
             if not rows:
-                former = await find_by_former_name(db, str(organization_id), name_or_id, agent_ids=attached)
+                former = await find_by_former_name(db, str(organization_id), name_or_id, where=(on_agents(attached),))
                 rows = await rows_for((Entity.id == str(former.id),), 1) if former is not None else []
             if rows:
                 return rows
-        rows = await rows_for((named(name_or_id),), MAX_AMBIGUOUS + 1)
+        rows = await called()
         if rows:
             return rows
 

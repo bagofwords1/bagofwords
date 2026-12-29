@@ -706,20 +706,22 @@ class LoadablesResolver:
         return await self.db.get(Artifact, str(self.release.artifact_id))
 
     async def _resolve_entity(self, ref: str) -> Tuple[Optional[Entity], str]:
-        """Find a published entity by id/slug/title/former name/fuzzy, this
-        code's own agents first, then access-check it."""
+        """Find a published entity by id, or by slug/title/former name/fuzzy
+        among this code's own agents, then access-check it."""
         from app.services.entity_former_names import agents_in_play, resolve_entity_ref
 
         org_id = str(self.organization.id)
         agents = await agents_in_play(
             self.db, report_id=getattr(self.report, "id", None), release_id=getattr(self.release, "id", None))
         entity = await resolve_entity_ref(self.db, org_id, ref, with_data_sources=True, agent_ids=agents)
-        if entity is None:
-            return None, f"load_entity({ref!r}): no matching published entity found."
-        if self.run_agent_ids is not None and str(entity.id) != ref:
+        if self.run_agent_ids is not None and (entity is None or str(entity.id) != ref):
             shared = await self._shared_name_error(ref, entity)
             if shared:
                 return None, shared
+        if entity is None:
+            return None, f"load_entity({ref!r}): no matching published entity found" + (
+                " on the agents this code runs with. It may have been deleted, renamed or unpublished. "
+                "A saved query of another agent is read by its id only." if agents else ".")
 
         if entity.data_sources and self.current_user is not None:
             from app.core.permission_resolver import user_can_access_data_source
@@ -734,20 +736,21 @@ class LoadablesResolver:
                     )
         return entity, ""
 
-    async def _shared_name_error(self, ref: str, resolved: Entity) -> Optional[str]:
+    async def _shared_name_error(self, ref: str, resolved: Optional[Entity]) -> Optional[str]:
         """For code being written now: why ``ref`` must be an id, or None when
         the name is clear.
 
         Clear means one saved query of this run's agents has the name (or, if
         they have none, one the user may use), and it is ``resolved``, the
-        one the saved code will read on every rerun. Those can differ: an Auto
-        conversation has no agents attached for a rerun to prefer."""
+        one the saved code will read on every rerun (None: the name is only on
+        other agents' saved queries, which a rerun would not read). Those can
+        differ: an Auto conversation has no agents attached for a rerun to
+        look at."""
         from sqlalchemy.orm import load_only, selectinload
 
         from app.core.entity_scope import offered_clause
-        from app.core.permission_resolver import user_can_access_data_source
         from app.services.bow_source_access import visible_entities_clause
-        from app.services.entity_former_names import named
+        from app.services.entity_former_names import named, usable_by
 
         org_id = str(self.organization.id)
         rows = (await self.db.execute(
@@ -763,26 +766,15 @@ class LoadablesResolver:
             .order_by(Entity.created_at.asc(), Entity.id)
         )).scalars().all()
 
-        allowed: Dict[str, bool] = {}
-
-        async def may_use(entity) -> bool:
-            for ds in entity.data_sources or []:
-                if str(ds.id) not in allowed:
-                    allowed[str(ds.id)] = self.current_user is None or await user_can_access_data_source(
-                        self.db, str(self.current_user.id), org_id, ds)
-                if not allowed[str(ds.id)]:
-                    return False
-            return True
-
         def on_this_run(entity) -> bool:
             return any(str(ds.id) in self.run_agent_ids for ds in entity.data_sources or [])
 
-        usable = [e for e in rows if await may_use(e)]
+        usable = await usable_by(self.db, org_id, getattr(self.current_user, "id", None), rows)
         here = [e for e in usable if on_this_run(e)]
-        if not here and on_this_run(resolved):
+        if not here and resolved is not None and on_this_run(resolved):
             return None  # found by a name it used to have
         options = here or usable
-        if not options or [str(e.id) for e in options] == [str(resolved.id)]:
+        if not options or (resolved is not None and [str(e.id) for e in options] == [str(resolved.id)]):
             return None
         listing = "; ".join(
             f"{e.title} (id={e.id}"

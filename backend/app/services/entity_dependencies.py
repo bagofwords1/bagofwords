@@ -9,7 +9,7 @@ change it are warned and the dashboards' owners told.
 Found at change time from the code itself, nothing recorded in advance: every
 `load_entity` ref of the live releases' steps is resolved exactly as a run
 resolves it (entity_former_names.resolve_entity_ref: id, slug, title, a former
-name, then a partial match, the dashboard's own agents first), so a ref by an
+name, then a partial match, on the dashboard's own agents), so a ref by an
 old name or a partial one counts when the run would read this saved query
 through it.
 
