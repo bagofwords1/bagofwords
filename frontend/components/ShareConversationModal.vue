@@ -1,5 +1,5 @@
 <template>
-    <UTooltip v-if="!noTrigger" text="Share Conversation">
+    <UTooltip v-if="!noTrigger" text="Share Session">
         <button @click="openModal" class="p-1.5 rounded text-xl hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center">
             <Icon name="heroicons:arrow-up-tray" class="inline-block me-2" />
             <span class="text-sm">Share</span>

@@ -348,7 +348,7 @@ def classify(
             provider=provider,
             model=model,
             status=status,
-            summary="Conversation too long for this model",
+            summary="Session too long for this model",
             provider_message=provider_message,
             request_id=request_id,
             raw_tail=raw_tail,
