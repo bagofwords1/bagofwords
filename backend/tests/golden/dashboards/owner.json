@@ -1793,7 +1793,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -1906,7 +1906,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -2019,7 +2019,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -2148,7 +2148,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -2261,7 +2261,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -2536,7 +2536,7 @@
     "status": 403
    },
    "files": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "fork_status": {
@@ -2558,11 +2558,11 @@
     "status": 404
    },
    "r_chat": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "r_chat_completions": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "r_queries": {
@@ -2611,7 +2611,7 @@
     "status": 403
    },
    "files": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "fork_status": {
@@ -2633,11 +2633,11 @@
     "status": 404
    },
    "r_chat": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "r_chat_completions": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "r_queries": {
@@ -2737,7 +2737,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -2797,7 +2797,7 @@
     "status": 200
    },
    "artifacts_latest": {
-    "body": "#62be641a7e5704cc",
+    "body": "#8744bf41f824edee",
     "status": 404
    },
    "completions": {
@@ -2840,7 +2840,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -2957,7 +2957,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -3088,7 +3088,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -3207,7 +3207,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -3351,7 +3351,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -3476,7 +3476,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -3589,7 +3589,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -3702,7 +3702,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -3815,7 +3815,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -3928,7 +3928,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4041,7 +4041,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4154,7 +4154,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4267,7 +4267,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4380,7 +4380,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4493,7 +4493,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4630,7 +4630,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4751,7 +4751,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4872,7 +4872,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -4993,7 +4993,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -5130,7 +5130,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -5279,7 +5279,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -5344,7 +5344,7 @@
     "status": 200
    },
    "artifacts_latest": {
-    "body": "#62be641a7e5704cc",
+    "body": "#8744bf41f824edee",
     "status": 404
    },
    "completions": {
@@ -5383,7 +5383,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -5481,7 +5481,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -5602,7 +5602,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -5682,7 +5682,7 @@
     "status": 403
    },
    "files": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "fork_status": {
@@ -5745,14 +5745,14 @@
    },
    "step_detail": {
     "fork_done/q_sales/step": {
-     "body": "#881c72ab086a2d38",
+     "body": "#82255d9abe875bf5",
      "status": 403
     }
    },
    "thumbnails": {},
    "viz_detail": {
     "fork_done/q_sales/viz": {
-     "body": "#881c72ab086a2d38",
+     "body": "#82255d9abe875bf5",
      "status": 403
     }
    }
@@ -5776,7 +5776,7 @@
     "status": 403
    },
    "files": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "fork_status": {
@@ -5839,14 +5839,14 @@
    },
    "step_detail": {
     "fork_filling/q_sales/step": {
-     "body": "#881c72ab086a2d38",
+     "body": "#82255d9abe875bf5",
      "status": 403
     }
    },
    "thumbnails": {},
    "viz_detail": {
     "fork_filling/q_sales/viz": {
-     "body": "#881c72ab086a2d38",
+     "body": "#82255d9abe875bf5",
      "status": 403
     }
    }
@@ -5870,7 +5870,7 @@
     "status": 403
    },
    "files": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "fork_status": {
@@ -5933,14 +5933,14 @@
    },
    "step_detail": {
     "fork_retired/q_sales/step": {
-     "body": "#881c72ab086a2d38",
+     "body": "#82255d9abe875bf5",
      "status": 403
     }
    },
    "thumbnails": {},
    "viz_detail": {
     "fork_retired/q_sales/viz": {
-     "body": "#881c72ab086a2d38",
+     "body": "#82255d9abe875bf5",
      "status": 403
     }
    }
@@ -5964,7 +5964,7 @@
     "status": 403
    },
    "files": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "fork_status": {
@@ -6027,14 +6027,14 @@
    },
    "step_detail": {
     "fork_stale/q_sales/step": {
-     "body": "#881c72ab086a2d38",
+     "body": "#82255d9abe875bf5",
      "status": 403
     }
    },
    "thumbnails": {},
    "viz_detail": {
     "fork_stale/q_sales/viz": {
-     "body": "#881c72ab086a2d38",
+     "body": "#82255d9abe875bf5",
      "status": 403
     }
    }
@@ -6103,7 +6103,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -6216,7 +6216,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -6329,7 +6329,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -6442,7 +6442,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -6563,7 +6563,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -6623,7 +6623,7 @@
     "status": 200
    },
    "artifacts_latest": {
-    "body": "#62be641a7e5704cc",
+    "body": "#8744bf41f824edee",
     "status": 404
    },
    "completions": {
@@ -6674,7 +6674,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -6795,7 +6795,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -6916,7 +6916,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -7041,7 +7041,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -7154,7 +7154,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -7283,7 +7283,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -7428,7 +7428,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -7509,7 +7509,7 @@
     "status": 403
    },
    "files": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "fork_status": {
@@ -7549,7 +7549,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -7670,7 +7670,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -7783,7 +7783,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -7928,7 +7928,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -8077,11 +8077,11 @@
     "status": 200
    },
    "r_chat": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "r_chat_completions": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "r_queries": {
@@ -8194,7 +8194,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -8307,7 +8307,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -8420,7 +8420,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -8533,7 +8533,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -8651,7 +8651,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -8769,7 +8769,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -8942,7 +8942,7 @@
     "status": 200
    },
    "artifacts_latest": {
-    "body": "#62be641a7e5704cc",
+    "body": "#8744bf41f824edee",
     "status": 404
    },
    "completions": {
@@ -8985,7 +8985,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -9097,7 +9097,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -9210,7 +9210,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -9330,7 +9330,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -9447,7 +9447,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -9566,7 +9566,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -9675,11 +9675,11 @@
     "status": 200
    },
    "r_chat": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "r_chat_completions": {
-    "body": "#5277a8e8ce1e5a1b",
+    "body": "#2d7e9f06186acccd",
     "status": 404
    },
    "r_queries": {
@@ -9792,7 +9792,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -9909,7 +9909,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10022,7 +10022,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10135,7 +10135,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10248,7 +10248,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10361,7 +10361,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10474,7 +10474,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10587,7 +10587,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10708,7 +10708,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10829,7 +10829,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10889,7 +10889,7 @@
     "status": 200
    },
    "artifacts_latest": {
-    "body": "#62be641a7e5704cc",
+    "body": "#8744bf41f824edee",
     "status": 404
    },
    "completions": {
@@ -10923,7 +10923,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -10964,7 +10964,7 @@
     "status": 200
    },
    "artifacts_latest": {
-    "body": "#62be641a7e5704cc",
+    "body": "#8744bf41f824edee",
     "status": 404
    },
    "completions": {
@@ -11015,7 +11015,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
@@ -11070,7 +11070,7 @@
     "status": 200
    },
    "artifacts_latest": {
-    "body": "#62be641a7e5704cc",
+    "body": "#8744bf41f824edee",
     "status": 404
    },
    "completions": {
@@ -11113,7 +11113,7 @@
     "status": 200
    },
    "r_chat_completions": {
-    "body": "#e366c828835c7d54",
+    "body": "#ec287ff0cffba622",
     "status": 403
    },
    "r_queries": {
