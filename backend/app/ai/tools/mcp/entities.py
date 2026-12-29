@@ -296,8 +296,9 @@ class DescribeEntityMCPTool(MCPTool):
 
         # A live saved query (app.services.entity_live) runs on every read,
         # reused only within its max age; its stored rows are never served.
-        from app.services.entity_live import is_live
-        live = is_live(entity)
+        # One that never ran has none and is run too.
+        from app.services.entity_live import runs_on_read
+        live = runs_on_read(entity)
         if request_values or data.run or withheld or live:
             # The no-codegen path: the saved code runs with defaults <- the
             # requested values <- this caller's identity bindings, cached per

@@ -8,9 +8,10 @@ What is copied: the source's catalog, i.e. its published and approved saved
 queries. Drafts, suggestions and archived ones are somebody's work in progress.
 
 A copy keeps its title (`load_entity` prefers the saved query of the code's
-own agent, app/services/entity_former_names.py) and gets its own slug. Its
+own agent, app/services/entity_former_names.py), gets its own slug and
+answers to the original's slug and former names on the clone. Its
 code reaches the clone's clients: the source's name in a client key becomes
-the clone's. One that also reads other agents stays on them, and is left out
+the clone's, and code where that can't be told is reported to the cloner. One that also reads other agents stays on them, and is left out
 when the cloner may not create saved queries there.
 
 The rows are not copied: they are the original owner's, by their credentials
@@ -33,9 +34,9 @@ from app.models.entity import INCLUDE_DELETED_ENTITIES, Entity, entity_data_sour
 
 logger = logging.getLogger(__name__)
 
-# The original owner's rows and where they came from; the names it used to have.
+# The original owner's rows and where they came from.
 _NOT_COPIED = ("data", "applied_params", "source_step_id", "reviewed_by_user_id", "protected_read",
-               "bow_source_access", "last_refreshed_at", "previous_names", "original_data_model")
+               "bow_source_access", "last_refreshed_at", "original_data_model")
 
 _running: set = set()  # the loop keeps only weak references to its tasks
 
@@ -77,7 +78,9 @@ async def clone_entities(ctx) -> None:
     from app.core.entity_scope import entity_authority_scope, is_catalog_row
     from app.services.agent_clone_service import copy_columns
     from app.services.bow_source_access import visible_entities_clause
-    from app.services.client_keys import rename_client_keys
+    from app.models.former_names import former_names, names_for_copy
+    from app.schemas.agent_clone_schema import CloneSkipped
+    from app.services.client_keys import may_miss_clients, rename_client_keys
 
     part = ctx.part("queries")
     if ctx.opts.queries == "none":
@@ -103,6 +106,7 @@ async def clone_entities(ctx) -> None:
         agents.setdefault(str(eid), []).append(str(ds_id))
     unscoped, mine = await entity_authority_scope(db, str(ctx.user.id), org_id)
     keys = await _clone_keys(ctx)
+    old_names = [ctx.source.name, *former_names(ctx.source)]
     # Deleted ones too: restoring one must not find its slug taken.
     taken = {(s or "").lower() for s in (await db.execute(
         select(Entity.slug).where(Entity.organization_id == org_id)
@@ -115,10 +119,12 @@ async def clone_entities(ctx) -> None:
         if not unscoped and not set(others) <= mine:
             ctx.skip("queries", e.id, e.title, "other_agent_unmanaged")
             continue
-        new_id = str(uuid.uuid4())
+        new_id, code = str(uuid.uuid4()), rename_client_keys(e.code, keys)
+        if may_miss_clients(code, old_names):
+            part.to_check.append(CloneSkipped(id=new_id, name=e.title, reason="names_source_agent"))
         db.add(Entity(id=new_id, **copy_columns(
             e, skip=_NOT_COPIED, owner_id=str(ctx.user.id), slug=_free_slug(e.slug or "query", taken),
-            code=rename_client_keys(e.code, keys), data={}, published_at=datetime.utcnow(),
+            code=code, previous_names=names_for_copy(e), data={}, published_at=datetime.utcnow(),
             private_status=None, global_status="approved",
         )))
         links += [{"entity_id": new_id, "data_source_id": a} for a in (ctx.clone_id, *others)]
@@ -139,7 +145,8 @@ def schedule_first_runs(organization_id: str, user_id: str, entity_ids: List[str
 
 async def run_copies(organization_id: str, user_id: str, entity_ids: List[str]) -> None:
     """Fill each copy as the cloner, one at a time. A copy that fails to run
-    keeps no rows; opening it and pressing Run shows why."""
+    keeps no rows, like one a restart cut off: it is run when it is read
+    (entity_live.never_ran), and the reader gets the error."""
     from app.dependencies import async_session_maker
 
     for entity_id in entity_ids:

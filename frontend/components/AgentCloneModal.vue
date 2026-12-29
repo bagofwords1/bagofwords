@@ -168,14 +168,15 @@ async function submit() {
     }
     // What a clone can leave behind: its folder, when the cloner doesn't
     // manage it (the clone then sits at the top level), and saved queries that
-    // also use agents where the cloner can't create queries.
+    // also use agents where the cloner can't create queries. And copied queries
+    // whose code may still look for the original agent.
     const notes: string[] = []
     if (data.value?.summary?.folder?.skipped?.length) notes.push(t('agentClone.notInFolder', { name: props.agent.name }))
-    const skipped = data.value?.summary?.queries?.skipped || []
-    if (skipped.length) {
-      const more = skipped.length > 5 ? ` +${skipped.length - 5}` : ''
-      notes.push(t('agentClone.queriesSkipped', { names: skipped.slice(0, 5).map((s: any) => s.name).join(', ') + more }))
-    }
+    const listed = (items: { name?: string | null }[]) =>
+      items.slice(0, 5).map(i => i.name).join(', ') + (items.length > 5 ? ` +${items.length - 5}` : '')
+    const queries = data.value?.summary?.queries
+    if (queries?.skipped?.length) notes.push(t('agentClone.queriesSkipped', { names: listed(queries.skipped) }))
+    if (queries?.to_check?.length) notes.push(t('agentClone.queriesToCheck', { agent: props.agent.name, names: listed(queries.to_check) }))
     toast.add({
       title: t('agentClone.done', { name: data.value?.data_source?.name }),
       description: notes.join(' ') || undefined,

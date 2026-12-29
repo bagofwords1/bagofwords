@@ -5,9 +5,11 @@ Contracts:
   with the same titles; drafts and suggestions stay behind.
 - A copy queries the clone, not the source, however its code names the source.
 - The original's rows are never copied; the first run fills the copy as the
-  cloner.
+  cloner. Until then a read runs it: no rows yet never reads as an empty
+  result, and a copy that can't run is an error.
+- A copy whose code may still look for the source is reported.
 - `load_entity("<title>")` reads the source's query on the source and the
-  copy on the clone.
+  copy on the clone; so does its slug or a name it used to have.
 - Nobody loses a saved query of the source because someone cloned it.
 - A saved query that also reads other agents stays on them, and is left out
   (and reported) when the cloner may not create saved queries there.
@@ -138,32 +140,125 @@ def test_under_access_rules_the_first_run_verifies_the_copy_on_the_clone(test_cl
     assert verified == [(copy["id"], [clone["id"]], world["admin"]["user_id"])]
 
 
-@pytest.mark.parametrize("on_clone", [False, True])
-def test_load_entity_by_title_reads_each_agents_own(test_client, world, on_clone):
+def _load(world, agent, ref, resolve=True):
+    """load_entity(ref) in a conversation with `agent` (None: with none), as
+    the admin: (the DataFrame, errors), or the saved query's id."""
     from app.ai.code_execution.loadables import LoadablesResolver
     from app.models.organization import Organization
     from app.models.report import Report
     from app.models.report_data_source_association import report_data_source_association as assoc
     from app.models.user import User
 
-    src = _query(test_client, world, "Revenue")
-    clone = _clone(test_client, world).json()["data_source"]
-    agent = clone["id"] if on_clone else world["agent"]["id"]
-
     async def go(db):
         report = Report(title="r", slug=uuid.uuid4().hex, status="draft", user_id=world["admin"]["user_id"],
                         organization_id=world["org_id"])
         db.add(report)
         await db.flush()
-        await db.execute(assoc.insert().values(report_id=str(report.id), data_source_id=agent))
+        if agent:
+            await db.execute(assoc.insert().values(report_id=str(report.id), data_source_id=agent))
         await db.commit()
-        entity, error = await LoadablesResolver(
+        resolver = LoadablesResolver(
             db, await db.get(Organization, world["org_id"]), report,
-            await db.get(User, world["admin"]["user_id"]), run_agent_ids={agent})._resolve_entity("Revenue")
+            await db.get(User, world["admin"]["user_id"]), run_agent_ids={agent} if agent else None)
+        if resolve:
+            out = await resolver.resolve([], [ref])
+            return out["entities"].get(ref), out["errors"]
+        entity, error = await resolver._resolve_entity(ref)
         assert not error, error
         return str(entity.id)
 
-    assert _db(go) == (_on(clone["id"])["Revenue"]["id"] if on_clone else src["id"])
+    return _db(go)
+
+
+@pytest.mark.parametrize("ref", ["Monthly revenue", "monthly-revenue", "Old name", "old-name"])
+def test_each_agent_reads_its_own_by_any_of_its_names(test_client, world, ref):
+    src = _query(test_client, world, "Old name")
+    r = test_client.put(f"/api/entities/{src['id']}", json={"title": "Monthly revenue", "slug": "monthly-revenue"},
+                        headers=_h(world["admin"]["token"], world["org_id"]))
+    assert r.status_code == 200, r.text
+    clone = _clone(test_client, world).json()["data_source"]
+    copy = _on(clone["id"])["Monthly revenue"]
+    assert _load(world, clone["id"], ref, resolve=False) == copy["id"]
+    assert _load(world, world["agent"]["id"], ref, resolve=False) == src["id"]
+    # With no agent to go by, a copy never takes a name over.
+    assert _load(world, None, ref, resolve=False) == src["id"]
+
+
+def _without_first_runs(monkeypatch):
+    """As when the server restarts right after the clone."""
+    monkeypatch.setattr("app.services.agent_clone_entities.schedule_first_runs", lambda *a: None)
+
+
+def test_a_copy_read_before_its_first_run_is_run(test_client, world, monkeypatch):
+    _without_first_runs(monkeypatch)
+    _query(test_client, world, "Revenue", code=_code(world, 42))
+    _query(test_client, world, "Broken", code="def generate_df(ds_clients, excel_files):\n    raise ValueError('x')\n")
+    clone = _clone(test_client, world).json()["data_source"]
+    assert not _on(clone["id"])["Revenue"]["data"]
+
+    frame, errors = _load(world, clone["id"], "Revenue")
+    assert errors == [] and frame.values.tolist() == [[42]]
+    frame, errors = _load(world, clone["id"], "Broken")
+    assert frame is None and len(errors) == 1
+
+
+def test_under_access_rules_run_verifies_a_copy_whose_first_run_was_lost(test_client, world, monkeypatch):
+    from app.services import protected_entity_read, viewer_data_policy
+
+    _without_first_runs(monkeypatch)
+    _query(test_client, world, "Revenue")
+    clone = _clone(test_client, world, {"access": "same"}).json()["data_source"]
+    copy = _on(clone["id"])["Revenue"]
+    verified = []
+
+    async def policy(db, entity):
+        return True
+
+    async def initialize(db, entity, sources, user):
+        verified.append(([str(s.id) for s in sources], str(user.id)))
+        entity.protected_read = {"definition": "x"}
+
+    async def read(db, entity, user, resolved=None):
+        assert entity.protected_read
+        return {"rows": [{"n": 7}], "columns": [{"field": "n"}]}
+
+    monkeypatch.setattr(viewer_data_policy, "entity_has_company_policy", policy)
+    monkeypatch.setattr(protected_entity_read, "initialize", initialize)
+    monkeypatch.setattr(protected_entity_read, "read", read)
+
+    async def run(db, who):
+        from app.models.organization import Organization
+        from app.models.user import User
+        from app.services.entity_service import EntityService
+        out = await EntityService().run_entity_with_update(
+            db, copy["id"], None, await db.get(Organization, world["org_id"]),
+            await db.get(User, world[who]["user_id"]))
+        return out.data["rows"]
+
+    async def stored(db):
+        return (await db.get(Entity, copy["id"])).protected_read
+
+    # Someone else's Run does not verify it: it is the owner's definition.
+    with pytest.raises(AssertionError):
+        _db(lambda db: run(db, "viewer"))
+    assert verified == []
+    assert _db(lambda db: run(db, "admin")) == [{"n": 7}]
+    assert verified == [([clone["id"]], world["admin"]["user_id"])]
+    assert _db(stored) == {"definition": "x"}
+
+
+def test_a_copy_whose_code_may_still_use_the_source_is_reported(test_client, world):
+    name = world["agent"]["name"]
+    _query(test_client, world, "Fine")
+    _query(test_client, world, "Indirect", code=(
+        "def generate_df(ds_clients, excel_files):\n"
+        f"    key = {name!r}\n"
+        "    return ds_clients[key].execute_query('SELECT 1 AS n')\n"))
+    r = _clone(test_client, world)
+    part, copies = r.json()["summary"]["queries"], _on(r.json()["data_source"]["id"])
+    assert part["copied"] == 2 and part["skipped"] == []
+    assert part["to_check"] == [
+        {"id": copies["Indirect"]["id"], "name": "Indirect", "reason": "names_source_agent"}]
 
 
 def test_people_on_the_source_keep_its_queries(test_client, world):

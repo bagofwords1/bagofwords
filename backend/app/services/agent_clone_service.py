@@ -234,7 +234,8 @@ def remap_mention_text(text: Optional[str], ctx: CloneContext, mentions: Any = N
 
 def remap_entity_ids(text: Optional[str], ctx: CloneContext) -> Optional[str]:
     """Ids of copied saved queries written in the text (`load_entity("<id>")`)
-    become their copies'. A title needs nothing: the copy has the same one."""
+    become their copies'. A name needs nothing: on the clone's agent the copy
+    answers to the original's title, slug and former names."""
     for old, new in ctx.entity_map.items() if text else ():
         text = text.replace(old, new)
     return text

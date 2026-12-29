@@ -51,3 +51,15 @@ def test_a_name_with_quotes_stays_one_literal():
 @pytest.mark.parametrize("code", ["SELECT 1 FROM t", "", "def broken("])
 def test_code_that_is_not_python_is_unchanged(code):
     assert rename_client_keys(code, KEYS) == code
+
+
+@pytest.mark.parametrize("body, missed", [
+    ("return ds_clients['Copy:DB'].execute_query('x')", False),
+    ("k = 'Sales'\n    return ds_clients[k].execute_query('x')", True),
+    ("return ds_clients[f\"Sales:{'DB'}\"].execute_query('x')", True),
+    ("return [c for c in ds_clients.values()][0].execute_query('x')", False),
+    ("df = ds_clients['Copy:DB'].execute_query('x')\n    return df[['Sales']]", False),
+])
+def test_code_that_may_still_look_for_the_old_name_is_told(body, missed):
+    from app.services.client_keys import may_miss_clients
+    assert may_miss_clients(f"def generate_df(ds_clients, excel_files):\n    {body}\n", ["Sales"]) is missed

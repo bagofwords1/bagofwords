@@ -10037,6 +10037,7 @@
     "linkBlocked": "Diese Anweisungen werden auch von Agenten oder Ordnern genutzt, die du nicht verwaltest, daher können sie nicht geteilt werden. Kopiere sie stattdessen oder frage jemanden, der sie verwaltet.",
     "linkPending": "Für diese Anweisungen warten Änderungen auf Freigabe, daher können sie noch nicht geteilt werden. Gib diese Änderungen zuerst frei oder lehne sie ab, oder kopiere die Anweisungen stattdessen.",
     "queriesSkipped": "Nicht kopiert, weil sie auch Agenten nutzen, in denen du keine Abfragen erstellen darfst: {names}",
+    "queriesToCheck": "Kopiert, aber der Code verwendet möglicherweise noch {agent}. Bitte prüfen: {names}",
     "notInFolder": "Du verwaltest den Ordner von {name} nicht, daher wurde der neue Agent auf der obersten Ebene erstellt.",
     "done": "{name} erstellt",
     "failed": "Der Agent konnte nicht geklont werden"

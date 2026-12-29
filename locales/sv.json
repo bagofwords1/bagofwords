@@ -10037,6 +10037,7 @@
     "linkBlocked": "De här instruktionerna används också av agenter eller mappar som du inte förvaltar, så de kan inte delas. Kopiera dem i stället, eller fråga någon som förvaltar dem.",
     "linkPending": "De här instruktionerna har ändringar som väntar på godkännande, så de kan inte delas än. Godkänn eller avvisa ändringarna först, eller kopiera instruktionerna i stället.",
     "queriesSkipped": "Kopierades inte eftersom de även använder agenter där du inte kan skapa frågor: {names}",
+    "queriesToCheck": "Kopierades, men koden kan fortfarande använda {agent}. Kontrollera: {names}",
     "notInFolder": "Du förvaltar inte mappen för {name}, så den nya agenten skapades på översta nivån.",
     "done": "{name} skapades",
     "failed": "Det gick inte att klona agenten"

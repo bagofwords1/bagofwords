@@ -12071,6 +12071,7 @@
     "linkBlocked": "Estas instrucciones también las usan agentes o carpetas que no administras, así que no se pueden compartir. Cópialas, o pide ayuda a quien las administre.",
     "linkPending": "Estas instrucciones tienen cambios pendientes de aprobación, así que todavía no se pueden compartir. Aprueba o rechaza esos cambios primero, o copia las instrucciones.",
     "queriesSkipped": "No se copiaron porque también usan agentes en los que no puedes crear consultas: {names}",
+    "queriesToCheck": "Se copiaron, pero el código podría seguir usando {agent}. Revísalas: {names}",
     "notInFolder": "No administras la carpeta de {name}, así que el agente nuevo se creó en el nivel superior.",
     "done": "Se creó {name}",
     "failed": "No se pudo clonar el agente"

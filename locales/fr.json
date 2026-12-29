@@ -10037,6 +10037,7 @@
     "linkBlocked": "Ces instructions sont aussi utilisées par des agents ou des dossiers que vous ne gérez pas, elles ne peuvent donc pas être partagées. Copiez-les, ou demandez à une personne qui les gère.",
     "linkPending": "Ces instructions ont des modifications en attente d'approbation, elles ne peuvent donc pas encore être partagées. Approuvez ou rejetez d'abord ces modifications, ou copiez les instructions.",
     "queriesSkipped": "Non copiées, car elles utilisent aussi des agents où vous ne pouvez pas créer de requêtes : {names}",
+    "queriesToCheck": "Copiées, mais le code utilise peut-être encore {agent}. À vérifier : {names}",
     "notInFolder": "Vous ne gérez pas le dossier de {name}, le nouvel agent a donc été créé au niveau supérieur.",
     "done": "{name} créé",
     "failed": "Impossible de cloner l'agent"

@@ -40,6 +40,9 @@ class CloneComponent(BaseModel):
     copied: int = 0
     linked: int = 0
     skipped: List[CloneSkipped] = []
+    # Copied, but may not work as is (saved queries: the code may still look
+    # for the source agent).
+    to_check: List[CloneSkipped] = []
 
 
 class AgentCloneOut(BaseModel):

@@ -513,6 +513,23 @@ def with_former_keys(clients: Optional[dict]):
     return ClientsDict(clients, former_key_map(clients))
 
 
+def may_miss_clients(code: Optional[str], names: Iterable[str]) -> bool:
+    """After a rename: whether `code` may still look for a client under one of
+    these old source names. True when it does not reach every client by a
+    literal key (a key in a variable, an f-string, an alias of the dict, code
+    that does not parse) and still has a string that is such a name or starts
+    with "<name>:". It may be a label, so this is for a person to check."""
+    if not client_reach(code).other:
+        return False
+    names = [n for n in names if n]
+    try:
+        texts = [n.value for n in ast.walk(ast.parse(code or ""))
+                 if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return any(n in (code or "") for n in names)
+    return any(source_names_for_key(names, text) for text in texts)
+
+
 def rename_client_keys(code: Optional[str], key_map: dict[str, str]) -> str:
     """`code` with every client key in `key_map` spelled as its new key.
 

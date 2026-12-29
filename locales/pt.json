@@ -10037,6 +10037,7 @@
     "linkBlocked": "Essas instruções também são usadas por agentes ou pastas que você não gerencia, então não podem ser compartilhadas. Copie-as ou peça a quem as gerencia.",
     "linkPending": "Essas instruções têm alterações aguardando aprovação, então ainda não podem ser compartilhadas. Aprove ou rejeite essas alterações primeiro, ou copie as instruções.",
     "queriesSkipped": "Não copiadas, porque também usam agentes em que você não pode criar consultas: {names}",
+    "queriesToCheck": "Copiadas, mas o código pode ainda usar {agent}. Verifique: {names}",
     "notInFolder": "Você não gerencia a pasta de {name}, então o novo agente foi criado no nível superior.",
     "done": "{name} criado",
     "failed": "Não foi possível clonar o agente"

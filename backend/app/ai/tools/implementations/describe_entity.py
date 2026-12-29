@@ -393,8 +393,9 @@ class DescribeEntityTool(Tool):
 
         # A live saved query (app.services.entity_live) is run on every read
         # — reused only within its max age — never served from the snapshot.
-        from app.services.entity_live import is_live
-        live = is_live(entity)
+        # One that never ran has none to serve and is run too.
+        from app.services.entity_live import runs_on_read
+        live = runs_on_read(entity)
 
         if request_values or data.should_rerun or snapshot_withheld or live:
             # Viewer-mode run of the SAVED code: defaults <- the requested
