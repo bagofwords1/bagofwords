@@ -338,8 +338,8 @@ async def clone_instructions(ctx) -> None:
             new_id = ctx.instruction_map[str(inst.id)]
             # A copy is the clone's own: "@<source>" in it means the clone,
             # as in the clone's copied prompts.
-            from app.services.agent_clone_service import remap_mention_text
-            text = remap_mention_text(v.text, ctx)
+            from app.services.agent_clone_service import remap_entity_ids, remap_mention_text
+            text = remap_entity_ids(remap_mention_text(v.text, ctx), ctx)
             # The version is the content: the row mirrors it, as after a promote.
             db.add(Instruction(
                 id=new_id, text=text, title=v.title, description=v.description,

@@ -10004,6 +10004,7 @@
     },
     "parts": {
       "instructions": "Instruktioner",
+      "queries": "Sparade frågor",
       "access": "Åtkomst"
     },
     "choices": {
@@ -10019,18 +10020,23 @@
         "link": "Samma instruktioner; ändringar syns i båda",
         "none": "Bara globala instruktioner"
       },
+      "queries": {
+        "copy": "Egna kopior av de publicerade frågorna",
+        "none": "Den nya agenten får inga sparade frågor"
+      },
       "access": {
         "same": "Samma personer och behörigheter",
         "only_me": "Bara du, tills du delar den"
       }
     },
-    "footnote": "Sparade frågor, utvärderingar, listor, konversationer och dashboards klonas inte. Den nya agenten börjar i träning (i utveckling om den här är det).",
+    "footnote": "Utvärderingar, listor, konversationer och dashboards klonas inte. Den nya agenten börjar i träning (i utveckling om den här är det).",
     "submit": "Klona",
     "cloning": "Klonar…",
     "nameTaken": "Det finns redan en agent med det namnet.",
     "instructionsChanged": "Instruktionerna ändrades under kloningen. Försök igen.",
     "linkBlocked": "De här instruktionerna används också av agenter eller mappar som du inte förvaltar, så de kan inte delas. Kopiera dem i stället, eller fråga någon som förvaltar dem.",
     "linkPending": "De här instruktionerna har ändringar som väntar på godkännande, så de kan inte delas än. Godkänn eller avvisa ändringarna först, eller kopiera instruktionerna i stället.",
+    "queriesSkipped": "Kopierades inte eftersom de även använder agenter där du inte kan skapa frågor: {names}",
     "notInFolder": "Du förvaltar inte mappen för {name}, så den nya agenten skapades på översta nivån.",
     "done": "{name} skapades",
     "failed": "Det gick inte att klona agenten"

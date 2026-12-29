@@ -12038,6 +12038,7 @@
     },
     "parts": {
       "instructions": "Instrucciones",
+      "queries": "Consultas guardadas",
       "access": "Acceso"
     },
     "choices": {
@@ -12053,18 +12054,23 @@
         "link": "Las mismas instrucciones; los cambios se ven en ambos",
         "none": "Solo instrucciones globales"
       },
+      "queries": {
+        "copy": "Copias propias de las consultas publicadas",
+        "none": "El agente nuevo no tendrá consultas guardadas"
+      },
       "access": {
         "same": "Las mismas personas y permisos",
         "only_me": "Solo tú, hasta que lo compartas"
       }
     },
-    "footnote": "Las consultas guardadas, las evaluaciones, las listas, las conversaciones y los dashboards no se clonan. El agente nuevo empieza en Entrenamiento (en desarrollo si este lo está).",
+    "footnote": "Las evaluaciones, las listas, las conversaciones y los dashboards no se clonan. El agente nuevo empieza en Entrenamiento (en desarrollo si este lo está).",
     "submit": "Clonar",
     "cloning": "Clonando…",
     "nameTaken": "Ya existe un agente con este nombre.",
     "instructionsChanged": "Las instrucciones cambiaron durante la clonación. Inténtalo de nuevo.",
     "linkBlocked": "Estas instrucciones también las usan agentes o carpetas que no administras, así que no se pueden compartir. Cópialas, o pide ayuda a quien las administre.",
     "linkPending": "Estas instrucciones tienen cambios pendientes de aprobación, así que todavía no se pueden compartir. Aprueba o rechaza esos cambios primero, o copia las instrucciones.",
+    "queriesSkipped": "No se copiaron porque también usan agentes en los que no puedes crear consultas: {names}",
     "notInFolder": "No administras la carpeta de {name}, así que el agente nuevo se creó en el nivel superior.",
     "done": "Se creó {name}",
     "failed": "No se pudo clonar el agente"

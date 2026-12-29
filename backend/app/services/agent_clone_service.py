@@ -11,10 +11,11 @@ Always carried over: the agent's settings, its connections (the same ones,
 linked, with what the agent set for each: Slack channels, the rule for new
 tables), its tables (with their selection and hidden columns), its tool
 policies, its agent prompts and its files (the same files, shared).
-Instructions follow the caller's choice (copy / link / none) and so does
-access (same people / only me). The clone starts in Training.
+Instructions follow the caller's choice (copy / link / none), and so do its
+published saved queries (copy / none, agent_clone_entities.py) and access
+(same people / only me). The clone starts in Training.
 
-Never carried over: saved queries, evals, lists, conversations, dashboards,
+Never carried over: evals, lists, conversations, dashboards,
 Git sync, per-user credentials and history.
 """
 from __future__ import annotations
@@ -83,6 +84,7 @@ class CloneContext:
     # old id -> new id, for the rows a clone copies.
     table_map: Dict[str, str] = field(default_factory=dict)
     instruction_map: Dict[str, str] = field(default_factory=dict)
+    entity_map: Dict[str, str] = field(default_factory=dict)
     summary: Dict[str, CloneComponent] = field(default_factory=dict)
     # Set when instructions went into a build promoted to main.
     promoted_build_id: Optional[str] = None
@@ -136,9 +138,9 @@ def _mention_items(value: Any, kind: Optional[str] = None):
 
 def remap_mentions(value: Any, ctx: CloneContext, kind: Optional[str] = None) -> Any:
     """Point mention objects at the clone: the source agent becomes the
-    clone, its tables their copies, its connection tools the clone's. Anything
-    else (other agents, saved queries, which are not cloned) is returned
-    unchanged. An item's kind is its ``type``, else the group it sits in."""
+    clone, its tables and saved queries their copies, its connection tools the
+    clone's. Anything else (other agents, a saved query that was not copied)
+    is returned unchanged. An item's kind is its ``type``, else the group it sits in."""
     if isinstance(value, list):
         return [remap_mentions(v, ctx, kind) for v in value]
     if not isinstance(value, dict):
@@ -161,6 +163,8 @@ def remap_mentions(value: Any, ctx: CloneContext, kind: Optional[str] = None) ->
         if str(out.get(key)) == src:
             out[key] = dst
             out["data_source_name"] = ctx.clone.name
+    elif kind == "entity" and str(out.get("id")) in ctx.entity_map:
+        out["id"] = ctx.entity_map[str(out["id"])]
     elif kind == "connection_tool" and str(out.get("data_source_id")) == src:
         out["data_source_id"] = dst
     return out
@@ -226,6 +230,14 @@ def remap_mention_text(text: Optional[str], ctx: CloneContext, mentions: Any = N
         else seg.text
         for seg in parse_mention_segments(text, ctx.mention_matcher)
     )
+
+
+def remap_entity_ids(text: Optional[str], ctx: CloneContext) -> Optional[str]:
+    """Ids of copied saved queries written in the text (`load_entity("<id>")`)
+    become their copies'. A title needs nothing: the copy has the same one."""
+    for old, new in ctx.entity_map.items() if text else ():
+        text = text.replace(old, new)
+    return text
 
 
 # ── preconditions ──────────────────────────────────────────────────────────
@@ -405,7 +417,8 @@ async def _copy_prompts(ctx: CloneContext) -> None:
         # show those agents the same prompt twice.
         new_id = str(uuid.uuid4())
         ctx.db.add(Prompt(id=new_id, **copy_columns(p, mentions=remap_mentions(p.mentions, ctx),
-                                                    text=remap_mention_text(p.text, ctx, p.mentions))))
+                                                    text=remap_entity_ids(
+                                                        remap_mention_text(p.text, ctx, p.mentions), ctx))))
         links.append({"prompt_id": new_id, "data_source_id": ctx.clone_id})
     await ctx.db.flush()
     await ctx.db.execute(insert(prompt_data_source_association), links)
@@ -472,6 +485,8 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         check_link_authority, check_no_pending_changes, clone_instructions, live_instructions,
     )
 
+    from app.services.agent_clone_entities import clone_entities, schedule_first_runs
+
     source = await _load_source(db, organization, source_id)
     await _check_license(db, organization, source)
     await _check_name(db, organization, opts.name)
@@ -491,6 +506,8 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         await _set_access(ctx)
         # Later steps check the cloner's authority on the clone.
         invalidate_rbac_memo(db, str(user.id), str(organization.id))
+        # Before what mentions them.
+        await clone_entities(ctx)
         await _copy_prompts(ctx)
         await _link_files(ctx)
         # Last: it locks the org's main build until the commit.
@@ -507,6 +524,7 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         await db.rollback()
         raise
 
+    schedule_first_runs(str(organization.id), str(user.id), list(ctx.entity_map.values()))
     if ctx.promoted_build_id:
         # What promote_build does after a user build reaches main; started only
         # now, since it reads in its own session.
