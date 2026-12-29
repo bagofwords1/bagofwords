@@ -11,6 +11,7 @@ import asyncio
 import io
 import os
 import uuid
+from datetime import UTC, datetime
 
 import pandas as pd
 import pytest
@@ -19,6 +20,7 @@ from sqlalchemy import select
 from app.dependencies import async_session_maker
 from app.models.broadcast import BroadcastDelivery, BroadcastRun
 from app.models.file import File
+from app.models.report_file_association import report_file_association
 from app.models.step import Step
 from app.services.step_files import source_files_record
 from tests.e2e.rbac.conftest import bootstrap_admin, grant_resource, invite_user_to_org  # noqa: F401 -- fixtures
@@ -78,7 +80,7 @@ def agent_file(cast, create_data_source, create_report, test_client, tmp_path): 
     return c
 
 
-def _broadcast(test_client, c) -> str:
+def _broadcast(test_client, c, *, recorded=True) -> str:
     """A broadcast whose recipients table is read from the agent's file."""
     step_id = asyncio.run(_seed_step(c["report"]["id"], c["admin"]["user_id"], c["org"], c["rows"](10, 20)))
 
@@ -86,7 +88,11 @@ def _broadcast(test_client, c) -> str:
         async with async_session_maker() as db:
             step = await db.get(Step, step_id)
             step.code = CODE
-            step.source_files = source_files_record([await db.get(File, c["file"])], only=True)
+            if recorded:
+                step.source_files = source_files_record([await db.get(File, c["file"])], only=True)
+            else:  # it reads the conversation's own files
+                await db.execute(report_file_association.insert().values(
+                    report_id=c["report"]["id"], file_id=c["file"]))
             await db.commit()
     asyncio.run(record())
     made = _create(test_client, c, c["admin"]["token"], recipients_step_id=step_id, key_column="email",
@@ -113,13 +119,135 @@ def test_a_scheduled_broadcast_reads_the_replaced_content_and_the_restored_one(a
 
     replaced = c["send"]("PUT", f"/{c['file']}/content", c["rows"](333, 444))
     assert replaced.status_code == 200, replaced.text
-    assert replaced.json()["id"] == c["file"] and replaced.json()["replaced_at"]
+    assert replaced.json()["id"] == c["file"]
+    assert replaced.json()["replaced_at"] and replaced.json()["restored"] is False
     after = _fire(broadcast)
     assert ["333" in after[0], "444" in after[1]] == [True, True] and after != before
     assert "333" in str(asyncio.run(_row(File, c["file"])).preview)
 
-    assert c["call"]("POST", f"/{c['file']}/restore").status_code == 200
+    assert c["call"]("POST", f"/{c['file']}/restore").json()["restored"] is True
     assert _fire(broadcast) == before
+    assert c["call"]("GET").json()[0]["restored"] is True
+
+    # Restoring again undoes the restore.
+    assert c["call"]("POST", f"/{c['file']}/restore").json()["restored"] is False
+    assert _fire(broadcast) == after
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("recorded", [True, False], ids=["recorded", "saved_before_files_were_recorded"])
+def test_new_samples_read_the_replaced_content(agent_file, test_client, launched, recorded):  # noqa: F811
+    c = agent_file
+    broadcast = _broadcast(test_client, c, recorded=recorded)
+    url, headers = f"/api/broadcasts/{broadcast}/sample", auth_headers(c["admin"]["token"], c["org"])
+
+    def samples():
+        made = test_client.post(url, json={}, headers=headers)
+        assert made.status_code == 200, made.text
+        return " ".join(d["body"] for d in made.json()["samples"])
+    assert "10" in samples()
+    assert c["send"]("PUT", f"/{c['file']}/content", c["rows"](333, 444)).status_code == 200
+    assert "333" in samples()
+    assert c["call"]("POST", f"/{c['file']}/restore").status_code == 200
+    assert "333" not in samples()
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("saved", [True, False], ids=["after_the_commit", "before_the_commit"])
+def test_an_interrupted_replace_never_loses_the_live_content(agent_file, saved):
+    """A client that goes away cancels the request at any await."""
+    from fastapi import UploadFile
+
+    from app.models.organization import Organization
+    from app.models.user import User
+    from app.services.file_replace import replace_file
+
+    c = agent_file
+    before = asyncio.run(_row(File, c["file"])).path
+    folder = os.path.dirname(before)
+    stored = set(os.listdir(folder))
+
+    async def interrupted():
+        async with async_session_maker() as db:
+            user, org = await db.get(User, c["admin"]["user_id"]), await db.get(Organization, c["org"])
+            commit = db.commit
+
+            async def cut():
+                if saved:
+                    await commit()
+                raise asyncio.CancelledError
+            db.commit = cut
+            upload = UploadFile(io.BytesIO(_workbook(c["rows"](7, 8))), filename="targets.xlsx")
+            try:
+                await replace_file(db, c["ds"], c["file"], upload, user, org)
+            except asyncio.CancelledError:
+                return True
+    assert asyncio.run(interrupted())
+    file = asyncio.run(_row(File, c["file"]))
+    assert (file.path != before) is saved
+    assert all(os.path.exists(p) for p in file.stored_paths)
+    added = {n for n in set(os.listdir(folder)) - stored if n.endswith("_targets.xlsx")}
+    assert (os.path.basename(file.path) in added) is saved
+    assert saved or not any(_holds(os.path.join(folder, n), 7) for n in added)
+
+
+def _holds(path, target) -> bool:
+    return target in pd.read_excel(path)["target"].tolist()
+
+
+@pytest.mark.e2e
+def test_only_dashboards_whose_live_release_reads_the_file_are_counted(agent_file):
+    from app.models.artifact import Artifact
+    from app.models.artifact_release import ArtifactRelease, artifact_release_file_association
+    from app.models.query import Query
+
+    c = agent_file
+    org, user = c["org"], c["admin"]["user_id"]
+
+    def count():
+        return c["call"]("GET", f"/{c['file']}/usage").json()["dashboards"]
+
+    async def release(db, artifact, reads):
+        """A release that lists the file; only its query says if it is read."""
+        made = ArtifactRelease(artifact_id=artifact.id, organization_id=org, content={}, status="ready")
+        db.add(made)
+        await db.flush()
+        await db.execute(artifact_release_file_association.insert().values(
+            artifact_release_id=made.id, file_id=c["file"]))
+        query = Query(title="Q", artifact_release_id=made.id, organization_id=org, user_id=user)
+        db.add(query)
+        await db.flush()
+        step = Step(title="Q", slug=uuid.uuid4().hex, status="success", query_id=query.id, code=CODE,
+                    source_files={"ids": [c["file"] if reads else "another"], "only": True})
+        db.add(step)
+        await db.flush()
+        query.default_step_id = step.id
+        return made.id
+
+    async def publish(artifact_id, reads):
+        async with async_session_maker() as db:
+            artifact = await db.get(Artifact, artifact_id) if artifact_id else Artifact(
+                organization_id=org, created_by=user, title="D")
+            db.add(artifact)
+            await db.flush()
+            artifact.published_release_id = await release(db, artifact, reads)
+            await db.commit()
+            return artifact.id
+
+    async def delete(artifact_id):
+        async with async_session_maker() as db:
+            (await db.get(Artifact, artifact_id)).deleted_at = datetime.now(UTC).replace(tzinfo=None)
+            await db.commit()
+
+    first = asyncio.run(publish(None, True))
+    second = asyncio.run(publish(None, False))
+    assert count() == 1
+    asyncio.run(publish(second, True))
+    assert count() == 2
+    asyncio.run(publish(first, False))  # its older release still reads the file
+    assert count() == 1
+    asyncio.run(delete(second))
+    assert count() == 0
 
 
 @pytest.mark.e2e

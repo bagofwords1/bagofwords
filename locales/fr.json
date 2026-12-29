@@ -6864,7 +6864,13 @@
       "confirmRestore": "Rétablir la version précédente de \"{name}\" ? Tout ce qui utilise ce fichier la lira dès la prochaine exécution.",
       "toastReplaced": "Fichiers remplacés : {n}",
       "toastRestored": "Version précédente restaurée",
-      "toastRestoreFailed": "Impossible de restaurer la version précédente"
+      "toastRestoreFailed": "Impossible de restaurer la version précédente",
+      "chooseWhich": "Lequel faut-il remplacer ?",
+      "addedOn": "Ajouté le {date}",
+      "notUsed": "Aucune diffusion ni aucun tableau de bord publié qui l'utilise n'a été trouvé.",
+      "usageUnknown": "Impossible de vérifier ce qui utilise ce fichier. Des diffusions ou des tableaux de bord peuvent être concernés.",
+      "restoredOn": "Restauré le {date}",
+      "undoRestore": "Annuler la restauration"
     },
     "title": "Fichiers",
     "subtitle": "Les fichiers que vous avez importés et ceux que l'agent a créés dans vos rapports.",

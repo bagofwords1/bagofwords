@@ -6864,7 +6864,13 @@
       "confirmRestore": "Vorherige Version von \"{name}\" zurückholen? Alles, was diese Datei verwendet, liest sie ab der nächsten Ausführung.",
       "toastReplaced": "Ersetzte Dateien: {n}",
       "toastRestored": "Vorherige Version wiederhergestellt",
-      "toastRestoreFailed": "Vorherige Version konnte nicht wiederhergestellt werden"
+      "toastRestoreFailed": "Vorherige Version konnte nicht wiederhergestellt werden",
+      "chooseWhich": "Welche soll ersetzt werden?",
+      "addedOn": "Hinzugefügt am {date}",
+      "notUsed": "Kein Broadcast und kein veröffentlichtes Dashboard gefunden, das sie verwendet.",
+      "usageUnknown": "Es konnte nicht geprüft werden, was diese Datei verwendet. Broadcasts oder Dashboards könnten betroffen sein.",
+      "restoredOn": "Wiederhergestellt am {date}",
+      "undoRestore": "Wiederherstellung rückgängig machen"
     },
     "title": "Dateien",
     "subtitle": "Dateien, die du hochgeladen hast, und Dateien, die der Agent in deinen Berichten erstellt hat.",

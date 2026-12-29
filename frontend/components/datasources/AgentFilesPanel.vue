@@ -16,9 +16,9 @@
       <div v-if="files.length === 0" class="text-xs text-ink-muted py-2">No uploaded files yet.</div>
       <ul v-else class="divide-y divide-gray-100 dark:divide-gray-800">
         <li v-for="f in files" :key="f.id" class="flex items-center justify-between py-1.5 text-sm group">
-          <span class="flex items-center gap-2 min-w-0"><UIcon name="i-heroicons-document" class="w-4 h-4 text-ink-muted shrink-0" /><button type="button" class="truncate text-start text-gray-700 dark:text-gray-300 hover:underline" :data-testid="`agent-file-open-${f.id}`" @click="openOrDownload(f)">{{ f.filename }}</button><span v-if="f.replaced_at" class="shrink-0 text-2xs text-ink-muted" :data-testid="`agent-file-replaced-${f.id}`">{{ $t('files.replace.replacedOn', { date: replacedOn(f) }) }}</span></span>
+          <span class="flex items-center gap-2 min-w-0"><UIcon name="i-heroicons-document" class="w-4 h-4 text-ink-muted shrink-0" /><button type="button" class="truncate text-start text-gray-700 dark:text-gray-300 hover:underline" :data-testid="`agent-file-open-${f.id}`" @click="openOrDownload(f)">{{ f.filename }}</button><span v-if="f.replaced_at" class="shrink-0 text-2xs text-ink-muted" :data-testid="`agent-file-replaced-${f.id}`">{{ $t(f.restored ? 'files.replace.restoredOn' : 'files.replace.replacedOn', { date: replacedOn(f) }) }}</span></span>
           <span class="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-            <button v-if="canUpdate && !folderId && f.replaced_at" type="button" :title="$t('files.replace.restore')" :aria-label="$t('files.replace.restore')" :data-testid="`agent-file-restore-${f.id}`" class="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200" @click="restoreFile(f)"><UIcon name="i-heroicons-arrow-uturn-left" class="w-4 h-4" /></button>
+            <button v-if="canUpdate && !folderId && f.replaced_at" type="button" :title="restoreLabel(f)" :aria-label="restoreLabel(f)" :data-testid="`agent-file-restore-${f.id}`" class="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200" @click="restoreFile(f)"><UIcon name="i-heroicons-arrow-uturn-left" class="w-4 h-4" /></button>
             <button type="button" :title="$t('files.download')" :aria-label="$t('files.download')" :data-testid="`agent-file-download-${f.id}`" class="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200" @click="downloadFile(f)"><UIcon name="i-heroicons-arrow-down-tray" class="w-4 h-4" /></button>
             <button v-if="canUpdate" type="button" @click="removeFile(f)" class="text-gray-300 hover:text-red-500"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
           </span>
@@ -211,6 +211,7 @@ async function reloadUploads() {
   if (data.value) files.value = data.value
 }
 const replacedOn = (f: any) => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(new Date(f.replaced_at))
+const restoreLabel = (f: any) => t(f.restored ? 'files.replace.undoRestore' : 'files.replace.restore')
 async function restoreFile(f: any) {
   if (!window.confirm(t('files.replace.confirmRestore', { name: f.filename }))) return
   const { error } = await useMyFetch(`${filesPath.value}/${f.id}/restore`, { method: 'POST' })

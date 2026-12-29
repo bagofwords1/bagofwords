@@ -8603,7 +8603,13 @@
       "confirmRestore": "¿Recuperar la versión anterior de \"{name}\"? Todo lo que usa este archivo la leerá a partir de su próxima ejecución.",
       "toastReplaced": "Archivos reemplazados: {n}",
       "toastRestored": "Versión anterior restaurada",
-      "toastRestoreFailed": "No se pudo restaurar la versión anterior"
+      "toastRestoreFailed": "No se pudo restaurar la versión anterior",
+      "chooseWhich": "¿Cuál quieres reemplazar?",
+      "addedOn": "Añadido el {date}",
+      "notUsed": "No se encontraron difusiones ni paneles publicados que lo usen.",
+      "usageUnknown": "No se pudo comprobar qué usa este archivo. Puede afectar a difusiones o paneles.",
+      "restoredOn": "Restaurado el {date}",
+      "undoRestore": "Deshacer la restauración"
     },
     "title": "Archivos",
     "subtitle": "Los archivos que subiste y los que el agente creó en tus informes.",

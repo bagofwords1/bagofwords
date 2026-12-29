@@ -17,11 +17,17 @@ class FileSchema(FileBase):
     created_at: datetime
     # "upload" | "connector" | "artifact" — see File.source_kind.
     source_kind: str | None = None
-    # When the content was last replaced (the version before it can be restored).
-    replaced_at: str | None = None
 
     class Config:
         from_attributes = True
+
+
+class AgentFileSchema(FileSchema):
+    """A file in an agent's library, whose content can be replaced."""
+    # When the content last changed (the version before it can be brought
+    # back), and whether that change was itself a restore.
+    replaced_at: str | None = None
+    restored: bool = False
 
 
 class FileSchemaWithCompletionId(FileSchema):

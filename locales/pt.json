@@ -6864,7 +6864,13 @@
       "confirmRestore": "Trazer de volta a versão anterior de \"{name}\"? Tudo o que usa este arquivo a lerá a partir da próxima execução.",
       "toastReplaced": "Arquivos substituídos: {n}",
       "toastRestored": "Versão anterior restaurada",
-      "toastRestoreFailed": "Não foi possível restaurar a versão anterior"
+      "toastRestoreFailed": "Não foi possível restaurar a versão anterior",
+      "chooseWhich": "Qual deles deve ser substituído?",
+      "addedOn": "Adicionado em {date}",
+      "notUsed": "Nenhuma transmissão ou painel publicado que o use foi encontrado.",
+      "usageUnknown": "Não foi possível verificar o que usa este arquivo. Transmissões ou painéis podem ser afetados.",
+      "restoredOn": "Restaurado em {date}",
+      "undoRestore": "Desfazer a restauração"
     },
     "title": "Arquivos",
     "subtitle": "Os arquivos que você enviou e os que o agente criou nos seus relatórios.",

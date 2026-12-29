@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from app.services.file_service import FileService
 from app.schemas.file_schema import (
-    FileSchema, FileUsage, FileSchemaWithMetadata, FileSchemaWithCompletionId, FilesDeleteRequest, FilesDeleteResult,
+    AgentFileSchema, FileSchema, FileUsage, FileSchemaWithMetadata, FileSchemaWithCompletionId, FilesDeleteRequest, FilesDeleteResult,
 )
 from app.errors import AppError, ErrorCode
 from app.models.user import User
@@ -198,7 +198,7 @@ async def upload_data_source_file(
         pass
     return result
 
-@router.get("/data_sources/{data_source_id}/files", response_model=list[FileSchema])
+@router.get("/data_sources/{data_source_id}/files", response_model=list[AgentFileSchema])
 @requires_resource_permission('data_source', 'view')
 async def get_files_by_data_source(
     data_source_id: str,
@@ -243,7 +243,7 @@ async def _log_file_change(db, request, action: str, file, user, organization, d
         pass
 
 
-@router.put("/data_sources/{data_source_id}/files/{file_id}/content", response_model=FileSchema)
+@router.put("/data_sources/{data_source_id}/files/{file_id}/content", response_model=AgentFileSchema)
 @requires_resource_permission('data_source', 'manage')
 async def replace_data_source_file(
     request: Request,
@@ -257,12 +257,12 @@ async def replace_data_source_file(
     """New content for an agent's file, under the same id: saved queries,
     broadcasts and dashboards that read it get the new content on their next run."""
     replaced = await file_replace.replace_file(db, data_source_id, file_id, file, current_user, organization)
-    result = FileSchema.model_validate(replaced)
+    result = AgentFileSchema.model_validate(replaced)
     await _log_file_change(db, request, "file.replaced", replaced, current_user, organization, data_source_id)
     return result
 
 
-@router.post("/data_sources/{data_source_id}/files/{file_id}/restore", response_model=FileSchema)
+@router.post("/data_sources/{data_source_id}/files/{file_id}/restore", response_model=AgentFileSchema)
 @requires_resource_permission('data_source', 'manage')
 async def restore_data_source_file(
     request: Request,
@@ -274,7 +274,7 @@ async def restore_data_source_file(
 ):
     """Bring back the content the file had before it was last replaced."""
     restored = await file_replace.restore_file(db, data_source_id, file_id, current_user, organization)
-    result = FileSchema.model_validate(restored)
+    result = AgentFileSchema.model_validate(restored)
     await _log_file_change(db, request, "file.restored", restored, current_user, organization, data_source_id)
     return result
 

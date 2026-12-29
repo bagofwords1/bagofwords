@@ -6864,7 +6864,13 @@
       "confirmRestore": "Ripristinare la versione precedente di \"{name}\"? Tutto ciò che usa questo file la leggerà dalla prossima esecuzione.",
       "toastReplaced": "File sostituiti: {n}",
       "toastRestored": "Versione precedente ripristinata",
-      "toastRestoreFailed": "Impossibile ripristinare la versione precedente"
+      "toastRestoreFailed": "Impossibile ripristinare la versione precedente",
+      "chooseWhich": "Quale vuoi sostituire?",
+      "addedOn": "Aggiunto il {date}",
+      "notUsed": "Nessun broadcast o dashboard pubblicata che lo usa è stato trovato.",
+      "usageUnknown": "Impossibile verificare cosa usa questo file. Broadcast o dashboard potrebbero essere interessati.",
+      "restoredOn": "Ripristinato il {date}",
+      "undoRestore": "Annulla il ripristino"
     },
     "title": "File",
     "subtitle": "I file che hai caricato e quelli creati dall'agente nei tuoi report.",

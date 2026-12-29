@@ -6864,7 +6864,13 @@
       "confirmRestore": "Ta tillbaka den tidigare versionen av \"{name}\"? Allt som använder filen läser den från och med nästa körning.",
       "toastReplaced": "Ersatta filer: {n}",
       "toastRestored": "Tidigare version återställd",
-      "toastRestoreFailed": "Det gick inte att återställa den tidigare versionen"
+      "toastRestoreFailed": "Det gick inte att återställa den tidigare versionen",
+      "chooseWhich": "Vilken ska ersättas?",
+      "addedOn": "Tillagd {date}",
+      "notUsed": "Inget utskick och ingen publicerad instrumentpanel som använder den hittades.",
+      "usageUnknown": "Det gick inte att kontrollera vad som använder filen. Utskick eller instrumentpaneler kan påverkas.",
+      "restoredOn": "Återställd {date}",
+      "undoRestore": "Ångra återställningen"
     },
     "title": "Filer",
     "subtitle": "Filer du har laddat upp och filer som agenten skapat i dina rapporter.",

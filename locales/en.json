@@ -8698,7 +8698,13 @@
       "confirmRestore": "Bring back the previous version of \"{name}\"? Everything that uses this file will read it from its next run.",
       "toastReplaced": "Files replaced: {n}",
       "toastRestored": "Previous version restored",
-      "toastRestoreFailed": "Couldn't restore the previous version"
+      "toastRestoreFailed": "Couldn't restore the previous version",
+      "chooseWhich": "Which one should be replaced?",
+      "addedOn": "Added {date}",
+      "notUsed": "No broadcast or published dashboard was found that uses it.",
+      "usageUnknown": "Couldn't check what uses this file. Broadcasts or dashboards may be affected.",
+      "restoredOn": "Restored {date}",
+      "undoRestore": "Undo the restore"
     },
     "title": "Files",
     "subtitle": "Files you uploaded, and files the agent created in your reports.",

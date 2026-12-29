@@ -36,7 +36,7 @@ class File(BaseSchema):
     preview = Column(JSON, nullable=True)
 
     # What the file held before its content was last replaced, for "restore":
-    # {path, content_type, replaced_at}. One version back only. Its
+    # {path, content_type, replaced_at, restored}. One version back only. Its
     # bytes are the file's own: deleting the file deletes them too.
     previous_version = Column(JSON(none_as_null=True), nullable=True)
 
@@ -64,6 +64,11 @@ class File(BaseSchema):
     def replaced_at(self) -> str | None:
         """When the content was last replaced; None when there is nothing to restore."""
         return (self.previous_version or {}).get("replaced_at")
+
+    @property
+    def restored(self) -> bool:
+        """Whether the last change of content brought the version before it back."""
+        return bool((self.previous_version or {}).get("restored"))
 
     def prompt_schema(self):
         """Legacy method - returns description for backward compatibility."""

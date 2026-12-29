@@ -509,13 +509,15 @@ class BroadcastService:
 
     async def _step_rows_as_author(self, db, step_id, report, author, org, settings, fresh: bool):
         """(title, columns, rows) as the broadcast owner sees them."""
+        from app.services.file_replace import reads_replaced_file
         from app.services.step_service import StepService
         from app.services.viewer_data_policy import resolve_step_data
         step = await self._step(db, step_id)
         if step is None:
             raise AppError.bad_request(ErrorCode.BROADCAST_INVALID, f"Step {step_id} no longer exists.")
         title = step.title or "data"
-        if not fresh:
+        # The stored rows would be those of a file replaced since.
+        if not fresh and not await reads_replaced_file(db, step, report):
             res = await resolve_step_data(db, step, report, author)
             cols, rows = eng.rows_of(res.data)
             if rows or (res.data and not res.withheld):
