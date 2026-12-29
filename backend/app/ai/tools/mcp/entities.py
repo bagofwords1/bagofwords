@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import lazyload, load_only, selectinload
 
 from app.ai.context.builders.entity_context_builder import EntityContextBuilder
 from app.ai.tools.mcp.base import MCPTool
@@ -45,6 +45,20 @@ from app.schemas.mcp import (
 logger = logging.getLogger(__name__)
 
 NOT_FOUND = "No published saved query matches that name or id, or you don't have access to it."
+MAX_AMBIGUOUS = 8
+
+
+class AmbiguousName(Exception):
+    """A name that fits several saved queries the caller may use."""
+
+    def __init__(self, name: str, entities: List[Entity]):
+        listing = "; ".join(
+            f"{e.title} (id={e.id}"
+            + (f", agent: {', '.join(ds.name for ds in e.data_sources)}" if e.data_sources else "") + ")"
+            for e in entities[:MAX_AMBIGUOUS])
+        more = f" (and {len(entities) - MAX_AMBIGUOUS} more)" if len(entities) > MAX_AMBIGUOUS else ""
+        super().__init__(f"Several saved queries are named {name!r}. "
+                         f"Call describe_entity again with the id of the one you mean: {listing}{more}")
 
 
 def _parameters(entity: Entity, *, protected=False) -> List[MCPEntityParameter]:
@@ -188,37 +202,48 @@ class DescribeEntityMCPTool(MCPTool):
         return MCPDescribeEntityInput.model_json_schema()
 
     async def _find(self, db: AsyncSession, organization: Organization, name_or_id: str, user: Optional[User] = None) -> Optional[Entity]:
-        """Resolve by id, slug, exact title, then a partial match on any of
-        those — the same ladder the in-app describe_entity walks."""
-        base = (
-            select(Entity)
-            .options(selectinload(Entity.data_sources))
-            .where(
-                Entity.organization_id == str(organization.id),
-                offered_clause(Entity, getattr(user, "id", None)),
-                Entity.deleted_at.is_(None),
-            )
-        )
+        """Resolve by id; by slug or title; by a name it used to have; then by
+        a partial match. An id is returned as is (the caller checks access to
+        it); by name, only a saved query `user` may use. Raises AmbiguousName
+        when a slug or title fits several of those."""
+        from app.services.entity_former_names import find_by_former_name, named, usable_by
+
+        org_id, user_id = str(organization.id), getattr(user, "id", None)
         like = f"%{name_or_id}%"
-        for clause in (
-            Entity.id == name_or_id,
-            Entity.slug.ilike(name_or_id),
-            Entity.title.ilike(name_or_id),
-            "former_name",
-            or_(Entity.title.ilike(like), Entity.slug.ilike(like), Entity.description.ilike(like)),
-        ):
-            if isinstance(clause, str):  # "former_name"
-                # A name it used to have (load_entity still reads it by that
-                # name), with the same visibility rules, through its id.
-                from app.services.entity_former_names import find_by_former_name
-                renamed = await find_by_former_name(db, str(organization.id), name_or_id)
-                if renamed is None:
-                    continue
-                clause = Entity.id == str(renamed.id)
-            found = (await db.execute(base.where(clause).limit(1))).scalars().first()
-            if found:
-                return found
-        return None
+
+        async def rows(clause) -> List[Entity]:
+            return list((await db.execute(
+                select(Entity)
+                .options(lazyload("*"), load_only(Entity.id, Entity.title), selectinload(Entity.data_sources))
+                .where(
+                    Entity.organization_id == org_id,
+                    offered_clause(Entity, user_id),
+                    Entity.deleted_at.is_(None),
+                    clause,
+                )
+                .order_by(Entity.created_at, Entity.id)
+            )).scalars().all())
+
+        async def whole(entity: Entity) -> Optional[Entity]:
+            return (await db.execute(
+                select(Entity).options(selectinload(Entity.data_sources)).where(Entity.id == str(entity.id))
+            )).scalars().first()
+
+        found = await rows(Entity.id == name_or_id)
+        if found:
+            return await whole(found[0])
+        found = await usable_by(db, org_id, user_id, await rows(named(name_or_id)))
+        if len(found) > 1:
+            raise AmbiguousName(name_or_id, found)
+        if not found:
+            # load_entity still reads it by that name.
+            renamed = await find_by_former_name(db, org_id, name_or_id)
+            if renamed is not None:
+                found = await usable_by(db, org_id, user_id, await rows(Entity.id == str(renamed.id)))
+        if not found:
+            found = await usable_by(db, org_id, user_id, await rows(
+                or_(Entity.title.ilike(like), Entity.slug.ilike(like), Entity.description.ilike(like))))
+        return await whole(found[0]) if found else None
 
     async def execute(
         self,
@@ -232,7 +257,10 @@ class DescribeEntityMCPTool(MCPTool):
         def fail(msg: str) -> Dict[str, Any]:
             return MCPDescribeEntityOutput(success=False, error_message=msg).model_dump()
 
-        entity = await self._find(db, organization, data.name_or_id, user)
+        try:
+            entity = await self._find(db, organization, data.name_or_id, user)
+        except AmbiguousName as e:
+            return fail(str(e))
         if entity is None:
             return fail(NOT_FOUND)
 

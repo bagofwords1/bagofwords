@@ -2,7 +2,8 @@
 
 `load_entity("Revenue")` then reads the one of the agents the code runs with
 (its dashboard's, else its conversation's), never the namesake on another
-agent, whatever order the rows are stored in. Between several that fit
+agent, whatever order the rows are stored in, and also not when theirs is gone:
+then it fails. Between several that fit
 equally, the oldest: a new saved query never takes over a name existing code
 uses. The identity-taint analysis and describe_entity follow the same rule,
 and code being written now is asked for an id where the name is not clear.
@@ -143,11 +144,86 @@ def test_new_code_in_an_auto_conversation_is_asked_for_the_id_a_rerun_would_miss
     assert _run(_load_in(ids, "Revenue", (), ("sales",))) == ("original", [])
 
 
+@pytest.mark.parametrize("change", [{"deleted_at": NEW}, {"status": "draft"}])
+@pytest.mark.parametrize("ref", ["Revenue", "revenue"])
+def test_code_does_not_move_to_another_agents_query_when_its_own_is_gone(change, ref):
+    """Nor to one that merely contains the name (the seed's "Monthly Revenue
+    Model", on no agent)."""
+    ids = _run(_two_agents(False))
+
+    async def gone():
+        async with async_session_maker() as db:
+            row = await db.get(Entity, ids["namesake"])
+            row.published_at = OLD
+            for key, value in change.items():
+                setattr(row, key, value)
+            await db.commit()
+
+    _run(gone())
+    read, (error,) = _run(_load_in(ids, ref, ("copy",)))
+    assert read is None
+    assert "no matching published entity" in error and ids["original"] not in error
+    # By id it is still read, from any agent.
+    assert _run(_load_in(ids, ids["original"], (), ("copy",))) == ("original", [])
+
+
+def test_a_partial_name_stays_on_the_codes_own_agents():
+    ids = _run(_two_agents(False, title="Margin by region"))
+    assert _run(_load_in(ids, "Margin", ("copy",))) == ("namesake", [])
+
+
+def test_new_code_is_told_the_id_of_another_agents_query():
+    ids = _run(_two_agents(False, title="Margin"))
+
+    async def only_original():
+        async with async_session_maker() as db:
+            (await db.get(Entity, ids["namesake"])).deleted_at = NEW
+            await db.commit()
+
+    _run(only_original())
+    read, (error,) = _run(_load_in(ids, "Margin", ("copy",), ("copy",)))
+    assert read is None and ids["original"] in error
+
+
+def test_a_query_on_no_agent_is_read_by_name_from_any():
+    ids = _run(_two_agents(False))
+
+    async def shared():
+        async with async_session_maker() as db:
+            db.add(Entity(organization_id=ids["org_id"], owner_id=ids["user_id"], type="model", title="Targets",
+                          slug="targets", code="SELECT 1", status="published", data=_grid([{"targets": 1}], ["targets"])))
+            await db.commit()
+
+    _run(shared())
+    assert _run(_load_in(ids, "Targets", ("copy",), ("copy",))) == ("targets", [])
+
+
 def test_an_agent_the_user_cannot_reach_is_not_named():
     ids = _run(_two_agents(False, private_copy=True))
     assert _run(_load_in(ids, "Revenue", ("sales",), ("sales",))) == ("original", [])
     read, errors = _run(_load_in(ids, "Revenue", ("copy",), ("copy",)))
     assert not any(ids["namesake"] in e for e in errors)
+
+
+def test_rows_stored_from_another_agents_per_viewer_query_stay_tainted():
+    """A step that read one by name, before a name stopped reaching other
+    agents, still holds its owner's rows."""
+    from app.services.identity_taint import analyze_code_taint
+
+    async def go():
+        ids = await _two_agents(False)
+        async with async_session_maker() as db:
+            (await db.get(Entity, ids["namesake"])).deleted_at = NEW
+            (await db.get(Entity, ids["original"])).parameters = [
+                {"name": "me", "source": "identity", "type": "string"}]
+            await db.execute(insert(report_data_source_association),
+                             [{"report_id": ids["report_id"], "data_source_id": ids["copy"]}])
+            await db.commit()
+            return (await analyze_code_taint(
+                db, 'def generate_df(ds_clients, excel_files):\n    return load_entity("Revenue")\n',
+                organization_id=ids["org_id"], report_id=ids["report_id"])).identity
+
+    assert _run(go()) is True
 
 
 def test_identity_taint_follows_the_agents_own_query():
@@ -186,3 +262,49 @@ def test_describe_entity_finds_the_conversations_own_query(attached, expected):
             return sorted(k for k in ("original", "namesake") if ids[k] in {str(r.id) for r in rows})
 
     assert _run(go()) == expected
+
+
+def test_describe_entity_does_not_offer_an_agent_the_user_cannot_reach():
+    from app.ai.tools.implementations.describe_entity import DescribeEntityTool
+
+    ids = _run(_two_agents(False, private_copy=True))
+
+    async def go():
+        async with async_session_maker() as db:
+            return [str(r.id) for r in await DescribeEntityTool()._find_entities(
+                db, ids["org_id"], "Revenue", ids["user_id"], ())]
+
+    assert _run(go()) == [ids["original"]]
+
+
+@pytest.mark.parametrize("copy_first", [False, True])
+@pytest.mark.parametrize("ref", ["Revenue", "Reven"])
+def test_mcp_describe_reads_the_query_the_caller_may_use(copy_first, ref):
+    from app.ai.tools.mcp.entities import DescribeEntityMCPTool
+
+    ids = _run(_two_agents(copy_first, private_copy=True))
+
+    async def go():
+        async with async_session_maker() as db:
+            out = await DescribeEntityMCPTool().execute(
+                {"name_or_id": ref}, db, await _load(db, User, ids["user_id"]),
+                await _load(db, Organization, ids["org_id"]))
+            return out["entity_id"], out["error_message"]
+
+    assert _run(go()) == (ids["original"], None)
+
+
+def test_mcp_describe_asks_for_an_id_when_the_caller_may_use_both():
+    from app.ai.tools.mcp.entities import DescribeEntityMCPTool
+
+    ids = _run(_two_agents(False))
+
+    async def go():
+        async with async_session_maker() as db:
+            return await DescribeEntityMCPTool().execute(
+                {"name_or_id": "Revenue"}, db, await _load(db, User, ids["user_id"]),
+                await _load(db, Organization, ids["org_id"]))
+
+    out = _run(go())
+    assert out["success"] is False
+    assert ids["original"] in out["error_message"] and ids["namesake"] in out["error_message"]
