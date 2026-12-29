@@ -261,7 +261,7 @@ async def _send_scheduled(cast, subscribers, artifacts=1):
 
     await notification_service.send_scheduled_prompt_results(
         report_id=cast["report_id"], report_title="Accounts", subscribers=subscribers,
-        report_url=f"http://localhost:3000/reports/{cast['report_id']}",
+        report_url=f"http://localhost:3000/sessions/{cast['report_id']}",
         exec_summary={"iterations": 1, "queries": 1, "artifacts": artifacts,
                       "last_content": SUMMARY},
         locale="en",

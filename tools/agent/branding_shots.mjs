@@ -50,7 +50,7 @@ const PAGES = [
   { name: 'settings-members', path: '/settings/members', ready: 'aside#separator-sidebar', adminOnly: true },
   { name: 'settings-branding', path: '/settings/branding', ready: '[data-testid="branding-page"]', adminOnly: true, optional: true },
 ];
-if (reportId) PAGES.push({ name: 'report', path: `/reports/${reportId}`, ready: '[contenteditable="true"]' });
+if (reportId) PAGES.push({ name: 'report', path: `/sessions/${reportId}`, ready: '[contenteditable="true"]' });
 
 mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || '/opt/pw-browsers/chromium' });

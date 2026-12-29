@@ -53,7 +53,7 @@ const PAGES = [
   ['settings-ai', '/settings/ai_settings', 'aside#separator-sidebar'],
   ['settings-branding', '/settings/branding', '[data-testid="branding-page"] form'],
 ];
-if (reportId) PAGES.push(['report', `/reports/${reportId}`, '[contenteditable="true"]']);
+if (reportId) PAGES.push(['report', `/sessions/${reportId}`, '[contenteditable="true"]']);
 const only = opt('only', '').split(',').filter(Boolean);
 
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || '/opt/pw-browsers/chromium' });
