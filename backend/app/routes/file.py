@@ -48,7 +48,7 @@ async def upload_file(request: Request, file: UploadFile = File(...), report_id:
             )
         )).scalar_one_or_none()
         if not file_access.user_owns_report(current_user, target):
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
     # Attaching to an agent's library needs manage on that agent — the same
     # gate as POST /data_sources/{id}/files.
     if data_source_id:
@@ -165,7 +165,7 @@ async def _authorize_upload_link(db: AsyncSession, file_id: str, claims: dict) -
         )
     )).scalar_one_or_none()
     if not file_access.user_owns_report(user, report) or report.status == "archived":
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
     if await db.scalar(select(FileModel.id).where(FileModel.id == file_id)):
         raise HTTPException(status_code=409, detail="This upload link was already used.")
     return user, organization
@@ -288,7 +288,7 @@ async def attach_file(
             )
         )).scalar_one_or_none()
         if not file_access.user_owns_report(current_user, target):
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
     # Path 1 — an existing file the user owns.
     if body.file_id:

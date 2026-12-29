@@ -137,7 +137,7 @@ async def browser_policy(ctx, artifact_id=None):
 async def require_browser_access(ctx, artifact_id=None):
     policy = await browser_policy(ctx, artifact_id)
     if not policy.allow_data or not (policy.artifact_preview if artifact_id else policy.connector):
-        raise PermissionError("Browser access is restricted by the current organization policy or report access")
+        raise PermissionError("Browser access is restricted by the current organization policy or session access")
     return policy
 
 

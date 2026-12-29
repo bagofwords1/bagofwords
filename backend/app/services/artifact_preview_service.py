@@ -82,7 +82,7 @@ class ArtifactPreviewService:
         )
         artifact = await self._get(f"/api/artifacts/{artifact_id}")
         if str(artifact.get("report_id")) != self.report_id or artifact.get("mode") != "page":
-            raise PermissionError("Preview requires a page artifact in the current report")
+            raise PermissionError("Preview requires a page artifact in the current session")
         if str(artifact.get("organization_id")) != self.org_id:
             raise PermissionError("Artifact is outside the current organization")
         self.artifact = artifact

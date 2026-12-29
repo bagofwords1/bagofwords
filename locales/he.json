@@ -1065,7 +1065,7 @@
       },
       "delivery_skipped": {
         "title": "חלק מהנמענים לא קיבלו את \"{report}\"",
-        "body": "{count} נמענים לא קיבלו את השיחה הזו כי היא מכילה נתונים אישיים לכל צופה: {recipients}"
+        "body": "{count} נמענים לא קיבלו את הדוח הזה כי הוא מכיל נתונים אישיים לכל צופה: {recipients}"
       },
       "access_request": {
         "title": "{actor} ביקש לצפות ב{dashboard}",

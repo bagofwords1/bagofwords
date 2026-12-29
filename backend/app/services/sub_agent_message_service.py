@@ -47,7 +47,7 @@ class SubAgentMessageService:
             SubAgentRun.organization_id == organization_id,
         ))).scalar_one_or_none()
         if child is None:
-            raise ValueError('No such sub-agent in this conversation.')
+            raise ValueError('No such sub-agent in this session.')
         # Serialize send retries/caps and wake coalescing across workers, on
         # SQLite as well as Postgres. Lock order: report → wave → child.
         await lock_report(db, report_id)

@@ -320,7 +320,7 @@ class FileService:
                 )
                 report = (await db.execute(stmt)).scalar_one_or_none()
                 if not report:
-                    raise HTTPException(status_code=404, detail="Report not found")
+                    raise HTTPException(status_code=404, detail="Session not found")
                 report.files.append(file)
                 await db.commit()
                 await db.refresh(file)
@@ -331,7 +331,7 @@ class FileService:
         result = await db.execute(stmt)
         report = result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Only the association is looked up: whether some file with this id
         # exists elsewhere (another report/org) must not change the answer.
@@ -490,7 +490,7 @@ class FileService:
         # the conversation's sharing. 404 rather than 403 so private report
         # ids don't leak.
         if not report or not await user_can_view_report(db, current_user, organization, report):
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Query files with completion_id from the association table
         stmt = (
@@ -726,7 +726,7 @@ class FileService:
         report_result = await db.execute(report_stmt)
         report = report_result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail=f"Report not found: {report_id}")
+            raise HTTPException(status_code=404, detail=f"Session not found: {report_id}")
 
         file_stmt = select(File).where(File.id == file_id)
         file_result = await db.execute(file_stmt)

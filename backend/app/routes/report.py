@@ -421,7 +421,7 @@ async def get_artifact_chat_agents(
         .where(Report.id == report_id)
     )).unique().scalar_one_or_none()
     if not report:
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
 
     agent_ids = await artifact_chat_service.candidate_agent_ids(db, report)
     by_id = {str(ds.id): ds for ds in (report.data_sources or [])}
@@ -532,7 +532,7 @@ async def notify_report(
     result = await db.execute(select(Report).filter(Report.id == report_id))
     report = result.scalar_one_or_none()
     if not report:
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
 
     if payload.type == NotificationType.SHARE_DASHBOARD:
         # Phase 9: a conversation with a dashboard sends the dashboard's email
@@ -550,7 +550,7 @@ async def notify_report(
 
     # Guard: schedule notifications only for published reports
     if payload.type == NotificationType.SCHEDULE_REPORT and report.status != "published":
-        raise HTTPException(status_code=400, detail="Schedule notifications are only available for published reports")
+        raise HTTPException(status_code=400, detail="Schedule notifications are only available for published sessions")
 
     # Guard: share_url required for share types
     if payload.type in (NotificationType.SHARE_DASHBOARD, NotificationType.SHARE_CONVERSATION) and not payload.share_url:
@@ -956,7 +956,7 @@ async def export_public_report_pdf(
     if not pdf_path or not os.path.isfile(pdf_path):
         raise HTTPException(
             status_code=409,
-            detail="PDF export is not available for this report",
+            detail="PDF export is not available for this session",
         )
 
     # Defense-in-depth: generate_for_report builds this path from the DB
@@ -969,7 +969,7 @@ async def export_public_report_pdf(
     if not safe_pdf.is_relative_to(uploads_root) or not safe_pdf.is_file():
         raise HTTPException(
             status_code=409,
-            detail="PDF export is not available for this report",
+            detail="PDF export is not available for this session",
         )
 
     from fastapi.responses import FileResponse
@@ -1022,7 +1022,7 @@ async def export_public_report_pptx(
         if not decks:
             raise HTTPException(
                 status_code=409,
-                detail="PowerPoint export is not available for this report",
+                detail="PowerPoint export is not available for this session",
             )
         # get_public_artifacts returns newest first.
         chosen_id = str(decks[0].id)
@@ -1113,7 +1113,7 @@ async def export_public_report_pptx(
     if safe_pptx is None or not await storage.aensure_local(safe_pptx):
         raise HTTPException(
             status_code=409,
-            detail="PowerPoint export is not available for this report",
+            detail="PowerPoint export is not available for this session",
         )
 
     return FileResponse(
@@ -1169,7 +1169,7 @@ async def export_public_report_html(
         if not dashboards:
             raise HTTPException(
                 status_code=409,
-                detail="HTML export is not available for this report",
+                detail="HTML export is not available for this session",
             )
         # get_public_artifacts returns newest first.
         chosen_id = str(dashboards[0].id)

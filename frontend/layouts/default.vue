@@ -51,7 +51,7 @@
     <button @click="router.push('/')" class="flex items-center gap-2 min-w-0">
       <img :src="workspaceIconUrl || '/assets/logo-128.png'" alt="BOW" class="max-h-6 max-w-[84px] object-contain" />
     </button>
-    <button @click="createNewReport" class="flex items-center justify-center w-9 h-9 -me-1 rounded-md text-blue-500 hover:bg-gray-100 dark:hover:bg-gray-800/70" aria-label="New report">
+    <button @click="createNewReport" class="flex items-center justify-center w-9 h-9 -me-1 rounded-md text-blue-500 hover:bg-gray-100 dark:hover:bg-gray-800/70" aria-label="New session">
       <UIcon name="heroicons-plus-circle" class="w-6 h-6" />
     </button>
   </div>

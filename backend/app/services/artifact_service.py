@@ -358,7 +358,7 @@ class ArtifactService:
         if running.first() is not None:
             raise HTTPException(
                 status_code=409,
-                detail="An analysis is currently running on this report — try again when it finishes",
+                detail="An analysis is currently running on this session — try again when it finishes",
             )
 
         viz_ids = extract_viz_placeholders(markdown)

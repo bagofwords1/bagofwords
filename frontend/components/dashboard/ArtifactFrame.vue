@@ -2834,7 +2834,7 @@ function exportDocMarkdown() {
 
 // Generate dashboard prompt - dispatches event to update and submit prompt box
 function generateDashboardPrompt() {
-  const prompt = `Create a dashboard covering the data and visualizations created in this report. Design it with a clean, modern layout and narrative that presents the insights effectively.`;
+  const prompt = `Create a dashboard covering the data and visualizations created in this session. Design it with a clean, modern layout and narrative that presents the insights effectively.`;
 
   // Dispatch custom event to update and auto-submit the prompt box
   window.dispatchEvent(new CustomEvent('prompt:prefill', {

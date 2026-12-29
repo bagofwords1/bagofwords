@@ -2864,9 +2864,9 @@ const startReportWithStarter = async (agentId: string, cs: any, idx: number) => 
   const prompt = starterPrompt(cs); if (!prompt) return
   startingReport.value = true; startingStarterIdx.value = idx
   try {
-    const { data, error } = await useMyFetch<any>('/reports', { method: 'POST', body: { title: 'untitled report', files: [], new_message: prompt, data_sources: agentId ? [agentId] : [] } })
+    const { data, error } = await useMyFetch<any>('/reports', { method: 'POST', body: { title: 'untitled session', files: [], new_message: prompt, data_sources: agentId ? [agentId] : [] } })
     const rid = (data.value as any)?.id
-    if (error.value || !rid) throw new Error('Failed to create report')
+    if (error.value || !rid) throw new Error('Failed to create session')
     await navigateTo({ path: `/reports/${rid}`, query: { new_message: prompt } })
   } catch (e: any) { toast.add({ title: t('agentsPage.toastError'), description: e?.message, color: 'red' }) } finally { startingReport.value = false; startingStarterIdx.value = null }
 }

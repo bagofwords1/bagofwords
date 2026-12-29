@@ -651,7 +651,7 @@ const openNewTask = async () => {
         data_sources: dataSourceIds,
       }),
     })
-    if ((response as any).error?.value) throw new Error('Report creation failed')
+    if ((response as any).error?.value) throw new Error('Session creation failed')
     const data = ((response as any).data?.value) as any
     editingTask.value = null
     editingSharedDef.value = null

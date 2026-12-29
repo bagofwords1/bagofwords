@@ -746,7 +746,7 @@ class BowSourceService:
         source_reports = (await db.execute(diagnosis_service._from(select(AE.report_id))
             .where(*base, AE.report_id.isnot(None)).distinct().limit(MAX_ROWS + 1))).scalars().all()
         if len(source_reports) > MAX_ROWS:
-            raise ValueError("Query spans too many reports; narrow the time window")
+            raise ValueError("Query spans too many sessions; narrow the time window")
         fields = dict(RUN_FIELDS if q.dataset == "runs" else TOOL_FIELDS)
         if "output_preview" in fields and not ctx.decision_detail:
             # An organization's own checks: the summary quotes the questions.

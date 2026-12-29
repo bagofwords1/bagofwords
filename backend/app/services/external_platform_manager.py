@@ -975,7 +975,7 @@ class ExternalPlatformManager:
                 report_link = f"{report.title} ({report_url})"
             await adapter.send_dm_in_thread(
                 user_mapping.external_user_id,
-                f"> I've started a new conversation report for you: {report_link}",
+                f"> I've started a new session for you: {report_link}",
                 thread_ts,
                 channel_id=channel_id,
             )
@@ -1117,7 +1117,7 @@ class ExternalPlatformManager:
 
                 await adapter.send_dm_in_thread(
                     user_mapping.external_user_id,
-                    f"> I've started a new conversation report for you: {report_link}",
+                    f"> I've started a new session for you: {report_link}",
                     thread_ts,
                     channel_id=response_channel
                 )

@@ -819,7 +819,7 @@ const fetchReports = async (page: number = 1, filter: 'my' | 'shared' | 'publish
 
             fetchActivity(reports.value.map((r: any) => r.id))
         } else {
-            throw new Error('Could not fetch reports')
+            throw new Error('Could not fetch sessions')
         }
     } catch (error) {
         console.error('Error fetching reports:', error)
@@ -943,7 +943,7 @@ async function deleteReport(reportId: string) {
                 color: 'green',
             })
         } else {
-            throw new Error('Failed to archive report')
+            throw new Error('Failed to archive session')
         }
     } catch (error: any) {
         console.error('Error archiving report', error)
@@ -971,14 +971,14 @@ const createNewReport = async () => {
         const response: any = await useMyFetch('/reports', {
             method: 'POST',
             body: JSON.stringify({
-                title: 'untitled report',
+                title: 'untitled session',
                 files: [],
                 data_sources: dataSourceIds,
             }),
         })
 
         if (response?.error?.value) {
-            throw new Error('Report creation failed')
+            throw new Error('Session creation failed')
         }
 
         const data: any = response?.data?.value

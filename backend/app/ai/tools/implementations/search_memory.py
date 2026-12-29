@@ -86,7 +86,7 @@ class SearchMemoryTool(Tool):
                             Report.id.in_(list(report_ids)), Report.organization_id == str(org.id)
                         )
                     )
-                    titles = {str(r[0]): (r[1] or "Untitled report") for r in rows.all()}
+                    titles = {str(r[0]): (r[1] or "Untitled session") for r in rows.all()}
                 results = []
                 for e in entries:
                     ev = e.evidence if isinstance(e.evidence, dict) else {}

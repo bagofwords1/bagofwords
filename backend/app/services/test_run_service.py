@@ -642,7 +642,7 @@ class TestRunService:
 
         report = await db.get(Report, str(result.report_id))
         if not report:
-            raise HTTPException(status_code=404, detail="Report for result not found")
+            raise HTTPException(status_code=404, detail="Session for result not found")
 
         from app.ai.context.builders.message_context_builder import MessageContextBuilder
         # Ensure org.settings is loaded so the builder can read

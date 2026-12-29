@@ -352,9 +352,9 @@ class ForkService:
         )
         original = result.unique().scalar_one_or_none()
         if not original:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         if organization is not None and str(original.organization_id) != str(organization.id):
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Must be published, have conversation sharing enabled, or live in a
         # project the forking user can view — project collaborators are
@@ -373,11 +373,11 @@ class ForkService:
                 proj = prow.scalar_one_or_none()
                 project_fork_ok = proj is not None and await project_service.user_can_view_project(db, user, proj)
             if not project_fork_ok:
-                raise HTTPException(status_code=403, detail="Report is not available for forking")
+                raise HTTPException(status_code=403, detail="Session is not available for forking")
 
         from app.services.folder_service import can_read_folder_output, record_output_scope
         if not await can_read_folder_output(db, original, user):
-            raise HTTPException(403, detail="Report unavailable")
+            raise HTTPException(403, detail="Session unavailable")
         # Check eligibility
         eligibility = await self.check_eligibility(db, original, user)
         if not eligibility.can_fork:

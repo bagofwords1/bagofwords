@@ -125,9 +125,9 @@ class ScheduledPromptService:
         from app.core.permission_resolver import resolve_permissions
 
         if report is None or str(report.organization_id) != str(organization.id):
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         if str(report.user_id) != str(current_user.id):
-            raise HTTPException(status_code=403, detail="Only the report owner can manage its scheduled tasks")
+            raise HTTPException(status_code=403, detail="Only the session owner can manage its scheduled tasks")
         resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
         if not resolved.has_org_permission("update_reports"):
             raise HTTPException(
@@ -172,7 +172,7 @@ class ScheduledPromptService:
         result = await db.execute(select(Report).filter(Report.id == report_id))
         report = result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         await self.ensure_can_manage(db, report, current_user, organization)
 
         subscribers = [s.model_dump() for s in data.notification_subscribers] if data.notification_subscribers else None

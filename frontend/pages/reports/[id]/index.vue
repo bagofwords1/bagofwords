@@ -919,7 +919,7 @@
 			<div class="text-xs text-ink-muted flex items-center">
 				<span class="text-xs">
 					<span class="font-medium bg-yellow-100 dark:bg-yellow-500/15 text-yellow-800 dark:text-yellow-300 px-2 py-1 rounded-md">Note
-						This report is a report generated from a test run
+						This session was generated from a test run
 					</span>
 					</span>
 				</div>
@@ -928,7 +928,7 @@
 			<div class="text-xs flex items-center">
 				<span class="font-medium bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 px-3 py-2 rounded-md flex items-center gap-2">
 					<img src="/icons/mcp.png" class="h-4 w-4" />
-					<span>This session was created via MCP. The conversation reflects tool calls made by an external AI assistant. You can view the generated data and visualizations above.</span>
+					<span>This session was created via MCP. It reflects tool calls made by an external AI assistant. You can view the generated data and visualizations above.</span>
 				</span>
 			</div>
 		</div>
@@ -2540,7 +2540,7 @@ const forkThisReport = async () => {
 }
 // Browser tab / shortcut name — otherwise it falls back to the report UUID in
 // the URL. Falls back to a friendly default while the report loads.
-useHead(() => ({ title: report.value?.title || 'Report' }))
+useHead(() => ({ title: report.value?.title || 'Session' }))
 
 // Report summary (queries + instructions independent of message pagination)
 const summaryQueries = ref<any[]>([])

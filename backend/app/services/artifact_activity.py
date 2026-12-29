@@ -455,7 +455,7 @@ async def read(db, *, report_id: str, artifact_id: Optional[str] = None, since_m
     if event_id:
         e = await db.get(ArtifactActivityEvent, str(event_id))
         if e is None or str(e.report_id) != str(report_id) or e.shown_in_completion_id == WITHHELD:
-            return {"events": [], "error": "Event not found in this report"}
+            return {"events": [], "error": "Event not found in this session"}
         event = {"id": e.id, "line": line(e), "kind": e.kind, "op": e.op, "status": e.status,
                  "error_code": e.error_code, "duration_ms": e.duration_ms, "source": e.source,
                  "artifact_id": e.artifact_id, "artifact_version": e.artifact_version,

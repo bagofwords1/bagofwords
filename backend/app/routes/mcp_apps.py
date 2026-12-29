@@ -105,7 +105,7 @@ def _require_owner(report, user: User) -> None:
     if str(getattr(report, "user_id", "")) != str(user.id):
         raise HTTPException(
             status_code=403,
-            detail="Only the person who ran this conversation can use its apps' actions",
+            detail="Only the person who ran this session can use its apps' actions",
         )
 
 

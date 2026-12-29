@@ -390,7 +390,7 @@ class OrganizationSettingsService:
                                 and not has_feature(RETENTION_LICENSE_FEATURE)):
                             raise HTTPException(
                                 status_code=402,
-                                detail="Report and dashboard retention require an enterprise license."
+                                detail="Session and dashboard retention require an enterprise license."
                             )
                     # Rate limits (prompts per user, webhook deliveries per
                     # org): a whole number >= 0; empty or 0 = no limit.
@@ -569,7 +569,7 @@ class OrganizationSettingsService:
                         if not isinstance(new_value, bool):
                             raise HTTPException(
                                 status_code=400,
-                                detail="Announce new report must be a boolean."
+                                detail="Announce new session must be a boolean."
                             )
                         # Normalize so a {'value': b} payload is stored as the bare bool.
                         value_update = new_value
@@ -648,7 +648,7 @@ class OrganizationSettingsService:
                         await db.rollback()
                         raise HTTPException(
                             status_code=503,
-                            detail="Earlier conversations could not be made private, so the setting was not saved. Try again.",
+                            detail="Earlier sessions could not be made private, so the setting was not saved. Try again.",
                         )
                 await db.commit()
                 await db.refresh(settings)

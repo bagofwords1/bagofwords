@@ -3,11 +3,11 @@
     <!-- Main Header -->
     <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-document-text" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
-      <template v-if="status === 'running'">Reading report…</template>
+      <template v-if="status === 'running'">Reading session…</template>
       <template v-else-if="status === 'success' && found">{{ successLabel }}</template>
-      <template v-else-if="status === 'success' && !found">Report not found</template>
-      <template v-else-if="status === 'error'">Failed to read report</template>
-      <template v-else>Read report</template></template>
+      <template v-else-if="status === 'success' && !found">Session not found</template>
+      <template v-else-if="status === 'error'">Failed to read session</template>
+      <template v-else>Read session</template></template>
     </ToolCallHeader>
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted"><span v-if="reportMode && reportMode !== 'chat' && status === 'success' && found" class="ms-2 px-1.5 py-0.5 rounded text-chat-3 font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">{{ reportMode }}</span><span v-if="anyTruncated" class="ms-2 text-chat-3 text-yellow-600">{{ t('tools.readFile.truncated') }}</span><span v-if="windowLabel" class="ms-2 text-chat-3 px-1 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">{{ windowLabel }}</span></div>
@@ -37,7 +37,7 @@
 
         <!-- Conversation -->
         <div v-if="conversation.length">
-          <div class="text-chat-3 font-medium text-gray-500 dark:text-gray-400 mb-0.5">Conversation</div>
+          <div class="text-chat-3 font-medium text-gray-500 dark:text-gray-400 mb-0.5">Messages</div>
           <ul class="space-y-1">
             <li v-for="(m, i) in conversation" :key="m.index ?? i" class="leading-snug">
               <span v-if="m.index != null" class="text-chat-3 text-ink-muted me-1 tabular-nums" dir="ltr">#{{ m.index }}</span>

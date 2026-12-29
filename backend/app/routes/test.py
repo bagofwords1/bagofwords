@@ -770,7 +770,7 @@ async def create_run_batch(payload: TestRunBatchCreate, db: AsyncSession = Depen
             )
         )).scalar_one_or_none()
         if origin_report is None:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
     origin_report_id = str(origin_report.id) if origin_report is not None else None
     run, _results = await run_service.create_and_execute_background(
         db, organization, current_user,

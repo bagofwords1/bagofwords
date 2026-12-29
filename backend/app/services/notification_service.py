@@ -111,7 +111,7 @@ class NotificationService:
             async with async_session_maker() as policy_db:
                 if await delivery_has_company_policy(policy_db, report_id, organization_id):
                     skipped = [ChannelResult(channel=c.value, status="skipped", recipients=recipients,
-                                             error="Stored report delivery unavailable") for c in channels]
+                                             error="Stored session delivery unavailable") for c in channels]
                     return NotifyResponse(dispatched=[], errors=skipped, skipped=skipped)
 
         context = {

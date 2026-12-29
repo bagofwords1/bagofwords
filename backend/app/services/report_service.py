@@ -374,7 +374,7 @@ class ReportService:
         result = await db.execute(select(Report).filter(Report.id == report_id))
         report = result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         if share_type == 'artifact':
             # Phase 9: a conversation with a dashboard shares the dashboard.
@@ -879,7 +879,7 @@ class ReportService:
         )
         report = result.unique().scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         from app.services.bow_source_access import assert_read
         await assert_read(db, report.bow_source_access, current_user)
@@ -1343,7 +1343,7 @@ class ReportService:
         report = result.scalar_one_or_none()
 
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         
         from app.services import conversation_dashboard
         dashboard = await conversation_dashboard.require(db, report) \
@@ -1591,7 +1591,7 @@ class ReportService:
         )
         report = result.unique().scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         return report
 
     async def _artifact_query_ids(
@@ -1876,11 +1876,11 @@ class ReportService:
             f"({steps_succeeded}/{steps_total} steps succeeded, {steps_failed} failed)"
         )
         if steps_total == 0:
-            message = "No report steps to rerun"
+            message = "No session steps to rerun"
         elif steps_failed == 0:
-            message = f"Reran {steps_succeeded} report step{'s' if steps_succeeded != 1 else ''}"
+            message = f"Reran {steps_succeeded} session step{'s' if steps_succeeded != 1 else ''}"
         else:
-            message = f"Reran {steps_succeeded}/{steps_total} report steps ({steps_failed} failed)"
+            message = f"Reran {steps_succeeded}/{steps_total} session steps ({steps_failed} failed)"
         return {
             "message": message,
             "steps_total": steps_total,
@@ -1982,7 +1982,7 @@ class ReportService:
                     raise HTTPException(status_code=403, detail="Running on behalf of the creator requires organization membership")
             credential_user = await db.get(User, str(report.user_id))
             if not credential_user:
-                raise HTTPException(status_code=404, detail="Report owner not found")
+                raise HTTPException(status_code=404, detail="Session owner not found")
         else:
             credential_user = current_user
         return identity, credential_user
@@ -2084,7 +2084,7 @@ class ReportService:
 
         report = await self._load_report_for_rerun(db, report_id)
         if str(current_user.id) != str(report.user_id):
-            raise HTTPException(status_code=403, detail="Only the conversation's owner refreshes its shared rows")
+            raise HTTPException(status_code=403, detail="Only the session's owner refreshes its shared rows")
         ds_service = DataSourceService()
         db_clients: dict = {}
         for data_source in await resolve_run_agents(db, organization, current_user, report):
@@ -2105,7 +2105,7 @@ class ReportService:
         report = await self._load_report_for_rerun(db, report_id)
         await self._check_visibility(db, report, 'artifact_visibility', current_user)
         if str(current_user.id) == str(report.user_id):
-            raise HTTPException(status_code=400, detail="Report owners refresh via the report rerun endpoint")
+            raise HTTPException(status_code=400, detail="Session owners refresh via the session rerun endpoint")
         setup = await self.viewer_run_setup(db, report, current_user)
         row = await self.widget_service.step_service.run_step_to_user_result(
             db, step_id, run_user=current_user, credential_user=setup["credential_user"],
@@ -2166,7 +2166,7 @@ class ReportService:
             # The owner's refresh updates the shared snapshot via
             # POST /reports/{id}/rerun; keeping the two paths separate avoids
             # an owner accidentally producing a private copy of their own data.
-            raise HTTPException(status_code=400, detail="Report owners refresh via the report rerun endpoint")
+            raise HTTPException(status_code=400, detail="Session owners refresh via the session rerun endpoint")
 
         setup = await self.viewer_run_setup(db, report, current_user, admitted_editor=admitted_editor)
         identity, credential_user = setup["identity"], setup["credential_user"]
@@ -2238,11 +2238,11 @@ class ReportService:
             f"({steps_succeeded}/{steps_total} steps succeeded, {steps_failed} failed)"
         )
         if steps_total == 0:
-            message = "No report steps to run"
+            message = "No session steps to run"
         elif steps_failed == 0:
-            message = f"Ran {steps_succeeded} report step{'s' if steps_succeeded != 1 else ''}"
+            message = f"Ran {steps_succeeded} session step{'s' if steps_succeeded != 1 else ''}"
         else:
-            message = f"Ran {steps_succeeded}/{steps_total} report steps ({steps_failed} failed)"
+            message = f"Ran {steps_succeeded}/{steps_total} session steps ({steps_failed} failed)"
         return {
             "message": message,
             "steps_total": steps_total,
@@ -2294,7 +2294,7 @@ class ReportService:
         result = await db.execute(select(Report).filter(Report.id == report_id).filter(Report.report_type == 'regular'))
         report = result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Its published dashboards stay live, the others go with it (phase 7).
         from app.services.dashboard_lifecycle import settle_dashboards
@@ -2326,7 +2326,7 @@ class ReportService:
         report = result.scalar_one_or_none()
 
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         from app.services import conversation_dashboard
         dashboard = await conversation_dashboard.require(db, report)
@@ -2413,7 +2413,7 @@ class ReportService:
         )
         report = result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Look up any existing star row, including soft-deleted ones, so we
         # reuse it rather than violating the (report_id, user_id) uniqueness.
@@ -2467,7 +2467,7 @@ class ReportService:
             )
         )
         if result.scalar_one_or_none() is None:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         now = datetime.utcnow()
         # Plain strings only past this point: rollback() expires every ORM
@@ -2777,13 +2777,13 @@ class ReportService:
         )
         report = result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Check artifact visibility (replaces old status == 'published' check)
         await self._check_visibility(db, report, 'artifact_visibility', user)
         from app.services.viewer_data_policy import report_has_company_policy
         if await report_has_company_policy(db, report.id, report.organization_id):
-            raise HTTPException(status_code=404, detail="Stored report unavailable")
+            raise HTTPException(status_code=404, detail="Stored session unavailable")
         
         schema = ReportSchema.from_orm(report)
         # Enrich fork lineage
@@ -2823,7 +2823,7 @@ class ReportService:
         await self._check_visibility(db, report, 'artifact_visibility', user)
         from app.services.viewer_data_policy import report_has_company_policy
         if await report_has_company_policy(db, report.id, report.organization_id):
-            raise HTTPException(status_code=404, detail="Stored report unavailable")
+            raise HTTPException(status_code=404, detail="Stored session unavailable")
 
         # If artifact_id provided, filter to only queries used by that artifact
         query_ids_filter = None
@@ -2888,7 +2888,7 @@ class ReportService:
         await self._check_visibility(db, report, 'artifact_visibility', user)
         from app.services.viewer_data_policy import report_has_company_policy
         if await report_has_company_policy(db, report.id, report.organization_id):
-            raise HTTPException(status_code=404, detail="Stored report unavailable")
+            raise HTTPException(status_code=404, detail="Stored session unavailable")
 
         # Fetch query and verify it belongs to this report
         query_result = await db.execute(
@@ -3038,7 +3038,7 @@ class ReportService:
         await self._check_visibility(db, report, 'artifact_visibility', user)
         from app.services.viewer_data_policy import report_has_company_policy
         if await report_has_company_policy(db, report.id, report.organization_id):
-            raise HTTPException(status_code=404, detail="Stored report unavailable")
+            raise HTTPException(status_code=404, detail="Stored session unavailable")
 
         # Fetch artifacts for this report
         from app.models.artifact import ArtifactVersion
@@ -3065,7 +3065,7 @@ class ReportService:
         await self._check_visibility(db, report, 'artifact_visibility', user)
         from app.services.viewer_data_policy import report_has_company_policy
         if await report_has_company_policy(db, report.id, report.organization_id):
-            raise HTTPException(status_code=404, detail="Stored report unavailable")
+            raise HTTPException(status_code=404, detail="Stored session unavailable")
 
         # Fetch the artifact and verify it belongs to this report
         from app.models.artifact import ArtifactVersion
@@ -4095,7 +4095,7 @@ class ReportService:
         )
         report = result.scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Same gate as reading the page — 401/403/404 as appropriate.
         await self._check_visibility(db, report, 'artifact_visibility', user)
@@ -4269,7 +4269,7 @@ class ReportService:
         report = result.scalar_one_or_none()
         
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         from app.services import conversation_dashboard
         dashboard = await conversation_dashboard.require(db, report, schedule=True)
@@ -4382,7 +4382,7 @@ class ReportService:
         report = result.scalar_one_or_none()
         
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
         
         # Toggle the enabled state
         new_enabled = not report.conversation_share_enabled
@@ -4458,13 +4458,13 @@ class ReportService:
         report = result.scalar_one_or_none()
 
         if not report:
-            raise HTTPException(status_code=404, detail="Conversation not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Check conversation visibility
         await self._check_visibility(db, report, 'conversation_visibility', user)
         from app.services.viewer_data_policy import report_has_company_policy, report_reads_access_rules
         if await report_has_company_policy(db, report.id, report.organization_id):
-            raise HTTPException(status_code=404, detail="Stored report unavailable")
+            raise HTTPException(status_code=404, detail="Stored session unavailable")
         if (user is None or str(user.id) != str(report.user_id)) and await report_reads_access_rules(db, report.id):
             raise HTTPException(status_code=403, detail=ACCESS_RULES_SHARE_DETAIL)
 

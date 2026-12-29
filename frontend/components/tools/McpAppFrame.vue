@@ -288,7 +288,7 @@ async function handleRequest(msg: JsonRpcMessage) {
       return respond(id, {})
     }
     case 'ui/message': {
-      if (!canInteract || !host) return fail(id, -32000, 'This conversation does not accept messages from apps here.')
+      if (!canInteract || !host) return fail(id, -32000, 'This session does not accept messages from apps here.')
       const text = messageText(params)
       if (!text) return fail(id, -32602, 'Only text messages are supported.')
       if (!await host.sendMessage(text)) return fail(id, -32000, 'The assistant is busy; try again when it has finished.')

@@ -9,7 +9,7 @@
       <img
         v-if="thumbnailUrl && !imageError"
         :src="thumbnailUrl"
-        :alt="report.title || 'Report preview'"
+        :alt="report.title || 'Session preview'"
         class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
         @error="onImageError"
       />

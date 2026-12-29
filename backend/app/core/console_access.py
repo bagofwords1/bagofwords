@@ -316,7 +316,7 @@ async def training_history_scope(db, organization, user):
 
 async def _resolve_console_access(db: AsyncSession, organization: Organization, user: User, *, projected_trace=False, training_history=False):
     if not projected_trace and getattr(organization, "withhold_unverified_company_content", False) is True:
-        raise HTTPException(status_code=403, detail="Stored report monitoring unavailable")
+        raise HTTPException(status_code=403, detail="Stored session monitoring unavailable")
     if not user.is_verified and settings.bow_config.features.verify_emails:
         raise HTTPException(status_code=403, detail="User is not verified")
     await assert_principal_belongs_to_org(db, user, organization.id)

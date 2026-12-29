@@ -29,7 +29,7 @@ async def read_rows(db, org, user, report, step_id, agents):
         )
     )
     if not step or report.organization_id != org.id:
-        raise HTTPException(404, "Choose a current successful Step from this report")
+        raise HTTPException(404, "Choose a current successful Step from this session")
     sources = await step_run_data_source_ids(db, report.id, step.code)
     if sources is None or not set(sources).issubset(agents):
         raise HTTPException(403, "Include every source used by this Step")

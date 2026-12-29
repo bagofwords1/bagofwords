@@ -53,7 +53,7 @@ class ArtifactChatService:
             raise HTTPException(status_code=401, detail="Authentication required")
 
         if not getattr(report, 'artifact_chat_enabled', False):
-            raise HTTPException(status_code=403, detail="Chat is not enabled on this report")
+            raise HTTPException(status_code=403, detail="Chat is not enabled on this session")
 
         from app.core.workspace_access import has_workspace_access
         if not await self._is_org_member(db, user, report.organization_id) \
@@ -193,7 +193,7 @@ class ArtifactChatService:
 
         if chat_report is None:
             chat_report = Report(
-                title=f"Chat: {source.title or 'Untitled report'}",
+                title=f"Chat: {source.title or 'Untitled session'}",
                 slug=f"artifact-chat-{uuid.uuid4().hex[:12]}",
                 status='draft',
                 report_type='artifact_chat',

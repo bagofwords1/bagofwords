@@ -12,4 +12,4 @@ async def require_stored_company_content(
     db: AsyncSession = Depends(get_async_db),
 ):
     if await org_has_company_policy(db, organization.id):
-        raise HTTPException(status_code=404, detail="Stored report unavailable")
+        raise HTTPException(status_code=404, detail="Stored session unavailable")

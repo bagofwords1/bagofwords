@@ -3,7 +3,7 @@
     <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-book-open" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="status === 'running'">Attaching {{ requestedCount }} file{{ requestedCount === 1 ? '' : 's' }}…</template>
-      <template v-else>Attached {{ attachedCount }} file{{ attachedCount === 1 ? '' : 's' }} to the report</template></template>
+      <template v-else>Attached {{ attachedCount }} file{{ attachedCount === 1 ? '' : 's' }} to the session</template></template>
     </ToolCallHeader>
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">

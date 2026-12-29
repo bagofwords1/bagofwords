@@ -87,7 +87,7 @@
                 <!-- Pane A: whole conversation, rendered like the chat -->
                 <div :class="['w-full md:w-[40%] flex-shrink-0 md:border-e border-gray-200 dark:border-gray-800 flex-col min-h-0 md:flex', mobilePane === 'chat' ? 'flex' : 'hidden']">
                     <div class="hidden md:flex px-4 py-2.5 border-b border-gray-200 dark:border-gray-800 text-2xs uppercase tracking-wide text-gray-500 dark:text-gray-400 items-center justify-between">
-                        <span>Conversation</span>
+                        <span>Session</span>
                         <span v-if="conversation" class="text-ink-muted normal-case tracking-normal">{{ conversation.total_turns }}</span>
                     </div>
                     <div v-if="isConvLoading" class="flex-1 flex items-center justify-center">

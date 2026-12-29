@@ -253,7 +253,7 @@ class InboxService:
         sender = getattr(actor_user, "name", None) or getattr(actor_user, "email", None) or "Someone"
         rtitle = getattr(report, "title", None) or "Untitled"
         if is_conv:
-            title = f"{sender} shared a conversation with you"
+            title = f"{sender} shared a session with you"
             body = f'{sender} shared "{rtitle}" with you.'
         else:
             title = f"{sender} shared a dashboard with you"

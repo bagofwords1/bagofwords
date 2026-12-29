@@ -1874,13 +1874,13 @@ class ConsoleService:
         report = report_result.scalar_one_or_none()
         
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # This endpoint returns the whole conversation in one piece, steps and
         # their rows included, so it cannot withhold part of it.
         from app.services import private_content
         if await private_content.report_has_hidden(db, report_id, viewer_id):
-            raise HTTPException(status_code=403, detail="This conversation used a private connection")
+            raise HTTPException(status_code=403, detail="This session used a private connection")
         
         # Get user info
         user = None
@@ -2524,7 +2524,7 @@ class ConsoleService:
         )
         report = (await db.execute(report_q)).scalar_one_or_none()
         if not report:
-            raise HTTPException(status_code=404, detail="Report not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         # Every agent execution in the report = one assistant turn. Join the
         # system completion and its parent user completion (which holds the

@@ -72,7 +72,7 @@ class DashboardLayoutService:
     async def patch_layout_blocks(self, db: AsyncSession, report_id: str, layout_id: str, payload: DashboardLayoutBlocksPatch, current_user: User = None, organization: Organization = None) -> DashboardLayoutVersionSchema:
         layout = await self.get_layout(db, layout_id)
         if layout.report_id != report_id:
-            raise HTTPException(status_code=404, detail="Layout not found for report")
+            raise HTTPException(status_code=404, detail="Layout not found for session")
 
         def _serialize_view_overrides(vo):
             if vo is None:

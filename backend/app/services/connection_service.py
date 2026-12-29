@@ -1624,7 +1624,7 @@ class ConnectionService:
                 await db.rollback()
                 raise HTTPException(
                     status_code=503,
-                    detail="Earlier conversations on this connection could not be made private, so nothing was saved. Try again.",
+                    detail="Earlier sessions on this connection could not be made private, so nothing was saved. Try again.",
                 )
 
         try:

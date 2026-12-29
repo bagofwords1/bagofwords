@@ -350,7 +350,7 @@ const reportsGroup = computed(() => ({
   static: true,
   commands: reportItems.value.map((r: any) => ({
     id: `report-${r.id}`,
-    label: r.title || 'Untitled report',
+    label: r.title || 'Untitled session',
     icon: 'i-heroicons-document-text',
     suffix: relTime(r.created_at),
     to: `/reports/${r.id}`,
@@ -495,7 +495,7 @@ async function createReport(initialPrompt: string, mentions: any[] = []) {
     const allDsIds = Array.from(new Set([...dataSourceIds, ...promptDsIds]))
     const res: any = await useMyFetch('/reports', {
       method: 'POST',
-      body: JSON.stringify({ title: 'untitled report', files: [], ...newReportPayload(allDsIds) }),
+      body: JSON.stringify({ title: 'untitled session', files: [], ...newReportPayload(allDsIds) }),
     })
     const data: any = res?.data?.value
     if (data?.id) {

@@ -343,7 +343,7 @@ class GoogleChatAdapter(PlatformAdapter):
         """Chat's media upload rejects app-auth credentials, so files can't be
         attached directly (verified 2026-07; platform limitation).
         Point the user at the web report instead."""
-        text = f"*{title}*\n_The full file is available in the web report._"
+        text = f"*{title}*\n_The full file is available in the web app._"
         return await self.send_dm_in_thread(user_id, text, thread_ts, channel_id=channel_id)
 
     async def send_file_in_dm(self, user_id: str, file_path: str, title: str) -> bool:

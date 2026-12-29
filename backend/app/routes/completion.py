@@ -64,7 +64,7 @@ async def get_report_context_summary(
     report_res = await db.execute(select(Report).filter(Report.id == report_id))
     report = report_res.scalar_one_or_none()
     if not report or str(report.organization_id) != str(organization.id):
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
     state = await ContextCompactionService.get_state(db, report_id)
     return {
         **ContextCompactionService._state_payload(state),
@@ -97,10 +97,10 @@ async def compact_report_context(
     report_res = await db.execute(select(Report).filter(Report.id == report_id))
     report = report_res.scalar_one_or_none()
     if not report or str(report.organization_id) != str(organization.id):
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
 
     if await ContextCompactionService.is_report_busy(db, report_id):
-        raise HTTPException(status_code=409, detail="An agent run is in progress on this report; try again when it finishes.")
+        raise HTTPException(status_code=409, detail="An agent run is in progress on this session; try again when it finishes.")
 
     main_model = await completion_service.llm_service.get_default_model(db, organization, current_user)
     small_model = await completion_service.llm_service.get_default_model(db, organization, current_user, is_small=True)
@@ -149,16 +149,16 @@ async def clear_report_context(
     report_res = await db.execute(select(Report).filter(Report.id == report_id))
     report = report_res.scalar_one_or_none()
     if not report or str(report.organization_id) != str(organization.id):
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(status_code=404, detail="Session not found")
 
     if await ContextCompactionService.is_report_busy(db, report_id):
-        raise HTTPException(status_code=409, detail="An agent run is in progress on this report; try again when it finishes.")
+        raise HTTPException(status_code=409, detail="An agent run is in progress on this session; try again when it finishes.")
 
     result = await context_compaction_service.clear(db, report)
     if result.get("status") == "already_running":
-        raise HTTPException(status_code=409, detail="Context compaction is in progress on this report; try again when it finishes.")
+        raise HTTPException(status_code=409, detail="Context compaction is in progress on this session; try again when it finishes.")
     if result.get("status") == "busy":
-        raise HTTPException(status_code=409, detail="An agent run is in progress on this report; try again when it finishes.")
+        raise HTTPException(status_code=409, detail="An agent run is in progress on this session; try again when it finishes.")
     if result.get("status") == "error":
         raise HTTPException(status_code=500, detail=result.get("message", "Clear failed"))
 
