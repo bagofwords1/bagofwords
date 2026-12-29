@@ -129,21 +129,32 @@ class DescribeEntityTool(Tool):
                     return here
             return await rows_for(conditions, limit)
 
+        from app.services.entity_former_names import find_by_former_name, named
+
         # A name given exactly (id, slug, title) that fits several entities is
-        # reported as ambiguous: any of them could be the one meant.
-        for conditions in (
-            (Entity.id == name_or_id,),
-            (Entity.slug.ilike(name_or_id),),
-            (Entity.title.ilike(name_or_id),),
-        ):
-            rows = await matching(*conditions)
+        # reported as ambiguous: any of them could be the one meant. Slug and
+        # title are one question: "Revenue" is also the slug of another
+        # agent's "Revenue", which must not win over this conversation's.
+        rows = await matching(Entity.id == name_or_id)
+        if rows:
+            return rows
+        if attached:
+            # As load_entity reads it: a name an entity of this conversation
+            # used to have, before a namesake elsewhere.
+            here = Entity.data_sources.any(DataSource.id.in_(attached))
+            rows = await rows_for((named(name_or_id), here), MAX_AMBIGUOUS + 1)
+            if not rows:
+                former = await find_by_former_name(db, str(organization_id), name_or_id, agent_ids=attached)
+                rows = await rows_for((Entity.id == str(former.id),), 1) if former is not None else []
             if rows:
                 return rows
+        rows = await rows_for((named(name_or_id),), MAX_AMBIGUOUS + 1)
+        if rows:
+            return rows
 
         # A name the saved query used to have: load_entity still reads it by
         # that name, so describing it by that name finds it too (with the
         # same visibility rules, through its id).
-        from app.services.entity_former_names import find_by_former_name
         renamed = await find_by_former_name(db, str(organization_id), name_or_id)
         if renamed is not None:
             rows = await matching(Entity.id == str(renamed.id))

@@ -101,6 +101,9 @@ def extract_loadable_refs(code: str) -> Tuple[List[str], List[str]]:
     return step_refs, entity_refs
 
 
+# How many saved queries sharing one name an error lists.
+MAX_SHARED_NAMES = 8
+
 # How many `load_entity(ref, params={...})` calls one piece of code may make.
 # Each one runs the saved query, so a loop of literals cannot fan out unbounded.
 MAX_ENTITY_PARAM_CALLS = 10
@@ -305,7 +308,7 @@ class LoadablesResolver:
     def __init__(
         self, db: AsyncSession, organization, report=None, current_user=None,
         *, enable_load_step: bool = True, step_max_age_seconds: Optional[int] = None,
-        release=None, fresh_rows: Optional[Dict] = None,
+        release=None, fresh_rows: Optional[Dict] = None, run_agent_ids: Optional[set] = None,
     ):
         self.db = db
         self.organization = organization
@@ -317,6 +320,10 @@ class LoadablesResolver:
         # loads reads these, so it builds on the same refresh.
         self.fresh_rows = fresh_rows or {}
         self.current_user = current_user
+        # Set where the agent is writing the code now: the agents of its run.
+        # A name several saved queries share is then refused with their ids,
+        # so new code names one. Saved code (None) must keep running.
+        self.run_agent_ids = None if run_agent_ids is None else {str(i) for i in run_agent_ids}
         # When False, load_step is disabled: no steps are advertised for
         # discovery and none are resolved. load_entity is unaffected.
         self.enable_load_step = enable_load_step
@@ -699,14 +706,20 @@ class LoadablesResolver:
         return await self.db.get(Artifact, str(self.release.artifact_id))
 
     async def _resolve_entity(self, ref: str) -> Tuple[Optional[Entity], str]:
-        """Find a published entity by id/slug/title/former name/fuzzy, then
-        access-check it."""
-        from app.services.entity_former_names import resolve_entity_ref
+        """Find a published entity by id/slug/title/former name/fuzzy, this
+        code's own agents first, then access-check it."""
+        from app.services.entity_former_names import agents_in_play, resolve_entity_ref
 
         org_id = str(self.organization.id)
-        entity = await resolve_entity_ref(self.db, org_id, ref, with_data_sources=True)
+        agents = await agents_in_play(
+            self.db, report_id=getattr(self.report, "id", None), release_id=getattr(self.release, "id", None))
+        entity = await resolve_entity_ref(self.db, org_id, ref, with_data_sources=True, agent_ids=agents)
         if entity is None:
             return None, f"load_entity({ref!r}): no matching published entity found."
+        if self.run_agent_ids is not None and str(entity.id) != ref:
+            shared = await self._shared_name_error(ref, entity)
+            if shared:
+                return None, shared
 
         if entity.data_sources and self.current_user is not None:
             from app.core.permission_resolver import user_can_access_data_source
@@ -720,3 +733,63 @@ class LoadablesResolver:
                         f"data source '{getattr(ds, 'name', ds.id)}'."
                     )
         return entity, ""
+
+    async def _shared_name_error(self, ref: str, resolved: Entity) -> Optional[str]:
+        """For code being written now: why ``ref`` must be an id, or None when
+        the name is clear.
+
+        Clear means one saved query of this run's agents has the name (or, if
+        they have none, one the user may use), and it is ``resolved``, the
+        one the saved code will read on every rerun. Those can differ: an Auto
+        conversation has no agents attached for a rerun to prefer."""
+        from sqlalchemy.orm import load_only, selectinload
+
+        from app.core.entity_scope import offered_clause
+        from app.core.permission_resolver import user_can_access_data_source
+        from app.services.bow_source_access import visible_entities_clause
+        from app.services.entity_former_names import named
+
+        org_id = str(self.organization.id)
+        rows = (await self.db.execute(
+            select(Entity)
+            .options(lazyload("*"), load_only(Entity.id, Entity.title), selectinload(Entity.data_sources))
+            .where(
+                Entity.organization_id == org_id,
+                Entity.deleted_at.is_(None),
+                named(ref),
+                offered_clause(Entity, getattr(self.current_user, "id", None)),
+                await visible_entities_clause(self.db, org_id, self.current_user),
+            )
+            .order_by(Entity.created_at.asc(), Entity.id)
+        )).scalars().all()
+
+        allowed: Dict[str, bool] = {}
+
+        async def may_use(entity) -> bool:
+            for ds in entity.data_sources or []:
+                if str(ds.id) not in allowed:
+                    allowed[str(ds.id)] = self.current_user is None or await user_can_access_data_source(
+                        self.db, str(self.current_user.id), org_id, ds)
+                if not allowed[str(ds.id)]:
+                    return False
+            return True
+
+        def on_this_run(entity) -> bool:
+            return any(str(ds.id) in self.run_agent_ids for ds in entity.data_sources or [])
+
+        usable = [e for e in rows if await may_use(e)]
+        here = [e for e in usable if on_this_run(e)]
+        if not here and on_this_run(resolved):
+            return None  # found by a name it used to have
+        options = here or usable
+        if not options or [str(e.id) for e in options] == [str(resolved.id)]:
+            return None
+        listing = "; ".join(
+            f"{e.title} (id={e.id}"
+            + (f", agent: {', '.join(ds.name for ds in e.data_sources)}" if e.data_sources else "") + ")"
+            for e in options[:MAX_SHARED_NAMES]
+        )
+        return (
+            f"load_entity({ref!r}): this name does not identify one saved query. Use the id of the one "
+            f"you mean, e.g. load_entity({str(options[0].id)!r}): {listing}"
+        )

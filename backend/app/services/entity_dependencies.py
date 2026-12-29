@@ -9,8 +9,9 @@ change it are warned and the dashboards' owners told.
 Found at change time from the code itself, nothing recorded in advance: every
 `load_entity` ref of the live releases' steps is resolved exactly as a run
 resolves it (entity_former_names.resolve_entity_ref: id, slug, title, a former
-name, then a partial match), so a ref by an old name or a partial one counts
-when the run would read this saved query through it.
+name, then a partial match, the dashboard's own agents first), so a ref by an
+old name or a partial one counts when the run would read this saved query
+through it.
 
 Only the dashboards that read it directly count. A saved query cannot load
 another one when it runs (its run has no load_entity), so a saved query whose
@@ -50,11 +51,12 @@ async def dashboards_reading(db, organization_id: str, entity_id: str) -> list[d
 
 async def _dashboards_reading(db, organization_id: str, entity_id: str) -> list[dict]:
     from app.ai.code_execution.loadables import extract_loadable_refs
+    from app.models.artifact_release import artifact_release_data_source_association as on_release
     from app.services.entity_former_names import resolve_entity_ref
 
     rows = (await db.execute(
         select(Artifact.id, Artifact.title, Artifact.owner_id, ArtifactRelease.published_by,
-               Step.id, Query.title, Step.code)
+               Step.id, Query.title, Step.code, ArtifactRelease.id)
         .select_from(Step)
         .join(Query, and_(Query.default_step_id == Step.id))
         .join(ArtifactRelease, ArtifactRelease.id == Query.artifact_release_id)
@@ -70,14 +72,25 @@ async def _dashboards_reading(db, organization_id: str, entity_id: str) -> list[
         )
     )).all()
 
-    resolved: dict[str, str | None] = {}
+    # The same name can be another saved query on another dashboard's agents.
+    agents: dict[str, set[str]] = {}
+    release_ids = {str(r[7]) for r in rows}
+    if release_ids:
+        for release_id, ds_id in (await db.execute(
+            select(on_release.c.artifact_release_id, on_release.c.data_source_id)
+            .where(on_release.c.artifact_release_id.in_(release_ids))
+        )).all():
+            agents.setdefault(str(release_id), set()).add(str(ds_id))
+    resolved: dict[tuple, str | None] = {}
     found: dict[str, dict] = {}
-    for aid, title, owner_id, published_by, step_id, query_title, code in rows:
+    for aid, title, owner_id, published_by, step_id, query_title, code, release_id in rows:
+        run_agents = frozenset(agents.get(str(release_id), ()))
         for ref in extract_loadable_refs(code or "")[1]:
-            if ref not in resolved:
-                hit = await resolve_entity_ref(db, organization_id, ref)
-                resolved[ref] = str(hit.id) if hit is not None else None
-            target = resolved[ref]
+            key = (run_agents, ref)
+            if key not in resolved:
+                hit = await resolve_entity_ref(db, organization_id, ref, agent_ids=run_agents)
+                resolved[key] = str(hit.id) if hit is not None else None
+            target = resolved[key]
             if target != entity_id:
                 continue
             dash = found.setdefault(str(aid), {
