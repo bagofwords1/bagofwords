@@ -1,5 +1,27 @@
 # Release Notes
 
+## Version 0.0.669 (December 30, 2026)
+- Added SAP Business One as a read-only data source, with a shared account or each member's own sign-in (#2375)
+- Added replacing an agent's file: uploading the same name asks to replace or keep both, and queries, broadcasts and dashboards follow the new content (#2367)
+- Added "Restore previous version" for a replaced agent file (#2367)
+- Added copying an agent's saved queries when cloning it (#2372) — on by default; pick "None" to leave them out
+- Added instruction changes waiting for approval to a cloned agent, still waiting (#2371) — with "Copy"
+- Added "Send scheduled runs without approval" to the Broadcast panel (#2368) — off by default; shown when the organization setting allows it
+- Added zoom buttons to PDF previews in chat, and fitted pages to the screen on iPhone (#2379)
+- Added output tokens per second for each step of a run's trace (#2374)
+- Changed `load_entity("<name>")` to read only saved queries of the agents the code runs with (#2370) — a dashboard that reads another agent's query by name now fails; use the query's id
+- Changed broadcasts written by the agent to be refused when the message has an unknown field or no `{{ai}}` for the AI text (#2378)
+- Fixed "Shared with me" missing dashboards whose link opens, and links closing after the publisher stopped managing an agent (#2381)
+- Fixed Edit doing nothing for a dashboard's author who no longer manages one of its agents (#2363)
+- Fixed "Share" being refused when cloning an agent whose pending instruction changes were all decided (#2373)
+- Fixed running a folder's evals from a conversation (#2364)
+- Fixed evals hanging when a stage is delegated to one of the eval's agents (#2366)
+- Fixed sub-agents being unable to read or search skills and instructions (#2365)
+- Fixed a wrong table name being reported as a table an admin has to enable (#2380)
+- Fixed Hebrew and Arabic WhatsApp chat replies showing lists left to right (#2382)
+- Fixed the result of "Send me a test" being hidden below the Broadcast panel's buttons (#2369)
+- Fixed long text without spaces stretching the conversation sideways (#2377)
+
 ## Version 0.0.668 (December 28, 2026)
 - Added thumbs up / down on answers in an app's own chat, embedded apps included (#2358)
 - Added Security settings: how long web sessions, linked chat identities, personal API keys and MCP / OAuth connections last (#2357) — Admin → Security; defaults keep the current behavior
