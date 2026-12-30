@@ -64,7 +64,8 @@ def is_safe_host(hostname: Optional[str]) -> bool:
         return False
 
 
-async def pinned_curl_get(url: str, *, timeout: int, policy: Policy = Policy.PUBLIC):
+async def pinned_curl_get(url: str, *, timeout: int, policy: Policy = Policy.PUBLIC,
+                          headers: Optional[Dict[str, str]] = None):
     """One GET (no redirect following) pinned to the address that was checked.
 
     Resolves ``url``'s host once, validates every address under ``policy`` and
@@ -76,7 +77,8 @@ async def pinned_curl_get(url: str, *, timeout: int, policy: Policy = Policy.PUB
     async with cf_requests.AsyncSession(
         impersonate=IMPERSONATE_PROFILE, timeout=timeout, curl_options=curl_options
     ) as session:
-        response = await session.get(canonical, allow_redirects=False, stream=False, timeout=timeout)
+        response = await session.get(canonical, allow_redirects=False, stream=False, timeout=timeout,
+                                     headers=headers or None)
     check_connected_ip(getattr(response, "primary_ip", None), canonical, policy)
     return response
 
@@ -211,16 +213,42 @@ class FetchedPage:
         )
 
 
-async def _fetch_one_async(url: str, timeout: int) -> FetchedPage:
+def clean_request_headers(headers) -> Dict[str, str]:
+    """Caller-supplied request headers, minus the ones that would change
+    where or how the request is sent."""
+    out: Dict[str, str] = {}
+    if not isinstance(headers, dict):
+        return out
+    for key, value in headers.items():
+        name = str(key or "").strip()
+        if not name or name.lower() in _FORBIDDEN_REQUEST_HEADERS or any(c in name for c in "\r\n:"):
+            continue
+        text = str(value if value is not None else "")
+        if "\r" in text or "\n" in text:
+            continue
+        out[name] = text
+    return out
+
+
+_FORBIDDEN_REQUEST_HEADERS = frozenset({"host", "content-length", "transfer-encoding", "connection"})
+
+
+async def _fetch_one_async(url: str, timeout: int, headers: Optional[Dict[str, str]] = None) -> FetchedPage:
     parsed_url = urlparse(url)
     if parsed_url.scheme not in ("http", "https") or not parsed_url.hostname:
         return FetchedPage(url=url, error="URL must be http(s) with a hostname.")
 
     current_url = url
+    # Caller headers (an API key, usually) go to the host that was asked for
+    # and nowhere a redirect leads.
+    request_headers = clean_request_headers(headers)
+    origin_host = (parsed_url.hostname or "").lower()
     try:
         for _hop in range(MAX_REDIRECTS + 1):
             try:
-                response = await pinned_curl_get(current_url, timeout=timeout)
+                _same_host = (urlparse(current_url).hostname or "").lower() == origin_host
+                response = await pinned_curl_get(
+                    current_url, timeout=timeout, headers=request_headers if _same_host else None)
             except UnsafeURLError:
                 if _hop == 0:
                     return FetchedPage(url=url, error="Refusing to fetch a non-public address.")
@@ -338,12 +366,14 @@ class SafeHttpClient:
     def __init__(self, audit_callback=None):
         self._audit_callback = audit_callback
 
-    def get(self, url: str, *, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> FetchedPage:
-        """Fetch a single URL. Returns a FetchedPage with `.error` set on failure."""
+    def get(self, url: str, *, timeout: int = DEFAULT_TIMEOUT_SECONDS,
+            headers: Optional[Dict[str, str]] = None) -> FetchedPage:
+        """Fetch a single URL. Returns a FetchedPage with `.error` set on failure.
+        `headers` are sent to the URL's own host only."""
         if not isinstance(url, str):
             return FetchedPage(url=str(url), error="url must be a string")
         timeout = int(timeout) if isinstance(timeout, (int, float)) and timeout > 0 else DEFAULT_TIMEOUT_SECONDS
-        page = asyncio.run(self._get_one(url, timeout))
+        page = asyncio.run(self._get_one(url, timeout, headers))
         self._audit("http.get", urls=[url], errors=(0 if page.success and not page.error else 1))
         return page
 
@@ -372,8 +402,8 @@ class SafeHttpClient:
         self._audit("http.batch_get", urls=urls, errors=errors)
         return pages
 
-    async def _get_one(self, url: str, timeout: int) -> FetchedPage:
-        return await _fetch_one_async(url, timeout)
+    async def _get_one(self, url: str, timeout: int, headers: Optional[Dict[str, str]] = None) -> FetchedPage:
+        return await _fetch_one_async(url, timeout, headers)
 
     def _audit(self, action: str, *, urls: List[str], errors: int) -> None:
         if self._audit_callback is None:

@@ -210,6 +210,10 @@ class SandboxJob:
     images: Optional[Dict[str, bytes]] = None
     # extra read-only paths (beyond the uploaded files) the child may see
     extra_read_paths: List[str] = field(default_factory=list)
+    # The person's secrets this run asked for: {NAME: value}. The one thing
+    # the child is given that is sensitive; set as its environment and passed
+    # to generate_df as `secrets`.
+    secrets: Dict[str, str] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
@@ -777,6 +781,7 @@ def run_job(
             "visualizations": job.visualizations,
             "report": job.report,
             "images": job.images,
+            "secrets": dict(job.secrets or {}),
             "limits": {**limits.as_dict()},
             "fs": _fs_policy(job, scratch_dir),
             "scratch_dir": scratch_dir,
@@ -841,6 +846,8 @@ def run_job(
                         kw = {}
                         if header.get("timeout") is not None:
                             kw["timeout"] = header["timeout"]
+                        if header.get("headers"):
+                            kw["headers"] = dict(header["headers"])
                         _url = header.get("url")
                         handler = lambda: http_get(_url, **kw)  # noqa: E731
                     elif method == "http_batch_get":

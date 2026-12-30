@@ -879,7 +879,8 @@
     "agents": "Agents",
     "viewAllAgents": "Voir tous les agents →",
     "apps": "Applications",
-    "harnesses": "Harnais"
+    "harnesses": "Harnais",
+    "secrets": "Secrets"
   },
   "notifications": {
     "title": "Notifications",
@@ -3149,6 +3150,17 @@
       "notFound": "Cette page ne figure pas dans la documentation BOW.",
       "open": "Ouvrir dans la documentation",
       "overview": "Vue d'ensemble"
+    },
+    "requestSecret": {
+      "asking": "Demande d'un secret…",
+      "saved": "Enregistré",
+      "valueLabel": "Valeur de {name}",
+      "placeholder": "Saisissez la valeur",
+      "save": "Enregistrer",
+      "note": "Enregistré chiffré dans vos secrets. L'agent ne voit jamais la valeur et vous ne pourrez plus l'afficher.",
+      "readyHint": "Enregistré. Relancez votre question pour l'utiliser.",
+      "saveFailed": "Impossible d'enregistrer le secret.",
+      "askAgain": "Redemander"
     }
   },
   "entityCreate": {
@@ -3277,7 +3289,9 @@
       "manage_broadcasts": "Gérer les diffusions",
       "create_harnesses": "Créer des harnais",
       "manage_harnesses": "Gérer les harnais",
-      "share_to_organization": "Partager avec toute l'organisation"
+      "share_to_organization": "Partager avec toute l'organisation",
+      "create_secrets": "Créer des secrets",
+      "manage_secrets": "Gérer les secrets"
     },
     "delete": "Supprimer",
     "duplicate": "Dupliquer",
@@ -3302,7 +3316,8 @@
       "workspace": "Espace de travail",
       "broadcasts": "Diffusions",
       "harnesses": "Harnais",
-      "dashboards": "Tableaux de bord"
+      "dashboards": "Tableaux de bord",
+      "secrets": "Secrets"
     },
     "permissionHints": {
       "create_data_source": "Créer des agents sur les connexions accessibles",
@@ -3326,7 +3341,9 @@
       "manage_broadcasts": "Voir, modifier, approuver et mettre en pause toutes les diffusions",
       "create_harnesses": "Créer des harnais et gérer ceux qu'ils ont créés",
       "manage_harnesses": "Modifier, partager et supprimer tout harnais, et définir le défaut de l'organisation",
-      "share_to_organization": "Partager des tableaux de bord avec toute l'organisation ou par lien public. Sans cette permission, seulement avec des personnes et groupes choisis."
+      "share_to_organization": "Partager des tableaux de bord avec toute l'organisation ou par lien public. Sans cette permission, seulement avec des personnes et groupes choisis.",
+      "create_secrets": "Créer des secrets de l'organisation, les partager et gérer ceux qu'ils ont créés",
+      "manage_secrets": "Modifier, partager et supprimer tout secret de l'organisation. Personne ne peut voir une valeur."
     },
     "fullAdminHint": "Peut tout faire dans l'organisation",
     "fullAdminAccessTab": "L'accès administrateur complet inclut tous les agents, connexions et modèles.",
@@ -6717,7 +6734,13 @@
     "harness.decision_target_invalid": "Choisissez {what} de cette organisation",
     "organization.notify_domain_invalid": "« {domain} » n'est pas un domaine valide.",
     "organization.notify_domains_required": "Ajoutez au moins un domaine avant d'activer cette option.",
-    "api_key.lifetime_too_long": "Cette organisation autorise des clés d'API valables jusqu'à {days} jours."
+    "api_key.lifetime_too_long": "Cette organisation autorise des clés d'API valables jusqu'à {days} jours.",
+    "secret.not_found": "Secret introuvable",
+    "secret.forbidden": "Vous ne pouvez pas modifier ce secret",
+    "secret.name_taken": "Un secret portant ce nom existe déjà",
+    "secret.name_invalid": "Utilisez des majuscules, des chiffres et des tirets bas, en commençant par une lettre, par exemple STRIPE_API_KEY",
+    "secret.value_invalid": "Saisissez une valeur pour le secret",
+    "secret.access_invalid": "Ce secret ne peut pas être partagé ainsi"
   },
   "email": {
     "dashboardShare": {
@@ -8114,7 +8137,8 @@
       "memory": "Mémoire",
       "usage": "Utilisation",
       "apiKeys": "Clés API",
-      "appearance": "Apparence"
+      "appearance": "Apparence",
+      "secrets": "Secrets"
     },
     "general": {
       "title": "Général",
@@ -8243,6 +8267,29 @@
       },
       "searchPlaceholder": "Rechercher dans la mémoire…",
       "noMatches": "Aucun souvenir ne correspond."
+    },
+    "secrets": {
+      "title": "Secrets",
+      "subtitle": "Mots de passe et clés d'API que l'agent peut utiliser pour vous. L'agent voit les noms, jamais les valeurs.",
+      "yours": "Les vôtres",
+      "yoursHint": "Vous seul pouvez les utiliser.",
+      "add": "Nouveau secret",
+      "save": "Enregistrer le secret",
+      "empty": "Vous n'avez pas encore de secrets. Ajoutez-en un, ou l'agent vous le demandera lorsqu'une tâche en aura besoin.",
+      "replace": "Remplacer",
+      "replaced": "Valeur remplacée",
+      "deleteLabel": "Supprimer {name}",
+      "overridesOrg": "Utilisé à la place de celui de l'organisation",
+      "fromOrg": "De votre organisation",
+      "fromOrgHint": "Partagés avec vous. Vous pouvez les utiliser, mais pas les voir ni les modifier.",
+      "shadowed": "Non utilisé : le vôtre porte le même nom",
+      "manageOrg": "Gérer les secrets de l'organisation",
+      "via": {
+        "everyone": "Partagé avec tout le monde",
+        "through": "Via {name}",
+        "admin": "Vous le gérez",
+        "direct": "Partagé avec vous"
+      }
     }
   },
   "commandPalette": {
@@ -11300,6 +11347,76 @@
       "customerApp": {
         "name": "Application pour clients",
         "description": "Pour les applications partagées hors de votre équipe. Refuse les questions sur le fonctionnement de l'assistant."
+      }
+    }
+  },
+  "secrets": {
+    "subtitle": "Mots de passe et clés d'API que l'agent peut utiliser dans le navigateur, dans les requêtes web et dans le code. L'agent ne voit que les noms, et une valeur n'est plus jamais affichée après son enregistrement.",
+    "new": "Nouveau secret",
+    "newTitle": "Nouveau secret de l'organisation",
+    "create": "Créer le secret",
+    "loadFailed": "Impossible de charger les secrets.",
+    "noDescription": "Aucune description",
+    "empty": {
+      "title": "Aucun secret de l'organisation pour l'instant",
+      "description": "Ajoutez un mot de passe ou une clé d'API une seule fois, puis partagez-le avec les personnes, groupes ou rôles dont les exécutions de l'agent peuvent l'utiliser."
+    },
+    "listNote": "Chacun conserve ses secrets personnels dans son profil. Cette page concerne les secrets que l'organisation partage.",
+    "sharedEveryone": "Tout le monde",
+    "sharedNobody": "Non partagé",
+    "usedAgo": "Utilisé {when}",
+    "neverUsed": "Jamais utilisé",
+    "notFound": "Ce secret n'existe pas ou vous ne pouvez pas le modifier.",
+    "backToList": "Retour aux secrets",
+    "saved": "Secret enregistré",
+    "saveFailed": "Impossible d'enregistrer le secret",
+    "deleted": "Secret supprimé",
+    "deleteFailed": "Impossible de supprimer le secret",
+    "delete": "Supprimer le secret",
+    "deleteConfirm": "Supprimer {name} ? Sa valeur est définitivement effacée et l'agent ne pourra plus l'utiliser.",
+    "replaceValue": "Remplacer la valeur",
+    "valueSet": "Défini le {date}",
+    "valueSetBy": "Défini le {date} par {name}",
+    "fields": {
+      "name": "Nom",
+      "nameHint": "Ce que l'agent voit et écrit. Majuscules, chiffres et tirets bas.",
+      "namePlaceholder": "STRIPE_API_KEY",
+      "description": "Description",
+      "descriptionHint": "Indique à l'agent ce que c'est et où l'utiliser. L'agent décide à partir de cela : nommez le site ou le service.",
+      "descriptionPlaceholder": "Clé en lecture seule pour api.stripe.com, envoyée comme jeton Bearer",
+      "value": "Valeur",
+      "valueHint": "Stocké chiffré. Personne ne peut le voir après l'enregistrement ; il peut seulement être remplacé.",
+      "valuePlaceholder": "Collez la valeur"
+    },
+    "access": {
+      "title": "Accès",
+      "description": "Les personnes avec Peut utiliser permettent à l'agent d'utiliser ce secret dans leurs propres exécutions. Elles ne voient jamais la valeur. Peut gérer permet aussi de le modifier, ainsi que cette liste.",
+      "everyone": "Toute l'organisation",
+      "everyoneHint": "Les exécutions de l'agent de chaque membre peuvent utiliser ce secret.",
+      "afterCreate": "Une fois créé, vous pourrez le partager avec des personnes, groupes ou rôles précis.",
+      "owner": "Propriétaire",
+      "canUse": "Peut utiliser",
+      "canManage": "Peut gérer",
+      "levelFor": "Niveau d'accès de {name}",
+      "remove": "Retirer {name}",
+      "addPlaceholder": "Ajouter une personne, un groupe ou un rôle",
+      "add": "Ajouter",
+      "saveFailed": "Impossible de mettre à jour l'accès",
+      "kinds": {
+        "group": "Groupe",
+        "role": "Rôle"
+      }
+    },
+    "uses": {
+      "title": "Utilisation récente",
+      "description": "Chaque utilisation est enregistrée : qui, comment et où. Jamais la valeur.",
+      "empty": "Pas encore utilisé.",
+      "unknownUser": "Inconnu",
+      "channels": {
+        "browser": "Saisi dans une page du navigateur",
+        "web_request": "Envoyé dans une requête web",
+        "tool": "Transmis à un outil de connecteur",
+        "code": "Fourni au code"
       }
     }
   }

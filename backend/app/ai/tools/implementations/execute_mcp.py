@@ -908,10 +908,16 @@ Do not use when:
                 await self._release_db(db)
             logger.info(f"execute_mcp: Calling remote MCP: {server_url or '?'}")
             from app.data_sources.clients.mcp_client import McpClient, is_read_only_tool
+            # The person's secrets ({{secrets.NAME}}) become values here and
+            # only here: everything before this line (the approval card, its
+            # digest, the checking model) and after it works on data.arguments,
+            # which keeps the placeholder.
+            from app.ai.secrets import resolve_for_send
+            send_arguments = resolve_for_send(runtime_ctx, data.arguments, target=getattr(connection, "name", None))
             if isinstance(client, McpClient):
                 # Read-only tools may be retried after a dropped connection.
                 result = await client.acall_tool(
-                    data.tool_name, data.arguments,
+                    data.tool_name, send_arguments,
                     read_only=is_read_only_tool(getattr(tool_record, "metadata_json", None)),
                 )
             else:
@@ -920,9 +926,9 @@ Do not use when:
                     approval = runtime_ctx.get("_mcp_policy_approval") or {}
                     if not (approval.get("approved") or runtime_ctx.pop("_remote_shell_authorized", False)):
                         raise PermissionError("Remote shell requires policy authorization")
-                    result = await client.acall_authorized(data.tool_name, data.arguments)
+                    result = await client.acall_authorized(data.tool_name, send_arguments)
                 else:
-                    result = await client.acall_tool(data.tool_name, data.arguments)
+                    result = await client.acall_tool(data.tool_name, send_arguments)
             logger.info(f"execute_mcp: Remote call returned success={result.get('success')}, error={result.get('error')}")
         except Exception as e:
             mcp_cooldown.record(cooldown_key, str(e))

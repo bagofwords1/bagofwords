@@ -1003,7 +1003,8 @@
     "notifications": "Notifications",
     "automations": "Automations",
     "apps": "Apps",
-    "harnesses": "Harnesses"
+    "harnesses": "Harnesses",
+    "secrets": "Secrets"
   },
   "notifications": {
     "title": "Notifications",
@@ -3694,6 +3695,17 @@
       "notFound": "This page isn't in the BOW docs.",
       "open": "Open in docs",
       "overview": "Overview"
+    },
+    "requestSecret": {
+      "asking": "Asking for a secret…",
+      "saved": "Saved",
+      "valueLabel": "Value for {name}",
+      "placeholder": "Enter the value",
+      "save": "Save",
+      "note": "Saved to your secrets, encrypted. The agent never sees the value, and you won't be able to view it again.",
+      "readyHint": "Saved. Run your question again to use it.",
+      "saveFailed": "The secret could not be saved.",
+      "askAgain": "Ask again"
     }
   },
   "entityCreate": {
@@ -3826,7 +3838,9 @@
       "manage_broadcasts": "Manage broadcasts",
       "create_harnesses": "Create harnesses",
       "manage_harnesses": "Manage harnesses",
-      "share_to_organization": "Share with the whole organization"
+      "share_to_organization": "Share with the whole organization",
+      "create_secrets": "Create secrets",
+      "manage_secrets": "Manage secrets"
     },
     "delete": "Delete",
     "duplicate": "Duplicate",
@@ -3851,7 +3865,8 @@
       "workspace": "Workspace",
       "broadcasts": "Broadcasts",
       "harnesses": "Harnesses",
-      "dashboards": "Dashboards"
+      "dashboards": "Dashboards",
+      "secrets": "Secrets"
     },
     "permissionHints": {
       "create_data_source": "Create new agents on connections they can use",
@@ -3875,7 +3890,9 @@
       "manage_broadcasts": "See, edit, approve and pause every broadcast",
       "create_harnesses": "Create harnesses and manage the ones they created",
       "manage_harnesses": "Edit, share and delete any harness, and set the organization default",
-      "share_to_organization": "Share dashboards with everyone in the organization or by public link. Without it, only with chosen people and groups."
+      "share_to_organization": "Share dashboards with everyone in the organization or by public link. Without it, only with chosen people and groups.",
+      "create_secrets": "Create organization secrets, share them, and manage the ones they created",
+      "manage_secrets": "Edit, share and delete any organization secret. Nobody can view a value."
     },
     "fullAdminHint": "Can do everything in the organization",
     "fullAdminAccessTab": "Full admin access includes every agent, connection and model.",
@@ -8518,7 +8535,13 @@
     "harness.decision_target_invalid": "Choose {what} from this organization",
     "organization.notify_domain_invalid": "\"{domain}\" isn't a valid domain.",
     "organization.notify_domains_required": "Add at least one domain before turning this on.",
-    "api_key.lifetime_too_long": "This organization allows API keys for up to {days} days."
+    "api_key.lifetime_too_long": "This organization allows API keys for up to {days} days.",
+    "secret.not_found": "Secret not found",
+    "secret.forbidden": "You cannot change this secret",
+    "secret.name_taken": "A secret with this name already exists",
+    "secret.name_invalid": "Use capital letters, digits and underscores, starting with a letter, for example STRIPE_API_KEY",
+    "secret.value_invalid": "Enter a value for the secret",
+    "secret.access_invalid": "This secret cannot be shared that way"
   },
   "email": {
     "dashboardShare": {
@@ -10030,7 +10053,8 @@
       "memory": "Memory",
       "usage": "Usage",
       "apiKeys": "API Keys",
-      "appearance": "Appearance"
+      "appearance": "Appearance",
+      "secrets": "Secrets"
     },
     "general": {
       "title": "General",
@@ -10162,6 +10186,29 @@
       },
       "searchPlaceholder": "Search memory…",
       "noMatches": "No memories match."
+    },
+    "secrets": {
+      "title": "Secrets",
+      "subtitle": "Passwords and API keys the agent can use for you. The agent sees the names, never the values.",
+      "yours": "Yours",
+      "yoursHint": "Only you can use these.",
+      "add": "New secret",
+      "save": "Save secret",
+      "empty": "You have no secrets yet. Add one, or the agent will ask when a task needs it.",
+      "replace": "Replace",
+      "replaced": "Value replaced",
+      "deleteLabel": "Delete {name}",
+      "overridesOrg": "Used instead of the organization's",
+      "fromOrg": "From your organization",
+      "fromOrgHint": "Shared with you. You can use them but not view or change them.",
+      "shadowed": "Not used: yours has the same name",
+      "manageOrg": "Manage organization secrets",
+      "via": {
+        "everyone": "Shared with everyone",
+        "through": "Through {name}",
+        "admin": "You manage it",
+        "direct": "Shared with you"
+      }
     }
   },
   "agentPage": {
@@ -13467,6 +13514,76 @@
       "customerApp": {
         "name": "App for customers",
         "description": "For apps you share outside your team. Declines questions about how the assistant works."
+      }
+    }
+  },
+  "secrets": {
+    "subtitle": "Passwords and API keys the agent can use in the browser, in web requests and in code. The agent sees names only, and a value is never shown again after it is saved.",
+    "new": "New secret",
+    "newTitle": "New organization secret",
+    "create": "Create secret",
+    "loadFailed": "Secrets could not be loaded.",
+    "noDescription": "No description",
+    "empty": {
+      "title": "No organization secrets yet",
+      "description": "Add a password or API key once, then share it with the people, groups or roles whose agent runs may use it."
+    },
+    "listNote": "Everyone keeps their own personal secrets in their profile. This page is for secrets the organization shares.",
+    "sharedEveryone": "Everyone",
+    "sharedNobody": "Not shared",
+    "usedAgo": "Used {when}",
+    "neverUsed": "Never used",
+    "notFound": "This secret does not exist, or you cannot edit it.",
+    "backToList": "Back to secrets",
+    "saved": "Secret saved",
+    "saveFailed": "The secret could not be saved",
+    "deleted": "Secret deleted",
+    "deleteFailed": "The secret could not be deleted",
+    "delete": "Delete secret",
+    "deleteConfirm": "Delete {name}? Its value is removed for good, and the agent can no longer use it.",
+    "replaceValue": "Replace value",
+    "valueSet": "Set on {date}",
+    "valueSetBy": "Set on {date} by {name}",
+    "fields": {
+      "name": "Name",
+      "nameHint": "What the agent sees and writes. Capital letters, digits and underscores.",
+      "namePlaceholder": "STRIPE_API_KEY",
+      "description": "Description",
+      "descriptionHint": "Tells the agent what this is and where to use it. The agent decides from this, so name the site or service.",
+      "descriptionPlaceholder": "Read-only reporting key for api.stripe.com, sent as a Bearer token",
+      "value": "Value",
+      "valueHint": "Stored encrypted. Nobody can view it after saving; it can only be replaced.",
+      "valuePlaceholder": "Paste the value"
+    },
+    "access": {
+      "title": "Access",
+      "description": "People with Can use may have the agent use this secret in their own runs. They never see the value. Can manage also edits it and this list.",
+      "everyone": "Everyone in the organization",
+      "everyoneHint": "Every member's agent runs may use this secret.",
+      "afterCreate": "After you create it, you can share it with specific people, groups or roles.",
+      "owner": "Owner",
+      "canUse": "Can use",
+      "canManage": "Can manage",
+      "levelFor": "Access level for {name}",
+      "remove": "Remove {name}",
+      "addPlaceholder": "Add a person, group or role",
+      "add": "Add",
+      "saveFailed": "Access could not be updated",
+      "kinds": {
+        "group": "Group",
+        "role": "Role"
+      }
+    },
+    "uses": {
+      "title": "Recent use",
+      "description": "Every use is recorded: who, how and where. Never the value.",
+      "empty": "Not used yet.",
+      "unknownUser": "Unknown",
+      "channels": {
+        "browser": "Typed into a browser page",
+        "web_request": "Sent in a web request",
+        "tool": "Passed to a connector tool",
+        "code": "Given to code"
       }
     }
   }

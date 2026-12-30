@@ -528,7 +528,19 @@ class LLMHelper:
 # What generated code can ask for by parameter name (invoke_generate_df).
 # Every run -- the agent's and each re-run of saved code -- must be able to
 # hand each of these over when the org allows it (test_sandbox_helpers).
-INJECTABLE_NAMES = ("calendar_date_bounds", "http", "load_step", "load_entity", "params", "lists", "browser", "llm")
+INJECTABLE_NAMES = ("calendar_date_bounds", "http", "load_step", "load_entity", "params", "lists", "browser", "llm", "secrets")
+
+
+class SecretsDict(dict):
+    """`secrets` in generated code: {NAME: value} for the secrets this run was
+    given. A missing name says so plainly: saved code re-run outside the
+    conversation that had the secret (a refresh, another person) gets none."""
+
+    def __missing__(self, key):
+        raise KeyError(
+            f"The secret {key!r} is not available in this run. Secrets are passed to code only "
+            "when the run names them (secrets: [...]) and the person running may use them."
+        )
 
 
 def invoke_generate_df(
@@ -537,6 +549,7 @@ def invoke_generate_df(
     load_step: Optional[Callable] = None, load_entity: Optional[Callable] = None,
     params: Optional[Dict] = None,
     lists: Any = None, browser: Any = None, llm: Any = None,
+    secrets: Optional[Dict[str, str]] = None,
 ):
     """Call generate_df, binding injectables by parameter name.
 
@@ -558,6 +571,7 @@ def invoke_generate_df(
         "lists": lists,
         "browser": browser,
         "llm": llm,
+        "secrets": SecretsDict(secrets or {}),
     }
     try:
         names = set(inspect.signature(fn).parameters.keys())

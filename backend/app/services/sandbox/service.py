@@ -155,6 +155,10 @@ class RunRequest:
     inputs: Sequence[InputFile] = ()
     timeout_seconds: Optional[int] = None
     environment: Optional[str] = None
+    # Environment variables for this run only (the person's secrets), and what
+    # hides their values in the output before it is stored or shown.
+    env: Dict[str, str] = field(default_factory=dict)
+    redact: Optional[Callable[[str], str]] = None
 
 
 @dataclass
@@ -203,6 +207,15 @@ FileLoader = Callable[[str], Awaitable[Optional["InputFile"]]]
 # save_artifact(name, size, chunks) -> the saved file's id (or None when not saved)
 ArtifactSaver = Callable[[str, int, AsyncIterator[bytes]], Awaitable[Optional[Artifact]]]
 OutputCallback = Callable[[str, bytes], Union[None, Awaitable[None]]]
+
+
+def _redact_chunk(redact: Callable[[str], str], chunk: bytes) -> bytes:
+    try:
+        text = chunk.decode("utf-8")
+    except UnicodeDecodeError:
+        return chunk
+    cleaned = redact(text)
+    return chunk if cleaned == text else cleaned.encode("utf-8")
 
 
 class _OutputSink:
@@ -1078,6 +1091,8 @@ class SandboxService:
                     run_began = await _sandbox_clock(runtime)
 
                     async def forward(kind: str, chunk: bytes) -> None:
+                        if request.redact is not None:
+                            chunk = _redact_chunk(request.redact, chunk)
                         await sink.add(kind, chunk)
                         if on_output is not None:
                             result = on_output(kind, chunk)
@@ -1094,10 +1109,12 @@ class SandboxService:
 
                     await progress("running")
                     result = await runtime.run(plan.command, timeout=timeout, on_output=forward, cancel=cancel,
-                                               on_started=started_process)
+                                               on_started=started_process, env=dict(request.env) or None)
                     await sink.flush()
                     outcome.status, outcome.exit_code = result.status, result.exit_code
                     outcome.stdout, outcome.stderr = _tail(result.stdout), _tail(result.stderr)
+                    if request.redact is not None:
+                        outcome.stdout, outcome.stderr = request.redact(outcome.stdout), request.redact(outcome.stderr)
                     outcome.stdout_truncated = result.stdout_bytes > MODEL_OUTPUT_TAIL_BYTES
                     outcome.stderr_truncated = result.stderr_bytes > MODEL_OUTPUT_TAIL_BYTES
                     await progress("collecting_artifacts")

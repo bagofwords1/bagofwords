@@ -879,7 +879,8 @@
     "agents": "Agenter",
     "viewAllAgents": "Visa alla agenter →",
     "apps": "Appar",
-    "harnesses": "Selar"
+    "harnesses": "Selar",
+    "secrets": "Hemligheter"
   },
   "notifications": {
     "title": "Aviseringar",
@@ -3149,6 +3150,17 @@
       "notFound": "Sidan finns inte i BOW-dokumentationen.",
       "open": "Öppna i dokumentationen",
       "overview": "Översikt"
+    },
+    "requestSecret": {
+      "asking": "Ber om en hemlighet…",
+      "saved": "Sparad",
+      "valueLabel": "Värde för {name}",
+      "placeholder": "Ange värdet",
+      "save": "Spara",
+      "note": "Sparas krypterat bland dina hemligheter. Agenten ser aldrig värdet och du kan inte visa det igen.",
+      "readyHint": "Sparad. Kör din fråga igen för att använda den.",
+      "saveFailed": "Det gick inte att spara hemligheten.",
+      "askAgain": "Fråga igen"
     }
   },
   "entityCreate": {
@@ -3277,7 +3289,9 @@
       "manage_broadcasts": "Hantera utskick",
       "create_harnesses": "Skapa selar",
       "manage_harnesses": "Hantera selar",
-      "share_to_organization": "Dela med hela organisationen"
+      "share_to_organization": "Dela med hela organisationen",
+      "create_secrets": "Skapa hemligheter",
+      "manage_secrets": "Hantera hemligheter"
     },
     "delete": "Ta bort",
     "duplicate": "Duplicera",
@@ -3302,7 +3316,8 @@
       "workspace": "Arbetsyta",
       "broadcasts": "Utskick",
       "harnesses": "Selar",
-      "dashboards": "Instrumentpaneler"
+      "dashboards": "Instrumentpaneler",
+      "secrets": "Hemligheter"
     },
     "permissionHints": {
       "create_data_source": "Skapa agenter på anslutningar de kan använda",
@@ -3326,7 +3341,9 @@
       "manage_broadcasts": "Se, redigera, godkänna och pausa alla utskick",
       "create_harnesses": "Skapa selar och hantera dem de själva har skapat",
       "manage_harnesses": "Redigera, dela och ta bort valfri sele samt ange organisationens standard",
-      "share_to_organization": "Dela instrumentpaneler med hela organisationen eller via offentlig länk. Utan behörigheten bara med valda personer och grupper."
+      "share_to_organization": "Dela instrumentpaneler med hela organisationen eller via offentlig länk. Utan behörigheten bara med valda personer och grupper.",
+      "create_secrets": "Skapa organisationens hemligheter, dela dem och hantera dem de själva skapat",
+      "manage_secrets": "Redigera, dela och ta bort alla organisationens hemligheter. Ingen kan se ett värde."
     },
     "fullAdminHint": "Kan göra allt i organisationen",
     "fullAdminAccessTab": "Full administratörsåtkomst omfattar alla agenter, anslutningar och modeller.",
@@ -6717,7 +6734,13 @@
     "harness.decision_target_invalid": "Välj {what} från den här organisationen",
     "organization.notify_domain_invalid": "\"{domain}\" är inte en giltig domän.",
     "organization.notify_domains_required": "Lägg till minst en domän innan du slår på detta.",
-    "api_key.lifetime_too_long": "Den här organisationen tillåter API-nycklar i upp till {days} dagar."
+    "api_key.lifetime_too_long": "Den här organisationen tillåter API-nycklar i upp till {days} dagar.",
+    "secret.not_found": "Hemligheten hittades inte",
+    "secret.forbidden": "Du kan inte ändra den här hemligheten",
+    "secret.name_taken": "Det finns redan en hemlighet med det namnet",
+    "secret.name_invalid": "Använd versaler, siffror och understreck och börja med en bokstav, till exempel STRIPE_API_KEY",
+    "secret.value_invalid": "Ange ett värde för hemligheten",
+    "secret.access_invalid": "Den här hemligheten kan inte delas så"
   },
   "email": {
     "dashboardShare": {
@@ -8114,7 +8137,8 @@
       "memory": "Minne",
       "usage": "Användning",
       "apiKeys": "API-nycklar",
-      "appearance": "Utseende"
+      "appearance": "Utseende",
+      "secrets": "Hemligheter"
     },
     "general": {
       "title": "Allmänt",
@@ -8243,6 +8267,29 @@
       },
       "searchPlaceholder": "Sök i minnet…",
       "noMatches": "Inga minnen matchar."
+    },
+    "secrets": {
+      "title": "Hemligheter",
+      "subtitle": "Lösenord och API-nycklar som agenten kan använda åt dig. Agenten ser namnen, aldrig värdena.",
+      "yours": "Dina",
+      "yoursHint": "Bara du kan använda dem.",
+      "add": "Ny hemlighet",
+      "save": "Spara hemlighet",
+      "empty": "Du har inga hemligheter än. Lägg till en, annars frågar agenten när en uppgift behöver det.",
+      "replace": "Ersätt",
+      "replaced": "Värdet ersattes",
+      "deleteLabel": "Ta bort {name}",
+      "overridesOrg": "Används i stället för organisationens",
+      "fromOrg": "Från din organisation",
+      "fromOrgHint": "Delade med dig. Du kan använda dem men inte se eller ändra dem.",
+      "shadowed": "Används inte: din har samma namn",
+      "manageOrg": "Hantera organisationens hemligheter",
+      "via": {
+        "everyone": "Delad med alla",
+        "through": "Genom {name}",
+        "admin": "Du hanterar den",
+        "direct": "Delad med dig"
+      }
     }
   },
   "commandPalette": {
@@ -11300,6 +11347,76 @@
       "customerApp": {
         "name": "App för kunder",
         "description": "För appar du delar utanför teamet. Avböjer frågor om hur assistenten fungerar."
+      }
+    }
+  },
+  "secrets": {
+    "subtitle": "Lösenord och API-nycklar som agenten kan använda i webbläsaren, i webbanrop och i kod. Agenten ser bara namnen, och ett värde visas aldrig igen efter att det sparats.",
+    "new": "Ny hemlighet",
+    "newTitle": "Ny hemlighet för organisationen",
+    "create": "Skapa hemlighet",
+    "loadFailed": "Det gick inte att läsa in hemligheterna.",
+    "noDescription": "Ingen beskrivning",
+    "empty": {
+      "title": "Inga hemligheter för organisationen än",
+      "description": "Lägg till ett lösenord eller en API-nyckel en gång och dela det sedan med de personer, grupper eller roller vars agentkörningar får använda det."
+    },
+    "listNote": "Var och en har sina personliga hemligheter i sin profil. Den här sidan är för hemligheter som organisationen delar.",
+    "sharedEveryone": "Alla",
+    "sharedNobody": "Inte delad",
+    "usedAgo": "Användes {when}",
+    "neverUsed": "Aldrig använd",
+    "notFound": "Den här hemligheten finns inte, eller så kan du inte redigera den.",
+    "backToList": "Tillbaka till hemligheter",
+    "saved": "Hemligheten sparades",
+    "saveFailed": "Det gick inte att spara hemligheten",
+    "deleted": "Hemligheten togs bort",
+    "deleteFailed": "Det gick inte att ta bort hemligheten",
+    "delete": "Ta bort hemlighet",
+    "deleteConfirm": "Ta bort {name}? Värdet raderas för gott och agenten kan inte längre använda det.",
+    "replaceValue": "Ersätt värde",
+    "valueSet": "Angavs {date}",
+    "valueSetBy": "Angavs {date} av {name}",
+    "fields": {
+      "name": "Namn",
+      "nameHint": "Det agenten ser och skriver. Versaler, siffror och understreck.",
+      "namePlaceholder": "STRIPE_API_KEY",
+      "description": "Beskrivning",
+      "descriptionHint": "Talar om för agenten vad det är och var det ska användas. Agenten avgör utifrån detta, så ange webbplatsen eller tjänsten.",
+      "descriptionPlaceholder": "Skrivskyddad nyckel för api.stripe.com, skickas som Bearer-token",
+      "value": "Värde",
+      "valueHint": "Lagras krypterat. Ingen kan se det efter att det sparats; det kan bara ersättas.",
+      "valuePlaceholder": "Klistra in värdet"
+    },
+    "access": {
+      "title": "Åtkomst",
+      "description": "Personer med Kan använda låter agenten använda hemligheten i sina egna körningar. De ser aldrig värdet. Kan hantera får också redigera den och den här listan.",
+      "everyone": "Alla i organisationen",
+      "everyoneHint": "Alla medlemmars agentkörningar får använda den här hemligheten.",
+      "afterCreate": "När du har skapat den kan du dela den med vissa personer, grupper eller roller.",
+      "owner": "Ägare",
+      "canUse": "Kan använda",
+      "canManage": "Kan hantera",
+      "levelFor": "Åtkomstnivå för {name}",
+      "remove": "Ta bort {name}",
+      "addPlaceholder": "Lägg till en person, grupp eller roll",
+      "add": "Lägg till",
+      "saveFailed": "Åtkomsten kunde inte uppdateras",
+      "kinds": {
+        "group": "Grupp",
+        "role": "Roll"
+      }
+    },
+    "uses": {
+      "title": "Senaste användning",
+      "description": "Varje användning registreras: vem, hur och var. Aldrig värdet.",
+      "empty": "Inte använd än.",
+      "unknownUser": "Okänd",
+      "channels": {
+        "browser": "Skrevs in på en sida i webbläsaren",
+        "web_request": "Skickades i ett webbanrop",
+        "tool": "Skickades till ett kopplingsverktyg",
+        "code": "Gavs till kod"
       }
     }
   }
