@@ -1,4 +1,5 @@
-// Scheduled tasks someone shared with me that I have not answered yet.
+// Scheduled tasks and watches someone shared with me that I have not answered
+// yet.
 //
 // The share notification is the "not answered" marker: a task is pending
 // while its share notification is unread and I have not turned it on. Turn on
@@ -6,7 +7,7 @@
 // bell stay in step without any storage of their own. One shared state, so
 // every place that shows it agrees.
 
-export type SharedTaskInvite = { task: any; notificationIds: string[]; done: boolean }
+export type SharedTaskInvite = { kind: 'task' | 'watch'; task: any; notificationIds: string[]; done: boolean }
 
 export const useSharedTaskInvites = () => {
   const invites = useState<SharedTaskInvite[]>('sharedTaskInvites', () => [])
@@ -15,6 +16,7 @@ export const useSharedTaskInvites = () => {
   const turnedOnVersion = useState<number>('sharedTaskInvitesTurnedOn', () => 0)
   const { fetchCount } = useNotifications()
   const toast = useToast()
+  const { invites: watchInvites, load: loadWatches } = useWatches()
   const { t } = useI18n()
 
   async function load() {
@@ -31,9 +33,18 @@ export const useSharedTaskInvites = () => {
       for (const n of items) {
         const task = tasks.get(String(n.subject.task_id))
         if (!task || task.enrollment?.is_active) continue
-        const inv = byTask.get(task.id) || { task, notificationIds: [], done: false }
+        const inv = byTask.get(task.id) || { kind: 'task' as const, task, notificationIds: [], done: false }
         inv.notificationIds.push(n.id)
         byTask.set(task.id, inv)
+      }
+      const shares = (((notes.data.value as any)?.items) || []).filter((n: any) => n.type === 'share_watch' && n.subject?.shared_watch_id)
+      if (shares.length) await loadWatches().catch(() => {})
+      for (const n of shares) {
+        const w = watchInvites.value.find((x) => x.id === String(n.subject.shared_watch_id))
+        if (!w?.has_access) continue
+        const inv = byTask.get(w.id) || { kind: 'watch' as const, task: { ...w, shared_by: w.owner_name }, notificationIds: [], done: false }
+        inv.notificationIds.push(n.id)
+        byTask.set(w.id, inv)
       }
       // Keep a just-answered row on screen for its confirmation.
       const done = invites.value.filter((inv) => inv.done)
@@ -54,7 +65,9 @@ export const useSharedTaskInvites = () => {
   async function turnOn(inv: SharedTaskInvite) {
     busyId.value = inv.task.id
     try {
-      const res = await useMyFetch(`/shared-scheduled-tasks/${inv.task.id}/enrollment`, { method: 'PUT', body: { is_active: true } })
+      const res = await (inv.kind === 'watch'
+        ? useMyFetch(`/watches/shared/${inv.task.id}/turn-on`, { method: 'POST', body: {} })
+        : useMyFetch(`/shared-scheduled-tasks/${inv.task.id}/enrollment`, { method: 'PUT', body: { is_active: true } }))
       const err = (res as any).error?.value
       if (err) {
         const status = err?.statusCode ?? err?.status
@@ -69,6 +82,7 @@ export const useSharedTaskInvites = () => {
         return
       }
       await markAnswered(inv)
+      if (inv.kind === 'watch') loadWatches().catch(() => {})
       turnedOnVersion.value++
       inv.done = true
       invites.value = [...invites.value]

@@ -329,6 +329,9 @@
                                     <UIcon name="i-heroicons-bolt-solid" class="h-3.5 w-3.5 text-amber-500" data-testid="trigger-origin-icon" />
                                 </UTooltip>
                                 <!-- Scheduled-run provenance: report spawned by a scheduled task run -->
+                                <UTooltip v-if="report.watch_id" :text="$t('reports.tooltips.createdByWatch')">
+                                    <UIcon name="i-heroicons-eye-solid" class="h-3.5 w-3.5 text-violet-500" data-testid="watch-origin-icon" />
+                                </UTooltip>
                                 <UTooltip v-if="report.scheduled_prompt_id" :text="$t('reports.tooltips.createdBySchedule')">
                                     <UIcon name="i-heroicons-clock-solid" class="h-3.5 w-3.5 text-sky-500" data-testid="schedule-origin-icon" />
                                 </UTooltip>

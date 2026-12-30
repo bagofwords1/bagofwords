@@ -236,6 +236,7 @@ class ReportSchema(ReportBase):
     # Scheduled-run provenance: set when spawned by a scheduled prompt with
     # report-per-run routing (powers the 🕐 origin indicator).
     scheduled_prompt_id: Optional[str] = None
+    watch_id: Optional[str] = None
     # Fork lineage
     forked_from_id: Optional[str] = None
     forked_from_artifact_id: Optional[str] = None  # a fork from /d (phase 8)

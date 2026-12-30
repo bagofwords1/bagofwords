@@ -101,6 +101,7 @@ def is_unshaped(name: str) -> bool:
 # Extended: rarely used in a conversation. Searchable in compact, off in slim.
 EXTENDED_TOOLS = frozenset({
     "create_scheduled_task", "edit_scheduled_task", "cancel_scheduled_task",
+    "create_watch", "edit_watch",
     "wait", "cancel_wait",
     "send_email",
     "create_broadcast", "run_broadcast", "schedule_broadcast",

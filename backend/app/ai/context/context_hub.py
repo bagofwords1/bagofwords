@@ -1291,6 +1291,12 @@ class ContextHub:
             scheduled_tasks = None
 
         try:
+            watches = await self._build_watches_section()
+        except Exception as e:
+            _hub_logger.warning(f"[context_hub:refresh_warm] watches failed: {e}")
+            watches = None
+
+        try:
             broadcasts = await self._build_broadcasts_section()
         except Exception as e:
             _hub_logger.warning(f"[context_hub:refresh_warm] broadcasts failed: {e}")
@@ -1313,6 +1319,7 @@ class ContextHub:
             "mentions": mentions if not isinstance(mentions, Exception) else None,
             "entities": entities if not isinstance(entities, Exception) else None,
             "scheduled_tasks": scheduled_tasks,
+            "watches": watches,
             "broadcasts": broadcasts,
         })
 
@@ -1369,6 +1376,29 @@ class ContextHub:
         if received is None and not items:
             return None
         return BroadcastSection(received=received, items=items)
+
+    async def _build_watches_section(self):
+        """<watches>: the person's watches made from this conversation, or the
+        one that started it. Nothing when there are none."""
+        from sqlalchemy import or_, select
+
+        from app.ai.context.sections.watches_section import WatchesSection, WatchItem
+        from app.models.watch import Watch
+        from app.services.watch_text import rule as rule_text
+        if not self.report or not self.user:
+            return None
+        rows = (await self.db.execute(select(Watch).where(
+            Watch.organization_id == str(self.report.organization_id), Watch.user_id == str(self.user.id),
+            Watch.deleted_at.is_(None),
+            or_(Watch.source_report_id == str(self.report.id),
+                Watch.id == str(getattr(self.report, "watch_id", None) or "")),
+        ).order_by(Watch.created_at.desc()).limit(10))).scalars().all()
+        return WatchesSection(items=[WatchItem(
+            id=str(w.id), title=w.title, rule=rule_text("en", w.rule),
+            schedule=f"every {w.interval_minutes} minutes" if w.interval_minutes else f"cron {w.cron_schedule}",
+            status="proposed, not started" if w.is_draft else (w.status if w.is_active else "paused"),
+            prompt=((w.prompt or {}).get("content") or "")[:200] or None,
+        ) for w in rows]) if rows else None
 
     async def _build_scheduled_tasks_section(self):
         """Build the <scheduled_tasks> section for the current report.
@@ -1451,6 +1481,7 @@ class ContextHub:
             mentions=self._warm_cache.get("mentions", None),
             entities=self._warm_cache.get("entities", None),
             scheduled_tasks=self._warm_cache.get("scheduled_tasks", None),
+            watches=self._warm_cache.get("watches", None),
             broadcasts=self._warm_cache.get("broadcasts", None),
             app_activity=self._warm_cache.get("app_activity", None),
         )

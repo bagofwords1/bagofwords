@@ -87,6 +87,9 @@ async def run_machine_turn(
     original_request: Optional[str] = None,
     platform=None,
     platform_context=None,
+    model_id: Optional[str] = None,
+    reasoning_effort: Optional[str] = None,
+    mentions: Optional[list] = None,
 ):
     """Post a visible machine event on ``report`` and run the agent on
     ``instruction`` as a hidden trigger. Blocks until the agent turn ends;
@@ -175,7 +178,8 @@ async def run_machine_turn(
             db=session,
             report_id=str(report.id),
             completion_data=CompletionCreate(
-                prompt=PromptSchema(content=instruction, mode=mode, platform=platform, platform_context=platform_context, **language_context)
+                prompt=PromptSchema(content=instruction, mode=mode, platform=platform, platform_context=platform_context,
+                                    model_id=model_id, reasoning_effort=reasoning_effort, mentions=mentions, **language_context)
             ),
             current_user=user,
             organization=organization,

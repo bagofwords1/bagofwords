@@ -1174,6 +1174,33 @@
         "body_deleted": "The connection \"{connection}\" was deleted. The dashboard's next refresh will fail.",
         "title_several": "\"{dashboard}\" uses connections that were removed",
         "body_several": "The connections {connections} that this dashboard uses were removed. Its next refresh will fail; the details list each one."
+      },
+      "watch_tripped": {
+        "title": "{name} tripped",
+        "body": "{value}. Watching for: {rule}."
+      },
+      "watch_reminder": {
+        "title": "{name} is still tripped",
+        "body": "{value}. Watching for: {rule}."
+      },
+      "watch_normal": {
+        "title": "{name} is back to normal",
+        "body": "{value}."
+      },
+      "watch_problem": {
+        "title": "{name} can't be checked",
+        "body": "The last 3 checks gave no answer. It keeps trying and tells you when it works again."
+      },
+      "watch_no_data": {
+        "title": "{name} has no data",
+        "body": "The last 3 checks found nothing to compare. It keeps trying."
+      },
+      "watch_run_done": {
+        "title": "{name}: the prompt finished"
+      },
+      "share_watch": {
+        "title": "{actor} shared a watch with you",
+        "body": "Turn on “{name}” to be told when it trips."
       }
     },
     "checkin": {
@@ -1325,7 +1352,8 @@
         "stepNone": "#. If no connection has them, tell me: don't guess a replacement."
       }
     },
-    "filterBroadcasts": "Broadcasts"
+    "filterBroadcasts": "Broadcasts",
+    "filterWatches": "Watches"
   },
   "reviewFeed": {
     "title": "Review",
@@ -1742,7 +1770,8 @@
       "createdByTrigger": "Created by a trigger",
       "createdBySchedule": "Created by a scheduled task",
       "viaHostApp": "Started in {name} (embedded)",
-      "viaOauthApp": "Started through {name}"
+      "viaOauthApp": "Started through {name}",
+      "createdByWatch": "Started by a watch"
     },
     "pagination": {
       "showing": "Showing {from} to {to} of {total} reports",
@@ -5258,6 +5287,10 @@
         "rate_limits": {
           "title": "Prompt rate limits",
           "description": "How many prompts each user may send. Every user has their own budget."
+        },
+        "watches": {
+          "title": "Watches",
+          "description": "Queries checked on a schedule that tell people when a rule is met"
         }
       },
       "llmAccessWarning": "Changing this setting affects data privacy. A confirmation will be required.",
@@ -5795,6 +5828,30 @@
         "enable_bow_help": {
           "name": "BOW Help",
           "description": "Let the agent answer questions about BOW itself — how to do something, what a setting or permission means — from the documentation shipped with this version. Web app only, in chat and training; never in Slack, Teams, WhatsApp, email or embedded apps."
+        },
+        "enable_watches": {
+          "name": "Watches",
+          "description": "Let people watch a query on a schedule and be told, or have a prompt run, when its result matches a rule. Each check runs as the person and uses no model."
+        },
+        "watch_min_interval_minutes": {
+          "name": "Shortest interval (minutes)",
+          "description": "How often a watch may check at most."
+        },
+        "watch_max_active_per_user": {
+          "name": "Active watches per person",
+          "description": "The most watches one person can have on at once."
+        },
+        "watch_shared_min_interval_minutes": {
+          "name": "Shortest interval when shared (minutes)",
+          "description": "How often a shared watch may check at most. Everyone who turns it on runs their own check."
+        },
+        "watch_max_people_per_shared": {
+          "name": "People per shared watch",
+          "description": "The most people who can turn on one shared watch."
+        },
+        "watch_history_days": {
+          "name": "Keep watch history (days)",
+          "description": "Each check is deleted after this many days."
         }
       },
       "retention": {
@@ -8508,7 +8565,24 @@
     "harness.decision_target_invalid": "Choose {what} from this organization",
     "organization.notify_domain_invalid": "\"{domain}\" isn't a valid domain.",
     "organization.notify_domains_required": "Add at least one domain before turning this on.",
-    "api_key.lifetime_too_long": "This organization allows API keys for up to {days} days."
+    "api_key.lifetime_too_long": "This organization allows API keys for up to {days} days.",
+    "watch.not_found": "This watch no longer exists.",
+    "watch.disabled": "Watches are turned off for this organization.",
+    "watch.limit": "You can have {count} active watches. Pause one first.",
+    "watch.interval_min": "The shortest interval is {minutes} minutes.",
+    "watch.schedule_invalid": "Choose a daily time or an interval.",
+    "watch.prompt_missing": "Write the prompt to run.",
+    "watch.agents_invalid": "You can't use one of these agents.",
+    "watch.query_withheld": "You can't watch this result.",
+    "watch.query_files": "A query that reads uploaded files can't be watched, because the files don't change.",
+    "watch.query_steps": "A query built on another result can't be watched. Ask in chat for one query that returns this.",
+    "watch.no_access": "You don't have access to the data this watch checks.",
+    "watch.shared_edit": "Only the person who shared this watch can change it.",
+    "watch.shared_full": "{count} people already use this watch, which is the most allowed.",
+    "watch.admin_shares": "Only an admin can share a watch.",
+    "watch.not_tripped": "This watch hasn't tripped, so there is nothing to run.",
+    "watch.prompt_started": "The prompt already ran for this trip.",
+    "watch.busy": "It is being checked right now. Try again in a moment."
   },
   "email": {
     "dashboardShare": {
@@ -10253,7 +10327,8 @@
     "scheduledTab": "Scheduled",
     "triggersTab": "Triggers",
     "scheduledDescription": "Recurring tasks that run on a schedule.",
-    "broadcastsTab": "Broadcasts"
+    "broadcastsTab": "Broadcasts",
+    "watchesTab": "Watches"
   },
   "sharedTasks": {
     "enrolledCount": "{n} turned on",
@@ -13417,5 +13492,220 @@
         "description": "For apps you share outside your team. Declines questions about how the assistant works."
       }
     }
+  },
+  "watches": {
+    "description": "Get told when your data meets a rule.",
+    "new": "New watch",
+    "edit": "Edit watch",
+    "create": "Create watch",
+    "watching": "Watching",
+    "empty": "No watches yet",
+    "emptyDescription": "A watch checks a query on a schedule and tells you when its result matches a rule.",
+    "search": "Search watches…",
+    "noMatch": "No watches match.",
+    "loadFailed": "Couldn't load your watches",
+    "saveFailed": "Couldn't save the watch",
+    "everyone": "Everyone's",
+    "mine": "Mine",
+    "everyoneHint": "Other people's watches. Their values stay private.",
+    "offByAdmin": "Watches are turned off for this organization.",
+    "status": {
+      "waiting": "Not checked yet",
+      "normal": "Normal",
+      "tripped": "Tripped",
+      "no_data": "No data",
+      "error": "Can't check",
+      "paused": "Paused",
+      "draft": "Not started"
+    },
+    "title": "Title",
+    "titlePlaceholder": "Daily orders",
+    "pickSource": "What to watch",
+    "pickSourcePlaceholder": "Choose a saved query",
+    "pickSourceHint": "You can also press Create watch on any result in a conversation.",
+    "noSaved": "No saved queries yet. Press Create watch on a result in a conversation, or describe it in chat.",
+    "running": "Running the query…",
+    "tellMeWhen": "Tell me when",
+    "matchAll": "all",
+    "matchAny": "any",
+    "sameRow": "{match} of these match on the same row",
+    "sameTotals": "{match} of these match",
+    "anyRows": "the query returns any rows",
+    "addCondition": "Add condition",
+    "removeCondition": "Remove condition",
+    "column": "Column",
+    "condition": "Condition",
+    "value": "Value",
+    "op": {
+      "lt": "is below",
+      "gt": "is above",
+      "eq": "is",
+      "ne": "is not",
+      "contains": "contains",
+      "not_contains": "does not contain",
+      "older_than": "is older than",
+      "before": "is before",
+      "after": "is after",
+      "is_true": "is true",
+      "is_false": "is false"
+    },
+    "unit": {
+      "hours": "hours",
+      "days": "days"
+    },
+    "rule": {
+      "has_rows": "any rows",
+      "and": "and",
+      "or": "or",
+      "lt": "{c} is below {v}",
+      "gt": "{c} is above {v}",
+      "eq": "{c} is {v}",
+      "ne": "{c} is not {v}",
+      "contains": "{c} contains {v}",
+      "not_contains": "{c} does not contain {v}",
+      "older_than_hours": "{c} is older than {v} hours",
+      "older_than_days": "{c} is older than {v} days",
+      "before": "{c} is before {v}",
+      "after": "{c} is after {v}",
+      "is_true": "{c} is true",
+      "is_false": "{c} is false"
+    },
+    "valueIs": "{column} is {value}",
+    "emptyValue": "empty",
+    "oneRow": "1 row matches",
+    "manyRows": "{count} rows match",
+    "latestValue": "Latest value",
+    "wouldTrip": "It already matches, so the first check will trip.",
+    "queryFailed": "The query didn't run, so it can't be watched yet.",
+    "noColumns": "This query returned no columns to watch.",
+    "fixedDates": "This query uses fixed dates, so its result won't change.",
+    "fixInChat": "Fix in chat",
+    "fixPrompt": "Rewrite the query behind \"{title}\" with dates relative to today instead of fixed dates, then set up a watch on it.",
+    "needElse": "Need something else?",
+    "describeInChat": "Describe it in chat",
+    "describePrompt": "Set up a watch on \"{title}\" that tells me when ",
+    "describeNew": "Set up a watch that tells me when ",
+    "editPrompt": "Change the watch \"{title}\": ",
+    "check": "Check",
+    "daily": "Daily",
+    "interval": "Interval",
+    "everyDay": "Every day",
+    "weekdays": "Weekdays",
+    "setDays": "Set days",
+    "at": "at",
+    "every": "Every",
+    "minutes": "minutes",
+    "hours": "hours",
+    "shortest": "The shortest interval is {n} minutes.",
+    "timezone": "Time zone: {tz}",
+    "whenItTrips": "When it trips",
+    "notifyMe": "Notify me",
+    "runPrompt": "Run a prompt",
+    "notifyHint": "You get the number in your inbox, and by Slack, Teams or email.",
+    "promptHint": "Starts a new session as you, with the matching rows. It runs once each time it trips.",
+    "prompt": "Prompt",
+    "agents": "Agents",
+    "promptMissing": "Write the prompt to run.",
+    "autoRun": "Run the prompt automatically",
+    "autoRunOnHint": "It runs as you each time this trips.",
+    "autoRunOffHint": "You get a notification with a Run the prompt button.",
+    "moreOptions": "More options",
+    "rows": "Check",
+    "rowsLatest": "the latest row",
+    "rowsAny": "any row",
+    "rowsSum": "the total of all rows",
+    "rowsAvg": "the average of all rows",
+    "tripAfter": "Trip after",
+    "checksInARow": "checks in a row",
+    "tellNormal": "Tell me when it's back to normal",
+    "remindEvery": "Remind me every",
+    "whileTripped": "hours while it stays tripped",
+    "start": "Start watching",
+    "discard": "Discard",
+    "discarded": "Discarded. Nothing is being watched.",
+    "started": "Watching {title}",
+    "saved": "Watch saved",
+    "restartNote": "Changing the rule starts the watch over.",
+    "back": "Watches",
+    "pause": "Pause",
+    "resume": "Resume",
+    "checkNow": "Check now",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this watch and its history?",
+    "deleteSharedConfirm": "Delete this shared watch? It stops for everyone who turned it on.",
+    "removeCopyConfirm": "Turn this watch off for you? Its history is deleted.",
+    "deleted": "Watch deleted",
+    "editInChat": "Edit in chat",
+    "lastChecks": "{column}, last {n} checks",
+    "limit": "Limit {value}",
+    "trips": "Trips",
+    "noTrips": "It hasn't tripped yet.",
+    "checks": "Checks",
+    "checked": "Checked",
+    "result": "Result",
+    "setup": "Setup",
+    "query": "Query",
+    "ruleLabel": "Rule",
+    "openSource": "Open the conversation",
+    "openReport": "Open report",
+    "openRun": "Open session",
+    "runNow": "Run the prompt",
+    "runningNow": "The prompt is running",
+    "runStarted": "Running as you",
+    "lastChecked": "Checked {time}",
+    "nextCheck": "Next check {time}",
+    "trippedSince": "Tripped {time}",
+    "neverChecked": "The first check hasn't run yet.",
+    "problem": {
+      "column_missing": "The query no longer returns a column this rule uses.",
+      "column_type": "A column this rule uses changed its type.",
+      "access_lost": "You no longer have access to this data.",
+      "query_failed": "The query failed.",
+      "other": "The last check gave no answer. It keeps trying.",
+      "share_ended": "It is no longer shared with you.",
+      "timeout": "The query took too long."
+    },
+    "share": "Share",
+    "shared": "Shared",
+    "shareTitle": "Share {title}",
+    "shareWho": "Who can turn it on",
+    "sharePrivate": "Only you use this watch.",
+    "shareNote": "It starts off for them. Each person turns it on, and it checks with their own access and notifies only them.",
+    "sharePromptNote": "The prompt runs automatically only for you. Everyone else gets a notification with a Run the prompt button, and can turn automatic runs on for themselves.",
+    "shareStopNote": "Saving stops sharing. It turns off for everyone else, and their history is deleted.",
+    "peopleCount": "{n} turned on",
+    "sharedBy": "Shared by {name}",
+    "ownerOnly": "Only {name} can change it. You can turn it on or off, and choose your own time.",
+    "runsAt": "Checks at",
+    "resetTime": "Back to {time}",
+    "updatedBadge": "Updated",
+    "markSeen": "The owner changed it. Click to mark as seen",
+    "turnOn": "Turn on for me",
+    "turnOff": "Turn off for me",
+    "notNow": "Not now",
+    "offForYou": "Off for you",
+    "onForYou": "On for you",
+    "inviteLine": "{actor} shared the watch {title} with you",
+    "inviteMore": "+{n} more",
+    "noAccess": "You can't turn this on. You don't have access to its data.",
+    "duplicate": "Duplicate as mine",
+    "duplicateHelp": "You get a watch of your own that you can change. It is paused until you resume it.",
+    "duplicateStop": "Turn off the shared one, so you aren't told twice",
+    "duplicated": "Duplicated. It's paused until you resume it.",
+    "copyTitle": "{title} (my copy)",
+    "proposed": "{title}, ready to start",
+    "changedInChat": "Updated {title}",
+    "pausedInChat": "Paused {title}",
+    "resumedInChat": "Resumed {title}",
+    "deletedInChat": "Deleted {title}",
+    "settingUp": "Setting up a watch",
+    "gone": "This watch no longer exists.",
+    "open": "Open in Automations",
+    "editAction": "Edit",
+    "eventTitle": "{title} tripped",
+    "eventRule": "Rule: {rule}",
+    "eventWatch": "Open watch",
+    "by": "by {name}",
+    "everyHour": "Every hour"
   }
 }

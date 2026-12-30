@@ -109,7 +109,7 @@ TRAINING_ENTRIES = _builtin_entries(deferred_tool_names("training"))
 
 
 @pytest.mark.parametrize("query,expected", [
-    ("edit_*", {"edit_eval", "edit_prompt", "edit_scheduled_task"}),
+    ("edit_*", {"edit_eval", "edit_prompt", "edit_scheduled_task", "edit_watch"}),
     ("/^get_eval/", {"get_eval_run", "get_eval_runs"}),
     ("^(run|stop)_eval", {"run_eval", "stop_eval_run"}),
 ])

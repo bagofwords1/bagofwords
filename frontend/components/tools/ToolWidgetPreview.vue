@@ -394,7 +394,7 @@
         </template>
 
         <!-- Bottom Action Buttons (hidden in readonly mode) -->
-        <div v-if="!readonly" class="mt-2 pt-2 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between" :class="{ 'flex-shrink-0': expanded }">
+        <div v-if="!readonly || actions" class="mt-2 pt-2 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between" :class="{ 'flex-shrink-0': expanded }">
           <div class="flex items-center space-x-2">
             <button
               v-if="isExcel && hasDataForDownload"
@@ -438,6 +438,7 @@
               <Icon v-else name="heroicons:arrow-path" class="w-3.5 h-3.5 me-1 animate-spin" />
               {{ t('tools.widgetPreview.saveAsCachedTable') }}
             </button>
+            <WatchButton :step-id="effectiveStep?.id" :title="widgetTitle" />
             <button
               v-if="!effectiveStep?.created_entity_id"
               class="text-xs px-2 py-0.5 rounded transition-colors flex items-center hover:bg-gray-50 dark:hover:bg-gray-800"
@@ -504,6 +505,7 @@ import RenderTable from '../RenderTable.vue'
 import Spinner from '../Spinner.vue'
 import { resolveEntryByType } from '@/components/dashboard/registry'
 import EntityCreateModal from '../entity/EntityCreateModal.vue'
+import WatchButton from '~/components/watches/WatchButton.vue'
 import { cacheCandidateFrom, cacheTableNameFor } from '~/utils/cacheCandidate'
 import { fetchCacheDefinition, useCacheConnections } from '~/composables/useCacheCandidate'
 import { useCachedTableNames } from '~/composables/useFastTable'
@@ -545,11 +547,14 @@ const props = defineProps<{
    * controls. Pair with `readonly`.
    */
   compact?: boolean
+  /** Keep the action bar (add to dashboard, save, watch) on a read-only card. */
+  actions?: boolean
   // Show the Edit button even in readonly mode (readonly hides the whole
   // bottom action bar; hosts like the Data modal want edit without the bar)
   canEdit?: boolean
 }>()
-const emit = defineEmits(['toggleSplitScreen', 'editQuery', 'openDataPanel'])
+// hold: a dialog of this card is open, so a hover preview must not close.
+const emit = defineEmits(['toggleSplitScreen', 'editQuery', 'openDataPanel', 'hold'])
 
 // The "edit query" affordance needs both: something to show (`view_code`) and
 // the right to change it (`run_custom_code`, enforced on the run route).
@@ -587,6 +592,7 @@ watch(
   { immediate: true },
 )
 const openEntityModal = ref(false)
+watch(openEntityModal, (v) => emit('hold', v))
 const attemptsExpanded = ref(false)
 
 function applyReportSnapshot(snapshot: any) {

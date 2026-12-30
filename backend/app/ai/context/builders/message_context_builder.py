@@ -831,6 +831,8 @@ def _digest_scheduled_tool(tool_execution) -> str:
         if rj.get('error'):
             parts.append(f"error: {rj.get('error')}")
         return "; ".join(parts)
+    if name in ('create_watch', 'edit_watch'):
+        return "; ".join(f"{k}: {rj[k]}" for k in ('title', 'watch_id', 'action', 'status', 'error') if rj.get(k))
     if name == 'cancel_scheduled_task':
         parts = []
         if rj.get('task_id'):
@@ -2045,7 +2047,7 @@ class MessageContextBuilder:
                                     digest = _digest_excel_tool(tool_execution)
                                     if digest:
                                         tool_info += " - " + digest
-                                elif tool_execution.tool_name in ('create_scheduled_task', 'cancel_scheduled_task', 'edit_scheduled_task') and tool_execution.result_json:
+                                elif tool_execution.tool_name in ('create_scheduled_task', 'cancel_scheduled_task', 'edit_scheduled_task', 'create_watch', 'edit_watch') and tool_execution.result_json:
                                     digest = _digest_scheduled_tool(tool_execution)
                                     if digest:
                                         tool_info += " - " + digest
@@ -2831,7 +2833,7 @@ class MessageContextBuilder:
                                 digest = _digest_excel_tool(tool_execution)
                                 if digest:
                                     tool_info += " - " + digest
-                            elif tool_execution.tool_name in ('create_scheduled_task', 'cancel_scheduled_task', 'edit_scheduled_task') and tool_execution.result_json:
+                            elif tool_execution.tool_name in ('create_scheduled_task', 'cancel_scheduled_task', 'edit_scheduled_task', 'create_watch', 'edit_watch') and tool_execution.result_json:
                                 digest = _digest_scheduled_tool(tool_execution)
                                 if digest:
                                     tool_info += " - " + digest

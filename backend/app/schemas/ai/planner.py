@@ -122,6 +122,8 @@ class PlannerInput(BaseModel):
     available_steps_context: Optional[str] = None
     # Active recurring scheduled tasks for this report (rendered <scheduled_tasks> block)
     scheduled_tasks_context: Optional[str] = None
+    # The user's watches made from this conversation (<watches>); None when there are none
+    watches_context: Optional[str] = None
     # Broadcasts: the received message a recipient asks about, and this report's broadcasts.
     broadcasts_context: Optional[str] = None
     # Failures in this conversation's apps the agent has not seen (services/artifact_activity.py).

@@ -232,6 +232,12 @@
 									<Icon v-if="isQuietCheckinStrip(m)" :name="expandedCheckinIds.has(m.id) ? 'heroicons-chevron-up' : 'heroicons-chevron-down'" class="w-3 h-3 flex-shrink-0" />
 									<span v-if="m.created_at" class="text-chat-3 text-ink-muted flex-shrink-0 ms-auto">{{ formatMessageDate(m.created_at) }}</span>
 								</div>
+								<!-- A tripped watch: its rule, and the prompt this run answers. -->
+								<div v-if="watchEvent(m)" class="mt-1 ms-5 text-chat-3 text-ink-muted" data-testid="watch-event">
+									<bdi>{{ ruleText(watchEvent(m).rule, t) }}</bdi>
+									<NuxtLink v-if="watchEvent(m).watch_id" :to="`/automations?tab=watches&watch=${watchEvent(m).watch_id}`" class="ms-2 text-blue-600 hover:underline dark:text-blue-400">{{ t('watches.open') }}</NuxtLink>
+									<p v-if="watchEvent(m).prompt" class="mt-1 whitespace-pre-line text-chat-2 text-ink-2" dir="auto">{{ watchEvent(m).prompt }}</p>
+								</div>
 							</div>
 						</div>
 
@@ -1385,6 +1391,8 @@
 		:translate="t"
 		:can-open="canOpenHere(citationChips.active.value?.source)"
 		can-view-files
+		can-act
+		@hold="citationChips.hold($event)"
 		@enter="citationChips.keep()"
 		@leave="citationChips.hideSoon()"
 		@open="openActiveCitation"
@@ -1393,6 +1401,7 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
+import { ruleText, valueText } from '~/utils/watches'
 import RunToolGroupRow from '~/components/RunToolGroupRow.vue'
 import RunLiveIndicator from '~/components/RunLiveIndicator.vue'
 import { useModelLabels } from '~/composables/useModelLabels'
@@ -3023,10 +3032,15 @@ function webhookSourceIcon(source?: string): string {
 // Locale-aware label for machine-turn event strips; the server-side summary
 // (English) is only the fallback for webhook events / older rows. Keyed on
 // trigger_source (exposed by completions_v2; message_type is not).
+const watchEvent = (m: any) => (m?.trigger_source === 'watch' ? m?.prompt?.meta || m?.prompt?.event?.meta || null : null)
 function machineEventLabel(m: any): string {
 	const meta = m?.prompt?.meta
 	const src = (m as any)?.trigger_source
 	if (src === 'sub_agent_message') return t('events.subAgentQuestion')
+	if (meta && src === 'watch') {
+		const value = valueText(meta, t)
+		return t('watches.eventTitle', { title: meta.title || '' }) + (value ? ` · ${value}` : '')
+	}
 	if (meta && src === 'eval_run') {
 		return t('events.evalRunFinished', {
 			title: meta.title || '', passed: meta.passed ?? 0, total: meta.total ?? 0,
@@ -3100,6 +3114,7 @@ function machineEventIcon(m: any): string {
 	const src = (m as any)?.trigger_source
 	if (src === 'eval_run') return evalEventPassed(m) ? 'heroicons-check-circle' : 'heroicons-x-circle'
 	if (src === 'wait') return 'heroicons-clock'
+	if (src === 'watch') return 'heroicons-eye'
 	if (src === 'tool_job') {
 		const st = m?.prompt?.meta?.status
 		return st === 'success' ? 'heroicons-check-circle' : st === 'stopped' ? 'heroicons-stop-circle' : 'heroicons-exclamation-triangle'

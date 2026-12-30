@@ -978,6 +978,7 @@ class ReportService:
             webhook_id=getattr(report, "webhook_id", None),
             # Scheduled-run provenance (🕐 indicator)
             scheduled_prompt_id=getattr(report, "scheduled_prompt_id", None),
+            watch_id=getattr(report, "watch_id", None),
             # Project (folder) membership — powers the prompt-box chip
             project_id=getattr(report, "project_id", None),
             project=report.project if getattr(report, "project_id", None) else None,

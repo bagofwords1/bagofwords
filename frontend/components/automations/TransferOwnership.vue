@@ -44,7 +44,7 @@
 
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
-  automationType: 'trigger' | 'scheduled_task'
+  automationType: 'trigger' | 'scheduled_task' | 'watch'
   automationId: string
   ownerId?: string | null
   // Shared things only go to an admin (the server checks it too).

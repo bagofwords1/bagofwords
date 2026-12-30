@@ -308,3 +308,11 @@ def render_automation_failure_email(
         link=link,
     )
     return subject, html
+
+
+def render_watch_email(locale: str, *, title: str, body: str, links: list) -> tuple[str, str]:
+    """(subject, html) for a watch's message. The texts come localized from
+    app/services/watch_text.py; the template escapes them. `links` = (label, url)."""
+    html = _get_env().get_template("watch.html.jinja2").render(
+        locale=locale, dir=direction_for(locale), title=title, body=body, links=links)
+    return title, html

@@ -7,7 +7,8 @@ from app.models.base import BaseSchema
 # organization) and the same access checks (app/services/automation_shares.py).
 AUTOMATION_SCHEDULED_TASK = "scheduled_task"   # shared_scheduled_tasks.id
 AUTOMATION_TRIGGER = "trigger"                  # webhooks.id (spawn-mode triggers)
-AUTOMATION_TYPES = (AUTOMATION_SCHEDULED_TASK, AUTOMATION_TRIGGER)
+AUTOMATION_WATCH = "watch"
+AUTOMATION_TYPES = (AUTOMATION_SCHEDULED_TASK, AUTOMATION_TRIGGER, AUTOMATION_WATCH)
 
 
 class AutomationShare(BaseSchema):

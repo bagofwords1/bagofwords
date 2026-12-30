@@ -171,13 +171,41 @@
                 </div>
               </div>
 
-              <!-- A scheduled task shared with me: turn it on right here -->
-              <div v-if="isSharedTask(n) && sharedState[n.subject.task_id] !== undefined" class="mt-1.5">
+              <!-- A watch tripped: its prompt, started by hand or already run -->
+              <div v-if="watchRun(n)" class="mt-1.5">
                 <button
-                  v-if="sharedState[n.subject.task_id] === 'off'"
+                  v-if="watchRun(n) === 'offer'"
                   type="button"
                   class="inline-flex items-center gap-1 px-1.5 py-0.5 -ms-1.5 rounded text-2xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40 disabled:opacity-50"
-                  :disabled="turningOn === n.subject.task_id"
+                  :disabled="runningWatch === n.id"
+                  data-testid="notification-run-prompt"
+                  @click.stop="runWatchPrompt(n)"
+                >
+                  <UIcon name="i-heroicons-play" class="w-3.5 h-3.5" />
+                  {{ $t('watches.runNow') }}
+                </button>
+                <button
+                  v-else-if="n.subject.report_id"
+                  type="button"
+                  class="inline-flex items-center gap-1 px-1.5 py-0.5 -ms-1.5 rounded text-2xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
+                  data-testid="notification-open-run"
+                  @click.stop="go(n, `/reports/${n.subject.report_id}`)"
+                >
+                  <UIcon name="i-heroicons-chat-bubble-left-right" class="w-3.5 h-3.5" />
+                  {{ $t('watches.openRun') }}
+                </button>
+                <span v-else-if="watchRun(n) === 'running'" class="inline-flex items-center gap-1 text-2xs text-ink-muted">
+                  <Spinner class="w-3 h-3 animate-spin" /> {{ $t('watches.runningNow') }}
+                </span>
+              </div>
+
+              <!-- A shared scheduled task or watch: turn it on right here -->
+              <div v-if="sharedId(n) && sharedState[sharedId(n)] !== undefined" class="mt-1.5">
+                <button
+                  v-if="sharedState[sharedId(n)] === 'off'"
+                  type="button"
+                  class="inline-flex items-center gap-1 px-1.5 py-0.5 -ms-1.5 rounded text-2xs font-medium text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40 disabled:opacity-50"
+                  :disabled="turningOn === sharedId(n)"
                   data-testid="notification-turn-on"
                   @click.stop="turnOnShared(n)"
                 >
@@ -355,21 +383,48 @@ const { load: reloadInvites } = useSharedTaskInvites()
 const turningOn = ref<string | null>(null)
 const isSharedTask = (n: BowNotification) => n.type === 'share_scheduled_task' && !!n.subject?.task_id
 
+const isSharedWatch = (n: BowNotification) => n.type === 'share_watch' && !!n.subject?.shared_watch_id
+const sharedId = (n: BowNotification): string =>
+  isSharedTask(n) ? String(n.subject.task_id) : isSharedWatch(n) ? String(n.subject.shared_watch_id) : ''
+
+// The prompt of a watch, for the trip this row is about.
+const { watches, invites: watchInvites, load: loadWatches, act: watchAct } = useWatches()
+const runningWatch = ref<string | null>(null)
+const watchRun = (n: BowNotification): string | null => (n.source === 'watch' ? n.subject?.run || null : null)
+async function runWatchPrompt(n: BowNotification) {
+  runningWatch.value = n.id
+  const res = await watchAct<{ report_id: string }>(`/watches/${n.subject.watch_id}/run-prompt`, 'POST', { trip_check_id: n.subject.trip_check_id })
+  runningWatch.value = null
+  if (res?.report_id) go(n, `/reports/${res.report_id}`)
+  else fetchItems()
+}
+
 async function loadSharedState() {
+  if (items.value.some(isSharedWatch)) {
+    try {
+      await loadWatches()
+      const next: Record<string, 'on' | 'off'> = {}
+      for (const i of watchInvites.value) if (i.has_access) next[i.id] = 'off'
+      for (const w of watches.value) if (w.shared && !w.shared.is_owner) next[w.shared.id] = 'on'
+      sharedState.value = { ...sharedState.value, ...next }
+    } catch { /* the button just stays hidden */ }
+  }
   if (!items.value.some(isSharedTask)) return
   try {
     const res = await useMyFetch('/shared-scheduled-tasks', { query: { view: 'shared_with_me' } })
     const next: Record<string, 'on' | 'off'> = {}
     for (const task of (((res.data.value as any)?.tasks) || [])) next[task.id] = task.enrollment?.is_active ? 'on' : 'off'
-    sharedState.value = next
+    sharedState.value = { ...sharedState.value, ...next }
   } catch { /* the button just stays hidden */ }
 }
 
 async function turnOnShared(n: BowNotification) {
-  const id = String(n.subject?.task_id)
+  const id = sharedId(n)
   turningOn.value = id
   try {
-    const res = await useMyFetch(`/shared-scheduled-tasks/${id}/enrollment`, { method: 'PUT', body: { is_active: true } })
+    const res = await (isSharedWatch(n)
+      ? useMyFetch(`/watches/shared/${id}/turn-on`, { method: 'POST', body: {} })
+      : useMyFetch(`/shared-scheduled-tasks/${id}/enrollment`, { method: 'PUT', body: { is_active: true } }))
     const err = (res as any).error?.value
     if (err) {
       const status = err?.statusCode ?? err?.status

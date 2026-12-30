@@ -44,6 +44,8 @@ _COMMON = frozenset({
     "create_scheduled_task",
     "edit_scheduled_task",
     "cancel_scheduled_task",
+    "create_watch",
+    "edit_watch",
     "wait",
     "cancel_wait",
     "send_email",
@@ -95,7 +97,7 @@ GATEWAY_TOOLS = ("search_tools", "call_tool")
 # Automated turns that run with every tool native. ``eval_run`` is absent on
 # purpose: an eval replays a human prompt and must see the human tool list.
 _AUTOMATED_TRIGGERS = frozenset({
-    "wait", "checkin", "sub_agent", "sub_agent_wave", "sub_agent_message",
+    "wait", "checkin", "sub_agent", "sub_agent_wave", "sub_agent_message", "watch",
 })
 
 
