@@ -1,6 +1,7 @@
 <!--
-  Clone agent: name + description for the new agent, and two choices —
-  instructions (own copy / shared / none) and access (same people / only me).
+  Clone agent: name + description for the new agent, and three choices —
+  instructions (own copy / shared / none), saved queries (own copy / none) and
+  access (same people / only me).
   Settings, tables, tool policies, prompts and files always come along
   (server side); one line under each row says what the current choice does.
 -->
@@ -45,7 +46,8 @@
 
       <div class="mt-3 border-t border-gray-100 dark:border-gray-800">
         <div v-for="row in ROWS" :key="row.key" class="flex items-center gap-2.5 py-2.5 border-b border-gray-100 dark:border-gray-800" :data-testid="`agent-clone-row-${row.key}`">
-          <UIcon :name="row.icon" class="w-4 h-4 shrink-0 text-gray-400 dark:text-gray-500" />
+          <LibraryIcon v-if="row.key === 'queries'" class="w-4 h-4 shrink-0 text-gray-400 dark:text-gray-500" />
+          <UIcon v-else-if="row.icon" :name="row.icon" class="w-4 h-4 shrink-0 text-gray-400 dark:text-gray-500" />
           <div class="flex-1 min-w-0">
             <div :id="`agent-clone-label-${row.key}`" class="text-[13px] font-medium text-gray-800 dark:text-gray-200">{{ $t(`agentClone.parts.${row.key}`) }}</div>
             <div class="text-[11px] text-gray-500 dark:text-gray-400 truncate" :data-testid="`agent-clone-hint-${row.key}`">{{ $t(`agentClone.hints.${row.key}.${choice[row.key]}`) }}</div>
@@ -91,9 +93,10 @@
 <script setup lang="ts">
 import { nextTick, reactive, ref, watch } from 'vue'
 import Spinner from '~/components/Spinner.vue'
+import LibraryIcon from '~/components/icons/LibraryIcon.vue'
 import { useMyFetch } from '~/composables/useMyFetch'
 
-type Part = 'instructions' | 'access'
+type Part = 'instructions' | 'queries' | 'access'
 
 const props = defineProps<{ modelValue: boolean; agent: { id: string; name: string; description?: string | null } | null }>()
 const emit = defineEmits<{
@@ -103,17 +106,21 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toast = useToast()
 
-// Icons match the agent tree's rows for the same things.
-const ROWS: { key: Part; icon: string; options: { value: string; label: string }[] }[] = [
+// Icons match the agent tree's rows for the same things (queries: LibraryIcon).
+const ROWS: { key: Part; icon?: string; options: { value: string; label: string }[] }[] = [
   { key: 'instructions', icon: 'i-heroicons-document-text', options: [
     { value: 'copy', label: 'copy' }, { value: 'link', label: 'link' }, { value: 'none', label: 'none' },
+  ] },
+  // No "Share": a query on two agents is visible only to people who can use both.
+  { key: 'queries', options: [
+    { value: 'copy', label: 'copy' }, { value: 'none', label: 'none' },
   ] },
   { key: 'access', icon: 'i-heroicons-user-group', options: [
     { value: 'same', label: 'sameAccess' }, { value: 'only_me', label: 'onlyMe' },
   ] },
 ]
 const ALWAYS = ['settings', 'tables', 'tools', 'prompts', 'files']
-const DEFAULTS: Record<Part, string> = { instructions: 'copy', access: 'only_me' }
+const DEFAULTS: Record<Part, string> = { instructions: 'copy', queries: 'copy', access: 'only_me' }
 
 const name = ref('')
 const description = ref('')
@@ -159,19 +166,27 @@ async function submit() {
       if (status === 409) { nameError.value = t('agentClone.nameTaken'); return }
       throw new Error(typeof detail === 'string' ? detail : t('agentClone.failed'))
     }
-    // What the clone left behind, and why: its folder, when the cloner doesn't
-    // manage it (the clone then sits at the top level), and instruction
-    // changes waiting for approval that couldn't come along.
-    const left: string[] = []
-    if ((data.value?.summary?.folder?.skipped || []).length) left.push(t('agentClone.notInFolder', { name: props.agent.name }))
-    const skipped: { reason: string }[] = data.value?.summary?.instructions?.skipped || []
+    // What a clone can leave behind: its folder, when the cloner doesn't
+    // manage it (the clone then sits at the top level), instruction changes
+    // waiting for approval that couldn't come along, and saved queries that
+    // also use agents where the cloner can't create queries. And copied queries
+    // whose code may still look for the original agent.
+    const notes: string[] = []
+    const summary = data.value?.summary
+    if (summary?.folder?.skipped?.length) notes.push(t('agentClone.notInFolder', { name: props.agent.name }))
+    const skipped: { reason: string }[] = summary?.instructions?.skipped || []
     for (const [reason, key] of [['pending_hidden', 'pendingHidden'], ['pending_not_shared', 'pendingNotShared']]) {
       const count = skipped.filter(s => s.reason === reason).length
-      if (count) left.push(t(`agentClone.${key}`, { count }))
+      if (count) notes.push(t(`agentClone.${key}`, { count }))
     }
+    const listed = (items: { name?: string | null }[]) =>
+      items.slice(0, 5).map(i => i.name).join(', ') + (items.length > 5 ? ` +${items.length - 5}` : '')
+    const queries = summary?.queries
+    if (queries?.skipped?.length) notes.push(t('agentClone.queriesSkipped', { names: listed(queries.skipped) }))
+    if (queries?.to_check?.length) notes.push(t('agentClone.queriesToCheck', { agent: props.agent.name, names: listed(queries.to_check) }))
     toast.add({
       title: t('agentClone.done', { name: data.value?.data_source?.name }),
-      description: left.join(' ') || undefined,
+      description: notes.join(' ') || undefined,
       color: 'green',
     })
     emit('update:modelValue', false)

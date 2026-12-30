@@ -376,7 +376,12 @@ async def _copy_rows(ctx, rows, versions, row_labels) -> Dict[str, InstructionVe
     """New instructions for ``rows`` (instruction, the version its row mirrors,
     row status), each with a copy of every version in ``versions[id]``, in
     order. Returns source version id -> its copy, and links agent and labels."""
-    from app.services.agent_clone_service import remap_mention_text
+    from app.services.agent_clone_service import remap_entity_ids, remap_mention_text
+
+    def own_text(text):
+        # A copy is the clone's own: "@<source>" in it means the clone, and a
+        # copied saved query's id its copy, as in the clone's copied prompts.
+        return remap_entity_ids(remap_mention_text(text, ctx), ctx)
 
     db, org_id, user_id = ctx.db, str(ctx.organization.id), str(ctx.user.id)
     copies: Dict[str, InstructionVersion] = {}
@@ -384,10 +389,8 @@ async def _copy_rows(ctx, rows, versions, row_labels) -> Dict[str, InstructionVe
     for inst, v, status in rows:
         new_id = ctx.instruction_map[str(inst.id)]
         # The version is the content: the row mirrors it, as after a promote.
-        # A copy is the clone's own: "@<source>" in it means the clone, as in
-        # the clone's copied prompts.
         db.add(Instruction(
-            id=new_id, text=remap_mention_text(v.text, ctx), title=v.title, description=v.description,
+            id=new_id, text=own_text(v.text), title=v.title, description=v.description,
             structured_data=v.structured_data, formatted_content=v.formatted_content,
             status=status, category=_version_category(v) if v.category_ids else inst.category,
             kind=inst.kind, load_mode=v.load_mode or "always",
@@ -408,7 +411,7 @@ async def _copy_rows(ctx, rows, versions, row_labels) -> Dict[str, InstructionVe
                                 references_json=_remap_refs(source_version.references_json, ctx) or None,
                                 label_ids=label_ids or None, folder_ids=[],
                                 scope_mode=_scope_mode(inst, source_version),
-                                text=remap_mention_text(source_version.text, ctx))
+                                text=own_text(source_version.text))
             copy.id, copy.evidence = str(uuid.uuid4()), source_version.evidence
             db.add(copy)
             copies[str(source_version.id)] = copy

@@ -13,6 +13,10 @@ class AgentCloneIn(BaseModel):
     # link: the same instructions, now used by both agents.
     # none: the new agent starts without the source's instructions.
     instructions: Literal["copy", "link", "none"] = "copy"
+    # copy: the new agent gets its own copies of the published saved queries.
+    # Never linked: a saved query on two agents is visible only to people who
+    # can use both.
+    queries: Literal["copy", "none"] = "copy"
     # same: the source's members and groups, with their permissions.
     # only_me: the person cloning only (it can be shared later).
     access: Literal["same", "only_me"] = "only_me"
@@ -38,10 +42,13 @@ class CloneComponent(BaseModel):
     # Instructions copied with a change that waits for approval on the clone too.
     pending: int = 0
     skipped: List[CloneSkipped] = []
+    # Copied, but may not work as is (saved queries: the code may still look
+    # for the source agent).
+    to_check: List[CloneSkipped] = []
 
 
 class AgentCloneOut(BaseModel):
     data_source: DataSourceSchema
     # Per component (tables, tool_policies, prompts, files, access, folder,
-    # instructions): what was carried over and what was left out, and why.
+    # queries, instructions): what was carried over and what was left out, and why.
     summary: Dict[str, CloneComponent]

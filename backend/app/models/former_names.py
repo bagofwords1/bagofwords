@@ -17,7 +17,9 @@ exist). The bare old key is that connection's and no other's -- replacing
 the agent's connection later must not hand saved code a different database.
 
 A saved query is reached by `load_entity("<title or slug>")`: both its title
-and its slug are tracked, as `{"name": <old title or slug>}` entries.
+and its slug are tracked, as `{"name": <old title or slug>}` entries. The copy a
+cloned agent gets answers to the original's names on its own agent: they are
+kept on it with `"inherited": true`.
 """
 from __future__ import annotations
 
@@ -120,6 +122,20 @@ def entity_former_names(entity) -> list[str]:
     its current title or slug."""
     current = {getattr(entity, "title", None), getattr(entity, "slug", None)}
     return [n for n in names_of(getattr(entity, "previous_names", None)) if n not in current]
+
+
+def inherited_names(entity) -> list[str]:
+    """Those of its former names a copy has from the original."""
+    raw = getattr(entity, "previous_names", None)
+    return names_of([e for e in raw if isinstance(e, dict) and e.get("inherited")]
+                    if isinstance(raw, (list, tuple)) else None)
+
+
+def names_for_copy(entity) -> Optional[list[dict]]:
+    """`previous_names` for a copy of `entity`, which has its title but not
+    its slug: text and code that use its slug or an older name reach the copy."""
+    names = [*entity_former_names(entity), entity.slug]
+    return [{"name": n, "inherited": True} for n in names if n and n != entity.title][-MAX_FORMER_NAMES:] or None
 
 
 def track_former_names(model) -> None:

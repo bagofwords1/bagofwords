@@ -511,3 +511,68 @@ def with_former_keys(clients: Optional[dict]):
     from app.ai.code_execution.sandbox.namespace import ClientsDict
 
     return ClientsDict(clients, former_key_map(clients))
+
+
+def may_miss_clients(code: Optional[str], names: Iterable[str]) -> bool:
+    """After a rename: whether `code` may still look for a client under one of
+    these old source names. True when it does not reach every client by a
+    literal key (a key in a variable, an f-string, an alias of the dict, code
+    that does not parse) and still has a string that is such a name or starts
+    with "<name>:". It may be a label, so this is for a person to check."""
+    if not client_reach(code).other:
+        return False
+    names = [n for n in names if n]
+    try:
+        texts = [n.value for n in ast.walk(ast.parse(code or ""))
+                 if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return any(n in (code or "") for n in names)
+    return any(source_names_for_key(names, text) for text in texts)
+
+
+def rename_client_keys(code: Optional[str], key_map: dict[str, str]) -> str:
+    """`code` with every client key in `key_map` spelled as its new key.
+
+    A qualified key ("<source>:<connection>") is changed wherever the code
+    holds it as a whole string, so a key kept in a variable or a list follows
+    too. A bare one ("<source>") may be any word (a column, a label): only
+    where it is a key of the clients dict. Everything else, and code that is
+    not Python, is returned byte for byte."""
+    if not code or not key_map:
+        return code or ""
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return code
+    parameter, _ = _entry_parameter(tree)
+    names = CLIENT_DICT_NAMES | ({parameter} if parameter else set())
+
+    def is_clients(node) -> bool:
+        return isinstance(node, ast.Name) and node.id in names
+
+    keys: set[int] = set()     # constants that are a key of the clients dict
+    skipped: set[int] = set()  # the text parts of an f-string: not whole strings
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and is_clients(node.value):
+            keys.add(id(node.slice))
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get"
+              and is_clients(node.func.value) and node.args):
+            keys.add(id(node.args[0]))
+        elif isinstance(node, ast.Compare) and any(is_clients(c) for c in node.comparators):
+            keys.add(id(node.left))  # "<key>" in ds_clients
+        elif isinstance(node, ast.JoinedStr):
+            skipped.update(id(v) for v in node.values)
+
+    # ast columns count UTF-8 bytes, and its lines end at \n, \r\n or \r only.
+    raw = code.encode("utf-8")
+    starts = [0, *(m.end() for m in re.finditer(rb"\r\n|\r|\n", raw))]
+    edits = []
+    for node in ast.walk(tree):
+        value = _literal(node)
+        if value not in key_map or id(node) in skipped or not (":" in value or id(node) in keys):
+            continue
+        edits.append((starts[node.lineno - 1] + node.col_offset, starts[node.end_lineno - 1] + node.end_col_offset,
+                      repr(key_map[value]).encode("utf-8")))
+    for start, end, new in sorted(edits, reverse=True):
+        raw = raw[:start] + new + raw[end:]
+    return raw.decode("utf-8")

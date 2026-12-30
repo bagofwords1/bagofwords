@@ -1512,8 +1512,9 @@ async def clone_data_source(
 ):
     """Create a new agent from this one: the same connections, tables, tool
     policies, prompts and files, plus its instructions copied, shared or left
-    out, and either the same people or only the caller. One transaction:
-    nothing is created if any part fails.
+    out, its published saved queries copied or left out, and either the same
+    people or only the caller. One transaction: nothing is created if any part
+    fails.
 
     Needs ``manage`` on this agent and the right to build an agent on its
     connections (the same check as creating one)."""

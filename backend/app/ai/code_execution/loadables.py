@@ -572,11 +572,11 @@ class LoadablesResolver:
             await self._mark_entity_access(result["entities"][key], entity, run_access)
             # A saved query that takes values, served as stored: the run is
             # told how old the snapshot is and how to ask for other values.
-            from app.services.entity_live import is_live
-            note = None if is_live(entity) else _snapshot_note(key, entity)
+            from app.services.entity_live import runs_on_read
+            note = None if runs_on_read(entity) else _snapshot_note(key, entity)
             if note:
                 result["notes"][key] = note
-            _record_saved_query(result, entity, "live" if is_live(entity) else "snapshot",
+            _record_saved_query(result, entity, "live" if runs_on_read(entity) else "snapshot",
                                 rows=len(result["entities"][key]))
 
         for ref, values in (entity_calls or [])[:MAX_ENTITY_PARAM_CALLS]:

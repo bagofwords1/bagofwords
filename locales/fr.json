@@ -10043,6 +10043,7 @@
     },
     "parts": {
       "instructions": "Instructions",
+      "queries": "Requêtes enregistrées",
       "access": "Accès"
     },
     "choices": {
@@ -10058,18 +10059,24 @@
         "link": "Mêmes instructions ; les modifications s'appliquent aux deux",
         "none": "Instructions globales seulement"
       },
+      "queries": {
+        "copy": "Ses propres copies des requêtes publiées",
+        "none": "Le nouvel agent n'aura aucune requête enregistrée"
+      },
       "access": {
         "same": "Mêmes personnes et droits",
         "only_me": "Vous seul, jusqu'au partage"
       }
     },
-    "footnote": "Les requêtes enregistrées, les évaluations, les listes, les conversations et les tableaux de bord ne sont pas clonés. Le nouvel agent démarre en entraînement (en développement si celui-ci l'est).",
+    "footnote": "Les évaluations, les listes, les conversations et les tableaux de bord ne sont pas clonés. Le nouvel agent démarre en entraînement (en développement si celui-ci l'est).",
     "submit": "Cloner",
     "cloning": "Clonage…",
     "nameTaken": "Un agent porte déjà ce nom.",
     "instructionsChanged": "Les instructions ont changé pendant le clonage. Réessayez.",
     "linkBlocked": "Ces instructions sont aussi utilisées par des agents ou des dossiers que vous ne gérez pas, elles ne peuvent donc pas être partagées. Copiez-les, ou demandez à une personne qui les gère.",
     "linkPending": "Ces instructions ont des modifications en attente d'approbation, elles ne peuvent donc pas encore être partagées. Approuvez ou rejetez d'abord ces modifications, ou copiez les instructions.",
+    "queriesSkipped": "Non copiées, car elles utilisent aussi des agents où vous ne pouvez pas créer de requêtes : {names}",
+    "queriesToCheck": "Copiées, mais le code utilise peut-être encore {agent}. À vérifier : {names}",
     "notInFolder": "Vous ne gérez pas le dossier de {name}, le nouvel agent a donc été créé au niveau supérieur.",
     "pendingHidden": "Non copiées car vous ne pouvez pas les voir : {count} instructions en attente d'approbation.",
     "pendingNotShared": "Non partagées car pas encore approuvées : {count} instructions.",

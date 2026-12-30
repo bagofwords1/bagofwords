@@ -2705,10 +2705,10 @@ const agentLandingActions = computed(() => {
 })
 const showCloneAgent = ref(false)
 const cloneSource = ref<{ id: string; name: string; description?: string | null } | null>(null)
-// A clone arrives with instructions: refresh the tree counts too, then open
-// it like a new agent.
+// A clone arrives with instructions and saved queries: refresh the tree
+// counts too, then open it like a new agent.
 const onCloneFinished = async (id: string) => {
-  await fetchCounts()
+  await Promise.all([fetchCounts(), fetchQueryCounts()])
   await onNewAgentFinished(id)
 }
 const openCloneAgent = (id: string) => {

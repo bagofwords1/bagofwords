@@ -24,7 +24,7 @@ from sqlalchemy import case, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.models.entity import INCLUDE_DELETED_ENTITIES, Entity, entity_data_source_association
-from app.models.former_names import entity_former_names
+from app.models.former_names import entity_former_names, inherited_names
 
 
 async def agents_in_play(db, *, report_id: Optional[str] = None, release_id: Optional[str] = None) -> set[str]:
@@ -86,7 +86,8 @@ def named(name: str):
 async def find_by_former_name(db, organization_id: str, ref: str, *, with_data_sources: bool = False,
                               where=()):
     """The published saved query that used to be called `ref`, the most
-    recently changed one if several did; None if none did. `where`: more SQL
+    recently changed one if several did; None if none did. One that itself
+    had the name comes before a cloned agent's copy of it. `where`: more SQL
     conditions on it (on_agents)."""
     wanted = (ref or "").strip().lower()
     if not wanted:
@@ -104,10 +105,13 @@ async def find_by_former_name(db, organization_id: str, ref: str, *, with_data_s
     )
     if with_data_sources:
         stmt = stmt.options(selectinload(Entity.data_sources))
+    copy = None
     for row in (await db.execute(stmt)).scalars().all():
         if wanted in {n.lower() for n in entity_former_names(row)}:
-            return row
-    return None
+            if wanted not in {n.lower() for n in inherited_names(row)}:
+                return row
+            copy = copy or row
+    return copy
 
 
 async def resolve_entity_ref(db, organization_id: str, ref: str, *, with_data_sources: bool = False,
