@@ -1493,6 +1493,48 @@ def test_a_broadcast_without_recipients_says_so_and_can_be_repaired(cast, test_c
     assert _read(test_client, c, bid)["recipients_step_id"] == step_id
 
 
+@pytest.mark.e2e
+@pytest.mark.parametrize("change, named", [
+    ({"template": "Hi {{first_name}}\n{{rows}}"}, "{{rows}}"),
+    ({"template": "Hi {{first_name}}", "ai_prompt": "List their deals."}, "{{ai}}"),
+    ({"audience_emails": ["plain"]}, "{{quota}}"),
+], ids=["unknown field", "no place for the AI text", "fields without a table"])
+def test_a_revision_that_would_come_out_broken_is_refused_and_changes_nothing(cast, test_client, revise, change, named):
+    c = cast()
+    bid, _ = _personal_draft(c, revise)
+    before = _read(test_client, c, bid)
+    if "audience_emails" in change:
+        change = {"audience_emails": [c["plain"]["email"]]}
+
+    out, summary = revise(c, title="Renamed", broadcast_id=bid, **change)
+
+    assert out["success"] is False and out["status"] == "invalid" and named in summary
+    after = _read(test_client, c, bid)
+    assert {k: after[k] for k in (*KEPT, "title", "message")} == {k: before[k] for k in (*KEPT, "title", "message")}
+
+
+@pytest.mark.e2e
+def test_a_message_already_broken_does_not_hold_up_other_changes(cast, test_client, revise):
+    c = cast()
+    bid, _ = _personal_draft(c, revise)
+    r = test_client.patch(f"/api/broadcasts/{bid}", json={"message": {"subject": "S", "template": "Hi {{missing}}"}},
+                          headers=_h(c["admin"]["token"], c["org"]))
+    assert r.status_code == 200, r.text
+
+    out, summary = revise(c, title="Renamed", broadcast_id=bid, channels=["in_app"])
+
+    assert out["to_send"] == 2, summary
+    assert _read(test_client, c, bid)["title"] == "Renamed"
+
+
+@pytest.mark.e2e
+def test_a_new_broadcast_with_an_unknown_field_is_not_created(cast, revise):
+    c = cast()
+    out, summary = _draft(c, revise, template="Hi {{first_name}}\n{{rows}}")
+    assert out["success"] is False and not out["broadcast_id"]
+    assert "{{rows}}" in summary and "closed_won" in summary
+
+
 # ── the review card: the call returns, the samples stay open ──────────────
 
 def _draft(c, revise, **kw):
