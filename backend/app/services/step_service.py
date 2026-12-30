@@ -594,7 +594,7 @@ class StepService:
         step, report = await self._load_step_for_rerun(db, step_id, report)
         from app.services.bow_source_access import report_access, assert_read
         access = await report_access(db, report.id)
-        await assert_read(db, access, run_user)
+        await assert_read(db, access, run_user, owner_id=report.user_id)
         if access:
             credential_user = run_user
             executed_as = "viewer"

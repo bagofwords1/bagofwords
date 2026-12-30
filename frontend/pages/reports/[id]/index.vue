@@ -3,9 +3,18 @@
 	<!-- Loading until report and completions are fetched. `redirectingToViewer`
 	     holds this state through the hand-off to /r/{id} for a viewer who only
 	     has the dashboard, so the workspace never paints behind the redirect. -->
-	<div v-if="(!report || ((!reportLoaded || redirectingToViewer) && messages.length === 0)) && !reportNotFound" class="h-app w-full flex items-center justify-center text-ink-muted">
+	<div v-if="(!report || ((!reportLoaded || redirectingToViewer) && messages.length === 0)) && !reportNotFound && !editRefused" class="h-app w-full flex items-center justify-center text-ink-muted">
 		<Spinner class="w-5 h-5 me-2" />
 		<span class="text-sm">{{ $t('reportView.loadingReport') }}</span>
+	</div>
+
+	<!-- Edit led here and the server refused the conversation: say so. Sending
+	     them back to the dashboard looks like Edit does nothing. -->
+	<div v-else-if="editRefused" class="h-app w-full flex flex-col items-center justify-center px-6 text-center text-ink-muted" data-testid="report-edit-refused">
+		<UIcon name="i-heroicons-lock-closed" class="w-8 h-8" />
+		<span class="mt-3 text-sm font-medium text-ink">{{ $t('reportView.editRefusedTitle') }}</span>
+		<span class="mt-1 text-sm max-w-md">{{ $t('reportView.editRefusedBody') }}</span>
+		<NuxtLink :to="`/d/${encodeURIComponent(requestedDashboardId || '')}`" class="mt-4 text-sm text-blue-500 hover:underline">{{ $t('reportView.backToDashboard') }}</NuxtLink>
 	</div>
 
 	<!-- Report not found / no access -->
@@ -2510,6 +2519,8 @@ onUnmounted(() => window.removeEventListener('artifact:viz-ids', handleArtifactV
 // True once the conversation came back 403 and we are handing off to /r/{id}
 // (a viewer who was shared the dashboard, not the transcript).
 const redirectingToViewer = ref(false)
+// The conversation came back 403 to someone who pressed Edit (`?dashboard=`).
+const editRefused = ref(false)
 
 // Read-only mode: project collaborators can open member reports but only the
 // owner gets the composer; everyone else sees the fork bar.
@@ -5571,6 +5582,10 @@ async function loadCompletions({ skipEstimate = false } = {}) {
 				// The backend stays the authority on who may read a transcript
 				// (owner, full admin, project collaborator) — the page doesn't
 				// re-derive that rule, it just honours the refusal.
+				if (requestedDashboardId.value) {
+					editRefused.value = true
+					return
+				}
 				redirectingToViewer.value = true
 				navigateTo(`/r/${report_id}`, { replace: true })
 				return

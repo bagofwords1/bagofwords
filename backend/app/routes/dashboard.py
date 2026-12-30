@@ -362,7 +362,7 @@ async def get_dashboard_sharing(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
-    artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
+    artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT, in_own_conversation=True)
     return await dashboard_settings_service.get_sharing(db, artifact, current_user)
 
 
@@ -562,7 +562,7 @@ async def publish_dashboard(
     from app.core import fire_and_forget
     from app.services import dashboard_publish
 
-    artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_PUBLISH)
+    artifact = await dashboard_settings_service.dashboard_for(db, dashboard_id, current_user, organization, dashboard_access.CAP_PUBLISH, in_own_conversation=True)
     release = await dashboard_publish.start_publish(db, artifact, current_user, organization,
                                                     version_id=payload.version_id if payload else None,
                                                     force=bool(payload and payload.force))
@@ -603,7 +603,7 @@ async def edit_dashboard(
     from app.services.fork_service import fork_service
 
     artifact = await dashboard_settings_service.dashboard_for(
-        db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT)
+        db, dashboard_id, current_user, organization, dashboard_access.CAP_EDIT, in_own_conversation=True)
     draft = await dashboard_collab.draft_by_slug(db, artifact, payload.draft if payload else None)
     if (draft is None and not await dashboard_collab.editing_report_ids(db, artifact)
             and await dashboard_access.counts_as_owner(db, artifact, current_user)
@@ -1427,9 +1427,9 @@ async def _draft(db, ref, user, *, version: int | None = None, draft: str | None
     if shown is not None:
         # open_draft checked one editing conversation; the version shown may
         # live in another's, with its own monitoring lineage (#1455 review, 3).
-        from app.services.bow_source_access import assert_read, report_access
+        from app.services.bow_source_access import assert_read_report
 
-        await assert_read(db, await report_access(db, shown.report_id), user)
+        await assert_read_report(db, shown.report_id, user)
     if verify_layout:
         from app.services.viewer_data_policy import org_has_company_policy
         if await org_has_company_policy(db, artifact.organization_id):

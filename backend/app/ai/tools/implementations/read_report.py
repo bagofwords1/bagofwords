@@ -181,7 +181,7 @@ class ReadReportTool(Tool):
             return
 
         from app.services.bow_source_access import can_read, protect_report
-        if report and not await can_read(db, report.bow_source_access, user):
+        if report and not await can_read(db, report.bow_source_access, user, owner_id=report.user_id):
             report = None
         if not report:
             # Indistinguishable from "not yours" — by design, no leak.
