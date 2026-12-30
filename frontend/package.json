@@ -78,7 +78,7 @@
     "markdown-it": ">=14.3.2 <15",
     "minimatch": ">=9.0.7",
     "nanotar": ">=0.2.1",
-    "node-forge": ">=1.4.3",
+    "node-forge": ">=1.5.0 <2",
     "open": ">=11.0.0 <12",
     "parse5": ">=8.1.1 <9",
     "picomatch": ">=4.0.4",
