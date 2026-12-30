@@ -141,3 +141,19 @@ assert.notEqual(iconFor({ type: 'unknown', source: 'connection', title: '' }), '
   assert.equal(out.split('\n').length, 21, 'a huge diff is listed in part (20 lines + "and N more")')
   assert.match(out, /reviewFeed\.train\.more15/)
 }
+
+// A watch's text is built in the reader's language from its rule and value.
+{
+  const t = (k, p = {}) => `${k}(${Object.values(p).join('|')})`
+  const row = {
+    source: 'watch', type: 'watch_tripped', title: 'x', body: 'stored', link: '/automations?tab=watches&watch=w1',
+    subject: {
+      kind: 'watch', watch_id: 'w1', i18n: { params: { title: 'CPU' } },
+      rule: { match: 'all', conditions: [{ column: 'cpu', type: 'number', op: 'above', value: 80 }] },
+      value: { items: [{ column: 'cpu', value: 91.3 }], matched_rows: 1, total_rows: 4 },
+    },
+  }
+  const body = displayBody(row, t, () => true)
+  assert.match(body, /cpu/, 'the rule and value are in the text')
+  assert.match(body, /\u2068cpu\u2069/, 'names from the data are isolated for right-to-left text')
+}

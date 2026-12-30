@@ -1,4 +1,4 @@
-import { ruleText, valueText } from './watches'
+import { ruleText, valueText } from './watches.ts'
 
 // Shared presentation rules for the notification inbox (NotificationModal.vue)
 // and the Review feed (ReviewFeed.vue): icons, source filters, per-type
