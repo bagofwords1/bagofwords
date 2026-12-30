@@ -357,9 +357,11 @@ def unknown_secret_observation(tool_name: str, unknown: Iterable[str], available
     names = ", ".join(sorted(unknown))
     have = ", ".join(sorted(available)) or "none"
     message = (
-        f"No secret named {names} is available to this user, so '{tool_name}' did not run. "
-        f"Available secrets: {have}. If the task needs {names}, call request_secret to ask the user for it; "
-        "do not ask them to type it in the chat."
+        f"No secret named {names} is available to this user, so '{tool_name}' did not run and nothing was sent. "
+        f"Available secrets: {have}. Next step: call request_secret for {names} now. It shows the user a masked "
+        "input and ends the turn. Do not ask the user what they prefer, and do not ask them to type the value "
+        "in the chat. Use a different listed secret only if its description clearly says it is for this site "
+        "or service."
     )
     return {
         "output": {"success": False, "error_message": message},
