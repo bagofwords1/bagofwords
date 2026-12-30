@@ -408,6 +408,11 @@ class SearchAgentsTool(Tool):
                 return (bool(s and s.strong), s.hits if s else 0, s.weight if s else 0.0, usage.get(str(ds.id), 0.0))
             matched.sort(key=_rank, reverse=True)
             total = len(matched)
+            # What the search says about the agent meant is read from every
+            # match: the limit only cuts what is listed.
+            ranks = [(s.strong, s.hits, s.weight) for s in (scored.get(str(ds.id)) for ds in matched) if s]
+            strong_total = sum(1 for strong, _, _ in ranks if strong)
+            best_id = str(matched[0].id) if ranks and (len(ranks) == 1 or ranks[0] > ranks[1]) else None
             matched = matched[: data.limit]
 
             from app.ai.context.agent_roster import agent_tool_surface
@@ -439,13 +444,13 @@ class SearchAgentsTool(Tool):
             # set_report_agents — loading on a guess is what floods context.
             auto = []
             strong_items = [it for it in items if (scored.get(it.id) and scored[it.id].strong)]
+            only_strong = strong_total == 1 and len(strong_items) == 1
             if patterns and not no_match_fallback:
                 from app.ai.tools.implementations.agent_focus_common import note_agents_chosen, note_best_match
-                ranks = [(s.strong, s.hits, s.weight) for s in (scored[it.id] for it in items)]
-                note_best_match(runtime_ctx, items[0].id if len(ranks) == 1 or ranks[0] > ranks[1] else None)
-                if len(strong_items) == 1:
+                note_best_match(runtime_ctx, best_id)
+                if only_strong:
                     note_agents_chosen(runtime_ctx, [strong_items[0].id])
-            if (patterns and not no_match_fallback and len(strong_items) == 1
+            if (patterns and not no_match_fallback and only_strong
                     and strong_items[0].attached and not strong_items[0].needs_signin
                     and not strong_items[0].loaded and isinstance(loaded, set)):
                 loaded.add(strong_items[0].id)

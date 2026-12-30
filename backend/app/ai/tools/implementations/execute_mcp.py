@@ -1275,16 +1275,19 @@ Do not use when:
                 for ds in (getattr(report, "data_sources", None) or [])
                 if any(str(c.id) == str(connection.id) for c in (ds.connections or []))
             ]
-        # Ties between equally strict agents go to the first, so the one this
-        # run turned to comes first; otherwise the run's own order, never the
-        # query's.
+        # The policy decides first. Between agents whose rules are equally
+        # good, the one this run turned to; otherwise the first in the run's
+        # own order, never the query's.
         from app.ai.tools.implementations.agent_focus_common import agent_turned_to
-        turned_to = agent_turned_to(ds_ids, runtime_ctx, report)
         run_order = {str(a): i for i, a in enumerate(run_agent_ids or [])}
-        ds_ids.sort(key=lambda a: (a != turned_to, run_order.get(a, len(run_order)), a))
+        ds_ids.sort(key=lambda a: (run_order.get(a, len(run_order)), a))
+
+        def prefer(tied):
+            return agent_turned_to(tied, runtime_ctx, report)
+
         policy_svc = ToolPolicyService()
         resolution = await policy_svc.resolve_for_run(
-            db, tool=tool_record, data_source_ids=ds_ids, user=user
+            db, tool=tool_record, data_source_ids=ds_ids, user=user, prefer=prefer
         )
 
         # The agent this call goes through: its rule applied above. Shown on
@@ -1294,7 +1297,7 @@ Do not use when:
             from app.models.data_source import DataSource
             ds = await db.get(DataSource, resolution.via_agent_id)
             via_agent = {"id": resolution.via_agent_id, "name": getattr(ds, "name", None)}
-            if resolution.via_tied and resolution.via_agent_id != turned_to:
+            if resolution.via_unsettled:
                 # Several agents could have made this call and nothing says
                 # which one the run meant: its rule applied, no more than that.
                 via_agent["unsettled"] = True
@@ -1669,7 +1672,7 @@ Do not use when:
                 await db.refresh(tool_record)
                 remote_credentials = await ConnectionService().resolve_credentials(db, connection, user)
                 current = action_digest({"arguments": data.arguments, "config": connection.config, "credentials": remote_credentials})
-                latest_policy = await policy_svc.resolve_for_run(db, tool=tool_record, data_source_ids=ds_ids, user=user)
+                latest_policy = await policy_svc.resolve_for_run(db, tool=tool_record, data_source_ids=ds_ids, user=user, prefer=prefer)
                 from app.services.remote_server_access import remote_run_access
                 still_authorized = await remote_run_access(db, connection, user, ds_ids)
                 latest_effective = latest_policy.effective

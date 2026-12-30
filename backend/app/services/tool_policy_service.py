@@ -23,8 +23,8 @@ The legacy value ``confirm`` is normalized to ``ask`` everywhere.
 """
 
 import logging
-from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional
+from dataclasses import dataclass, field
+from typing import Callable, Dict, Iterable, List, Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -121,7 +121,8 @@ class AgentPick:
     is_enabled: bool
     admin_policy: str
     effective: str
-    tied: bool = False  # another agent's rule was just as good; order decided
+    # Every agent whose rule was as good as the picked one's (itself included).
+    tied: List[str] = field(default_factory=list)
 
 
 def pick_via_agent(tool, agent_ids: Iterable[str], overlays_by_agent: Dict[str, object],
@@ -145,14 +146,14 @@ def pick_via_agent(tool, agent_ids: Iterable[str], overlays_by_agent: Dict[str, 
             continue
         effective = clamp_to_effect(tool, effective_fn(admin, user_policy))
         if best is None or strictness(effective) < strictness(best.effective):
-            best = AgentPick(agent_id, True, admin, effective)
+            best = AgentPick(agent_id, True, admin, effective, [agent_id] if agent_id else [])
         elif strictness(effective) == strictness(best.effective):
-            best.tied = True
+            best.tied.append(agent_id)
     if best is not None:
         return best
     enabled, admin = agent_admin_setting(tool, overlays_by_agent.get(ids[0]) if ids else None)
     return AgentPick(ids[0] if ids else None, False, admin,
-                     clamp_to_effect(tool, effective_fn(admin, user_policy)), tied=len(ids) > 1)
+                     clamp_to_effect(tool, effective_fn(admin, user_policy)), tied=ids)
 
 
 @dataclass
@@ -164,7 +165,7 @@ class ToolPolicyResolution:
     user_policy: Optional[str] # raw user preference (normalized), if any
     is_enabled: bool
     via_agent_id: Optional[str] = None  # the agent whose rule applied
-    via_tied: bool = False     # another agent's rule was just as good
+    via_unsettled: bool = False  # other agents' rules were as good, and nothing chose between them
 
 
 class ToolPolicyService:
@@ -240,6 +241,7 @@ class ToolPolicyService:
         tool,                       # ConnectionTool row
         data_source_ids: Optional[List[str]] = None,
         user=None,
+        prefer: Optional[Callable[[List[str]], Optional[str]]] = None,
     ) -> ToolPolicyResolution:
         """Resolve the effective policy for one tool in the context of a run.
 
@@ -247,6 +249,8 @@ class ToolPolicyService:
         connection. The call goes through one of them (``pick_via_agent``):
         that agent's own rule applies, never a merge of several agents'.
         ``user`` is the run's requesting user, whose preference applies.
+        ``prefer`` chooses among the agents whose rules came out equally good
+        (None: it cannot tell); it never sees an agent the policy ruled out.
         """
         ds_ids = [str(i) for i in (data_source_ids or [])]
         overlays = {}
@@ -267,13 +271,17 @@ class ToolPolicyService:
             user_policy = prefs.get(str(tool.id))
 
         pick = pick_via_agent(tool, ds_ids, overlays, user_policy)
+        unsettled = len(pick.tied) > 1
+        preferred = prefer(pick.tied) if unsettled and prefer else None
+        if preferred:
+            pick, unsettled = pick_via_agent(tool, [preferred], overlays, user_policy), False
         return ToolPolicyResolution(
             effective=pick.effective,
             admin_policy=pick.admin_policy,
             user_policy=user_policy,
             is_enabled=pick.is_enabled,
             via_agent_id=pick.agent_id,
-            via_tied=pick.tied,
+            via_unsettled=unsettled,
         )
 
     # Machine turns posted in the report: their approval card shows there and
