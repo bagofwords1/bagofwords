@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import cached_property
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from sqlalchemy import and_, case, delete, exists, false, func, or_, select, text, true, union_all, update
@@ -446,34 +447,45 @@ def _admit_attention(scope: ReaderScope, query: ListQuery) -> None:
 
 async def admit_monitoring(db, scope: ReaderScope, user) -> None:
     """Leave out, before counting and paging, the dashboards admit_reader
-    would refuse for their monitoring marker: the live release's, else (a
-    draft, for its editors) its conversation's. As visible_reports_clause
-    does for conversations, so a count never names a dashboard its list
-    cannot show. Only marked dashboards are asked, each distinct marker once."""
+    would refuse for their monitoring marker, by the check it makes: for a
+    live release, usage_sharing.can_open (its sharing may let in a reader who
+    manages no agent); for a draft, its editors' access to its conversation's.
+    As visible_reports_clause does for conversations, so a count never names
+    a dashboard its list cannot show. Only marked dashboards are asked, each
+    distinct marker once -- a release's together with whose rows it holds and,
+    where it says what its charts read, the release: can_open asks those too."""
     import json
 
     from app.models.report import Report
     from app.services.bow_source_access import can_read
+    from app.services.dashboard_access import is_live
+    from app.services.usage_sharing import can_open
 
+    # Columns, not the release itself: its content is large, and one loaded in
+    # part would stay in the session for whoever gets it next.
+    columns = (ArtifactRelease.id, ArtifactRelease.organization_id, ArtifactRelease.status,
+               ArtifactRelease.deleted_at, ArtifactRelease.run_by, ArtifactRelease.published_by,
+               ArtifactRelease.bow_source_access)
     rows = (await db.execute(
-        select(Artifact.id, ArtifactRelease.bow_source_access, ArtifactRelease.status,
-               ArtifactRelease.deleted_at, Report.bow_source_access)
+        select(Artifact.id, Report.bow_source_access, *columns)
         .select_from(Artifact)
         .outerjoin(ArtifactRelease, ArtifactRelease.id == Artifact.published_release_id)
         .outerjoin(Report, Report.id == Artifact.report_id)
         .where(Artifact.organization_id == scope.organization_id, Artifact.deleted_at.is_(None),
                or_(ArtifactRelease.bow_source_access.isnot(None), Report.bow_source_access.isnot(None)))
     )).all()
-    answers: dict[str, bool] = {}
+    answers: dict[tuple, bool] = {}
     denied = []
-    for artifact_id, on_release, status, release_deleted, on_report in rows:
-        live = status == "ready" and release_deleted is None  # dashboard_access.is_live
-        access = on_release if live else on_report
+    for artifact_id, on_report, *values in rows:
+        release = SimpleNamespace(**{c.key: v for c, v in zip(columns, values)})
+        live = is_live(release)
+        access = release.bow_source_access if live else on_report
         if not access:
             continue
-        key = json.dumps(access, sort_keys=True, default=str)
+        asked = (release.run_by or release.published_by, release.id if access.get("steps") else None) if live else None
+        key = (asked, json.dumps(access, sort_keys=True, default=str))
         if key not in answers:
-            answers[key] = await can_read(db, access, user)
+            answers[key] = await (can_open(db, release, user) if live else can_read(db, access, user))
         if not answers[key]:
             denied.append(str(artifact_id))
     scope.monitoring_denied = tuple(sorted(denied))

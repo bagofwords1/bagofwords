@@ -395,3 +395,40 @@ def test_counts_match_the_list_when_monitoring_dashboards_are_refused(corpus, co
     # The group's editor is refused the marked ones at the door too.
     for aid in (hidden, draft):
         assert test_client.get(f"/api/d/{aid}", headers=as_(corpus, "group_share")).status_code in (403, 404)
+
+
+@pytest.mark.e2e
+def test_a_dashboard_shared_past_its_monitoring_marker_is_listed(corpus, corpus_rows, test_client):
+    """The list and the direct link give one answer for a published dashboard
+    that carries a monitoring marker. A reader who manages no agent opens it
+    when its charts recorded what they read and whoever ran them still reads
+    that history (usage_sharing.can_open): it is then listed and counted in
+    Shared. Without the record, or run by someone without the scope, it is
+    neither opened nor listed -- also when its marker equals a listed one's."""
+    keys = {"shared": SALES, "unrecorded": ONE, "runner_lost_scope": STOCK}
+    boards = {name: own(corpus_rows, corpus, key) for name, key in keys.items()}
+    releases = {name: publish(aid) for name, aid in boards.items()}
+    for aid in boards.values():
+        _sharing(test_client, corpus, aid, "shared", users=["member"])
+    # Direct writes: the lineage a conversation's monitoring run leaves on the
+    # releases made from it, and who ran each release's rows.
+    marker = {"version": 1, "source_id": "builtin:bow", "organization_id": corpus.cast.org_id,
+              "report_ids": [], "scope_ids": None}
+    steps = [str(r["default_step_id"]) for r in _rows(
+        corpus_rows, "SELECT default_step_id FROM queries WHERE artifact_release_id = :r "
+        "AND default_step_id IS NOT NULL", r=releases["shared"])]
+    assert steps
+    recorded = {**marker, "steps": {step: "usage" for step in steps}}
+    manager, other = (corpus.cast.id(p) for p in ("bow_scoped", "owner"))
+    for name, access, runner in (("shared", recorded, manager), ("unrecorded", marker, manager),
+                                 ("runner_lost_scope", recorded, other)):
+        corpus_rows.update("artifact_releases", releases[name], bow_source_access=access, run_by=runner)
+
+    opened = {name for name, aid in boards.items()
+              if test_client.get(f"/api/d/{aid}", headers=as_(corpus, "member")).status_code == 200}
+    assert opened == {"shared"}
+    body = _list(test_client, corpus, "member", filter="shared", access="direct")
+    listed = {c["id"] for c in body["dashboards"]}
+    assert {name for name, aid in boards.items() if aid in listed} == opened
+    facets = _facets(test_client, corpus, "member", filter="shared")
+    assert facets["access"]["direct"] == body["meta"]["total"] == len(listed)

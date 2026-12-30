@@ -149,9 +149,31 @@ async def manages_history(db, release, user) -> bool:
             and await can_read(db, access, user))
 
 
+async def _chart_ids(db, release) -> set[str]:
+    from sqlalchemy import select
+
+    from app.models.query import Query
+
+    return {str(i) for i in (await db.execute(select(Query.default_step_id).where(
+        Query.artifact_release_id == str(release.id), Query.deleted_at.is_(None),
+        Query.default_step_id.is_not(None)))).scalars()}
+
+
+async def shows_no_history(db, release) -> bool:
+    """Every chart recorded reading no run history: only the conversation it
+    was made in read some. One that recorded nothing may hold any."""
+    kinds = _kinds(release)
+    if not kinds or any(kind != NO_HISTORY for kind in kinds.values()):
+        return False
+    ids = await _chart_ids(db, release)
+    return bool(ids) and ids <= set(kinds)
+
+
 async def _shared_by_a_manager(db, release, user) -> bool:
     """`user` may get what the release shares: an organization member past its
-    gates, while whoever's rows these are still manages the agents."""
+    gates, while whoever's rows these are still manages the agents. A release
+    that shows no history shares none, so whose rows these are does not
+    matter: anyone who may refresh it can, without closing it to its readers."""
     from fastapi import HTTPException
 
     from app.core.permission_resolver import assert_principal_belongs_to_org
@@ -171,6 +193,8 @@ async def _shared_by_a_manager(db, release, user) -> bool:
         await assert_principal_belongs_to_org(db, user, organization.id)
     except HTTPException:
         return False
+    if await shows_no_history(db, release):
+        return True
     runner_id = getattr(release, "run_by", None) or release.published_by
     runner = await db.get(User, str(runner_id)) if runner_id else None
     return runner is not None and await can_read(db, release.bow_source_access, runner, owner_id=str(runner.id))
@@ -211,18 +235,14 @@ async def sharing_notice(db, release) -> dict | None:
     from sqlalchemy import select
 
     from app.models.data_source import DataSource
-    from app.models.query import Query
 
     access = getattr(release, "bow_source_access", None)
     if not access:
         return None
-    kinds = _kinds(release)
-    ids = {str(i) for i in (await db.execute(select(Query.default_step_id).where(
-        Query.artifact_release_id == str(release.id), Query.deleted_at.is_(None),
-        Query.default_step_id.is_not(None)))).scalars().all()}
-    shown = ids & set(kinds)
-    if ids and shown == ids and all(kinds[i] == NO_HISTORY for i in ids):
+    if await shows_no_history(db, release):
         return None  # its conversation read run history, the dashboard shows none
+    ids = await _chart_ids(db, release)
+    shown = ids & set(_kinds(release))
     scope = access.get("scope_ids") or []
     names = (await db.execute(select(DataSource.name).where(DataSource.id.in_(scope))
                               .order_by(DataSource.name))).scalars().all() if scope else []
