@@ -2,6 +2,8 @@
 
 ## Version 0.0.669 (December 30, 2026)
 - Added SAP Business One as a read-only data source, with a shared account or each member's own sign-in (#2375)
+- Added secrets: passwords and API keys the agent can use in the browser, web requests, connector tools and code without seeing the value (#2386) — Profile → Secrets for your own
+- Added organization secrets, shared with people, groups, roles or everyone (#2386) — Admin → Secrets; new "Create secrets" and "Manage secrets" permissions, off by default
 - Added replacing an agent's file: uploading the same name asks to replace or keep both, and queries, broadcasts and dashboards follow the new content (#2367)
 - Added "Restore previous version" for a replaced agent file (#2367)
 - Added copying an agent's saved queries when cloning it (#2372) — on by default; pick "None" to leave them out
@@ -19,6 +21,7 @@
 - Fixed running a folder's evals from a conversation (#2364)
 - Fixed evals hanging when a stage is delegated to one of the eval's agents (#2366)
 - Fixed sub-agents being unable to read or search skills and instructions (#2365)
+- Fixed Monitoring not naming the agent an MCP call went through when several agents share the connection, failed calls included (#2385)
 - Fixed a wrong table name being reported as a table an admin has to enable (#2380)
 - Fixed Hebrew and Arabic WhatsApp chat replies showing lists left to right (#2382)
 - Fixed the result of "Send me a test" being hidden below the Broadcast panel's buttons (#2369)
