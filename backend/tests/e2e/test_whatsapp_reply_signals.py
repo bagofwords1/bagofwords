@@ -109,11 +109,17 @@ def _reactions(sent):
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("answer", ["42", "Yes", "בוצע", "Total revenue last month was 42,000."])
-def test_an_answer_of_any_length_arrives_once_and_without_a_checkmark(conversation, sent_messages, answer):  # noqa: F811
+@pytest.mark.parametrize("answer, sent", [
+    ("42", "42"),
+    ("Yes", "Yes"),
+    # A Hebrew line opens with an invisible right-to-left mark.
+    ("בוצע", "\u200fבוצע"),
+    ("Total revenue last month was 42,000.", "Total revenue last month was 42,000."),
+])
+def test_an_answer_of_any_length_arrives_once_and_without_a_checkmark(conversation, sent_messages, answer, sent):  # noqa: F811
     _finish_run(conversation, content=answer)
 
-    assert _texts(sent_messages) == [answer]
+    assert _texts(sent_messages) == [sent]
     assert _reactions(sent_messages) == []
 
 
