@@ -92,35 +92,47 @@ async def load_pending(ctx, stale: Optional[Pending] = None) -> Pending:
     return out
 
 
-def _boundary_map(old: List[str], new: List[str]) -> tuple:
-    """Where each token boundary of ``old`` falls in ``new``, for two texts that
-    differ only where a mention was rewritten: (start side, end side). Inside a
-    rewritten stretch a boundary has no exact place, so a range that starts
-    there opens at the stretch's start and one that ends there closes at its end."""
-    from difflib import SequenceMatcher
+def _boundary_map(old_text: str, new_text: str, spans: List[tuple]) -> tuple:
+    """Where each token boundary of ``old_text`` falls among the tokens of
+    ``new_text``, its copy with the mentions in ``spans`` rewritten: (start
+    side, end side). A mention is one piece: a boundary inside one has no
+    exact place on the copy, so a range that starts there opens at the
+    mention's start and one that ends there closes at its end."""
+    from bisect import bisect_left, bisect_right
 
-    places: List[set] = [set() for _ in range(len(old) + 1)]
-    for tag, i1, i2, j1, j2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
-        for i in range(i1, i2 + 1):
-            if tag == "equal":
-                places[i].add(j1 + (i - i1))
-            else:
-                places[i] |= {j1} if i == i1 else set()
-                places[i] |= {j2} if i == i2 else set()
-                places[i] |= {j1, j2} if i1 < i < i2 else set()
-    return [min(p) for p in places], [max(p) for p in places]
+    from app.services.text_hunks import _tokenize
+
+    def offsets(text: str) -> List[int]:
+        out = [0]
+        for token in _tokenize(text):
+            out.append(out[-1] + len(token))
+        return out
+
+    there = offsets(new_text)
+    lo, hi = [], []
+    for x in offsets(old_text):
+        start = end = x + sum((d - c) - (b - a) for a, b, c, d in spans if b <= x)
+        for a, b, c, d in spans:
+            if a < x < b:
+                start, end = c, d
+        # Onto the copy's token boundaries, outwards.
+        lo.append(max(bisect_right(there, start) - 1, 0))
+        hi.append(min(bisect_left(there, end), len(there) - 1))
+    return lo, hi
 
 
-def _verdicts(s: Suggestion, new_id: str, base_text: str, text: str) -> List[dict]:
+def _verdicts(ctx, s: Suggestion, new_id: str, base_text: str, text: str) -> List[dict]:
     """The hunks already accepted or rejected in a half-reviewed suggestion.
     A hunk's key is made from its text and place, so when an @mention of the
     source was rewritten the same hunk has another key on the copy, and the
-    diff can even split or join hunks differently. Same number of hunks: they
-    are the same ones, in order. Otherwise a decision is carried over by
-    place: a hunk of the copy is decided when it sits where decided hunks of
-    the source sat, and only there. One that also covers an undecided change
-    stays open, so nothing is hidden from the reviewer."""
-    from app.services.text_hunks import _legacy_oversized_key, _tokenize, compute_hunks
+    diff can even split or join hunks differently (always, when the change is
+    to the mention itself). Same number of hunks: they are the same ones, in
+    order. Otherwise a decision is carried over by place, a rewritten mention
+    counting as one place: a hunk of the copy is decided when it sits where
+    decided hunks of the source sat, and only there. One that also covers an
+    undecided change stays open, so nothing is hidden from the reviewer."""
+    from app.services.agent_clone_service import remapped_mention_spans
+    from app.services.text_hunks import _legacy_oversized_key, compute_hunks
 
     mine = [r for r in s.build.rejected_hunks or [] if r.get("instruction_id") == s.instruction_id]
     # A __settled__ marker names the proposal it closed. One found here closed
@@ -142,7 +154,7 @@ def _verdicts(s: Suggestion, new_id: str, base_text: str, text: str) -> List[dic
         # The same hunks, in the same order.
         return out + [{**r, "instruction_id": new_id, "key": b.key}
                       for a, b in zip(old, new) for r in [by_key.get(a.key) or by_key.get(a.unscoped_key)] if r]
-    lo, hi = _boundary_map(_tokenize(old_base), _tokenize(base_text))
+    lo, hi = _boundary_map(old_base, base_text, remapped_mention_spans(old_base, ctx))
     spans = [(lo[h.base_lo], hi[h.base_hi], by_key.get(h.key) or by_key.get(h.unscoped_key)) for h in old]
     for h in new:
         # Ranges that overlap. An insertion is an empty range: it matches by
@@ -190,7 +202,7 @@ async def add_pending_builds(ctx, pending: Pending, base_build_id: Optional[str]
         verdicts = []
         for s in group:
             base = versions[str(s.base.id)] if s.base else None
-            verdicts += _verdicts(s, ctx.instruction_map[s.instruction_id],
+            verdicts += _verdicts(ctx, s, ctx.instruction_map[s.instruction_id],
                                   (base.text if base else "") or "", versions[str(s.version.id)].text or "")
         source = "ai" if src.source == "ai" else "user"
         build = InstructionBuild(
