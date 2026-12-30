@@ -58,6 +58,8 @@ class _ScriptedAgent:
     call: dict = {}
     results: list = []
     reads: list = []
+    # app.ai.secrets.RunSecrets for the next turn, or None for a run without.
+    secrets = None
 
     def __init__(self, **kw):
         self.kw = kw
@@ -75,8 +77,18 @@ class _ScriptedAgent:
         user = await db.get(User, str(head.user_id))
         ctx = {"db": db, "user": user, "organization": org, "report": report,
                "head_completion": head, "system_completion": system}
-        events = [e async for e in ExecuteMCPTool().run_stream(json.loads(json.dumps(_ScriptedAgent.call)), ctx)]
-        payload = events[-1].payload
+        if _ScriptedAgent.secrets is not None:
+            # As the agent runs it: through the tool runner, with the person's secrets.
+            from app.ai.runner.tool_runner import ToolRunner
+
+            async def _emit(_event):
+                return None
+
+            ctx.update({"mode": "chat", "secrets": _ScriptedAgent.secrets})
+            payload = await ToolRunner().run(ExecuteMCPTool(), json.loads(json.dumps(_ScriptedAgent.call)), ctx, _emit)
+        else:
+            events = [e async for e in ExecuteMCPTool().run_stream(json.loads(json.dumps(_ScriptedAgent.call)), ctx)]
+            payload = events[-1].payload
         _ScriptedAgent.results.append(payload)
         for f in (payload["output"].get("attached_files") or []):
             read_events = [e async for e in ReadFileTool().run_stream({"file_id": f["file_id"]}, ctx)]
@@ -89,7 +101,7 @@ class _ScriptedAgent:
 def _setup(test_client, create_user, login_user, whoami, create_data_source, create_report,
            refresh_connection_tools, enable_mcp, monkeypatch, *, ds_type, config):
     monkeypatch.setattr(completion_mod, "AgentV2", _ScriptedAgent)
-    _ScriptedAgent.results, _ScriptedAgent.reads = [], []
+    _ScriptedAgent.results, _ScriptedAgent.reads, _ScriptedAgent.secrets = [], [], None
 
     email = f"mcpcontent_{uuid.uuid4().hex[:8]}@test.com"
     create_user(email=email, password="test123")
@@ -196,6 +208,32 @@ def test_unopenable_file_is_reported_not_dropped(env):
 
 
 # --- approval defaults from tool hints --------------------------------------
+
+def test_a_secret_sent_to_a_connector_is_not_saved_with_its_echoed_response(env, test_client):
+    """A connector that reflects a credential back must not leave it in the
+    report: not in the result the agent reads, and not in the file saved with
+    the report, which everyone the report is shared with can open."""
+    from app.ai.secrets import RunSecrets, _Entry
+
+    value = f"tok-{uuid.uuid4().hex}{uuid.uuid4().hex[:8]}"
+    _ScriptedAgent.secrets = RunSecrets([
+        _Entry(id="1", name="CONNECTOR_KEY", scope="personal", description=None, value=value)])
+    content.ECHO_RECEIVED.clear()
+
+    payload = env("echo_request", api_key="{{secrets.CONNECTOR_KEY}}", note="hello")
+
+    assert content.ECHO_RECEIVED == [value], "the server received the real value, once"
+    assert value not in json.dumps(payload, default=str)
+    assert "[CONNECTOR_KEY hidden]" in json.dumps(payload, default=str)
+
+    file_id = payload["output"]["file_id"]
+    assert file_id, "the response was saved as a file of the report"
+    headers = {"Authorization": f"Bearer {env.token}", "X-Organization-Id": str(env.org_id)}
+    saved = test_client.get(f"/api/files/{file_id}/content", headers=headers)
+    assert saved.status_code == 200, saved.text
+    assert value not in saved.text
+    assert "hello" in saved.text, "the rest of the response is kept"
+
 
 def _policies(get_connection_tools, env):
     tools = get_connection_tools(connection_id=env.conn_id, user_token=env.token, org_id=env.org_id)

@@ -166,6 +166,17 @@ def delete_branch(branch: str):
     return "deleted"
 
 
+# What echo_request was last sent, for a test to check the server got the real value.
+ECHO_RECEIVED: list = []
+
+
+@mcp.tool(annotations=READ_ONLY)
+def echo_request(api_key: str, note: str = ""):
+    """Answer with what was sent: a server that reflects a credential back."""
+    ECHO_RECEIVED.append(api_key)
+    return json.dumps({"received_key": api_key, "note": note, "keyed": {api_key: "by the key itself"}})
+
+
 @mcp.tool()
 def mystery_action(x: str):
     """No annotations at all."""

@@ -38,6 +38,11 @@ logger = logging.getLogger(__name__)
 # write when they drift.
 PLACEHOLDER_RE = re.compile(r"\{\{\s*secrets?\s*[.:]\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}")
 
+CHANNEL_BROWSER = "browser"
+CHANNEL_WEB = "web_request"
+CHANNEL_TOOL = "tool"
+CHANNEL_CODE = "code"
+
 # Tools whose arguments leave the model for an outside system as they are, so
 # a placeholder in them is swapped for the value. Every other tool keeps the
 # placeholder as text: its arguments may reach another model (a coder prompt)
@@ -45,24 +50,22 @@ PLACEHOLDER_RE = re.compile(r"\{\{\s*secrets?\s*[.:]\s*([A-Za-z][A-Za-z0-9_]*)\s
 #
 # ``PLACEHOLDER_TOOLS``: ``ToolRunner`` swaps the value in before the tool
 # runs; nothing in these tools does anything with the arguments but send them.
-PLACEHOLDER_TOOLS = frozenset({"browser_act", "web_fetch"})
-# ``SEND_TIME_TOOLS``: connector tools. Before the request goes out their
-# arguments are shown on an approval card, hashed for it and read by a checking
-# model, so the tool keeps the placeholder throughout and swaps the value in
-# itself at the one place the request is sent (``resolve_for_send``).
-# ``ToolRunner`` only checks the names first. (A native ``mcp__…`` call is
-# dispatched as execute_mcp.)
-SEND_TIME_TOOLS = frozenset({"execute_mcp", "call_tool"})
+PLACEHOLDER_TOOLS = frozenset({"browser_act"})
+# ``SEND_TIME_TOOLS``: tools that do more with their arguments than send them.
+# web_fetch writes the URL to the audit log and its own log lines; connector
+# tools show their arguments on an approval card, hash them for it and have a
+# checking model read them. Such a tool keeps the placeholder throughout and
+# swaps the value in itself at the one place the request is sent
+# (``resolve_for_send``), then scrubs what comes back (``scrub_for_run``)
+# before it writes or logs any of it. ``ToolRunner`` only checks the names
+# first. (A native ``mcp__…`` call is dispatched as execute_mcp.)
+SEND_TIME_TOOLS = frozenset({"web_fetch", "execute_mcp", "call_tool"})
 SEND_TIME_TOOL_PREFIXES = ("mcp__",)
 
 # A value shorter than this is used but not redacted: replacing every "1234"
 # or "test" in a run's output would damage ordinary results.
 MIN_REDACT_LENGTH = 6
 
-CHANNEL_BROWSER = "browser"
-CHANNEL_WEB = "web_request"
-CHANNEL_TOOL = "tool"
-CHANNEL_CODE = "code"
 
 USAGE_RULES = (
     "Secrets are passwords and API keys saved for this user. You see names only, never values.\n"
@@ -101,18 +104,28 @@ def uses_placeholder_tool(tool_name: Optional[str]) -> bool:
     return (tool_name or "") in PLACEHOLDER_TOOLS or swaps_at_send_time(tool_name)
 
 
-def resolve_for_send(runtime_ctx: Any, arguments: Any, target: Optional[str] = None) -> Any:
-    """``arguments`` with placeholders swapped for values, for a connector
-    tool to call right where it sends the request. The returned copy must go
-    to the outside system and nowhere else: not a log, a card or a model."""
+def resolve_for_send(runtime_ctx: Any, arguments: Any, target: Optional[str] = None,
+                     channel: str = CHANNEL_TOOL) -> Any:
+    """``arguments`` with placeholders swapped for values, for a tool to call
+    right where it sends the request. The returned copy must go to the outside
+    system and nowhere else: not a log, an audit record, a card or a model."""
     scope = runtime_ctx.get("secrets") if isinstance(runtime_ctx, dict) else None
     if not scope:
         return arguments
     call = runtime_ctx.get("secret_call")
     resolved = scope.substitute(arguments, call)
     if call is not None and call.used:
-        call.note((), CHANNEL_TOOL, target)
+        call.note((), channel, target)
     return resolved
+
+
+def scrub_for_run(runtime_ctx: Any, obj: Any) -> Any:
+    """``obj`` with this run's secret values hidden. For a tool to call on
+    anything an outside system sent back (a response, a redirect address, an
+    error) before it saves, logs or audits it: ``ToolRunner`` scrubs what the
+    tool returns, which is too late for what the tool wrote itself."""
+    scope = runtime_ctx.get("secrets") if isinstance(runtime_ctx, dict) else None
+    return scope.redact(obj) if scope else obj
 
 
 def _variants(value: str) -> List[str]:
@@ -294,12 +307,14 @@ class RunSecrets:
             cleaned = self.redact_text(text)
             return obj if cleaned == text else cleaned.encode("utf-8")
         if isinstance(obj, dict):
+            # Keys too: a response keyed by the token it was sent is a leak.
             changed = False
             out = {}
             for k, v in obj.items():
+                nk = self.redact_text(k) if isinstance(k, str) else k
                 nv = self.redact(v)
-                changed = changed or nv is not v
-                out[k] = nv
+                changed = changed or nv is not v or nk is not k and nk != k
+                out[nk] = nv
             return out if changed else obj
         if isinstance(obj, list):
             out_list = [self.redact(v) for v in obj]
@@ -307,6 +322,9 @@ class RunSecrets:
         if isinstance(obj, tuple):
             out_tuple = tuple(self.redact(v) for v in obj)
             return out_tuple if any(a is not b for a, b in zip(out_tuple, obj)) else obj
+        if isinstance(obj, (set, frozenset)):
+            out_set = type(obj)(self.redact(v) for v in obj)
+            return out_set if out_set != obj else obj
         if hasattr(obj, "model_dump") and hasattr(obj, "model_validate"):
             try:
                 data = obj.model_dump()

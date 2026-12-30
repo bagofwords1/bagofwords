@@ -343,3 +343,69 @@ def test_the_turn_restates_current_secrets_only_when_history_could_contradict_th
     assert PromptBuilderV3._secrets_now(SimpleNamespace(secrets_context=block, messages_context=None)) == ""
     no_secrets = RunSecrets(user_id="u1").render_block()
     assert PromptBuilderV3._secrets_now(SimpleNamespace(secrets_context=no_secrets, messages_context="x")) == ""
+
+
+# ── boundaries a value could cross on the way back ───────────────────────
+
+def test_redaction_covers_dictionary_keys_and_sets():
+    cleaned = _secrets().redact({API_VALUE: "keyed by the token", "ok": {API_VALUE, "plain"}})
+    assert API_VALUE not in _all_text({k: sorted(v) if isinstance(v, set) else v for k, v in cleaned.items()})
+    assert "[API_KEY hidden]" in cleaned and cleaned["[API_KEY hidden]"] == "keyed by the token"
+
+
+def test_structured_cells_column_names_and_empty_frames_are_scrubbed():
+    # A parsed JSON response sits in a cell as a dict or a list; the chart
+    # model is shown the first rows of the frame, and the step saves all of it.
+    import pandas as pd
+
+    from app.ai.code_execution.code_execution import _scrub_result
+
+    redact = _secrets().redact_text
+    nested = pd.DataFrame({
+        "response": [{"token": API_VALUE, "items": [{"auth": f"Bearer {API_VALUE}"}], API_VALUE: 1}, ["x", (API_VALUE,)]],
+        "n": [1, 2],
+    }, index=[API_VALUE, "row"])
+    cleaned, _ = _scrub_result(nested, "", redact)
+    assert API_VALUE not in repr(cleaned.to_dict()) and API_VALUE not in repr(list(cleaned.index))
+    assert cleaned["response"][0]["items"][0]["auth"] == "Bearer [API_KEY hidden]"
+    assert list(cleaned["n"]) == [1, 2]
+
+    no_rows = pd.DataFrame(columns=["status", API_VALUE])
+    cleaned, _ = _scrub_result(no_rows, "", redact)
+    assert API_VALUE not in list(cleaned.columns) and len(cleaned.columns) == 2
+
+
+@pytest.mark.parametrize("first,then,same", [
+    ("https://api.example.com/a", "https://api.example.com/b", True),
+    ("https://api.example.com/a", "https://api.example.com:443/b", True),
+    ("https://api.example.com/a", "http://api.example.com/b", False),      # downgrade to plain http
+    ("https://api.example.com/a", "https://api.example.com:8443/b", False),  # another port
+    ("https://api.example.com/a", "https://evil.example.net/b", False),    # another host
+    ("http://api.example.com/a", "https://api.example.com/b", False),      # another scheme is another origin
+])
+def test_caller_headers_follow_a_redirect_only_within_the_origin(first, then, same):
+    from app.ai.http import safe_client
+
+    assert safe_client.same_origin(then, first) is same
+
+    sent = []
+
+    class _Response:
+        def __init__(self, status, location=None):
+            self.status_code = status
+            self.headers = {"location": location} if location else {"content-type": "text/plain"}
+            self.content = b"ok"
+            self.url = then
+            self.encoding = "utf-8"
+
+    async def fake_get(url, *, timeout, policy=None, headers=None):
+        sent.append((url, dict(headers or {})))
+        return _Response(302, then) if len(sent) == 1 else _Response(200)
+
+    from unittest.mock import patch
+    with patch.object(safe_client, "pinned_curl_get", fake_get), patch.object(safe_client, "is_safe_host", lambda h: True):
+        asyncio.run(safe_client._fetch_one_async(first, 5, {"Authorization": f"Bearer {API_VALUE}"}))
+
+    assert sent[0][1] == {"Authorization": f"Bearer {API_VALUE}"}
+    assert len(sent) == 2
+    assert (API_VALUE in _all_text(sent[1][1])) is same
