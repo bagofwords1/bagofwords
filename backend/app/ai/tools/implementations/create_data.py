@@ -2494,6 +2494,7 @@ Do not use generic placeholders like "value" unless that is the actual column na
             current_user=runtime_ctx.get("user"),
             enable_load_step=_ls_enabled,
             step_max_age_seconds=_ls_max_age,
+            run_agent_ids={str(ds.id) for ds in (getattr(context_hub, "data_sources", None) or [])},
         )
 
         async def _resolve_loadables(step_refs, entity_refs, entity_calls=None):

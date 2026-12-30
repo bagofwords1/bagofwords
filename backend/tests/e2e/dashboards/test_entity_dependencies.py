@@ -609,3 +609,40 @@ def test_a_break_after_a_fix_is_told_again(corpus, corpus_rows, test_client, spa
     rows = _rows(corpus_rows, "SELECT dismissed_at FROM notifications WHERE group_key = :g AND user_id = :u",
                  g=f"dashboard_entity:{aid}", u=corpus.cast.id("owner"))
     assert len(rows) == 2 and sum(r["dismissed_at"] is None for r in rows) == 1
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("own_first", [True, False])
+def test_a_namesake_on_another_agent_is_not_what_the_dashboard_reads(
+        own_first, corpus, corpus_rows, test_client, spawned):
+    """The dashboard's own agent has a "Regional orders" and so has another
+    agent, older: only the first counts as read, as in the dashboard's run,
+    whichever row is stored first."""
+    from datetime import datetime
+
+    from sqlalchemy import select
+
+    from app.models.artifact import Artifact
+    from app.models.data_source import DataSource
+    from app.models.entity import Entity
+    from app.services.dashboard_data import release_data_source_ids
+
+    pair = [_saved_query(corpus, "Regional orders"), _saved_query(corpus, "Regional orders")]
+    own_id, other_id = pair if own_first else reversed(pair)
+    aid = _dashboard_loading(corpus_rows, corpus, "Regional orders")
+    _publish(test_client, corpus, spawned, aid)
+
+    async def attach():
+        async with async_session_maker() as db:
+            release_id = (await db.get(Artifact, aid)).published_release_id
+            mine = await db.get(DataSource, (await release_data_source_ids(db, release_id))[0])
+            other = DataSource(name=f"Other {uuid.uuid4().hex[:6]}", organization_id=corpus.cast.org_id)
+            rows = {str(e.id): e for e in (await db.execute(
+                select(Entity).where(Entity.id.in_([own_id, other_id])))).scalars().all()}
+            rows[own_id].data_sources, rows[other_id].data_sources = [mine], [other]
+            rows[other_id].created_at = datetime(2020, 1, 1)
+            await db.commit()
+
+    asyncio.run(attach())
+    assert [d["id"] for d in _reading(corpus, own_id)] == [aid]
+    assert _reading(corpus, other_id) == []

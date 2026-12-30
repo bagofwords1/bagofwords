@@ -919,7 +919,8 @@ class EntityService:
             raise HTTPException(status_code=403, detail="Permission denied")
 
         new_title = (title_override or "").strip() or entity.title
-        await self._refuse_self_load(db, entity, step.code, new_title, organization)
+        await self._refuse_self_load(db, entity, step.code, new_title, organization,
+                                     report=step.query.report)
 
         # One step is the source of one saved query (Step.created_entity).
         other = (await db.execute(
@@ -1033,7 +1034,7 @@ class EntityService:
 
     async def _refuse_self_load(
         self, db: AsyncSession, entity: Entity, code: Optional[str], new_title: str,
-        organization: Organization,
+        organization: Organization, *, report=None,
     ) -> None:
         """ValueError when `code` loads the saved query it is about to replace
         (`load_entity(<its id, slug or title>)`): the query would load itself."""
@@ -1043,7 +1044,7 @@ class EntityService:
         if not entity_refs:
             return
         own = {str(v).strip().lower() for v in (entity.id, entity.slug, entity.title, new_title) if v}
-        resolver = LoadablesResolver(db, organization)
+        resolver = LoadablesResolver(db, organization, report)
         for ref in entity_refs:
             key = str(ref).strip()
             loaded = key.lower() in own
