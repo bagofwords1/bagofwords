@@ -37,6 +37,9 @@ class PlannerMetrics(BaseModel):
     first_token_ms: Optional[float] = None
     thinking_ms: Optional[float] = None  # Duration of reasoning only
     total_duration_ms: Optional[float] = None  # Full completion duration
+    # Time the provider spent writing, when the client timed it itself
+    # (UsageEvent.generation_ms). Without it: total_duration_ms - first_token_ms.
+    generation_ms: Optional[float] = None
     token_usage: Optional[TokenUsage] = None
 
 

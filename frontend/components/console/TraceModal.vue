@@ -244,7 +244,11 @@
                                     <span v-if="stepTimingFor(item)!.plannerMs != null">{{ $t('traceModal.plannerShort') }} {{ formatDuration(stepTimingFor(item)!.plannerMs || 0) }}</span>
                                     <span v-if="stepTimingFor(item)!.toolMs != null">{{ $t('traceModal.toolShort') }} {{ formatDuration(stepTimingFor(item)!.toolMs || 0) }}</span>
                                 </div>
-                                <div v-if="stepTimingFor(item)?.inTokens != null" class="text-2xs text-ink-muted font-mono truncate" :title="$t('traceModal.stepTokensTooltip')" data-testid="step-tokens-short">{{ $t('traceModal.tokensInOut', { input: formatTokens(stepTimingFor(item)!.inTokens || 0), output: formatTokens(stepTimingFor(item)!.outTokens || 0) }) }}</div>
+                                <!-- The rate sits at the row's end, and wraps to a line of its own when the row is too narrow (long units, e.g. Hebrew). -->
+                                <div v-if="stepTimingFor(item)?.inTokens != null" class="flex flex-wrap items-baseline gap-x-2 text-2xs text-ink-muted font-mono" data-testid="step-tokens-short">
+                                    <span class="truncate" :title="$t('traceModal.stepTokensTooltip')">{{ $t('traceModal.tokensInOut', { input: formatTokens(stepTimingFor(item)!.inTokens || 0), output: formatTokens(stepTimingFor(item)!.outTokens || 0) }) }}</span>
+                                    <span v-if="stepTimingFor(item)!.tokensPerSec != null" class="ms-auto whitespace-nowrap" :title="$t('traceModal.outputSpeedTooltip')" data-testid="step-speed-short">{{ $t('traceModal.tokensPerSecond', { rate: formatSpeed(stepTimingFor(item)!.tokensPerSec) }) }}</span>
+                                </div>
                             </button>
                         </template>
                         <!-- Unplaced time, so the rows reconcile with the run total -->
@@ -602,6 +606,10 @@
                                                         <span class="font-mono text-gray-900 dark:text-gray-100">{{ formatTokens(selectedStepTiming.cachedTokens) }}</span>
                                                     </template>
                                                 </div>
+                                                <div v-if="selectedStepTiming.tokensPerSec != null" class="flex items-center gap-2 nums" :title="$t('traceModal.outputSpeedTooltip')" data-testid="step-speed">
+                                                    <span class="w-24 md:w-32 truncate text-gray-700 dark:text-gray-300 font-medium">{{ $t('traceModal.outputSpeed') }}</span>
+                                                    <span class="font-mono text-gray-900 dark:text-gray-100">{{ $t('traceModal.tokensPerSecond', { rate: formatSpeed(selectedStepTiming.tokensPerSec) }) }}</span>
+                                                </div>
                                             </div>
                                         </div>
 
@@ -836,6 +844,7 @@
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
 import { AWAITING_APPROVAL, traceBlockStatus, traceTurnStatus } from '~/utils/traceStatus'
+import { formatTokensPerSecond, tokensPerSecond } from '~/utils/tokensPerSecond'
 import { MarkdownRender } from 'markstream-vue'
 import { stripCitations } from '~/composables/useCitations'
 import RenderTable from '../RenderTable.vue'
@@ -867,7 +876,7 @@ import type { CheckinTrace } from './CheckinTraceCard.vue'
 // Render load_mode via the shared label map — the UI calls 'intelligent' mode "Smart".
 const { getLoadModeLabel } = useInstructionHelpers()
 const { isJudgeEnabled } = useOrgSettings()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 interface ToolExecutionUI {
     tool_name: string
@@ -935,6 +944,8 @@ interface PlanDecisionUI {
         total_duration_ms?: number | null
         first_token_ms?: number | null
         thinking_ms?: number | null
+        // The provider's writing time, when its client timed it (see utils/tokensPerSecond).
+        generation_ms?: number | null
         token_usage?: PlannerTokenUsage | null
     } | null
 }
@@ -1531,6 +1542,8 @@ interface StepTiming {
     inTokens: number | null
     outTokens: number | null
     cachedTokens: number | null
+    // Output tokens per second of the planner call; null when too short to measure.
+    tokensPerSec: number | null
 }
 
 const parseTs = (v: any): number | null => {
@@ -1594,6 +1607,7 @@ function buildStepTimings(blockList: CompletionBlockV2[], runStart: number | nul
             inTokens: tu?.input_tokens ?? null,
             outTokens: tu?.completion_tokens ?? null,
             cachedTokens: tu?.cache_read_tokens ?? null,
+            tokensPerSec: tokensPerSecond({ outTokens: tu?.completion_tokens, totalMs: plannerMs, firstTokenMs: pm?.first_token_ms, generationMs: pm?.generation_ms }),
         })
     }
     return out
@@ -1950,6 +1964,7 @@ function formatCost(usd: number): string {
 }
 
 const { durationMs: formatDuration } = useFormatDuration()
+const formatSpeed = (rate: number | null) => formatTokensPerSecond(rate, locale.value)
 
 const getSelectedItemIcon = () => 'i-heroicons-cog-6-tooth'
 
