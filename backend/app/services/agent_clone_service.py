@@ -11,10 +11,12 @@ Always carried over: the agent's settings, its connections (the same ones,
 linked, with what the agent set for each: Slack channels, the rule for new
 tables), its tables (with their selection and hidden columns), its tool
 policies, its agent prompts and its files (the same files, shared).
-Instructions follow the caller's choice (copy / link / none) and so does
-access (same people / only me). The clone starts in Training.
+Instructions follow the caller's choice (copy, with the changes waiting for
+approval / link / none), and so do its published saved queries (copy / none,
+agent_clone_entities.py) and access (same people / only me). The clone starts
+in Training.
 
-Never carried over: saved queries, evals, lists, conversations, dashboards,
+Never carried over: evals, lists, conversations, dashboards,
 Git sync, per-user credentials and history.
 """
 from __future__ import annotations
@@ -83,9 +85,12 @@ class CloneContext:
     # old id -> new id, for the rows a clone copies.
     table_map: Dict[str, str] = field(default_factory=dict)
     instruction_map: Dict[str, str] = field(default_factory=dict)
+    entity_map: Dict[str, str] = field(default_factory=dict)
     summary: Dict[str, CloneComponent] = field(default_factory=dict)
     # Set when instructions went into a build promoted to main.
     promoted_build_id: Optional[str] = None
+    # Builds holding the copied changes that wait for approval.
+    pending_build_ids: List[str] = field(default_factory=list)
     # Names an @mention can resolve to (load_mention_matcher).
     mention_matcher: Any = None
     # The source's name is also one of its tables' (see _means_a_table).
@@ -136,9 +141,9 @@ def _mention_items(value: Any, kind: Optional[str] = None):
 
 def remap_mentions(value: Any, ctx: CloneContext, kind: Optional[str] = None) -> Any:
     """Point mention objects at the clone: the source agent becomes the
-    clone, its tables their copies, its connection tools the clone's. Anything
-    else (other agents, saved queries, which are not cloned) is returned
-    unchanged. An item's kind is its ``type``, else the group it sits in."""
+    clone, its tables and saved queries their copies, its connection tools the
+    clone's. Anything else (other agents, a saved query that was not copied)
+    is returned unchanged. An item's kind is its ``type``, else the group it sits in."""
     if isinstance(value, list):
         return [remap_mentions(v, ctx, kind) for v in value]
     if not isinstance(value, dict):
@@ -161,6 +166,8 @@ def remap_mentions(value: Any, ctx: CloneContext, kind: Optional[str] = None) ->
         if str(out.get(key)) == src:
             out[key] = dst
             out["data_source_name"] = ctx.clone.name
+    elif kind == "entity" and str(out.get("id")) in ctx.entity_map:
+        out["id"] = ctx.entity_map[str(out["id"])]
     elif kind == "connection_tool" and str(out.get("data_source_id")) == src:
         out["data_source_id"] = dst
     return out
@@ -208,6 +215,21 @@ def _means_a_table(mentions: Any, ctx: CloneContext) -> bool:
     return names_table and not names_agent
 
 
+def _remapped_pieces(text: Optional[str], ctx: CloneContext, mentions: Any = None) -> List[tuple]:
+    """``text`` in pieces: (as written, as it reads on the clone). The two
+    differ only where an ``@`` resolves to the source agent."""
+    from app.utils.mentions import format_mention, parse_mention_segments
+
+    if not text or (mentions and _means_a_table(mentions, ctx)):
+        return [(text, text)] if text else []
+    old = ctx.source.name.replace('"', "").casefold()
+    return [
+        (seg.text, format_mention(ctx.clone.name)
+         if seg.label is not None and seg.label.replace('"', "").casefold() == old else seg.text)
+        for seg in parse_mention_segments(text, ctx.mention_matcher)
+    ]
+
+
 def remap_mention_text(text: Optional[str], ctx: CloneContext, mentions: Any = None) -> Optional[str]:
     """Mentions of the source agent in text a user wrote become mentions of
     the clone. The text is split by the same parser that resolves it
@@ -215,17 +237,29 @@ def remap_mention_text(text: Optional[str], ctx: CloneContext, mentions: Any = N
     ``@"Sales"`` and ``@Sales`` do, ``@Sales Orders`` (another name) doesn't.
     ``mentions`` (the item's stored mentions, before remapping) settle an
     ``@`` that names both the source and one of its tables."""
-    from app.utils.mentions import format_mention, parse_mention_segments
-
-    if not text or (mentions and _means_a_table(mentions, ctx)):
+    if not text:
         return text
-    old = ctx.source.name.replace('"', "").casefold()
-    return "".join(
-        format_mention(ctx.clone.name)
-        if seg.label is not None and seg.label.replace('"', "").casefold() == old
-        else seg.text
-        for seg in parse_mention_segments(text, ctx.mention_matcher)
-    )
+    return "".join(new for _, new in _remapped_pieces(text, ctx, mentions))
+
+
+def remapped_mention_spans(text: Optional[str], ctx: CloneContext) -> List[tuple]:
+    """Where remap_mention_text rewrote a mention: (start, end) in ``text``
+    and (start, end) in the result, in characters."""
+    spans, at, to = [], 0, 0
+    for old, new in _remapped_pieces(text, ctx):
+        if old != new:
+            spans.append((at, at + len(old), to, to + len(new)))
+        at, to = at + len(old), to + len(new)
+    return spans
+
+
+def remap_entity_ids(text: Optional[str], ctx: CloneContext) -> Optional[str]:
+    """Ids of copied saved queries written in the text (`load_entity("<id>")`)
+    become their copies'. A name needs nothing: on the clone's agent the copy
+    answers to the original's title, slug and former names."""
+    for old, new in ctx.entity_map.items() if text else ():
+        text = text.replace(old, new)
+    return text
 
 
 # ── preconditions ──────────────────────────────────────────────────────────
@@ -405,7 +439,8 @@ async def _copy_prompts(ctx: CloneContext) -> None:
         # show those agents the same prompt twice.
         new_id = str(uuid.uuid4())
         ctx.db.add(Prompt(id=new_id, **copy_columns(p, mentions=remap_mentions(p.mentions, ctx),
-                                                    text=remap_mention_text(p.text, ctx, p.mentions))))
+                                                    text=remap_entity_ids(
+                                                        remap_mention_text(p.text, ctx, p.mentions), ctx))))
         links.append({"prompt_id": new_id, "data_source_id": ctx.clone_id})
     await ctx.db.flush()
     await ctx.db.execute(insert(prompt_data_source_association), links)
@@ -472,6 +507,8 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         check_link_authority, check_no_pending_changes, clone_instructions, live_instructions,
     )
 
+    from app.services.agent_clone_entities import clone_entities, schedule_first_runs
+
     source = await _load_source(db, organization, source_id)
     await _check_license(db, organization, source)
     await _check_name(db, organization, opts.name)
@@ -480,7 +517,7 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         # Fail before writing anything; re-checked under the lock later.
         live = await live_instructions(db, str(organization.id), str(source.id))
         await check_link_authority(db, organization, user, str(source.id), live)
-        await check_no_pending_changes(db, organization, live)
+        await check_no_pending_changes(db, organization, user, live)
 
     try:
         await _create_agent(ctx)
@@ -491,6 +528,8 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         await _set_access(ctx)
         # Later steps check the cloner's authority on the clone.
         invalidate_rbac_memo(db, str(user.id), str(organization.id))
+        # Before what mentions them.
+        await clone_entities(ctx)
         await _copy_prompts(ctx)
         await _link_files(ctx)
         # Last: it locks the org's main build until the commit.
@@ -507,6 +546,7 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         await db.rollback()
         raise
 
+    schedule_first_runs(str(organization.id), str(user.id), list(ctx.entity_map.values()))
     if ctx.promoted_build_id:
         # What promote_build does after a user build reaches main; started only
         # now, since it reads in its own session.
@@ -516,6 +556,13 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
                                                          build_id=ctx.promoted_build_id)
         except Exception:
             logger.warning("clone: reliability scheduling failed", exc_info=True)
+    if ctx.pending_build_ids:
+        try:
+            from app.services.agent_clone_pending import announce
+            await announce(db, str(organization.id), ctx.pending_build_ids)
+        except Exception:
+            logger.warning("clone: review feed items failed", exc_info=True)
+            await db.rollback()
     try:
         from app.core.telemetry import telemetry
         await telemetry.capture(

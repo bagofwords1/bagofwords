@@ -81,6 +81,41 @@ def merge_message(current: Optional[Dict[str, Any]], spec: CreateBroadcastInput)
     return out
 
 
+def message_problem(message: Dict[str, Any], columns: Optional[List[str]]) -> Optional[str]:
+    """Why this message can't come out as written, for the model to fix, or None.
+
+    ``render`` leaves an unknown ``{{field}}`` in the text, and drops the
+    model's text when a template has no ``{{ai}}``. A person editing in the
+    panel sees that in the sample; the agent doesn't look, and reports a broken
+    draft as ready. ``columns``: the recipients table's, [] when there is no
+    table, None when they aren't known (then only the slot is checked)."""
+    from app.services import broadcast_engine as eng
+    template, problems = message.get("template"), []
+    if columns is not None:
+        unknown = sorted(set(eng.unknown_fields(template, columns)) | set(eng.unknown_fields(message.get("subject"), columns)))
+        if unknown:
+            known = ", ".join(dict.fromkeys([*columns, "name", "first_name", "email"]))
+            problems.append("No such merge field: " + ", ".join("{{%s}}" % f for f in unknown)
+                            + f". Fields you can use: {known}. Rows from `details` have no merge field: to place "
+                              "them in the text, put {{ai}} there and say in ai_prompt how to write them.")
+    if message.get("ai_prompt") and not eng.uses_ai_text(template):
+        problems.append("The template has no {{ai}}, so the text written from ai_prompt would not appear. Put {{ai}} "
+                        "where it goes, or pass ai_prompt='' to send the template alone.")
+    return " ".join(problems) or None
+
+
+async def _recipient_columns(db, step_id: Optional[str]) -> Optional[List[str]]:
+    """Columns of the recipients table; [] without one, None when it has no
+    saved result to read them from."""
+    if not step_id:
+        return []
+    from sqlalchemy import select
+    from app.models.step import Step
+    from app.services import broadcast_engine as eng
+    cols, rows = eng.rows_of(await db.scalar(select(Step.data).where(Step.id == str(step_id))))
+    return list(dict.fromkeys([*(c for c in cols if c), *(rows[0] if rows else {})])) or None
+
+
 def revision_changes(b, spec: CreateBroadcastInput, *, recipients_step_id: Optional[str], details: List[Dict[str, Any]],
                      shared_ids: List[str], group_ids: List[str], user_ids: List[str]) -> Dict[str, Any]:
     """The update for a revision: only what the call passed. Sending an
@@ -281,6 +316,20 @@ class CreateBroadcastTool(Tool):
             }
             if spec.run_as_recipient is not None:
                 data["run_as_recipient"] = spec.run_as_recipient
+        # A call that touches neither the wording nor the table (a new title or
+        # schedule) is not held up by a message that was already there.
+        if b is None or recipients_step_id or any(
+                v is not None for v in (spec.subject, spec.template, spec.ai_prompt, spec.audience_groups, spec.audience_emails)):
+            step_id = data.get("recipients_step_id", b.recipients_step_id if b is not None else None)
+            # Neither a table nor an audience: that is the problem to report,
+            # and nobody_summary does, after saving.
+            anyone = step_id or any(data.get(k, getattr(b, k, None)) for k in ("audience_group_ids", "audience_user_ids"))
+            columns = await _recipient_columns(db, step_id) if anyone else None
+            if problem := message_problem(data["message"], columns):
+                yield _end(CreateBroadcastOutput(success=False, status="invalid", broadcast_id=b.id if b is not None else None),
+                           f"The broadcast was not {'changed' if b is not None else 'created'}. {problem} "
+                           "Fix it and call create_broadcast again.")
+                return
         if spec.schedule is not None:
             from app.ai.tools.implementations.schedule_broadcast import cron_problem
             if problem := cron_problem(spec.schedule.cron):
@@ -303,7 +352,7 @@ class CreateBroadcastTool(Tool):
                 from app.ai.tools.implementations.schedule_broadcast import apply_schedule, describe
                 res = await apply_schedule(db, b, user, spec.schedule.cron, spec.schedule.mode)
                 b = res["broadcast"]
-                sched_note = " " + describe(b.title, res["schedule"])
+                sched_note = " " + describe(b.title, res["schedule"], res["auto_send"])
             run = await svc.start_run(db, b, user, trigger="tool")
         except AppError as e:
             code = getattr(e, "error_code", "")

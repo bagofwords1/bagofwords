@@ -7,6 +7,13 @@ class WebFetchInput(BaseModel):
         ...,
         description="The HTTP or HTTPS URL to fetch. Must be a publicly reachable address.",
     )
+    headers: Optional[Dict[str, str]] = Field(
+        default=None,
+        description=(
+            "Optional request headers, e.g. {\"Authorization\": \"Bearer {{secrets.API_KEY}}\"} for an "
+            "API that needs a key. Sent to the URL's own host only, not to a redirect on another host."
+        ),
+    )
     title: Optional[str] = Field(
         default=None,
         description=(

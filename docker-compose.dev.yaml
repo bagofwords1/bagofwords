@@ -54,6 +54,11 @@ services:
     pull_policy: always
     container_name: bow-app-dev
     restart: unless-stopped
+    # Memory ceiling for the app (all workers together). Without one, a
+    # worker that keeps growing takes the whole host down with it; with one,
+    # Docker kills this container alone and `restart` brings it back. Leave
+    # room for PostgreSQL and the OS (e.g. 12g on a 16 GB host).
+    # mem_limit: 12g
     ports:
       - "${APP_PORT:-3000}:3000"
     environment:
@@ -69,6 +74,17 @@ services:
       # - BOW_DB_POOL_SIZE=${BOW_DB_POOL_SIZE:-20}
       # - BOW_DB_MAX_OVERFLOW=${BOW_DB_MAX_OVERFLOW:-20}
       # - BOW_DB_POOL_IDLE_TTL_S=${BOW_DB_POOL_IDLE_TTL_S:-300}
+      # Memory. Each worker is its own process: budget 1-2 GB per worker
+      # at rest and more under large queries, so fewer workers is the first
+      # thing to try on a small host. Every worker logs a "worker_memory" line
+      # every BOW_MEMORY_LOG_INTERVAL_S seconds (300; 0 = off) and a
+      # "worker_memory_growth" warning naming what ran each time it has grown
+      # by BOW_MEMORY_GROWTH_WARN_MB (500), however slowly. UVICORN_MAX_REQUESTS
+      # replaces a worker after that many requests (off by default: it cuts
+      # off agent runs and jobs still going in that worker; needs 2+ workers).
+      # - BOW_MEMORY_LOG_INTERVAL_S=${BOW_MEMORY_LOG_INTERVAL_S:-300}
+      # - BOW_MEMORY_GROWTH_WARN_MB=${BOW_MEMORY_GROWTH_WARN_MB:-500}
+      # - UVICORN_MAX_REQUESTS=${UVICORN_MAX_REQUESTS:-}
       # Encryption key
       - BOW_ENCRYPTION_KEY=${BOW_ENCRYPTION_KEY:-}
       # Enterprise license key (optional). An admin can also paste a key in

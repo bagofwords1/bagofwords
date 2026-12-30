@@ -71,6 +71,9 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   // Harnesses: named changes to the AI settings, for all conversations or for
   // agents. `create_harnesses` (which `manage_harnesses` and admins include).
   { name: 'harnesses', label: 'nav.harnesses', icon: 'i-heroicons-adjustments-vertical', permission: 'create_harnesses', description: 'harnesses.subtitle', width: 'narrow' },
+  // Organization secrets: passwords and API keys the agent may use. Shown to
+  // whoever may create them (which `manage_secrets` and admins include).
+  { name: 'secrets', label: 'nav.secrets', icon: 'i-heroicons-key', permission: 'create_secrets', description: 'secrets.subtitle', width: 'narrow' },
   // Agent sandboxes. `manage_sandboxes` is its own permission, separate from
   // `manage_settings`.
   {

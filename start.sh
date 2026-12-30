@@ -194,6 +194,23 @@ for i in {1..3}; do
     sleep $((4 * i))
 done
 
+# Optional worker recycling: with UVICORN_MAX_REQUESTS set, a worker exits
+# after serving that many requests and uvicorn starts a fresh one in its place,
+# which returns whatever memory the old one had accumulated. Off by default:
+# the worker finishes the requests it is serving first, but background work
+# running inside it (an agent run still streaming, a scheduled job) is cut off.
+# Needs at least two workers: a single worker has no supervisor, so uvicorn
+# itself would exit at the limit and the app would be down until restarted.
+EXTRA_ARGS=()
+if [ -n "${UVICORN_MAX_REQUESTS:-}" ] && ! [[ "$WORKERS" =~ ^[0-9]+$ && "$WORKERS" -ge 2 ]]; then
+    echo "⚠️  Ignoring UVICORN_MAX_REQUESTS: it needs at least 2 workers (UVICORN_WORKERS=$WORKERS)"
+elif [[ "${UVICORN_MAX_REQUESTS:-}" =~ ^[1-9][0-9]*$ ]]; then
+    EXTRA_ARGS+=(--limit-max-requests "$UVICORN_MAX_REQUESTS")
+    echo "♻️  Workers are replaced after $UVICORN_MAX_REQUESTS requests (UVICORN_MAX_REQUESTS)"
+elif [ -n "${UVICORN_MAX_REQUESTS:-}" ]; then
+    echo "⚠️  Ignoring UVICORN_MAX_REQUESTS='$UVICORN_MAX_REQUESTS' (not a positive number)"
+fi
+
 # Start uvicorn as the single foreground process (SPA is served from the
 # same process via SERVE_FRONTEND=1). tini reaps it on shutdown.
 exec uvicorn main:app \
@@ -205,4 +222,5 @@ exec uvicorn main:app \
     --log-level info \
     --workers "$WORKERS" \
     --loop uvloop \
-    --http httptools
+    --http httptools \
+    "${EXTRA_ARGS[@]}"

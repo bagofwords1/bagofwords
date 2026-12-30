@@ -37,7 +37,7 @@ A = {
     "VerticaClient", "SybaseClient", "SapHanaClient", "PinotClient", "TimbrClient", "CSVClient", "QVDClient",
     "PBIXClient", "PowerBIReportServerClient", "SalesforceClient", "PostHogClient", "AzureDataExplorerClient",
     "FastQueryClient", "NetsuiteClient", "OracleBIClient", "SisenseClient", "PriorityErpClient",
-    "SapDatasphereClient", "MecmClient", "WorkdayClient",
+    "SapDatasphereClient", "MecmClient", "WorkdayClient", "SapBusinessOneClient",
 }
 B = {
     # JSON query spec / envelope.
@@ -105,7 +105,7 @@ def test_the_enumeration_covers_the_registry_and_the_accelerated_client(classes)
 
     names = [c.__name__ for c in classes]
     assert FastQueryClient in classes
-    assert len(names) == len(set(names)) == 119
+    assert len(names) == len(set(names)) == 120
     # Registry entries without a client_path resolve through the naming fallback.
     for key in ("postgresql", "oracledb", "bigquery", "netsuite", "mysql", "mariadb",
                 "clickhouse", "pinot", "druid", "aws_cost", "vertica", "aws_redshift", "sybase"):

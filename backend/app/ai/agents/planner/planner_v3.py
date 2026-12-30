@@ -312,6 +312,7 @@ class PlannerV3:
         final_completion_tokens = 0
         final_cache_read_tokens = 0
         final_cache_creation_tokens = 0
+        generation_ms: Optional[float] = None
 
         try:
             async for evt in self.llm.inference_stream_v2(
@@ -514,6 +515,8 @@ class PlannerV3:
                         final_cache_read_tokens = evt.cache_read_tokens
                     if evt.cache_creation_tokens:
                         final_cache_creation_tokens = evt.cache_creation_tokens
+                    if evt.generation_ms is not None:
+                        generation_ms = evt.generation_ms
                     continue
 
         except Exception as exc:
@@ -586,6 +589,7 @@ class PlannerV3:
             completion_tokens=final_completion_tokens or completion_tokens,
             cache_read_tokens=final_cache_read_tokens,
             cache_creation_tokens=final_cache_creation_tokens,
+            generation_ms=generation_ms,
         )
 
         # The provider's safety filter cut the response (OpenAI / Azure
@@ -744,6 +748,7 @@ class PlannerV3:
         completion_tokens: int = 0,
         cache_read_tokens: int = 0,
         cache_creation_tokens: int = 0,
+        generation_ms: Optional[float] = None,
     ) -> PlannerDecision:
         # First action drives single-action SSE compatibility (UI streaming kickoff).
         first_action: Optional[Action] = actions[0] if actions else None
@@ -785,6 +790,7 @@ class PlannerV3:
                 first_token_ms=round(first_token_ms, 2) if first_token_ms else None,
                 thinking_ms=round(thinking_ms, 2) if thinking_ms is not None else None,
                 total_duration_ms=round(total_ms, 2),
+                generation_ms=round(generation_ms, 2) if generation_ms is not None else None,
                 token_usage=TokenUsage(
                     prompt_tokens=prompt_tokens,
                     completion_tokens=completion_tokens,

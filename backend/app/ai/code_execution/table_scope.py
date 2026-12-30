@@ -58,6 +58,7 @@ the database login behind the connection.
 
 from __future__ import annotations
 
+import difflib
 import functools
 import itertools
 import logging
@@ -86,6 +87,14 @@ Name = tuple[str, ...]  # lowercased name parts, e.g. ("gold", "orders")
 class TableScopeViolation(ValueError):
     """The query reads a table outside the agent's activated set, or its
     tables cannot be verified."""
+
+
+class UnknownTableViolation(TableScopeViolation):
+    """Every table the query was refused for has a name no table of the
+    agent's catalog has, enabled or not: most likely a wrong name, which the
+    agent corrects, and not a table an admin turned off."""
+
+    refused_by = "unknown_table"
 
 
 def _split_name(name: str, lower: bool = True) -> Name:
@@ -1119,7 +1128,56 @@ def _duckdb_tables(sql: str) -> tuple[str | None, list[Name]]:
     return select, [tuple(part for part in table if part) for table in sorted(stmt.tables)]
 
 
-def _refuse_denied(denied: list[str]) -> None:
+def _abbreviates(short: list[str], long: list[str]) -> bool:
+    """Whether the words `short` are `long` with some runs of two or more
+    words written as their initials (dim_po for dim_purchase_order)."""
+    if not short or not long:
+        return not short and not long
+    if short[0] == long[0] and _abbreviates(short[1:], long[1:]):
+        return True
+    n = len(short[0])
+    return (1 < n <= len(long) and short[0] == "".join(word[0] for word in long[:n])
+            and _abbreviates(short[1:], long[n:]))
+
+
+def _closest_enabled(names: list[str], scope: TableScope, limit: int = 3) -> list[str]:
+    """Up to `limit` enabled tables whose own name (its last part) is like one
+    of `names`, best first, as the catalog writes them. Never a disabled one."""
+    scored: dict[str, float] = {}
+    for known in (scope.exact or scope).active:
+        own = known[-1].lower()
+        words = [w for w in own.split("_") if w]
+        for name in names:
+            written = [w for w in name.split("_") if w]
+            if _abbreviates(words, written) or _abbreviates(written, words):
+                score = 1.0
+            else:
+                matcher = difflib.SequenceMatcher(None, own, name)
+                if matcher.real_quick_ratio() < 0.75 or matcher.quick_ratio() < 0.75:
+                    continue
+                score = matcher.ratio()
+            if score >= 0.75:
+                shown = ".".join(known)
+                scored[shown] = max(score, scored.get(shown, 0.0))
+    return sorted(scored, key=lambda shown: (-scored[shown], shown))[:limit]
+
+
+def _refuse_denied(denied: list[str], scope: TableScope | None = None) -> None:
+    """Refuse the query when `denied` names any table. With `scope`, names
+    that no table of the catalog has are refused as unknown, with the closest
+    enabled ones; one name that a table does have (disabled, or in another
+    schema or database) keeps the whole refusal the usual one."""
+    if denied and scope is not None:
+        names = [shown.rsplit(".", 1)[-1].lower() for shown in denied]
+        known = {table[-1].lower() for table in scope.active | scope.inactive}
+        if known.isdisjoint(names):
+            closest = _closest_enabled(names, scope)
+            raise UnknownTableViolation(
+                f"Table access denied: {', '.join(denied)} {'is' if len(denied) == 1 else 'are'} not enabled for "
+                "this agent, and no table in its list has that name, so the name is probably wrong. "
+                + (f"Closest enabled tables: {', '.join(closest)}. " if closest else "")
+                + "Use only table names from the agent's schema; do not guess other names."
+            )
     if denied:
         raise TableScopeViolation(
             f"Table access denied: {', '.join(denied)} "
@@ -1182,7 +1240,7 @@ def check_table_scope(
         select, refs = _duckdb_tables(sql)
         _collect_denied(refs, scope, dialect, denied, exact_catalogs)
         if select is None:
-            _refuse_denied(denied)
+            _refuse_denied(denied, scope)
             return
         sql = select
     # The dialect here is the engine's own (`dialect_for_client`), so its
@@ -1310,7 +1368,7 @@ def _check_statements(statements: list, dialect: str, scope: TableScope,
         _check_row_limits(stmt)
         _check_named_windows(stmt, dialect)
 
-    _refuse_denied(denied)
+    _refuse_denied(denied, scope)
 
 
 # Dialects with the nodes() method of an xml column (`_is_xml_nodes_call`).

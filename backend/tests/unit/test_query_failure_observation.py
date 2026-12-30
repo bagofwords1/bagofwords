@@ -63,6 +63,33 @@ async def test_table_refusal_returns_control_to_planner_without_accepting_fallba
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("swallow", [False, True])
+async def test_the_planner_is_told_a_wrong_table_name_apart_from_a_disabled_table(tmp_path, swallow):
+    path = tmp_path / "sales.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE dim_po (id INTEGER)")
+    client = SqliteClient(database=str(path))
+    setattr(client, TABLE_SCOPE_ATTR, TableScope.from_names(["dim_po"], ["payroll"]))
+
+    async def observe(table):
+        call = f'ds_clients["sales"].execute_query("SELECT * FROM {table}")'
+        code = f"def generate_df(ds_clients, excel_files):\n    return {call}\n"
+        if swallow:
+            code = ("def generate_df(ds_clients, excel_files):\n    try:\n"
+                    f"        return {call}\n    except Exception:\n"
+                    '        return ds_clients["sales"].execute_query("SELECT * FROM dim_po")\n')
+        result, _ = await execute(code, client)
+        assert result["df"] is None
+        return CreateDataTool.build_execution_failure_observation(result["errors"], result["query_timings"])
+
+    wrong, disabled = await observe("dim_purchase_order"), await observe("payroll")
+    assert wrong["error"]["type"] == disabled["error"]["type"] == "table_access_denied"
+    assert "dim_po" in wrong["error"]["message"]
+    assert "dim_po" not in disabled["error"]["message"]
+    assert wrong["retry_guidance"] != disabled["retry_guidance"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("swallow", [False, True])
 async def test_infrastructure_failure_still_ends_analysis(swallow):
     class UnavailableDriver:
         def execute_query(self, query):

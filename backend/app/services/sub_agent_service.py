@@ -810,6 +810,17 @@ class SubAgentService:
             if transitioned:
                 await self._after_terminal(db, row)
 
+    async def fail_unstarted_child(self, sub_agent_id: str, *, error: str) -> None:
+        """Close a child whose run failed before the agent loop began (agents or
+        clients could not be prepared). No-op when the row is already closed."""
+        from app.dependencies import async_session_maker
+        async with async_session_maker() as db:
+            row = await db.get(SubAgentRun, sub_agent_id)
+            if row is None or not await self._mark_terminal(db, row, RUN_FAILED, EXIT_ERROR, error=error):
+                return
+            await self._write_back(db, row)
+            await self._after_terminal(db, row)
+
     async def _mark_terminal(self, db, row: SubAgentRun, status: str, exit_reason: str, *, error: Optional[str] = None,
                              last_text: str = "") -> bool:
         """Conditional transition pending/running → terminal. True if THIS call won."""

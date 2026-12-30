@@ -24,6 +24,39 @@ from app.services.model_training.access import training_grants
 logger = logging.getLogger(__name__)
 
 
+def note_agents_chosen(runtime_ctx: Dict[str, Any], agent_ids) -> None:
+    """The run settled on these agents: set_report_agents, or a search only one
+    agent answers to by name. See agent_turned_to."""
+    picks = runtime_ctx.get("agent_picks")
+    if isinstance(picks, dict) and agent_ids:
+        picks["chosen"] = [{str(a) for a in agent_ids}, *picks.get("chosen", [])]
+
+
+def note_best_match(runtime_ctx: Dict[str, Any], agent_id: Optional[str]) -> None:
+    """The run's last search matched this agent better than any other (None: no
+    single best). A run often goes straight from the search to a tool."""
+    picks = runtime_ctx.get("agent_picks")
+    if isinstance(picks, dict):
+        picks["found"] = {str(agent_id)} if agent_id else set()
+
+
+def agent_turned_to(agent_ids, runtime_ctx: Dict[str, Any], report: Any) -> Optional[str]:
+    """Which of ``agent_ids`` the run is working with, or None when nothing
+    says. They share a connection, so a call on it could be any of theirs.
+
+    Narrowed in turn by the agents the run chose last, the best match of its
+    last search, and the conversation's focus; a step that names none of the
+    agents left says nothing.
+    """
+    picks = runtime_ctx.get("agent_picks") or {}
+    left = {str(a) for a in agent_ids}
+    chosen = next((c for c in picks.get("chosen", []) if c & left), set())
+    focus = {str(a) for a in (getattr(report, "focused_data_source_ids", None) or [])}
+    for named in (chosen, picks.get("found") or set(), focus):
+        left = (left & named) or left
+    return next(iter(left)) if len(left) == 1 else None
+
+
 async def accessible_agents(db, organization: Any, user: Any) -> List[Any]:
     """All live agents this user can use: org-scoped, active, not disabled,
     public OR granted (full admin sees all). Connections eager-loaded."""
@@ -395,6 +428,63 @@ async def construct_agent_clients(svc, db, ds: Any, user: Any, *, where: str,
     return clients
 
 
+async def _verify_eval_scope(db, organization: Any, user: Any, report: Any, svc: Any, agents: List[Any]) -> List[Any]:
+    """The eval's agents, once its scope still holds: the targets it was created
+    with are what its report resolves to today and the user may run evals on
+    them. Raises 409/403 otherwise. ``agents`` is the eval's whole scope, never
+    a delegated child's share of it."""
+    from fastapi import HTTPException
+
+    eval_targets = report.eval_target_ids
+    from app.core.permissions_decorator import require_org_permission, check_resource_permissions
+    from app.models.eval import TestResult, TestCase, TestSuite
+    from app.models.report_data_source_association import report_data_source_association
+    persisted_pins = set(await db.scalars(
+        select(report_data_source_association.c.data_source_id)
+        .where(report_data_source_association.c.report_id == report.id)
+    ))
+    pinned_eval = bool(persisted_pins)
+    origin = await db.scalar(select(TestResult.folder_id).where(TestResult.report_id == report.id))
+    if getattr(report, "agent_folder_id", None) or origin:
+        from app.services.folder_knowledge import require_capability
+        from app.models.folder import folder_eval_suites
+        fid = report.agent_folder_id or origin
+        await require_capability(db, organization, user, fid, "view")
+        await require_capability(db, organization, user, fid, "manage_evals")
+        suite = await db.scalar(select(TestSuite).join(TestCase).join(TestResult, TestResult.case_id == TestCase.id)
+                                .join(folder_eval_suites, folder_eval_suites.c.suite_id == TestSuite.id)
+                                .where(TestResult.report_id == report.id, folder_eval_suites.c.folder_id == fid,
+                                       TestSuite.organization_id == organization.id, TestSuite.deleted_at.is_(None),
+                                       TestCase.deleted_at.is_(None), TestCase.status == "active"))
+        if not suite or not eval_targets:
+            raise HTTPException(409, "Folder eval scope changed")
+        if report.agent_folder_id and not pinned_eval and set(eval_targets) != {a.id for a in agents}:
+            raise HTTPException(409, "Folder eval scope changed")
+        if suite.owner_folder_id:
+            await require_capability(db, organization, user, suite.owner_folder_id, "manage_evals")
+        elif report.agent_folder_id and not pinned_eval:
+            await require_org_permission(db, user.id, organization.id, "manage_evals")
+        if pinned_eval or not report.agent_folder_id:
+            from types import SimpleNamespace
+            branch = await resolve_run_agents(db, organization, user, SimpleNamespace(agent_folder_id=fid, data_sources=[]))
+            if not set(eval_targets) <= {a.id for a in branch}:
+                raise HTTPException(409, "An eval target is unavailable in this folder")
+    if eval_targets and (pinned_eval or not getattr(report, "agent_folder_id", None)):
+        await check_resource_permissions(db, user.id, organization.id, "data_source", eval_targets, "manage_evals")
+        allowed = set(eval_targets)
+        usable, _ = await svc.filter_user_usable_data_sources(db, agents, user)
+        agents = [a for a in usable if a.id in allowed]
+        if persisted_pins != allowed or {a.id for a in agents} != allowed:
+            raise HTTPException(409, "An eval target is unavailable")
+        if origin and not report.agent_folder_id:
+            from sqlalchemy.orm.attributes import set_committed_value
+            set_committed_value(report, "agent_folder_id", origin)
+            set_committed_value(report, "additional_folders", [])
+    elif not eval_targets:
+        await require_org_permission(db, user.id, organization.id, "manage_evals")
+    return agents
+
+
 async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
                              data_source_service: Any = None,
                              agent_ids: Optional[List[str]] = None,
@@ -414,6 +504,17 @@ async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
     from app.services.data_source_service import DataSourceService
     from fastapi import HTTPException
 
+    svc = data_source_service or DataSourceService()
+    eval_targets = getattr(report, "eval_target_ids", None)
+    is_eval = getattr(report, "report_type", None) == "test" and eval_targets is not None
+    eval_scope: Optional[set] = None
+    if is_eval and folder_ids:
+        # A delegated child brings its own folders. Check the eval before they
+        # replace the report's: the child is narrower than the eval on purpose.
+        whole = await resolve_run_agents(db, organization, user, report,
+                                         exclude_personal_connectors=exclude_personal_connectors)
+        eval_scope = {a.id for a in await _verify_eval_scope(db, organization, user, report, svc, whole)}
+
     if folder_ids:
         from app.models.report import ReportAdditionalFolder
         from app.services.folder_service import load_report_folders, require_report_folder, validate_scope_folders
@@ -430,61 +531,16 @@ async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
         pins = [ds for ds in await accessible_agents(db, organization, user) if ds.id in wanted] if wanted else []
         set_committed_value(report, "data_sources", pins)
         agent_ids = None
-    svc = data_source_service or DataSourceService()
     agents = await resolve_run_agents(db, organization, user, report, agent_ids=agent_ids,
                                       exclude_personal_connectors=exclude_personal_connectors)
+    if eval_scope is not None:
+        agents = [a for a in agents if a.id in eval_scope]
+    elif is_eval:
+        agents = await _verify_eval_scope(db, organization, user, report, svc, agents)
     if restrict_agent_ids is not None:
         from app.services.data_source_kind import is_connector
         ceiling = {str(i) for i in restrict_agent_ids}
         agents = [a for a in agents if str(a.id) in ceiling or is_connector(a)]
-    eval_targets = getattr(report, "eval_target_ids", None)
-    if getattr(report, "report_type", None) == "test" and eval_targets is not None:
-        from app.core.permissions_decorator import require_org_permission, check_resource_permissions
-        from app.models.eval import TestResult, TestCase, TestSuite
-        from app.models.report_data_source_association import report_data_source_association
-        persisted_pins = set(await db.scalars(
-            select(report_data_source_association.c.data_source_id)
-            .where(report_data_source_association.c.report_id == report.id)
-        ))
-        pinned_eval = bool(persisted_pins)
-        origin = await db.scalar(select(TestResult.folder_id).where(TestResult.report_id == report.id))
-        if getattr(report, "agent_folder_id", None) or origin:
-            from app.services.folder_knowledge import require_capability
-            from app.models.folder import folder_eval_suites
-            fid = report.agent_folder_id or origin
-            await require_capability(db, organization, user, fid, "view")
-            await require_capability(db, organization, user, fid, "manage_evals")
-            suite = await db.scalar(select(TestSuite).join(TestCase).join(TestResult, TestResult.case_id == TestCase.id)
-                                    .join(folder_eval_suites, folder_eval_suites.c.suite_id == TestSuite.id)
-                                    .where(TestResult.report_id == report.id, folder_eval_suites.c.folder_id == fid,
-                                           TestSuite.organization_id == organization.id, TestSuite.deleted_at.is_(None),
-                                           TestCase.deleted_at.is_(None), TestCase.status == "active"))
-            if not suite or not eval_targets:
-                raise HTTPException(409, "Folder eval scope changed")
-            if report.agent_folder_id and not pinned_eval and set(eval_targets) != {a.id for a in agents}:
-                raise HTTPException(409, "Folder eval scope changed")
-            if suite.owner_folder_id:
-                await require_capability(db, organization, user, suite.owner_folder_id, "manage_evals")
-            elif report.agent_folder_id and not pinned_eval:
-                await require_org_permission(db, user.id, organization.id, "manage_evals")
-            if pinned_eval or not report.agent_folder_id:
-                from types import SimpleNamespace
-                branch = await resolve_run_agents(db, organization, user, SimpleNamespace(agent_folder_id=fid, data_sources=[]))
-                if not set(eval_targets) <= {a.id for a in branch}:
-                    raise HTTPException(409, "An eval target is unavailable in this folder")
-        if eval_targets and (pinned_eval or not getattr(report, "agent_folder_id", None)):
-            await check_resource_permissions(db, user.id, organization.id, "data_source", eval_targets, "manage_evals")
-            allowed = set(eval_targets)
-            usable, _ = await svc.filter_user_usable_data_sources(db, agents, user)
-            agents = [a for a in usable if a.id in allowed]
-            if persisted_pins != allowed or {a.id for a in agents} != allowed:
-                raise HTTPException(409, "An eval target is unavailable")
-            if origin and not report.agent_folder_id:
-                from sqlalchemy.orm.attributes import set_committed_value
-                set_committed_value(report, "agent_folder_id", origin)
-                set_committed_value(report, "additional_folders", [])
-        elif not eval_targets:
-            await require_org_permission(db, user.id, organization.id, "manage_evals")
     if report is not None and (agent_ids is not None or restrict_agent_ids is not None
                                or getattr(report, "agent_folder_id", None)):
         scope_report_to_run_agents(report, agents)

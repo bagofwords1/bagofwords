@@ -39,6 +39,8 @@ ORG_PERM_IMPLIES_RESOURCE: dict[str, dict[str, set[str]]] = {
     "manage_connections":  {"connection": {"manage_connection", "create_data_sources"}},
     # Org harness-admin: edit and use every harness.
     "manage_harnesses":    {"harness": {"manage", "use"}},
+    # Org secrets-admin: edit and use every organization secret.
+    "manage_secrets":      {"secret": {"manage", "use"}},
 }
 
 # Org-level permissions that imply OTHER org-level permissions. Expanded once,
@@ -57,6 +59,8 @@ ORG_PERM_IMPLIES_ORG: dict[str, set[str]] = {
     "manage_broadcasts": {"create_broadcasts", "send_broadcasts"},
     # The org harness admin can create harnesses too.
     "manage_harnesses": {"create_harnesses"},
+    # The org secrets admin can create secrets too.
+    "manage_secrets": {"create_secrets"},
 }
 
 
@@ -105,6 +109,10 @@ RESOURCE_PERM_IMPLIES: dict[str, dict[str, set[str]]] = {
     },
     "harness": {
         # Whoever can edit a harness can run with it.
+        "manage": {"use"},
+    },
+    "secret": {
+        # Whoever can edit a secret can use it.
         "manage": {"use"},
     },
 }

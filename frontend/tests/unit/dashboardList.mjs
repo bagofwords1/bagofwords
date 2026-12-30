@@ -649,6 +649,10 @@ assert.equal(list.emptyDescriptionKey({ ...DEFAULT_STATE, access: 'org' }), 'das
 // --- "Refresh failing" opens what failed --------------------------------------------------
 
 // Their own conversation: its settings, on Refreshes, for this dashboard.
+// A card opens the dashboard's page; its draft when that is all its editor may read.
+assert.equal(list.dashboardPath({ id: 'd1', slug: 'sales' }), '/d/sales')
+assert.equal(list.dashboardPath({ id: 'd1', slug: null, opens_draft: false }), '/d/d1')
+assert.equal(list.dashboardPath({ id: 'd1', slug: 'sales', opens_draft: true }), '/d/sales/draft')
 assert.deepEqual(list.refreshesLink({ id: 'd1', report_id: 'r1' }),
   { path: '/reports/r1', query: { dashboard: 'd1', settings: 'refreshes' } })
 // None: no link (the list shows the refreshes; Edit would copy and run it).

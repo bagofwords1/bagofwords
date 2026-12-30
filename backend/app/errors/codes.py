@@ -45,6 +45,13 @@ class ErrorCode(str, Enum):
     API_KEY_LIFETIME_TOO_LONG = "api_key.lifetime_too_long"
     VERIFICATION_INVALID = "verification.invalid"
 
+    # Secrets
+    SECRET_NOT_FOUND = "secret.not_found"
+    SECRET_FORBIDDEN = "secret.forbidden"
+    SECRET_NAME_TAKEN = "secret.name_taken"
+    SECRET_NAME_INVALID = "secret.name_invalid"
+    SECRET_VALUE_INVALID = "secret.value_invalid"
+    SECRET_ACCESS_INVALID = "secret.access_invalid"
     # Harnesses
     HARNESS_NOT_FOUND = "harness.not_found"
     HARNESS_FORBIDDEN = "harness.forbidden"
@@ -185,6 +192,9 @@ class ErrorCode(str, Enum):
     ACCESS_REQUEST_ALREADY_DECIDED = "access_request.already_decided"
     FILE_NOT_FOUND = "file.not_found"
     FILE_IN_USE = "file.in_use"
+    FILE_REPLACE_SHARED = "file.replace_shared"
+    FILE_REPLACE_TYPE = "file.replace_type"
+    FILE_NO_PREVIOUS = "file.no_previous_version"
     # System logs (Settings → System logs) are instance-wide
     SYSTEM_LOGS_INSTANCE_ADMIN_REQUIRED = "system_logs.instance_admin_required"
     SYSTEM_LOGS_INVALID_RANGE = "system_logs.invalid_range"

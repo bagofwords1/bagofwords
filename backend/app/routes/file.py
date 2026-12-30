@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from app.services.file_service import FileService
 from app.schemas.file_schema import (
-    FileSchema, FileSchemaWithMetadata, FileSchemaWithCompletionId, FilesDeleteRequest, FilesDeleteResult,
+    AgentFileSchema, FileSchema, FileUsage, FileSchemaWithMetadata, FileSchemaWithCompletionId, FilesDeleteRequest, FilesDeleteResult,
 )
 from app.errors import AppError, ErrorCode
 from app.models.user import User
@@ -29,6 +29,7 @@ from app.dependencies import get_async_db
 from app.models.report import Report
 from app.ee.audit.service import audit_service
 from app.services import file_access_service as file_access
+from app.services import file_replace
 from app.services import storage
 
 router = APIRouter(tags=["files"])
@@ -197,7 +198,7 @@ async def upload_data_source_file(
         pass
     return result
 
-@router.get("/data_sources/{data_source_id}/files", response_model=list[FileSchema])
+@router.get("/data_sources/{data_source_id}/files", response_model=list[AgentFileSchema])
 @requires_resource_permission('data_source', 'view')
 async def get_files_by_data_source(
     data_source_id: str,
@@ -217,6 +218,65 @@ async def remove_file_from_data_source(
     organization: Organization = Depends(get_current_organization),
 ):
     return await file_service.remove_file_from_data_source(db, file_id, data_source_id, organization, current_user)
+
+@router.get("/data_sources/{data_source_id}/files/{file_id}/usage", response_model=FileUsage)
+@requires_resource_permission('data_source', 'manage')
+async def get_data_source_file_usage(
+    data_source_id: str,
+    file_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """What will read the new content if this file is replaced."""
+    return await file_replace.file_usage(db, data_source_id, file_id, current_user, organization)
+
+
+async def _log_file_change(db, request, action: str, file, user, organization, data_source_id: str) -> None:
+    try:
+        await audit_service.log(
+            db=db, organization_id=organization.id, action=action, user_id=user.id,
+            resource_type="file", resource_id=file.id,
+            details={"filename": file.filename, "data_source_id": data_source_id}, request=request,
+        )
+    except Exception:
+        pass
+
+
+@router.put("/data_sources/{data_source_id}/files/{file_id}/content", response_model=AgentFileSchema)
+@requires_resource_permission('data_source', 'manage')
+async def replace_data_source_file(
+    request: Request,
+    data_source_id: str,
+    file_id: str,
+    file: UploadFile = File(...),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """New content for an agent's file, under the same id: saved queries,
+    broadcasts and dashboards that read it get the new content on their next run."""
+    replaced = await file_replace.replace_file(db, data_source_id, file_id, file, current_user, organization)
+    result = AgentFileSchema.model_validate(replaced)
+    await _log_file_change(db, request, "file.replaced", replaced, current_user, organization, data_source_id)
+    return result
+
+
+@router.post("/data_sources/{data_source_id}/files/{file_id}/restore", response_model=AgentFileSchema)
+@requires_resource_permission('data_source', 'manage')
+async def restore_data_source_file(
+    request: Request,
+    data_source_id: str,
+    file_id: str,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """Bring back the content the file had before it was last replaced."""
+    restored = await file_replace.restore_file(db, data_source_id, file_id, current_user, organization)
+    result = AgentFileSchema.model_validate(restored)
+    await _log_file_change(db, request, "file.restored", restored, current_user, organization, data_source_id)
+    return result
 
 @router.get("/reports/{report_id}/files", response_model=list[FileSchemaWithCompletionId])
 @requires_permission('manage_files', model=Report, reads_conversation=True)

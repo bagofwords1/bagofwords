@@ -327,9 +327,8 @@ class DiagnosisService:
                 "user": {"id": str(r.user_id) if r.user_id else None, "name": r.user_name, "email": r.user_email},
                 "agents": agents.get(str(r.id), []),
                 # Agents its calls worked on that the run is not credited with:
-                # a call that failed, or went through a connection several
-                # agents share (the run's agents come from calls that
-                # succeeded on a connection one agent owns).
+                # a call that failed, or one through a connection several
+                # agents share when nothing said which of them was meant.
                 "tried_agents": [a for a in tried.get(str(r.id), [])
                                  if a["id"] not in {x["id"] for x in agents.get(str(r.id), [])}],
                 "folder": folders.get(str(r.id)),

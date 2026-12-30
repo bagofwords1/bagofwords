@@ -29,7 +29,14 @@ async def record_used_agents(db, execution_id, agents, outcomes, resolved_file_a
             continue
         tool = outcome.get("tool_name")
         args = outcome.get("tool_input") or {}
-        if tool == "execute_mcp" and isinstance(args, dict) and args.get("connection_id"):
+        via = output.get("via_agent") if isinstance(output, dict) else None
+        if tool == "execute_mcp" and isinstance(via, dict) and via.get("id"):
+            # The call names the agent it went through, also on a connection
+            # several of the run's agents share. Unsettled: any of them could
+            # have made it, so the run is credited with none.
+            if not via.get("unsettled"):
+                ids.add(str(via["id"]))
+        elif tool == "execute_mcp" and isinstance(args, dict) and args.get("connection_id"):
             connections.add(args["connection_id"])
         ids.update(agent_ids_from_tool_input(tool, args))
         ids.update(agent_ids_from_tool_output(tool, output))

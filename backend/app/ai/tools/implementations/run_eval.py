@@ -302,6 +302,8 @@ class RunEvalTool(Tool):
             # Wake-on-finish is armed at creation only for the immediate-detach
             # path; the attached path arms it at detach time so an inline
             # completion never produces a redundant wake.
+            from app.services.folder_service import load_report_folders
+
             try:
                 run, _results = await run_service.create_and_execute_background(
                     db=db,
@@ -313,6 +315,7 @@ class RunEvalTool(Tool):
                     origin_report_id=str(report.id) if report is not None else None,
                     origin_user_id=str(user.id),
                     wake_on_finish=bool(detach_immediately and report is not None),
+                    scope_folder_ids=await load_report_folders(db, report) if report is not None else [],
                 )
             except Exception as create_err:
                 detail = getattr(create_err, "detail", None) or str(create_err)

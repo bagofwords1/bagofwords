@@ -112,6 +112,15 @@ PERMISSION_CATEGORIES = {
         "create_harnesses",
         "manage_harnesses",
     ],
+    # Secrets: passwords and API keys the agent may use (app/models/secret.py).
+    # Off by default. create = make organization secrets, share them and
+    # manage the ones you made; manage = edit and share every organization
+    # secret (implies create). Neither reads a value: nothing does. Personal
+    # secrets need no permission: every member keeps their own.
+    "Secrets": [
+        "create_secrets",
+        "manage_secrets",
+    ],
     "Enterprise": [
         "view_audit_logs",
         "manage_identity_providers",
@@ -212,6 +221,11 @@ RESOURCE_PERMISSIONS = {
     # access (implies use). Written by PUT /harnesses/{id}/access and the
     # creator's own grant; not exposed in the role editor.
     "harness": ["use", "manage"],
+    # `use` = the agent may use this organization secret in this person's
+    # runs; `manage` = edit it, replace its value and change its access
+    # (implies use). Written by PUT /secrets/{id}/access and the creator's
+    # own grant; not exposed in the role editor.
+    "secret": ["use", "manage"],
 }
 
 # ── Merged categories for the role editor UI ─────────────────────────────
@@ -221,7 +235,7 @@ MERGED_CATEGORIES = {
     "Data & Knowledge": ["Data & Connections", "Instructions", "Entities", "Evals", "Code"],
     "Members & Access": ["Members"],
     "Broadcasts": ["Broadcasts"],
-    "Settings & Admin": ["Settings", "Harnesses", "Enterprise"],
+    "Settings & Admin": ["Settings", "Harnesses", "Secrets", "Enterprise"],
 }
 
 # Resource-scoped permission groups — shown per-resource in the role editor.

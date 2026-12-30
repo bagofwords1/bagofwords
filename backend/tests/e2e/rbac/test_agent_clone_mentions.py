@@ -5,7 +5,7 @@ Contracts:
   moves to the clone; a name that merely starts with the source's doesn't.
 - Stored mention objects of the source agent, its copied tables and its
   connection tools point at the clone; anything else (other agents, a table
-  the clone doesn't have, saved queries, which are not cloned) stays put.
+  the clone doesn't have, a saved query that was not copied) stays put.
 """
 import uuid
 
@@ -52,7 +52,7 @@ def test_a_mention_of_a_table_the_clone_doesnt_have_stays_on_the_source():
 
     from app.services.agent_clone_service import remap_mentions
     ctx = SimpleNamespace(source_id="src", clone_id="dst", clone=SimpleNamespace(name="Sales copy"),
-                          table_map={"t1": "t1-copy"})
+                          table_map={"t1": "t1-copy"}, entity_map={})
     copied = {"type": "datasource_table", "id": "t1", "data_source_id": "src", "data_source_name": "Sales"}
     users = {"type": "datasource_table", "id": "t-user", "data_source_id": "src", "data_source_name": "Sales"}
     assert remap_mentions(copied, ctx) == {**copied, "id": "t1-copy", "data_source_id": "dst",
@@ -67,7 +67,7 @@ def test_mentions_are_re_pointed_in_both_stored_shapes():
 
     from app.services.agent_clone_service import remap_mentions
     ctx = SimpleNamespace(source_id="src", clone_id="dst", clone=SimpleNamespace(name="Sales copy"),
-                          table_map={"t1": "t1-copy"})
+                          table_map={"t1": "t1-copy"}, entity_map={})
     typed = [{"name": "DATA SOURCES", "items": [{"type": "data_source", "id": "src", "name": "Sales"}]},
              {"name": "TABLES", "items": [{"type": "datasource_table", "id": "t1", "data_source_id": "src",
                                            "data_source_name": "Sales"}]}]
@@ -97,7 +97,7 @@ def test_group_names_match_in_any_case_and_connection_tools_follow():
 
     from app.services.agent_clone_service import remap_mentions
     ctx = SimpleNamespace(source_id="src", clone_id="dst", clone=SimpleNamespace(name="Sales copy"),
-                          table_map={"t1": "t1-copy"})
+                          table_map={"t1": "t1-copy"}, entity_map={})
     out = remap_mentions([
         {"name": "Data Sources", "items": [{"id": "src", "name": "Sales"}]},
         {"name": "tables", "items": [{"id": "t1", "name": "orders", "datasource_id": "src", "data_source_name": "Sales"}]},

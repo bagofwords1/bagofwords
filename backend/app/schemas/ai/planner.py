@@ -37,6 +37,9 @@ class PlannerMetrics(BaseModel):
     first_token_ms: Optional[float] = None
     thinking_ms: Optional[float] = None  # Duration of reasoning only
     total_duration_ms: Optional[float] = None  # Full completion duration
+    # Time the provider spent writing, when the client timed it itself
+    # (UsageEvent.generation_ms). Without it: total_duration_ms - first_token_ms.
+    generation_ms: Optional[float] = None
     token_usage: Optional[TokenUsage] = None
 
 
@@ -121,6 +124,9 @@ class PlannerInput(BaseModel):
     # case the planner's <reuse_guidance> block is omitted too.
     available_steps_context: Optional[str] = None
     # Active recurring scheduled tasks for this report (rendered <scheduled_tasks> block)
+    # <secrets>: names and descriptions of the secrets this person may use
+    # (app/ai/secrets.py). Never a value.
+    secrets_context: Optional[str] = None
     scheduled_tasks_context: Optional[str] = None
     # Broadcasts: the received message a recipient asks about, and this report's broadcasts.
     broadcasts_context: Optional[str] = None

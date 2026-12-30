@@ -261,7 +261,7 @@ def _search(c, reader, **tool_input):
 
     async def run():
         async with async_session_maker() as db:
-            ctx = {"db": db, "user": SimpleNamespace(id=c.cast.id(reader)),
+            ctx = {"db": db, "user": SimpleNamespace(id=c.cast.id(reader), is_verified=True),
                    "organization": SimpleNamespace(id=c.cast.org_id)}
             async for evt in SearchReportsTool().run_stream({"query": "חיפוש הסוכן", **tool_input}, ctx):
                 assert evt.type != "tool.error", evt.payload
@@ -295,7 +295,7 @@ def _read(c, reader, rid):
 
     async def run():
         async with async_session_maker() as db:
-            ctx = {"db": db, "user": SimpleNamespace(id=c.cast.id(reader)),
+            ctx = {"db": db, "user": SimpleNamespace(id=c.cast.id(reader), is_verified=True),
                    "organization": SimpleNamespace(id=c.cast.org_id)}
             async for evt in ReadReportTool().run_stream({"report_id": rid}, ctx):
                 assert evt.type != "tool.error", evt.payload

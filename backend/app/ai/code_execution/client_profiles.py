@@ -156,6 +156,7 @@ _CLIENT_TABLE: dict[tuple[str, str], ClientEntry] = dict([
     _renders("priority_erp_client", "PriorityErpClient", "odata"),
     _renders("sap_datasphere_client", "SapDatasphereClient", "odata"),
     _renders("mecm_client", "MecmClient", "odata"),
+    _renders("sap_business_one_client", "SapBusinessOneClient", "odata"),
     # WQL: SQL-like text with '' as the string-literal escape.
     _renders("workday_client", "WorkdayClient", "ansi"),
     # DuckDB file connections (PBIRS: the query its file route runs on DuckDB)
@@ -402,6 +403,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_SPEC}: datasource and field specs to VizQL query-datasource, tableau_client.py:913"),
     _exempt("mecm_client", "MecmClient", f"{_SPEC}: OData options on a GET, mecm_client.py:292"),
     _exempt("priority_erp_client", "PriorityErpClient", f"{_SPEC}: OData options on a GET, priority_erp_client.py:285"),
+    _exempt("sap_business_one_client", "SapBusinessOneClient",
+            f"{_SPEC}: every request is sent from one place (sap_business_one_client.py:546): OData options "
+            "on a GET, or a cross-join posted to the Service Layer's read-only QueryService_PostQuery; "
+            "execute_query refuses SQL and unknown options first (sap_business_one_client.py:1089)"),
     _exempt("sage_intacct_client", "SageIntacctClient",
             f"{_SPEC}: the REST query service (sage_intacct_client.py:619) or the XML query function "
             "(sage_intacct_client.py:724), read functions only"),

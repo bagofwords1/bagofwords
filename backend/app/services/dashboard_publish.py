@@ -382,7 +382,7 @@ async def _start_publish(db, artifact: Artifact, publisher: User, organization, 
     # What is published is the conversation's: the publisher must still read
     # its monitoring data, and a public dashboard may not show it.
     stage[0] = "check_access"
-    await assert_read(db, report.bow_source_access, publisher)
+    await assert_read(db, report.bow_source_access, publisher, owner_id=report.user_id)
     if report.bow_source_access and artifact.visibility == "public":
         raise AppError.conflict(ErrorCode.DASHBOARD_PUBLISH_PUBLIC_MONITORING,
                                 "A public dashboard cannot show monitoring data; change its sharing first")

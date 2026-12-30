@@ -6,10 +6,11 @@
         data-testid="dashboard-card"
         @dragstart="onDragStart"
     >
-        <!-- One card per dashboard: it opens the dashboard's /d page, whose
-             back arrow returns here. -->
+        <!-- One card per dashboard: it opens the dashboard's /d page (its
+             draft, for an editor who may not read the published version),
+             whose back arrow returns here. -->
         <NuxtLink
-            :to="withBack(`/d/${dashboard.slug || dashboard.id}`, 'dashboards')"
+            :to="withBack(dashboardPath(dashboard), 'dashboards')"
             class="block rounded-xl"
         >
             <div class="aspect-[4/3] relative overflow-hidden rounded-t-[11px]" :class="showThumbnail ? '' : modeStyle.cardBg">
@@ -184,7 +185,7 @@ import { DASHBOARD_DRAG_TYPE, OWN_DASHBOARD_DRAG_TYPE } from '~/utils/dashboardF
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import ReportStatusDot from '~/components/ReportStatusDot.vue'
 import TruncatedLabel from '~/components/TruncatedLabel.vue'
-import { cardMeta, isolate, refreshLine, statusPill, type DashboardCardData } from '~/utils/dashboardList'
+import { cardMeta, dashboardPath, isolate, refreshLine, statusPill, type DashboardCardData } from '~/utils/dashboardList'
 
 const props = defineProps<{
     dashboard: DashboardCardData

@@ -904,7 +904,7 @@ class Coder:
             1a. **HTTP client (when the task involves URLs)**:
                - When fetching web pages, accept a third parameter `http` in your signature. It is a pre-built sync client; do NOT `import httpx`, `requests`, `urllib`, `asyncio`, `socket`, or `threading` (all forbidden by the sandbox).
                - **Do NOT import `bs4`, `lxml`, `html.parser`, or any HTML parser.** The pages returned by `http.get`/`http.batch_get` are ALREADY parsed for you — see the field list below.
-               - `http.get(url, timeout=15) -> FetchedPage` for a single URL.
+               - `http.get(url, timeout=15) -> FetchedPage` for a single URL. It also takes `headers={...}` for an API that needs them.
                - `http.batch_get(urls, concurrency=20, timeout=15) -> list[FetchedPage]` for many URLs in parallel. Prefer this over a Python loop of `http.get` whenever you have more than ~5 URLs.
                - **Access `FetchedPage` fields with dot notation directly — do NOT use `getattr` or `hasattr` (both are forbidden by the sandbox). The fields always exist; check truthiness (`if page.text:`) rather than presence.**
                - `FetchedPage` is a dataclass with these pre-extracted fields — read them directly, don't re-parse:

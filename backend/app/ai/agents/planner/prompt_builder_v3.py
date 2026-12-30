@@ -1330,6 +1330,8 @@ EXAMPLES
         # all: the planner cannot volunteer a saved query it was never shown.
         # Shared with the legacy path so the two never drift apart again.
         parts.extend(PromptBuilderV3._reuse_blocks(planner_input))
+        if getattr(planner_input, "secrets_context", None):
+            parts.append(f"  {pii_context(planner_input.secrets_context)}")
         if getattr(planner_input, "scheduled_tasks_context", None):
             parts.append(f"  {planner_input.scheduled_tasks_context}")
         if getattr(planner_input, "broadcasts_context", None):
@@ -1536,6 +1538,12 @@ EXAMPLES
         # current run is the transcript; this is the prior conversation.
         if getattr(planner_input, "messages_context", None):
             parts.append(planner_input.messages_context)
+        # The secrets saved right now, next to the conversation that may say
+        # otherwise: an earlier turn's "that secret is missing" outweighs the
+        # <secrets> block far above it once the user has saved the secret.
+        secrets_now = PromptBuilderV3._secrets_now(planner_input)
+        if secrets_now:
+            parts.append(pii_context(secrets_now))
         if getattr(planner_input, "steering_context", None):
             parts.append(planner_input.steering_context)
         # The organization's own checks that answered yes (custom decisions).
@@ -1579,6 +1587,21 @@ EXAMPLES
         if reply_language:
             parts.append(reply_language)
         return "\n".join(parts)
+
+    @staticmethod
+    def _secrets_now(planner_input: PlannerInput) -> str:
+        """One line naming the secrets available on this turn, shown only when
+        there is earlier conversation it could contradict. Names only."""
+        block = getattr(planner_input, "secrets_context", None) or ""
+        if not block or not getattr(planner_input, "messages_context", None):
+            return ""
+        names = re.findall(r'<secret name="([A-Z0-9_]+)"', block)
+        if not names:
+            return ""
+        return (
+            f'<secrets_now>Saved secrets available on this turn: {", ".join(names)}. This list is current; '
+            "an earlier message saying one of them was missing is out of date.</secrets_now>"
+        )
 
     @staticmethod
     def _build_user_message(planner_input: PlannerInput) -> str:
@@ -1667,6 +1690,8 @@ EXAMPLES
         if getattr(planner_input, "tools_context", None):
             parts.append(f"  {pii_context(planner_input.tools_context)}")
         parts.extend(PromptBuilderV3._reuse_blocks(planner_input))
+        if getattr(planner_input, "secrets_context", None):
+            parts.append(f"  {pii_context(planner_input.secrets_context)}")
         if getattr(planner_input, "scheduled_tasks_context", None):
             parts.append(f"  {planner_input.scheduled_tasks_context}")
         if getattr(planner_input, "broadcasts_context", None):

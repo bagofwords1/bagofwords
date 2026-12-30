@@ -163,10 +163,12 @@ def test_the_list_shows_grants_that_still_count_and_saves_back(corpus, corpus_ro
 
 
 @pytest.mark.e2e
-def test_an_owner_without_monitoring_access_cannot_manage_a_monitoring_dashboard(corpus, corpus_rows, test_client):
+def test_an_owner_without_monitoring_access_cannot_share_their_monitoring_dashboard(corpus, corpus_rows, test_client):
+    """They keep opening and editing it (test_author_keeps_marked_dashboard);
+    showing its rows to more people still takes managing the agents."""
     aid = own(corpus_rows, corpus, "bow_source/dash", owner="bow_unscoped")
     reads_monitoring(corpus_rows, corpus)
     publish(aid)
-    assert _sharing(test_client, corpus, aid, by="bow_unscoped").status_code == 403
+    assert _sharing(test_client, corpus, aid, by="bow_unscoped").status_code == 200
     assert share(test_client, corpus, aid, "internal", by="bow_unscoped").status_code == 403
-    assert test_client.get(f"/api/artifacts/{aid}/settings", headers=as_(corpus, "bow_unscoped")).status_code == 403
+    assert test_client.get(f"/api/artifacts/{aid}/settings", headers=as_(corpus, "bow_unscoped")).status_code == 200

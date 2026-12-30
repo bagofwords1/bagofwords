@@ -1233,6 +1233,9 @@
       @open-instruction="onOpenFromAll"
     />
 
+    <!-- Uploads to an agent; asks when a file of that name is already there -->
+    <AgentFileUploader ref="fileUploader" />
+
     <!-- Agent trace for a suggestion (opened from the inline review hover card) -->
     <TraceModal v-if="canViewConsole" v-model="showTraceModal" :report-id="traceReportId" :completion-id="traceCompletionId" />
 
@@ -1407,6 +1410,7 @@ import ImportAgentWizardModal from '~/components/ImportAgentWizardModal.vue'
 import TablesSelector from '~/components/datasources/TablesSelector.vue'
 import ToolsSelector from '~/components/datasources/ToolsSelector.vue'
 import AgentFilesPanel from '~/components/datasources/AgentFilesPanel.vue'
+import AgentFileUploader from '~/components/datasources/AgentFileUploader.vue'
 import { fileIcon } from '~/utils/fileTree'
 import { estimateTokens, formatTokens } from '~/utils/tokens'
 import AddMCPModal from '~/components/AddMCPModal.vue'
@@ -2701,10 +2705,10 @@ const agentLandingActions = computed(() => {
 })
 const showCloneAgent = ref(false)
 const cloneSource = ref<{ id: string; name: string; description?: string | null } | null>(null)
-// A clone arrives with instructions: refresh the tree counts too, then open
-// it like a new agent.
+// A clone arrives with instructions and saved queries: refresh the tree
+// counts too, then open it like a new agent.
 const onCloneFinished = async (id: string) => {
-  await fetchCounts()
+  await Promise.all([fetchCounts(), fetchQueryCounts()])
   await onNewAgentFinished(id)
 }
 const openCloneAgent = (id: string) => {
@@ -2910,6 +2914,7 @@ const tablesRefreshKey = ref(0)
 // the open panel so it re-fetches; the panel's `changed` event drives the
 // opposite direction via refreshAgentFiles().
 const filesRefreshKey = ref(0)
+const fileUploader = ref<InstanceType<typeof AgentFileUploader> | null>(null)
 const reloadTables = async (id: string) => {
   try { await useMyFetch(`/data_sources/${id}/refresh_schema`, { method: 'GET' }) } catch {}
   agentLoaded.value.delete(id); await loadAgentMeta(id)
@@ -2974,20 +2979,10 @@ const onUploadInput = async (e: Event) => {
   if (!files.length || !agentId) return
   uploadingAgent.value = agentId
   try {
-    // useMyFetch resolves rather than throws on the client — it hands the
-    // failure back in `error`. The try/catch below never fires for a rejected
-    // upload, so check per file; otherwise a 500 still reported "Uploaded 1
-    // file(s)" and the file simply never appeared in the tree.
-    let ok = 0
-    for (const file of files) {
-      const fd = new FormData(); fd.append('file', file)
-      const { error } = await useMyFetch(`/data_sources/${agentId}/files`, { method: 'POST', body: fd })
-      if (error.value) {
-        toast.add({ title: t('agentsPage.toastUploadFailed'), description: `${file.name} — ${uploadErrorText(error.value)}`, color: 'red' })
-        continue
-      }
-      ok++
-    }
+    const { added, replaced, failed } = await fileUploader.value!.upload(agentId, files)
+    for (const f of failed) toast.add({ title: t('agentsPage.toastUploadFailed'), description: `${f.name} — ${uploadErrorText(f.error)}`, color: 'red' })
+    if (replaced.length) toast.add({ title: t('files.replace.toastReplaced', { n: replaced.length }), color: 'green' })
+    const ok = added.length
     if (ok) toast.add({ title: t('agentsPage.toastUploaded', { n: ok }), color: 'green' })
     agentLoaded.value.delete(agentId)
     await loadAgentMeta(agentId)

@@ -2312,88 +2312,107 @@
   },
   "bow_source": {
    "artifact_chat_agents": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#affe3384d0b47170",
+    "status": 200
    },
-   "artifact_detail": {},
+   "artifact_detail": {
+    "bow_source/dash/v1": {
+     "body": "#eb7909085eddb28d",
+     "status": 200
+    }
+   },
    "artifacts": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#6a9846cf31fc71a4",
+    "status": 200
    },
    "artifacts_latest": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#eb7909085eddb28d",
+    "status": 200
    },
    "completions": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#540ee1560bf14076",
+    "status": 200
    },
    "files": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#4f53cda18c2baa0c",
+    "status": 200
    },
    "fork_status": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#76a41c5bbf16b56e",
+    "status": 200
    },
    "queries": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#1ff3385f93378564",
+    "status": 200
    },
    "query_detail": {
     "bow_source/q_sales": {
-     "body": "#bddc222dbc3976c1",
-     "status": 403
+     "body": "#281710aab79e5293",
+     "status": 200
     },
     "bow_source/q_sales#default_step": {
-     "body": "#bddc222dbc3976c1",
-     "status": 403
+     "body": "#6ce130029d386f95",
+     "status": 200
     }
    },
    "r": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#a09c455c3f272a7e",
+    "status": 200
    },
-   "r_artifact_detail": {},
+   "r_artifact_detail": {
+    "bow_source/dash/v1": {
+     "body": "#eb7909085eddb28d",
+     "status": 200
+    }
+   },
    "r_artifacts": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#6a9846cf31fc71a4",
+    "status": 200
    },
    "r_chat": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#16e8097760998747",
+    "status": 200
    },
    "r_chat_completions": {
-    "body": "#bddc222dbc3976c1",
+    "body": "#e366c828835c7d54",
     "status": 403
    },
    "r_queries": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#805500c87a2d376b",
+    "status": 200
    },
-   "r_shows": null,
-   "r_steps": {},
+   "r_queries_shown": {
+    "body": "#805500c87a2d376b",
+    "status": 200
+   },
+   "r_shows": "bow_source/dash/v1",
+   "r_steps": {
+    "bow_source/q_sales": {
+     "body": "#508007820220483c",
+     "status": 200
+    }
+   },
    "report": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#2a7f13cd1b83149f",
+    "status": 200
    },
    "scheduled_prompt_runs": {},
    "scheduled_prompts": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#4f53cda18c2baa0c",
+    "status": 200
    },
    "shares_artifact": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#4f53cda18c2baa0c",
+    "status": 200
    },
    "shares_conversation": {
-    "body": "#bddc222dbc3976c1",
-    "status": 403
+    "body": "#4f53cda18c2baa0c",
+    "status": 200
    },
    "step_detail": {
     "bow_source/q_sales/step": {
-     "body": "#bddc222dbc3976c1",
-     "status": 403
+     "body": "#5d6686414fb0139c",
+     "status": 200
     }
    },
    "thumbnails": {},

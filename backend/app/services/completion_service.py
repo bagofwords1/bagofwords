@@ -1211,6 +1211,18 @@ class CompletionService:
                         if external_platform == "whatsapp" and external_channel_id:
                             from app.services.platform_adapters import whatsapp_typing
                             whatsapp_typing.end_run(external_channel_id, str(_system_completion_id))
+                        if trigger_source == "sub_agent" and not run_outcome.get("finished"):
+                            # The agent loop closes its own row; a child that
+                            # fell before the loop began has nobody else to
+                            # report it, and its wave would wait for the deadline.
+                            from app.services.sub_agent_service import sub_agent_service
+                            try:
+                                await sub_agent_service.fail_unstarted_child(
+                                    str(completion_data.prompt.sub_agent_id),
+                                    error=str(run_outcome.get("error") or "the run ended before it started"),
+                                )
+                            except Exception:
+                                logging.exception("Failed to close a sub-agent that did not start")
                         await self._stop_completion_lease(_system_completion_id, heartbeat)
                         await self.start_next_queued_if_idle(str(_report_id), str(_system_completion_id))
 

@@ -242,10 +242,34 @@ A non-zero exit_code is a normal result: read stderr and fix the code.
             yield _failure(RunInSandboxOutput, "run_in_sandbox", exc)
             return
 
+        # The person's secrets this run asked for, as environment variables of
+        # this one process (app/ai/secrets.py).
+        secret_env: Dict[str, str] = {}
+        run_secrets = runtime_ctx.get("secrets")
+        if data.secrets:
+            missing = list(data.secrets)
+            if run_secrets is not None:
+                secret_env, missing = run_secrets.env_for(data.secrets, runtime_ctx.get("secret_call"))
+            if missing:
+                message = (
+                    f"No secret named {', '.join(missing)} is available to this user, so nothing ran. "
+                    "Use a name from <secrets>, or call request_secret to ask the user for it."
+                )
+                yield ToolEndEvent(type="tool.end", payload={
+                    "output": RunInSandboxOutput(success=False, error_code="secret_not_available",
+                                                 error_message=message).model_dump(),
+                    "observation": {"summary": message, "success": False, "error_code": "secret_not_available"},
+                })
+                return
+            call = runtime_ctx.get("secret_call")
+            if call is not None:
+                call.target = "sandbox"
+
         request = RunRequest(
             language=data.language, code=data.code, command=data.command,
             files={f.path: f.content for f in data.files}, packages=list(data.packages), inputs=inputs,
             timeout_seconds=data.timeout_seconds,
+            env=secret_env, redact=run_secrets.redact_text if (run_secrets and secret_env) else None,
         )
 
         # An environment can ask the person in the chat before a run starts.

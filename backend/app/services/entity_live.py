@@ -8,6 +8,10 @@ optionally set a *max age*: a result produced within it is reused, so one
 agent turn or one page load does not run the same query several times.
 With no max age every read runs.
 
+A saved query that never ran is run on read too (``never_ran``): the copy a
+cloned agent got has no rows until its first run, and "no rows" must not read
+as an empty result. A run that fails is then an error for the reader.
+
 There is no timer: a live query that nobody reads costs nothing.
 """
 from __future__ import annotations
@@ -22,6 +26,18 @@ UNIT_SECONDS = {"minutes": 60, "hours": 3600, "days": 86400}
 def is_live(entity) -> bool:
     """True when the entity's rows are run on every read."""
     return bool(getattr(entity, "auto_refresh_enabled", False))
+
+
+def never_ran(entity) -> bool:
+    """True when the entity has code and no result was ever stored for it."""
+    return (bool((getattr(entity, "code", None) or "").strip())
+            and not getattr(entity, "data", True)
+            and getattr(entity, "last_refreshed_at", None) is None)
+
+
+def runs_on_read(entity) -> bool:
+    """True when a reader's rows come from a run, not from stored rows."""
+    return is_live(entity) or never_ran(entity)
 
 
 def max_age(entity) -> Optional[timedelta]:

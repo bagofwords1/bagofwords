@@ -43,6 +43,12 @@ class RunInSandboxInput(BaseModel):
         default_factory=list,
         description="Ids of files of THIS report to copy into /workspace/inputs before the run.",
     )
+    secrets: List[str] = Field(
+        default_factory=list,
+        description="Names of secrets from <secrets> this run needs, e.g. ['GITHUB_TOKEN']. Each is set as an "
+                    "environment variable of the same name for this run only. Read it from the environment; "
+                    "never print or save it.",
+    )
     timeout_seconds: Optional[int] = Field(
         default=None, ge=1, le=3600,
         description="Stop the run after this many seconds. Capped by the environment's run timeout.",

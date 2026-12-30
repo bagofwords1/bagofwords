@@ -971,7 +971,8 @@
     "notifications": "Notificaciones",
     "automations": "Automatizaciones",
     "apps": "Aplicaciones",
-    "harnesses": "Arneses"
+    "harnesses": "Arneses",
+    "secrets": "Secretos"
   },
   "notifications": {
     "title": "Notificaciones",
@@ -1987,6 +1988,9 @@
     "tokensCached": "En caché",
     "stepTokens": "Tokens",
     "stepTokensTooltip": "Llamada del planificador en este paso. La entrada incluye los tokens en caché. No se cuentan las llamadas LLM hechas dentro de la herramienta.",
+    "outputSpeed": "Velocidad de salida",
+    "tokensPerSecond": "{rate} tok/s",
+    "outputSpeedTooltip": "Tokens de salida por segundo en la llamada del planificador de este paso, medidos desde el primer token hasta el final de la respuesta. Incluye los tokens de razonamiento. No se muestra en respuestas muy cortas.",
     "modelUnknown": "Modelo desconocido",
     "modelUnknownTooltip": "No se registró el uso de LLM por llamada en esta ejecución",
     "modelsMore": "+{count}",
@@ -2153,6 +2157,9 @@
     "closeSidebar": "Cerrar barra lateral",
     "loadingReport": "Cargando informe…",
     "reportNotFound": "Informe no encontrado",
+    "editRefusedTitle": "No puedes editar este panel en este momento",
+    "editRefusedBody": "No tienes acceso a la conversación en la que se edita. Pide a un administrador que revise tu acceso.",
+    "backToDashboard": "Volver al panel",
     "backToReports": "Volver a informes",
     "loadingOlderMessages": "Cargando mensajes anteriores…",
     "yourConversation": "Tu conversación",
@@ -2715,6 +2722,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "Ejecución de evaluación detenida",
       "finished": "Ejecución de evaluación finalizada",
+      "notStarted": "La ejecución de evaluación no se inició",
       "pass": "{count} aprobados",
       "fail": "{count} fallidos",
       "stop": "Detener",
@@ -3646,6 +3654,17 @@
       "notFound": "Esta página no está en la documentación de BOW.",
       "open": "Abrir en la documentación",
       "overview": "Descripción general"
+    },
+    "requestSecret": {
+      "asking": "Pidiendo un secreto…",
+      "saved": "Guardado",
+      "valueLabel": "Valor de {name}",
+      "placeholder": "Introduce el valor",
+      "save": "Guardar",
+      "note": "Se guarda cifrado en tus secretos. El agente nunca ve el valor y no podrás volver a verlo.",
+      "readyHint": "Guardado. Vuelve a hacer tu pregunta para usarlo.",
+      "saveFailed": "No se pudo guardar el secreto.",
+      "askAgain": "Volver a preguntar"
     }
   },
   "entityCreate": {
@@ -3778,7 +3797,9 @@
       "manage_broadcasts": "Gestionar comunicados",
       "create_harnesses": "Crear arneses",
       "manage_harnesses": "Gestionar arneses",
-      "share_to_organization": "Compartir con toda la organización"
+      "share_to_organization": "Compartir con toda la organización",
+      "create_secrets": "Crear secretos",
+      "manage_secrets": "Gestionar secretos"
     },
     "delete": "Eliminar",
     "duplicate": "Duplicar",
@@ -3803,7 +3824,8 @@
       "workspace": "Espacio de trabajo",
       "broadcasts": "Comunicados",
       "harnesses": "Arneses",
-      "dashboards": "Paneles"
+      "dashboards": "Paneles",
+      "secrets": "Secretos"
     },
     "permissionHints": {
       "create_data_source": "Crear agentes en las conexiones que pueden usar",
@@ -3827,7 +3849,9 @@
       "manage_broadcasts": "Ver, editar, aprobar y pausar cualquier comunicado",
       "create_harnesses": "Crear arneses y gestionar los que hayan creado",
       "manage_harnesses": "Editar, compartir y eliminar cualquier arnés, y establecer el predeterminado de la organización",
-      "share_to_organization": "Compartir paneles con toda la organización o con un enlace público. Sin este permiso, solo con personas y grupos elegidos."
+      "share_to_organization": "Compartir paneles con toda la organización o con un enlace público. Sin este permiso, solo con personas y grupos elegidos.",
+      "create_secrets": "Crear secretos de la organización, compartirlos y gestionar los que haya creado",
+      "manage_secrets": "Editar, compartir y eliminar cualquier secreto de la organización. Nadie puede ver un valor."
     },
     "fullAdminHint": "Puede hacer todo en la organización",
     "fullAdminAccessTab": "El acceso de administrador total incluye todos los agentes, conexiones y modelos.",
@@ -8319,6 +8343,9 @@
     "APPLICATION_MANAGEMENT_FORBIDDEN": "Administra las aplicaciones directamente en BOW",
     "ssh.key_discovery_failed": "No se pudo obtener la clave. Compruebe el servidor, puerto y red, o introduzca una clave fiable en Avanzado.",
     "file.in_use": "El archivo lo usa un panel",
+    "file.replace_shared": "No puedes reemplazar este archivo: se comparte con un agente o una carpeta que no administras.",
+    "file.replace_type": "El archivo nuevo debe ser del mismo tipo que el que reemplaza",
+    "file.no_previous_version": "Este archivo no tiene una versión anterior",
     "connection.kms_token_format": "El token de API de KMS solo puede contener letras, dígitos y signos de puntuación simples, sin espacios. Cópialo de nuevo desde KMS Lighthouse y pégalo como texto sin formato.",
     "connection.kms_use_connection_credentials": "Los inicios de sesión de KMS Lighthouse se guardan en la conexión. Abre la conexión y conéctate desde allí.",
     "connection.kms_only": "El diagnóstico solo se aplica a las conexiones de KMS Lighthouse.",
@@ -8433,7 +8460,13 @@
     "harness.decision_target_invalid": "Elige {what} de esta organización",
     "organization.notify_domain_invalid": "«{domain}» no es un dominio válido.",
     "organization.notify_domains_required": "Añade al menos un dominio antes de activarlo.",
-    "api_key.lifetime_too_long": "Esta organización permite claves de API de hasta {days} días."
+    "api_key.lifetime_too_long": "Esta organización permite claves de API de hasta {days} días.",
+    "secret.not_found": "Secreto no encontrado",
+    "secret.forbidden": "No puedes cambiar este secreto",
+    "secret.name_taken": "Ya existe un secreto con este nombre",
+    "secret.name_invalid": "Usa mayúsculas, dígitos y guiones bajos, empezando por una letra, por ejemplo STRIPE_API_KEY",
+    "secret.value_invalid": "Introduce un valor para el secreto",
+    "secret.access_invalid": "Este secreto no se puede compartir así"
   },
   "email": {
     "dashboardShare": {
@@ -8583,6 +8616,31 @@
     "sourceShared": "Compartidas conmigo"
   },
   "files": {
+    "replace": {
+      "title": "Ya existe un archivo con este nombre",
+      "replaceHint": "Reemplazar: todo lo que usa este archivo leerá el nuevo a partir de su próxima ejecución.",
+      "usedBy": "Esto afectará a:",
+      "usedByBroadcasts": "Difusiones: {n}",
+      "usedByDashboards": "Paneles publicados: {n}",
+      "usedByAgents": "Otros agentes que comparten este archivo: {n}",
+      "sameStructure": "Mantén las mismas hojas y columnas. Los mensajes ya preparados que esperan aprobación conservan los datos antiguos. La versión anterior se puede restaurar.",
+      "keepBothHint": "Conservar ambos: el archivo nuevo se añade aparte y las consultas y difusiones existentes siguen leyendo el antiguo.",
+      "shared": "No puedes reemplazar este archivo: se comparte con un agente o una carpeta que no administras.",
+      "confirm": "Reemplazar",
+      "keepBoth": "Conservar ambos",
+      "restore": "Restaurar la versión anterior",
+      "replacedOn": "Reemplazado el {date}",
+      "confirmRestore": "¿Recuperar la versión anterior de \"{name}\"? Todo lo que usa este archivo la leerá a partir de su próxima ejecución.",
+      "toastReplaced": "Archivos reemplazados: {n}",
+      "toastRestored": "Versión anterior restaurada",
+      "toastRestoreFailed": "No se pudo restaurar la versión anterior",
+      "chooseWhich": "¿Cuál quieres reemplazar?",
+      "addedOn": "Añadido el {date}",
+      "notUsed": "No se encontraron difusiones ni paneles publicados que lo usen.",
+      "usageUnknown": "No se pudo comprobar qué usa este archivo. Puede afectar a difusiones o paneles.",
+      "restoredOn": "Restaurado el {date}",
+      "undoRestore": "Deshacer la restauración"
+    },
     "title": "Archivos",
     "subtitle": "Los archivos que subiste y los que el agente creó en tus informes.",
     "file": "Archivo",
@@ -9915,7 +9973,8 @@
       "memory": "Memoria",
       "usage": "Uso",
       "apiKeys": "Claves API",
-      "appearance": "Apariencia"
+      "appearance": "Apariencia",
+      "secrets": "Secretos"
     },
     "general": {
       "title": "General",
@@ -10047,6 +10106,29 @@
       },
       "searchPlaceholder": "Buscar en la memoria…",
       "noMatches": "Ningún recuerdo coincide."
+    },
+    "secrets": {
+      "title": "Secretos",
+      "subtitle": "Contraseñas y claves de API que el agente puede usar por ti. El agente ve los nombres, nunca los valores.",
+      "yours": "Tuyos",
+      "yoursHint": "Solo tú puedes usarlos.",
+      "add": "Nuevo secreto",
+      "save": "Guardar secreto",
+      "empty": "Aún no tienes secretos. Añade uno, o el agente te lo pedirá cuando una tarea lo necesite.",
+      "replace": "Reemplazar",
+      "replaced": "Valor reemplazado",
+      "deleteLabel": "Eliminar {name}",
+      "overridesOrg": "Se usa en lugar del de la organización",
+      "fromOrg": "De tu organización",
+      "fromOrgHint": "Compartidos contigo. Puedes usarlos, pero no verlos ni cambiarlos.",
+      "shadowed": "No se usa: el tuyo tiene el mismo nombre",
+      "manageOrg": "Gestionar secretos de la organización",
+      "via": {
+        "everyone": "Compartido con todos",
+        "through": "A través de {name}",
+        "admin": "Lo gestionas tú",
+        "direct": "Compartido contigo"
+      }
     }
   },
   "commandPalette": {
@@ -10543,7 +10625,11 @@
     "ofTotalPages": "{n} de {total} páginas",
     "showingRows": "Mostrando {n} de {total} filas",
     "openInPanel": "Abrir en el panel lateral",
-    "closeFilePanel": "Cerrar archivo"
+    "closeFilePanel": "Cerrar archivo",
+    "zoom": "Zoom",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "zoomReset": "Ajustar al ancho"
   },
   "entityForm": {
     "title": "Título",
@@ -12038,6 +12124,7 @@
     },
     "parts": {
       "instructions": "Instrucciones",
+      "queries": "Consultas guardadas",
       "access": "Acceso"
     },
     "choices": {
@@ -12049,23 +12136,31 @@
     },
     "hints": {
       "instructions": {
-        "copy": "Copias propias, se editan por separado",
+        "copy": "Copias propias, con los cambios pendientes",
         "link": "Las mismas instrucciones; los cambios se ven en ambos",
         "none": "Solo instrucciones globales"
+      },
+      "queries": {
+        "copy": "Copias propias de las consultas publicadas",
+        "none": "El agente nuevo no tendrá consultas guardadas"
       },
       "access": {
         "same": "Las mismas personas y permisos",
         "only_me": "Solo tú, hasta que lo compartas"
       }
     },
-    "footnote": "Las consultas guardadas, las evaluaciones, las listas, las conversaciones y los dashboards no se clonan. El agente nuevo empieza en Entrenamiento (en desarrollo si este lo está).",
+    "footnote": "Las evaluaciones, las listas, las conversaciones y los dashboards no se clonan. El agente nuevo empieza en Entrenamiento (en desarrollo si este lo está).",
     "submit": "Clonar",
     "cloning": "Clonando…",
     "nameTaken": "Ya existe un agente con este nombre.",
     "instructionsChanged": "Las instrucciones cambiaron durante la clonación. Inténtalo de nuevo.",
     "linkBlocked": "Estas instrucciones también las usan agentes o carpetas que no administras, así que no se pueden compartir. Cópialas, o pide ayuda a quien las administre.",
     "linkPending": "Estas instrucciones tienen cambios pendientes de aprobación, así que todavía no se pueden compartir. Aprueba o rechaza esos cambios primero, o copia las instrucciones.",
+    "queriesSkipped": "No se copiaron porque también usan agentes en los que no puedes crear consultas: {names}",
+    "queriesToCheck": "Se copiaron, pero el código podría seguir usando {agent}. Revísalas: {names}",
     "notInFolder": "No administras la carpeta de {name}, así que el agente nuevo se creó en el nivel superior.",
+    "pendingHidden": "No se copiaron porque no puedes verlas: {count} instrucciones pendientes de aprobación.",
+    "pendingNotShared": "No se compartieron porque aún no están aprobadas: {count} instrucciones.",
     "done": "Se creó {name}",
     "failed": "No se pudo clonar el agente"
   },
@@ -12644,6 +12739,10 @@
       "channels": "Canales",
       "emailNoSmtp": "El correo está seleccionado, pero no hay un servidor SMTP configurado (Ajustes → SMTP), así que nadie lo recibirá por correo.",
       "approvals": "Aprobaciones",
+      "autoSend": "Enviar las ejecuciones programadas sin aprobación",
+      "autoSendHint": "Tras aprobar la difusión una vez, las ejecuciones programadas se envían solas. Una ejecución sigue esperando aprobación si algo se ve distinto del último envío o si necesita una segunda aprobación.",
+      "autoSendAgentMode": "Esta programación pide al agente rehacer el análisis, y esas ejecuciones siempre esperan aprobación. Elige volver a ejecutar las consultas guardadas para enviar sin ella.",
+      "autoSendNoPermission": "Para activarlo se necesita el permiso de enviar difusiones.",
       "emailApprovers": "Enviar un correo a quienes aprueban cuando una ejecución los espera",
       "emailApproversHint": "El aviso de la campana se envía siempre. Desactívalo si no quieren correos.",
       "emailApproversNoSmtp": "No hay correo saliente configurado (Ajustes → SMTP), así que solo se envía el aviso de la campana.",
@@ -13397,6 +13496,76 @@
       "customerApp": {
         "name": "App para clientes",
         "description": "Para apps que compartes fuera de tu equipo. Rechaza preguntas sobre cómo funciona el asistente."
+      }
+    }
+  },
+  "secrets": {
+    "subtitle": "Contraseñas y claves de API que el agente puede usar en el navegador, en solicitudes web y en código. El agente solo ve los nombres, y un valor no vuelve a mostrarse después de guardarlo.",
+    "new": "Nuevo secreto",
+    "newTitle": "Nuevo secreto de la organización",
+    "create": "Crear secreto",
+    "loadFailed": "No se pudieron cargar los secretos.",
+    "noDescription": "Sin descripción",
+    "empty": {
+      "title": "Aún no hay secretos de la organización",
+      "description": "Añade una contraseña o clave de API una vez y compártela con las personas, grupos o roles cuyas ejecuciones del agente pueden usarla."
+    },
+    "listNote": "Cada persona guarda sus secretos personales en su perfil. Esta página es para los secretos que comparte la organización.",
+    "sharedEveryone": "Todos",
+    "sharedNobody": "Sin compartir",
+    "usedAgo": "Usado {when}",
+    "neverUsed": "Nunca usado",
+    "notFound": "Este secreto no existe o no puedes editarlo.",
+    "backToList": "Volver a secretos",
+    "saved": "Secreto guardado",
+    "saveFailed": "No se pudo guardar el secreto",
+    "deleted": "Secreto eliminado",
+    "deleteFailed": "No se pudo eliminar el secreto",
+    "delete": "Eliminar secreto",
+    "deleteConfirm": "¿Eliminar {name}? Su valor se borra definitivamente y el agente ya no podrá usarlo.",
+    "replaceValue": "Reemplazar valor",
+    "valueSet": "Definido el {date}",
+    "valueSetBy": "Definido el {date} por {name}",
+    "fields": {
+      "name": "Nombre",
+      "nameHint": "Lo que el agente ve y escribe. Mayúsculas, dígitos y guiones bajos.",
+      "namePlaceholder": "STRIPE_API_KEY",
+      "description": "Descripción",
+      "descriptionHint": "Indica al agente qué es y dónde usarlo. El agente decide a partir de esto, así que nombra el sitio o servicio.",
+      "descriptionPlaceholder": "Clave de solo lectura para api.stripe.com, enviada como token Bearer",
+      "value": "Valor",
+      "valueHint": "Se guarda cifrado. Nadie puede verlo después de guardarlo; solo se puede reemplazar.",
+      "valuePlaceholder": "Pega el valor"
+    },
+    "access": {
+      "title": "Acceso",
+      "description": "Las personas con Puede usar permiten que el agente use este secreto en sus propias ejecuciones. Nunca ven el valor. Puede gestionar también lo edita y edita esta lista.",
+      "everyone": "Toda la organización",
+      "everyoneHint": "Las ejecuciones del agente de cualquier miembro pueden usar este secreto.",
+      "afterCreate": "Después de crearlo, podrás compartirlo con personas, grupos o roles concretos.",
+      "owner": "Propietario",
+      "canUse": "Puede usar",
+      "canManage": "Puede gestionar",
+      "levelFor": "Nivel de acceso de {name}",
+      "remove": "Quitar a {name}",
+      "addPlaceholder": "Añadir una persona, un grupo o un rol",
+      "add": "Añadir",
+      "saveFailed": "No se pudo actualizar el acceso",
+      "kinds": {
+        "group": "Grupo",
+        "role": "Rol"
+      }
+    },
+    "uses": {
+      "title": "Uso reciente",
+      "description": "Cada uso queda registrado: quién, cómo y dónde. Nunca el valor.",
+      "empty": "Aún no se ha usado.",
+      "unknownUser": "Desconocido",
+      "channels": {
+        "browser": "Escrito en una página del navegador",
+        "web_request": "Enviado en una solicitud web",
+        "tool": "Pasado a una herramienta de conector",
+        "code": "Entregado al código"
       }
     }
   }

@@ -16,14 +16,17 @@ async def can_read(db, access, user, *, check_revision=True, owner_id=None):
     - Past those, a full admin always may: they can open every run the data
       came from, so the source conversations' later state (folder knowledge,
       revisions) is not re-checked for them.
+    - `owner_id`, the author of the content being opened, always may: they saw
+      these rows when they were read, and no longer managing an agent does not
+      take their own work away. It gives them nothing new: a run reads run
+      history with the scope they hold then (BowClient). Pass it only for the
+      author of the stored content itself, never for whoever is asking.
     - Anyone else needs a console scope that covers every agent in the
       snapshot (`scope_ids`) - re-checked live, so a revoked grant revokes it.
-    - The person who read these rows when they ran (the marker's
-      `principal_id`), and `owner_id` - the author of the content being
-      opened: the source conversations changing later (new runs, folders
-      moving, knowledge deleted) does not take their own conversation away
-      from them, so the revision checks below are skipped for them. Their
-      scope is not: a revoked grant still revokes it.
+    - For the person who last read these rows (the marker's `principal_id`)
+      the source conversations changing later (new runs, folders moving,
+      knowledge deleted) changes nothing: the revision checks below are
+      skipped for them. Their scope is not.
     """
     if not access:
         return True
@@ -37,6 +40,9 @@ async def can_read(db, access, user, *, check_revision=True, owner_id=None):
         # past the organization's gates, its sharing decides who reads it.
         from app.core.console_access import passes_org_gates
         return await passes_org_gates(db, org, user)
+    if owner_id and str(owner_id) == str(user.id):
+        from app.core.console_access import passes_org_gates
+        return await passes_org_gates(db, org, user)
     try:
         # The organization's gates first, for everyone: company-content
         # withholding, email verification, membership.
@@ -47,7 +53,7 @@ async def can_read(db, access, user, *, check_revision=True, owner_id=None):
     rights = await resolve_permissions(db, str(user.id), str(org.id))
     if rights.has_org_permission("full_admin_access"):
         return True
-    if str(user.id) in {str(owner_id or ""), str(access.get("principal_id") or "")}:
+    if str(user.id) == str(access.get("principal_id") or ""):
         check_revision = False
     required = access.get("scope_ids")
     if not scope.is_org_wide and (required is None or not set(required).issubset(scope.data_source_ids)):
@@ -139,6 +145,18 @@ async def protect_release(db, release, access):
 
 async def report_access(db, report_id):
     return await db.scalar(select(Report.bow_source_access).where(Report.id == str(report_id))) if report_id else None
+
+
+async def can_read_report(db, report_id, user):
+    """can_read for what a conversation holds, its author included."""
+    row = (await db.execute(select(Report.bow_source_access, Report.user_id)
+                            .where(Report.id == str(report_id)))).first() if report_id else None
+    return row is None or await can_read(db, row.bow_source_access, user, owner_id=row.user_id)
+
+
+async def assert_read_report(db, report_id, user):
+    if not await can_read_report(db, report_id, user):
+        raise AppError.forbidden(ErrorCode.ACCESS_DENIED)
 
 
 async def step_access(db, step):
