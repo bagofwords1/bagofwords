@@ -4,6 +4,7 @@
     <ToolCallHeader :tool-execution="toolExecution" icon="heroicons-clipboard-document-check" :running="status === 'running' || isInProgress" :expanded="toolHeaderExpanded" @toggle="toolHeaderExpanded = !toolHeaderExpanded">
       <template #label>
       <template v-if="status === 'running' || isInProgress">{{ t('tools.runEval.running') }}{{ totalLabel }}</template>
+      <template v-else-if="notStarted">{{ t('tools.runEval.notStarted') }}</template>
       <template v-else-if="status === 'stopped' || progress.status === 'stopped'">{{ t('tools.runEval.stopped') }}</template>
       <template v-else>{{ t('tools.runEval.finished') }}</template></template>
       <template #actions><button
@@ -15,6 +16,7 @@
       ><Icon name="heroicons-stop" class="w-3 h-3" /><span>{{ isStopping ? t('tools.runEval.stopping') : t('tools.runEval.stop') }}</span></button></template>
     </ToolCallHeader>
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
+      <div v-if="notStarted && toolExecution.result_json?.message" class="mb-2 ms-2 text-chat-2 text-ink-muted" dir="auto">{{ toolExecution.result_json.message }}</div>
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted"><span v-if="progress.total > 0" class="ms-2 text-chat-3 text-gray-500 dark:text-gray-400"><span dir="ltr">{{ progress.finished }} / {{ progress.total }}</span><span v-if="progress.passed > 0" class="ms-1 text-green-700">· {{ t('tools.runEval.pass', { count: progress.passed }) }}</span><span
           v-if="progress.failed > 0" class="ms-1 text-red-700">· {{ t('tools.runEval.fail', { count: progress.failed }) }}</span></span></div>
 
@@ -158,7 +160,14 @@ const progress = computed<EvalProgress>(() => {
   }
 })
 
+// The tool ended without a run (rejected): there is nothing to follow or stop.
+const notStarted = computed(() => {
+  const rj: any = props.toolExecution?.result_json
+  return status.value !== 'running' && !rj?.run_id && (rj?.success === false || status.value === 'error')
+})
+
 const isInProgress = computed(() => {
+  if (notStarted.value) return false
   // Nothing is in flight in a transcript. Note the fallback below treats a
   // MISSING status as in-progress, which is right live (the run just started)
   // and wrong for a record — hence the early return rather than a guard on

@@ -2485,6 +2485,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "Esecuzione della valutazione interrotta",
       "finished": "Esecuzione della valutazione completata",
+      "notStarted": "Esecuzione della valutazione non avviata",
       "pass": "{count} superati",
       "fail": "{count} non superati",
       "stop": "Interrompi",

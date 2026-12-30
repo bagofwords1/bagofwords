@@ -2485,6 +2485,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "Exécution de l'évaluation arrêtée",
       "finished": "Exécution de l'évaluation terminée",
+      "notStarted": "L'exécution de l'évaluation n'a pas démarré",
       "pass": "{count} réussi",
       "fail": "{count} échoué",
       "stop": "Arrêter",

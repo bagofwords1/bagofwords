@@ -2485,6 +2485,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "Utvärderingskörningen stoppad",
       "finished": "Utvärderingskörningen klar",
+      "notStarted": "Utvärderingskörningen startade inte",
       "pass": "{count} godkänd",
       "fail": "{count} underkänd",
       "stop": "Stoppa",

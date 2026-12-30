@@ -120,3 +120,16 @@ console.log(`toolHeaderExpandable: ${cases.length + clarifyStates.length} card s
   }
   console.log('Decision rows keep their own icon passed')
 }
+
+// A rejected eval run never started: no "running" label and nothing to stop.
+{
+  const rejected = { result_json: { success: false, status: null, run_id: null, rejected_reason: 'run_not_started', message: 'Promote these first' } }
+  const html = await render('RunEvalTool', rejected, { systemCompletionId: 'sys' })
+  assert.match(html, /tools\.runEval\.notStarted/)
+  assert.match(html, /Promote these first/)
+  assert.doesNotMatch(html, /tools\.runEval\.(running|stop)\b/)
+  const live = await render('RunEvalTool', { status: 'running' }, { systemCompletionId: 'sys' })
+  assert.match(live, /tools\.runEval\.running/)
+  assert.match(live, /tools\.runEval\.stop\b/)
+  console.log('Rejected eval run is not shown as running passed')
+}

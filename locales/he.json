@@ -2718,6 +2718,7 @@
       "totalLabel": " · {count} {label}",
       "stopped": "ריצת הערכה הופסקה",
       "finished": "ריצת הערכה הסתיימה",
+      "notStarted": "ריצת ההערכה לא התחילה",
       "pass": "{count} עברו",
       "fail": "{count} נכשלו",
       "stop": "עצור",
