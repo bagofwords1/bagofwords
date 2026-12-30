@@ -1820,6 +1820,17 @@ Do not use generic placeholders like "value" unless that is the actual column na
                             "Explain any remaining limitation in the user's language and "
                             "continue independent permitted parts of the task."
                         )
+                    elif last_failed.get("refused_by") == "unknown_table":
+                        # A name no table of the agent has: a wrong name to
+                        # correct, not a table an admin turned off.
+                        error_observation["retry_guidance"] = (
+                            "The query names a table that is not in this agent's table list, so the name is "
+                            "probably wrong, even if an instruction mentions it. Find the right table in the "
+                            "agent's schema (the error may list close names), check that its columns fit the "
+                            "question, and query it once more. Do not guess other names. If no table fits, "
+                            "tell the user in their language that no such table was found; do not say it "
+                            "only needs to be enabled."
+                        )
                     else:
                         error_observation["retry_guidance"] = (
                             "This query was refused by the agent's table selection. "

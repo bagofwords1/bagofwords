@@ -470,7 +470,8 @@ class TableAccessError(CodeSecurityError):
     The planner may explain the refusal and continue other permitted work.
 
     `refused_by` is "connection" when the connection's own table list
-    refused it (a file connection), not the agent's table selection.
+    refused it (a file connection), not the agent's table selection, and
+    "unknown_table" when no table of the agent, enabled or not, has the name.
     """
     terminal_execution_error = True
     refused_by: Optional[str] = None
@@ -1606,7 +1607,7 @@ class QueryCapturingClientWrapper:
                 try:
                     enforce_table_scope(self._original, checked)
                 except TableScopeViolation as e:
-                    raise TableAccessError(str(e)) from e
+                    raise _as_refusal(e) from e
                 # Nothing below has been charged or sent yet.
                 cost_findings = []
                 if self._judge_query_cost:
