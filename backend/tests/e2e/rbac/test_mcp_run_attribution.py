@@ -176,11 +176,12 @@ def test_a_new_search_wins_over_the_focus_an_earlier_question_left(chat):
     assert _names(row["agents"]) == [wanted]
 
 
-@pytest.mark.parametrize("searches_all", [False, True])
-def test_a_run_is_not_credited_with_a_guess(chat, searches_all):
+@pytest.mark.parametrize("search", [None, {}, {"limit": 1}])
+def test_a_run_is_not_credited_with_a_guess(chat, search):
     """Nothing says which of the agents sharing the server was meant: the call
-    names the one whose rule applied, the run claims none."""
-    steps = [("search_agents", {"query": [chat.names[0][-5:]]})] if searches_all else []
+    names the one whose rule applied, the run claims none. A search all of them
+    match equally says nothing, however few of the matches it lists."""
+    steps = [] if search is None else [("search_agents", {"query": [chat.names[0][-5:]], **search})]
     row = chat.ask(*steps, chat.call)
     assert row["agents"] == []
     assert len(row["tried_agents"]) == 1
@@ -191,6 +192,16 @@ def test_the_only_agent_allowed_to_make_the_call_is_credited(chat):
     for name in chat.names[:2]:
         chat.switch_off(name, "list_issues")
     assert _names(chat.ask(chat.call)["agents"]) == [allowed]
+
+
+@pytest.mark.parametrize("position", [0, 1])
+def test_a_chosen_agent_that_cannot_make_the_call_does_not_hide_the_one_that_can(chat, position):
+    """Two agents chosen, one with the tool switched off: the other made the
+    call, though an agent the run did not choose is allowed to as well."""
+    able, unable = chat.names[position], chat.names[2]
+    chat.switch_off(unable, "list_issues")
+    row = chat.ask(("set_report_agents", {"agent_ids": [chat.agents[able], chat.agents[unable]]}), chat.call)
+    assert _names(row["agents"]) == [able]
 
 
 def _refused(monkeypatch):
