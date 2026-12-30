@@ -67,6 +67,7 @@ import ReadReportTool from '~/components/tools/ReadReportTool.vue'
 import ReadResourcesTool from '~/components/tools/ReadResourcesTool.vue'
 import ReadSubAgentTool from '~/components/tools/ReadSubAgentTool.vue'
 import RequestAgentSigninTool from '~/components/tools/RequestAgentSigninTool.vue'
+import RequestSecretTool from '~/components/tools/RequestSecretTool.vue'
 import RouteModelTool from '~/components/tools/RouteModelTool.vue'
 import RunBroadcastTool from '~/components/tools/RunBroadcastTool.vue'
 import RunEvalTool from '~/components/tools/RunEvalTool.vue'
@@ -272,6 +273,8 @@ export function getToolComponent(toolName: string): any {
 			return SearchAgentsTool
 		case 'request_agent_signin':
 			return RequestAgentSigninTool
+		case 'request_secret':
+			return RequestSecretTool
 		case 'set_report_agents':
 			return SetReportAgentsTool
 		case 'search_evals':

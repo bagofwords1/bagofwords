@@ -1330,6 +1330,8 @@ EXAMPLES
         # all: the planner cannot volunteer a saved query it was never shown.
         # Shared with the legacy path so the two never drift apart again.
         parts.extend(PromptBuilderV3._reuse_blocks(planner_input))
+        if getattr(planner_input, "secrets_context", None):
+            parts.append(f"  {pii_context(planner_input.secrets_context)}")
         if getattr(planner_input, "scheduled_tasks_context", None):
             parts.append(f"  {planner_input.scheduled_tasks_context}")
         if getattr(planner_input, "broadcasts_context", None):
@@ -1667,6 +1669,8 @@ EXAMPLES
         if getattr(planner_input, "tools_context", None):
             parts.append(f"  {pii_context(planner_input.tools_context)}")
         parts.extend(PromptBuilderV3._reuse_blocks(planner_input))
+        if getattr(planner_input, "secrets_context", None):
+            parts.append(f"  {pii_context(planner_input.secrets_context)}")
         if getattr(planner_input, "scheduled_tasks_context", None):
             parts.append(f"  {planner_input.scheduled_tasks_context}")
         if getattr(planner_input, "broadcasts_context", None):

@@ -22,6 +22,8 @@ const ORG_PERM_IMPLIES_RESOURCE: Record<string, Record<string, string[]>> = {
   manage_connections:  { connection: ['manage_connection', 'create_data_sources'] },
   // Org harness-admin: manage and use every harness.
   manage_harnesses:    { harness: ['manage', 'use'] },
+  // Org secrets-admin: manage and use every organization secret.
+  manage_secrets:      { secret: ['manage', 'use'] },
 }
 
 // Mirror of backend ORG_PERM_IMPLIES_ORG in app/core/permission_resolver.py.
@@ -33,6 +35,7 @@ const ORG_PERM_IMPLIES_ORG: Record<string, string[]> = {
   // The org connection admin can create connections too.
   manage_connections: ['create_connections'],
   manage_harnesses: ['create_harnesses'],
+  manage_secrets: ['create_secrets'],
 }
 
 const isImpliedByOrgPerm = (
@@ -53,6 +56,9 @@ const isImpliedByOrgPerm = (
 // affordances (instructions, entities, evals, members) the backend allows.
 const RESOURCE_PERM_IMPLIES: Record<string, Record<string, string[]>> = {
   harness: {
+    manage: ['use'],
+  },
+  secret: {
     manage: ['use'],
   },
   data_source: {
@@ -253,6 +259,12 @@ export const useCanAny = (permission: string, resourceType?: string) => {
 // at least one (a `manage` grant on a harness). Keep in step with the page's
 // route guard in pages/harnesses/*.vue.
 export const useCanAccessHarnesses = () => useCan('create_harnesses') || useCanAny('manage', 'harness')
+
+// The organization Secrets page: anyone who may create organization secrets,
+// plus anyone who manages at least one. Keep in step with the page's route
+// guard in pages/settings/secrets/*.vue. Personal secrets need neither: they
+// live in the profile.
+export const useCanAccessSecrets = () => useCan('create_secrets') || useCanAny('manage', 'secret')
 
 // A page showing content under someone else's rules (a shared conversation, whose
 // viewer may have no session) provides the server's own decision, which replaces

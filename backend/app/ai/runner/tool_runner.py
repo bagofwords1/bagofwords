@@ -180,9 +180,77 @@ class ToolRunner:
 
         token = query_executions.set_attribution()
         try:
-            return await self._run(tool, arguments, runtime_ctx, emit)
+            secrets = runtime_ctx.get("secrets") if isinstance(runtime_ctx, dict) else None
+            if not secrets:
+                # Nothing to swap in or hide. A placeholder must still never
+                # leave as text: typed into a page or sent in a header, the
+                # literal "{{secrets.NAME}}" is a failed login at best.
+                refusal = self._refuse_unknown_placeholder(tool, arguments)
+                if refusal is not None:
+                    return refusal
+                return await self._run(tool, arguments, runtime_ctx, emit)
+            return await self._run_with_secrets(secrets, tool, arguments, runtime_ctx, emit)
         finally:
             query_executions.reset_attribution(token)
+
+    @staticmethod
+    def _refuse_unknown_placeholder(tool, arguments) -> dict[str, Any] | None:
+        """For a run whose person has no secrets: the refusal the model reads
+        when it wrote ``{{secrets.NAME}}`` into a tool that would send it."""
+        from app.ai.secrets import RunSecrets, SecretCall, unknown_secret_observation, uses_placeholder_tool
+        tool_name = getattr(tool, "name", "") or ""
+        if not uses_placeholder_tool(tool_name) or not isinstance(arguments, dict):
+            return None
+        call = SecretCall(tool_name=tool_name)
+        RunSecrets().substitute(arguments, call)
+        if not call.unknown:
+            return None
+        return unknown_secret_observation(tool_name, call.unknown, ())
+
+    async def _run_with_secrets(self, secrets, tool, arguments, runtime_ctx, emit) -> dict[str, Any]:
+        """Run a tool for a person who has secrets (app/ai/secrets.py).
+
+        Going in: ``{{secrets.NAME}}`` in the arguments of a tool that acts
+        outside the model is swapped for the value here, so the stored tool
+        call keeps the placeholder. Coming back: every event and the result
+        pass through ``redact`` before anything else sees them.
+        """
+        from app.ai.secrets import (
+            CHANNEL_BROWSER, CHANNEL_WEB, SecretCall, host_of, swaps_at_send_time,
+            unknown_secret_observation, uses_placeholder_tool,
+        )
+        tool_name = getattr(tool, "name", "") or ""
+        call = SecretCall(tool_name=tool_name, tool_execution_id=runtime_ctx.get("tool_call_id"))
+        run_arguments = arguments
+        if uses_placeholder_tool(tool_name) and isinstance(arguments, dict):
+            resolved = secrets.substitute(arguments, call)
+            if call.unknown:
+                return unknown_secret_observation(tool_name, call.unknown, secrets.names())
+            if swaps_at_send_time(tool_name):
+                # A connector tool shows, hashes and has a model read its
+                # arguments before sending: it keeps the placeholder and
+                # swaps the value in itself where the request goes out.
+                call.used.clear()
+            else:
+                run_arguments = resolved
+                if call.used:
+                    if tool_name.startswith("browser_"):
+                        call.channel = CHANNEL_BROWSER
+                    elif tool_name == "web_fetch":
+                        call.channel, call.target = CHANNEL_WEB, host_of(arguments.get("url"))
+        # Tools add to the call themselves: the page a value was typed into,
+        # the names a code run was given.
+        runtime_ctx["secret_call"] = call
+
+        async def emit_redacted(event):
+            await emit(secrets.redact(event))
+
+        try:
+            result = await self._run(tool, run_arguments, runtime_ctx, emit_redacted)
+        finally:
+            runtime_ctx.pop("secret_call", None)
+            await secrets.record(call)
+        return secrets.redact(result)
 
     async def _run(
         self,

@@ -879,7 +879,8 @@
     "agents": "Agenten",
     "viewAllAgents": "Alle Agenten ansehen →",
     "apps": "Apps",
-    "harnesses": "Harnesses"
+    "harnesses": "Harnesses",
+    "secrets": "Secrets"
   },
   "notifications": {
     "title": "Benachrichtigungen",
@@ -3142,6 +3143,17 @@
       "notFound": "Diese Seite gibt es in der BOW-Dokumentation nicht.",
       "open": "In der Dokumentation öffnen",
       "overview": "Übersicht"
+    },
+    "requestSecret": {
+      "asking": "Secret wird angefragt…",
+      "saved": "Gespeichert",
+      "valueLabel": "Wert für {name}",
+      "placeholder": "Wert eingeben",
+      "save": "Speichern",
+      "note": "Wird verschlüsselt in Ihren Secrets gespeichert. Der Agent sieht den Wert nie, und Sie können ihn nicht erneut anzeigen.",
+      "readyHint": "Gespeichert. Stellen Sie Ihre Frage erneut, um es zu verwenden.",
+      "saveFailed": "Das Secret konnte nicht gespeichert werden.",
+      "askAgain": "Erneut fragen"
     }
   },
   "entityCreate": {
@@ -3270,7 +3282,9 @@
       "manage_broadcasts": "Rundsendungen verwalten",
       "create_harnesses": "Harnesses erstellen",
       "manage_harnesses": "Harnesses verwalten",
-      "share_to_organization": "Mit der ganzen Organisation teilen"
+      "share_to_organization": "Mit der ganzen Organisation teilen",
+      "create_secrets": "Secrets erstellen",
+      "manage_secrets": "Secrets verwalten"
     },
     "delete": "Löschen",
     "duplicate": "Duplizieren",
@@ -3295,7 +3309,8 @@
       "workspace": "Arbeitsbereich",
       "broadcasts": "Rundsendungen",
       "harnesses": "Harnesses",
-      "dashboards": "Dashboards"
+      "dashboards": "Dashboards",
+      "secrets": "Secrets"
     },
     "permissionHints": {
       "create_data_source": "Agenten auf nutzbaren Verbindungen erstellen",
@@ -3319,7 +3334,9 @@
       "manage_broadcasts": "Alle Rundsendungen ansehen, bearbeiten, genehmigen und pausieren",
       "create_harnesses": "Harnesses erstellen und die selbst erstellten verwalten",
       "manage_harnesses": "Jedes Harness bearbeiten, teilen und löschen und den Standard der Organisation festlegen",
-      "share_to_organization": "Dashboards mit der ganzen Organisation oder per öffentlichem Link teilen. Ohne diese Berechtigung nur mit ausgewählten Personen und Gruppen."
+      "share_to_organization": "Dashboards mit der ganzen Organisation oder per öffentlichem Link teilen. Ohne diese Berechtigung nur mit ausgewählten Personen und Gruppen.",
+      "create_secrets": "Secrets der Organisation erstellen, teilen und die selbst erstellten verwalten",
+      "manage_secrets": "Jedes Secret der Organisation bearbeiten, teilen und löschen. Niemand kann einen Wert einsehen."
     },
     "fullAdminHint": "Darf alles in der Organisation",
     "fullAdminAccessTab": "Voller Admin-Zugriff umfasst alle Agenten, Verbindungen und Modelle.",
@@ -6707,7 +6724,13 @@
     "harness.decision_target_invalid": "Wählen Sie {what} aus dieser Organisation",
     "organization.notify_domain_invalid": "„{domain}“ ist keine gültige Domain.",
     "organization.notify_domains_required": "Fügen Sie mindestens eine Domain hinzu, bevor Sie dies aktivieren.",
-    "api_key.lifetime_too_long": "Diese Organisation erlaubt API-Schlüssel für bis zu {days} Tage."
+    "api_key.lifetime_too_long": "Diese Organisation erlaubt API-Schlüssel für bis zu {days} Tage.",
+    "secret.not_found": "Secret nicht gefunden",
+    "secret.forbidden": "Sie können dieses Secret nicht ändern",
+    "secret.name_taken": "Ein Secret mit diesem Namen existiert bereits",
+    "secret.name_invalid": "Verwenden Sie Großbuchstaben, Ziffern und Unterstriche, beginnend mit einem Buchstaben, zum Beispiel STRIPE_API_KEY",
+    "secret.value_invalid": "Geben Sie einen Wert für das Secret ein",
+    "secret.access_invalid": "Dieses Secret kann so nicht geteilt werden"
   },
   "email": {
     "dashboardShare": {
@@ -8079,7 +8102,8 @@
       "memory": "Gedächtnis",
       "usage": "Nutzung",
       "apiKeys": "API-Schlüssel",
-      "appearance": "Darstellung"
+      "appearance": "Darstellung",
+      "secrets": "Secrets"
     },
     "general": {
       "title": "Allgemein",
@@ -8208,6 +8232,29 @@
       },
       "searchPlaceholder": "Gedächtnis durchsuchen…",
       "noMatches": "Keine passenden Einträge."
+    },
+    "secrets": {
+      "title": "Secrets",
+      "subtitle": "Passwörter und API-Schlüssel, die der Agent für Sie verwenden kann. Der Agent sieht die Namen, nie die Werte.",
+      "yours": "Ihre",
+      "yoursHint": "Nur Sie können diese verwenden.",
+      "add": "Neues Secret",
+      "save": "Secret speichern",
+      "empty": "Sie haben noch keine Secrets. Fügen Sie eines hinzu, oder der Agent fragt danach, wenn eine Aufgabe es braucht.",
+      "replace": "Ersetzen",
+      "replaced": "Wert ersetzt",
+      "deleteLabel": "{name} löschen",
+      "overridesOrg": "Wird anstelle des Secrets der Organisation verwendet",
+      "fromOrg": "Von Ihrer Organisation",
+      "fromOrgHint": "Mit Ihnen geteilt. Sie können sie verwenden, aber nicht einsehen oder ändern.",
+      "shadowed": "Nicht verwendet: Ihres hat denselben Namen",
+      "manageOrg": "Secrets der Organisation verwalten",
+      "via": {
+        "everyone": "Mit allen geteilt",
+        "through": "Über {name}",
+        "admin": "Sie verwalten es",
+        "direct": "Mit Ihnen geteilt"
+      }
     }
   },
   "commandPalette": {
@@ -11248,6 +11295,76 @@
       "customerApp": {
         "name": "App für Kunden",
         "description": "Für Apps, die Sie außerhalb Ihres Teams teilen. Lehnt Fragen zur Funktionsweise des Assistenten ab."
+      }
+    }
+  },
+  "secrets": {
+    "subtitle": "Passwörter und API-Schlüssel, die der Agent im Browser, in Webanfragen und im Code verwenden kann. Der Agent sieht nur die Namen, und ein Wert wird nach dem Speichern nie wieder angezeigt.",
+    "new": "Neues Secret",
+    "newTitle": "Neues Secret der Organisation",
+    "create": "Secret erstellen",
+    "loadFailed": "Secrets konnten nicht geladen werden.",
+    "noDescription": "Keine Beschreibung",
+    "empty": {
+      "title": "Noch keine Secrets der Organisation",
+      "description": "Fügen Sie ein Passwort oder einen API-Schlüssel einmal hinzu und teilen Sie es mit den Personen, Gruppen oder Rollen, deren Agent-Läufe es verwenden dürfen."
+    },
+    "listNote": "Persönliche Secrets verwaltet jede Person in ihrem Profil. Diese Seite ist für Secrets, die die Organisation teilt.",
+    "sharedEveryone": "Alle",
+    "sharedNobody": "Nicht geteilt",
+    "usedAgo": "Verwendet {when}",
+    "neverUsed": "Nie verwendet",
+    "notFound": "Dieses Secret existiert nicht oder Sie können es nicht bearbeiten.",
+    "backToList": "Zurück zu den Secrets",
+    "saved": "Secret gespeichert",
+    "saveFailed": "Das Secret konnte nicht gespeichert werden",
+    "deleted": "Secret gelöscht",
+    "deleteFailed": "Das Secret konnte nicht gelöscht werden",
+    "delete": "Secret löschen",
+    "deleteConfirm": "{name} löschen? Der Wert wird endgültig entfernt und der Agent kann ihn nicht mehr verwenden.",
+    "replaceValue": "Wert ersetzen",
+    "valueSet": "Festgelegt am {date}",
+    "valueSetBy": "Festgelegt am {date} von {name}",
+    "fields": {
+      "name": "Name",
+      "nameHint": "Was der Agent sieht und schreibt. Großbuchstaben, Ziffern und Unterstriche.",
+      "namePlaceholder": "STRIPE_API_KEY",
+      "description": "Beschreibung",
+      "descriptionHint": "Sagt dem Agenten, was das ist und wo es zu verwenden ist. Der Agent entscheidet danach, nennen Sie also die Website oder den Dienst.",
+      "descriptionPlaceholder": "Nur-Lese-Schlüssel für api.stripe.com, gesendet als Bearer-Token",
+      "value": "Wert",
+      "valueHint": "Wird verschlüsselt gespeichert. Nach dem Speichern kann ihn niemand einsehen; er kann nur ersetzt werden.",
+      "valuePlaceholder": "Wert einfügen"
+    },
+    "access": {
+      "title": "Zugriff",
+      "description": "Personen mit „Kann verwenden“ lassen den Agenten dieses Secret in ihren eigenen Läufen verwenden. Den Wert sehen sie nie. „Kann verwalten“ darf es und diese Liste zusätzlich bearbeiten.",
+      "everyone": "Alle in der Organisation",
+      "everyoneHint": "Die Agent-Läufe jedes Mitglieds dürfen dieses Secret verwenden.",
+      "afterCreate": "Nach dem Erstellen können Sie es mit bestimmten Personen, Gruppen oder Rollen teilen.",
+      "owner": "Besitzer",
+      "canUse": "Darf nutzen",
+      "canManage": "Darf verwalten",
+      "levelFor": "Zugriffsstufe für {name}",
+      "remove": "{name} entfernen",
+      "addPlaceholder": "Person, Gruppe oder Rolle hinzufügen",
+      "add": "Hinzufügen",
+      "saveFailed": "Der Zugriff konnte nicht aktualisiert werden",
+      "kinds": {
+        "group": "Gruppe",
+        "role": "Rolle"
+      }
+    },
+    "uses": {
+      "title": "Letzte Verwendung",
+      "description": "Jede Verwendung wird protokolliert: wer, wie und wo. Niemals der Wert.",
+      "empty": "Noch nicht verwendet.",
+      "unknownUser": "Unbekannt",
+      "channels": {
+        "browser": "In eine Browserseite eingegeben",
+        "web_request": "In einer Webanfrage gesendet",
+        "tool": "An ein Connector-Tool übergeben",
+        "code": "An Code übergeben"
       }
     }
   }

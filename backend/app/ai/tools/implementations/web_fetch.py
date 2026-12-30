@@ -8,7 +8,9 @@ from curl_cffi.requests.exceptions import RequestException, Timeout
 from pydantic import BaseModel
 
 from app.ai.tools.base import Tool
-from app.ai.http.safe_client import is_safe_host, parse_html as _parse_html, pinned_curl_get
+from app.ai.http.safe_client import (
+    clean_request_headers, is_safe_host, parse_html as _parse_html, pinned_curl_get,
+)
 from app.core.url_safety import UnsafeURLError
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas.web_fetch import WebFetchInput, WebFetchOutput
@@ -167,12 +169,20 @@ Do not use when:
         yield ToolProgressEvent(type="tool.progress", payload={"stage": "fetching"})
 
         current_url = data.url
+        # Caller headers (an API key, usually from a secret) go to the host
+        # that was asked for and nowhere a redirect leads.
+        request_headers = clean_request_headers(data.headers)
+        origin_host = (parsed_url.hostname or "").lower()
         try:
             for _hop in range(MAX_REDIRECTS + 1):
                 try:
                     # Resolve once, validate every address, connect to the
                     # validated one: a rebinding DNS answer is never used.
-                    response = await pinned_curl_get(current_url, timeout=REQUEST_TIMEOUT_SECONDS)
+                    _same_host = (urlparse(current_url).hostname or "").lower() == origin_host
+                    response = await pinned_curl_get(
+                        current_url, timeout=REQUEST_TIMEOUT_SECONDS,
+                        headers=request_headers if _same_host else None,
+                    )
                 except UnsafeURLError:
                     await log_tool_audit(
                         runtime_ctx,

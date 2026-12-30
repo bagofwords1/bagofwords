@@ -221,6 +221,40 @@ def _attach_partial_stdout(exc: BaseException, buffer: "io.StringIO") -> None:
         exc.captured_stdout = text[-FAILURE_STDOUT_TAIL_CHARS:]
 
 
+def _scrub_exception(exc: BaseException, redact) -> None:
+    """Replace secret values in an exception's message and captured output,
+    in place. Never raises."""
+    with contextlib.suppress(Exception):
+        exc.args = tuple(redact(a) if isinstance(a, str) else a for a in (exc.args or ()))
+    for attr in ("captured_stdout", "stdout", "stderr", "message", "detail"):
+        with contextlib.suppress(Exception):
+            value = getattr(exc, attr, None)
+            if isinstance(value, str):
+                setattr(exc, attr, redact(value))
+    with contextlib.suppress(Exception):
+        if exc.__cause__ is not None:
+            _scrub_exception(exc.__cause__, redact)
+
+
+def _scrub_result(df, output_log, redact):
+    """A run's frame and printed output with secret values replaced."""
+    if isinstance(output_log, str):
+        output_log = redact(output_log)
+    if isinstance(df, pd.DataFrame) and not df.empty:
+        with contextlib.suppress(Exception):
+            attrs = dict(df.attrs)
+            text_columns = [c for c in df.columns if df[c].dtype == object or str(df[c].dtype) == "string"]
+            if text_columns:
+                df = df.copy()
+                for column in text_columns:
+                    df[column] = df[column].map(lambda v: redact(v) if isinstance(v, str) else v)
+                df.attrs.update(attrs)
+            if any(isinstance(c, str) and redact(c) != c for c in df.columns):
+                df = df.rename(columns=lambda c: redact(c) if isinstance(c, str) else c)
+                df.attrs.update(attrs)
+    return df, output_log
+
+
 def format_execution_failure(exc: BaseException, message: str, allow_llm_see_data: bool = True) -> str:
     """The error text a retry sees for a failed execution: the message, then
     the tail of what the code printed before it raised (when there is any).
@@ -2670,23 +2704,36 @@ class StreamingCodeExecutor:
                 if getattr(helpers, "llm", None) is not None and helpers.llm.usage_context is None:
                     # Spend caps apply to the code's LLM calls like to the agent's.
                     helpers.llm.usage_context = self.usage_context
+            # The code may hold the person's secrets (helpers.secrets); what it
+            # returns, prints or raises is scrubbed of their values here,
+            # before the retry loop, the coder or the step row sees it.
+            _secret_redact = getattr(helpers, "secret_redact", None) if helpers is not None else None
+            if _secret_redact is not None and isinstance(http_client, MeteredHttp):
+                http_client.redact = _secret_redact
             try:
-                if sandbox_mode() == MODE_INPROCESS:
-                    if company_filtered:
-                        raise ValueError("Company-filtered queries require sandbox isolation")
-                    # In-process mode is for local development only.
-                    refuse_inprocess_if_not_allowed()
-                    df, output_log = self._execute_inprocess(
-                        code, wrapped_clients, excel_files, http_client,
-                        loadables=loadables, params=params, load_step_enabled=load_step_enabled,
-                        span=span,
-                    )
-                else:
-                    df, output_log = self._execute_sandboxed(
-                        code, wrapped_clients, excel_files, http_client,
-                        loadables=loadables, params=params, load_step_enabled=load_step_enabled,
-                        cancel_event=cancel_event, span=span, company_filtered=company_filtered,
-                    )
+                try:
+                    if sandbox_mode() == MODE_INPROCESS:
+                        if company_filtered:
+                            raise ValueError("Company-filtered queries require sandbox isolation")
+                        # In-process mode is for local development only.
+                        refuse_inprocess_if_not_allowed()
+                        df, output_log = self._execute_inprocess(
+                            code, wrapped_clients, excel_files, http_client,
+                            loadables=loadables, params=params, load_step_enabled=load_step_enabled,
+                            span=span,
+                        )
+                    else:
+                        df, output_log = self._execute_sandboxed(
+                            code, wrapped_clients, excel_files, http_client,
+                            loadables=loadables, params=params, load_step_enabled=load_step_enabled,
+                            cancel_event=cancel_event, span=span, company_filtered=company_filtered,
+                        )
+                except BaseException as _exc:
+                    if _secret_redact is not None:
+                        _scrub_exception(_exc, _secret_redact)
+                    raise
+                if _secret_redact is not None:
+                    df, output_log = _scrub_result(df, output_log, _secret_redact)
             finally:
                 if helpers is not None:
                     if isinstance(http_client, MeteredHttp):
@@ -2767,6 +2814,7 @@ class StreamingCodeExecutor:
             lists_enabled=lists_sink is not None,
             browser_enabled=browser is not None,
             llm_enabled=llm_helper is not None,
+            secrets=dict(getattr(helpers, "secrets", None) or {}),
         )
 
         def _cancel_queries():
@@ -2845,6 +2893,7 @@ class StreamingCodeExecutor:
                     generate_df, wrapped_clients, excel_files, http_client,
                     load_step=load_step, load_entity=load_entity,
                     params=params, lists=local_lists, browser=local_browser, llm=local_llm,
+                    secrets=dict(getattr(helpers, "secrets", None) or {}),
                 )
                 output_log = stdout_capture.getvalue()
                 lock_span.set_attribute("code_execution.lock_held_ms", round((_time.monotonic() - capture_started_at) * 1000.0, 3))
@@ -2953,12 +3002,13 @@ class StreamingCodeExecutor:
         load_step: Optional[Callable] = None, load_entity: Optional[Callable] = None,
         params: Optional[Dict] = None,
         lists: Any = None, browser: Any = None, llm: Any = None,
+        secrets: Optional[Dict[str, str]] = None,
     ):
         """See sandbox.namespace.invoke_generate_df."""
         return _invoke_generate_df_impl(
             fn, wrapped_clients, excel_files, http_client,
             load_step=load_step, load_entity=load_entity, params=params,
-            lists=lists, browser=browser, llm=llm,
+            lists=lists, browser=browser, llm=llm, secrets=secrets,
         )
 
     def _llm_progress_probe(self):

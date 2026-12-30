@@ -74,7 +74,10 @@ class BrowserActInput(_TitleMixin):
     )
     text: Optional[str] = Field(
         default=None,
-        description="Text for 'type', key for 'press' (e.g. 'Enter'), or option label/value for 'select'.",
+        description=(
+            "Text for 'type', key for 'press' (e.g. 'Enter'), or option label/value for 'select'. "
+            "To type a saved secret (a password, a token), write {{secrets.NAME}}; never the value itself."
+        ),
     )
     expect_query_update: Optional[dict[str, Any]] = Field(default=None, description="For a backend filter: {params: {...}} using declared names. Automatically expects all affected bound queries. Optional query_ids restricts the check to an explicit subset. Detects controls that send no update; does not execute queries itself.")
 

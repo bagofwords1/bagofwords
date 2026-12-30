@@ -2192,6 +2192,33 @@ Do not use generic placeholders like "value" unless that is the actual column na
         # Sandbox helpers the org allows (Sandbox settings). Web fetch or a
         # browser in code makes a URL task a valid "no tables, no files" case.
         sandbox_helpers, helpers_directive = await self._build_sandbox_helpers(runtime_ctx, organization_settings)
+        # The person's secrets this call named (app/ai/secrets.py): the code
+        # reads them as secrets["NAME"]; the coder is told the names only.
+        if data.secrets:
+            run_secrets = runtime_ctx.get("secrets")
+            secret_env, missing_secrets = (
+                run_secrets.env_for(data.secrets, runtime_ctx.get("secret_call"))
+                if run_secrets is not None else ({}, list(data.secrets))
+            )
+            if missing_secrets:
+                yield ToolErrorEvent(type="tool.error", payload={
+                    "error": (
+                        f"No secret named {', '.join(missing_secrets)} is available to this user. Use a name "
+                        "from <secrets>, or call request_secret to ask the user for it."
+                    ),
+                    "code": "SECRET_NOT_AVAILABLE",
+                })
+                return
+            if secret_env:
+                if sandbox_helpers is None:
+                    from app.ai.code_execution.sandbox_helpers import SandboxHelpers
+                    sandbox_helpers = SandboxHelpers()
+                sandbox_helpers.secrets = secret_env
+                sandbox_helpers.secret_redact = run_secrets.redact_text
+                helpers_directive = (helpers_directive or "") + run_secrets.coder_directive(secret_env.keys())
+                _secret_call = runtime_ctx.get("secret_call")
+                if _secret_call is not None:
+                    _secret_call.target = "generated code"
         # Requested number display is applied by the table (column_formats).
         # Seen live: the planner also echoed "format numbers with thousands
         # separators" into interpreted_prompt and the code returned
