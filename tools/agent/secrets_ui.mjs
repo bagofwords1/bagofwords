@@ -205,14 +205,15 @@ await yoav.shot('14-yoav-profile-secrets');
 // ── the request_secret card in a conversation (real LLM) ───────────────────
 if (withChat) {
   const p = maya.page;
+  // Something the agent can really do (web fetch is on), so asking makes sense.
   SECRETS.chat.name = `ACME_VAULT_PASSWORD_${tag}`;
   await p.goto(`${origin}/`, { waitUntil: 'commit' });
   const box = p.locator('[contenteditable="true"]').first();
   await box.waitFor({ timeout: 30000 });
   await box.click();
   await p.keyboard.type(
-    `I need you to sign in to https://vault.acme.test for me. You need my vault password, which is not saved yet: ` +
-    `ask me for it as a secret named ${SECRETS.chat.name}.`, { delay: 5 });
+    `Call https://httpbin.org/bearer with my Acme vault token as a Bearer token and tell me if it authenticates. ` +
+    `The token is not saved yet: ask me for it as a secret named ${SECRETS.chat.name}.`, { delay: 5 });
   await p.waitForTimeout(500);
   await maya.shot('15-chat-prompt');
   await p.keyboard.press('Enter');
