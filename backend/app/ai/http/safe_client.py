@@ -233,22 +233,40 @@ def clean_request_headers(headers) -> Dict[str, str]:
 _FORBIDDEN_REQUEST_HEADERS = frozenset({"host", "content-length", "transfer-encoding", "connection"})
 
 
+def _origin(url: str) -> Tuple[str, str, int]:
+    parsed = urlparse(url or "")
+    scheme = (parsed.scheme or "").lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    return scheme, (parsed.hostname or "").lower(), port or {"http": 80, "https": 443}.get(scheme, 0)
+
+
+def same_origin(a: str, b: str) -> bool:
+    """Same scheme, host and effective port. Caller-supplied headers (an API
+    key, usually) follow a redirect only within the origin they were sent to:
+    a hop to another host, to another port, or from https down to http gets
+    none of them."""
+    left, right = _origin(a), _origin(b)
+    return bool(left[1]) and left == right
+
+
 async def _fetch_one_async(url: str, timeout: int, headers: Optional[Dict[str, str]] = None) -> FetchedPage:
     parsed_url = urlparse(url)
     if parsed_url.scheme not in ("http", "https") or not parsed_url.hostname:
         return FetchedPage(url=url, error="URL must be http(s) with a hostname.")
 
     current_url = url
-    # Caller headers (an API key, usually) go to the host that was asked for
-    # and nowhere a redirect leads.
+    # Caller headers (an API key, usually) go to the origin that was asked for
+    # and nowhere a redirect leads (see same_origin).
     request_headers = clean_request_headers(headers)
-    origin_host = (parsed_url.hostname or "").lower()
     try:
         for _hop in range(MAX_REDIRECTS + 1):
             try:
-                _same_host = (urlparse(current_url).hostname or "").lower() == origin_host
                 response = await pinned_curl_get(
-                    current_url, timeout=timeout, headers=request_headers if _same_host else None)
+                    current_url, timeout=timeout,
+                    headers=request_headers if same_origin(current_url, url) else None)
             except UnsafeURLError:
                 if _hop == 0:
                     return FetchedPage(url=url, error="Refusing to fetch a non-public address.")

@@ -236,22 +236,41 @@ def _scrub_exception(exc: BaseException, redact) -> None:
             _scrub_exception(exc.__cause__, redact)
 
 
+def _scrub_value(value, redact):
+    """``value`` with secret values replaced in strings at any depth: a cell
+    may hold a list or a dict (a parsed JSON response), keys included."""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {(redact(k) if isinstance(k, str) else k): _scrub_value(v, redact) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return type(value)(_scrub_value(v, redact) for v in value)
+    if isinstance(value, bytes):
+        try:
+            return redact(value.decode("utf-8")).encode("utf-8")
+        except UnicodeDecodeError:
+            return value
+    return value
+
+
 def _scrub_result(df, output_log, redact):
-    """A run's frame and printed output with secret values replaced."""
+    """A run's frame and printed output with secret values replaced: in every
+    text or structured cell, in the column names and in the index labels, with
+    or without rows. This runs before the frame is profiled for the chart
+    model or saved as a step, which is where a value would otherwise leak."""
     if isinstance(output_log, str):
         output_log = redact(output_log)
-    if isinstance(df, pd.DataFrame) and not df.empty:
-        with contextlib.suppress(Exception):
-            attrs = dict(df.attrs)
-            text_columns = [c for c in df.columns if df[c].dtype == object or str(df[c].dtype) == "string"]
-            if text_columns:
-                df = df.copy()
-                for column in text_columns:
-                    df[column] = df[column].map(lambda v: redact(v) if isinstance(v, str) else v)
-                df.attrs.update(attrs)
-            if any(isinstance(c, str) and redact(c) != c for c in df.columns):
-                df = df.rename(columns=lambda c: redact(c) if isinstance(c, str) else c)
-                df.attrs.update(attrs)
+    if isinstance(df, pd.DataFrame):
+        attrs = dict(df.attrs)
+        df = df.copy()
+        for position in range(df.shape[1]):
+            column = df.iloc[:, position]
+            if column.dtype == object or str(column.dtype) in ("string", "str", "category"):
+                df.isetitem(position, column.map(lambda v: _scrub_value(v, redact)))
+        df.columns = [_scrub_value(c, redact) for c in df.columns]
+        if df.index.dtype == object or str(df.index.dtype) in ("string", "str"):
+            df.index = [_scrub_value(i, redact) for i in df.index]
+        df.attrs.update(_scrub_value(attrs, redact))
     return df, output_log
 
 

@@ -921,13 +921,24 @@ Do not use when:
                     result = await client.acall_authorized(data.tool_name, send_arguments)
                 else:
                     result = await client.acall_tool(data.tool_name, send_arguments)
+            # A server may echo what it was sent. Hide the run's secret values
+            # in the response here, before any of it is saved as a file of the
+            # report, logged or returned: ToolRunner scrubs only what this tool
+            # returns, which is after the file is written.
+            from app.ai.secrets import scrub_for_run
+            result = scrub_for_run(runtime_ctx, result)
             logger.info(f"execute_mcp: Remote call returned success={result.get('success')}, error={result.get('error')}")
         except Exception as e:
-            mcp_cooldown.record(cooldown_key, str(e))
-            logger.error(f"execute_mcp: Tool call failed: {e}", exc_info=True)
+            from app.ai.secrets import scrub_for_run
+            failure = scrub_for_run(runtime_ctx, str(e))
+            mcp_cooldown.record(cooldown_key, failure)
+            # No traceback when a secret went out with the call: the exception
+            # chain can carry the request that was sent.
+            _sent_secret = bool(getattr(runtime_ctx.get("secret_call"), "used", None))
+            logger.error("execute_mcp: Tool call failed: %s", failure, exc_info=not _sent_secret)
             yield ToolEndEvent(
                 type="tool.end",
-                payload=self._failure_payload(data.tool_name, str(e), tool_input_schema,
+                payload=self._failure_payload(data.tool_name, failure, tool_input_schema,
                     outcome="execution_timed_out" if isinstance(e, TimeoutError) else "failed",
                     extra_output={**connection_info, "approval": runtime_ctx.get("_mcp_policy_approval")}),
             )

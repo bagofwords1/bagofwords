@@ -216,7 +216,7 @@ class ToolRunner:
         pass through ``redact`` before anything else sees them.
         """
         from app.ai.secrets import (
-            CHANNEL_BROWSER, CHANNEL_WEB, SecretCall, host_of, swaps_at_send_time,
+            CHANNEL_BROWSER, SecretCall, swaps_at_send_time,
             unknown_secret_observation, uses_placeholder_tool,
         )
         tool_name = getattr(tool, "name", "") or ""
@@ -227,17 +227,14 @@ class ToolRunner:
             if call.unknown:
                 return unknown_secret_observation(tool_name, call.unknown, secrets.names())
             if swaps_at_send_time(tool_name):
-                # A connector tool shows, hashes and has a model read its
-                # arguments before sending: it keeps the placeholder and
-                # swaps the value in itself where the request goes out.
+                # The tool logs, audits, shows or has a model read its
+                # arguments: it keeps the placeholder and swaps the value in
+                # itself where the request goes out.
                 call.used.clear()
             else:
                 run_arguments = resolved
                 if call.used:
-                    if tool_name.startswith("browser_"):
-                        call.channel = CHANNEL_BROWSER
-                    elif tool_name == "web_fetch":
-                        call.channel, call.target = CHANNEL_WEB, host_of(arguments.get("url"))
+                    call.channel = CHANNEL_BROWSER
         # Tools add to the call themselves: the page a value was typed into,
         # the names a code run was given.
         runtime_ctx["secret_call"] = call

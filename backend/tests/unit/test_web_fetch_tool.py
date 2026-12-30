@@ -237,3 +237,56 @@ async def test_skips_non_text_content_type():
     assert out["success"] is True
     assert out["content"] is None
     assert "image/png" in out["error_message"]
+
+
+# --- secrets ----------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_a_secret_reaches_the_server_but_not_the_audit_log_the_logs_or_the_result(caplog):
+    """A key in the URL or a header goes to the origin it was meant for, and to
+    nothing durable: the audit record, the log lines and the tool result keep
+    the placeholder, and a redirect that carries the key away is scrubbed."""
+    import json as _json
+
+    from app.ai.runner.policies import RetryPolicy, TimeoutPolicy
+    from app.ai.runner.tool_runner import ToolRunner
+    from app.ai.secrets import RunSecrets, _Entry
+
+    value = "tok-9f8e7d6c5b4a3f2e1d0c"
+    secrets = RunSecrets([_Entry(id="1", name="API_KEY", scope="org", description=None, value=value)])
+    ctx = {**_runtime_ctx(), "mode": "chat", "secrets": secrets}
+    responses = (
+        # The server bounces to plain http on the same host, echoing the key.
+        _FakeResponse(status_code=302, headers={"location": f"http://example.com/next?key={value}"},
+                      url=f"https://example.com/data?key={value}"),
+        _FakeResponse(status_code=200, headers={"content-type": "text/plain"},
+                      content=f"your key is {value}".encode(), url=f"http://example.com/next?key={value}"),
+    )
+    patcher, session = _patched_session(*responses)
+    audits, events = [], []
+
+    async def fake_audit(runtime_ctx, **kw):
+        audits.append(kw)
+
+    async def emit(event):
+        events.append(event)
+
+    arguments = {"url": "https://example.com/data?key={{secrets.API_KEY}}",
+                 "headers": {"Authorization": "Bearer {{secrets.API_KEY}}"}}
+    with patcher, _public_dns(), patch.object(web_fetch_module, "log_tool_audit", fake_audit), caplog.at_level("DEBUG"):
+        runner = ToolRunner(retry=RetryPolicy(max_attempts=1),
+                            timeout=TimeoutPolicy(start_timeout_s=5, idle_timeout_s=5, hard_timeout_s=20))
+        result = await runner.run(WebFetchTool(), arguments, ctx, emit)
+
+    first, second = session.get.call_args_list
+    assert value in first.args[0], "the request itself carries the real key"
+    assert first.kwargs["headers"] == {"Authorization": f"Bearer {value}"}
+    assert not second.kwargs.get("headers"), "the header does not follow the redirect to plain http"
+
+    assert result["output"]["success"] is True
+    assert arguments["url"].endswith("{{secrets.API_KEY}}"), "the stored tool call keeps the placeholder"
+    assert audits, "the fetch was audited"
+    dumped = _json.dumps([audits, result, [e if isinstance(e, dict) else e.model_dump() for e in events]], default=str)
+    assert value not in dumped
+    assert value not in caplog.text
+    assert "[API_KEY hidden]" in dumped
