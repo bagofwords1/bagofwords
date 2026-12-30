@@ -8836,7 +8836,11 @@
     "ofTotalPages": "{n} di {total} pagine",
     "showingRows": "Visualizzate {n} di {total} righe",
     "openInPanel": "Apri nel pannello laterale",
-    "closeFilePanel": "Chiudi file"
+    "closeFilePanel": "Chiudi file",
+    "zoom": "Zoom",
+    "zoomIn": "Ingrandisci",
+    "zoomOut": "Riduci",
+    "zoomReset": "Adatta alla larghezza"
   },
   "skillCatalog": {
     "subtitle": "Guide curate che l’agente carica quando servono. Attiva quelle utili al tuo team.",

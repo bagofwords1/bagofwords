@@ -8836,7 +8836,11 @@
     "ofTotalPages": "{n} de {total} páginas",
     "showingRows": "A mostrar {n} de {total} linhas",
     "openInPanel": "Abrir no painel lateral",
-    "closeFilePanel": "Fechar ficheiro"
+    "closeFilePanel": "Fechar ficheiro",
+    "zoom": "Zoom",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reduzir",
+    "zoomReset": "Ajustar à largura"
   },
   "skillCatalog": {
     "subtitle": "Guias curados que o agente carrega quando precisa. Ative os que a sua equipa precisa.",

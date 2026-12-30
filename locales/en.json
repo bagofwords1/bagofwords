@@ -10596,7 +10596,11 @@
     "ofTotalPages": "{n} of {total} pages",
     "showingRows": "Showing {n} of {total} rows",
     "openInPanel": "Open in side panel",
-    "closeFilePanel": "Close file"
+    "closeFilePanel": "Close file",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Fit to width"
   },
   "entityForm": {
     "title": "Title",

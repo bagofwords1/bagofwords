@@ -10578,7 +10578,11 @@
     "ofTotalPages": "{n} de {total} páginas",
     "showingRows": "Mostrando {n} de {total} filas",
     "openInPanel": "Abrir en el panel lateral",
-    "closeFilePanel": "Cerrar archivo"
+    "closeFilePanel": "Cerrar archivo",
+    "zoom": "Zoom",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "zoomReset": "Ajustar al ancho"
   },
   "entityForm": {
     "title": "Título",

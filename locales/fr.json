@@ -8836,7 +8836,11 @@
     "ofTotalPages": "{n} sur {total} pages",
     "showingRows": "Affichage de {n} sur {total} lignes",
     "openInPanel": "Ouvrir dans le panneau latéral",
-    "closeFilePanel": "Fermer le fichier"
+    "closeFilePanel": "Fermer le fichier",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "zoomReset": "Ajuster à la largeur"
   },
   "skillCatalog": {
     "subtitle": "Des guides sélectionnés que l’agent charge à la demande. Activez ceux dont votre équipe a besoin.",

@@ -8836,7 +8836,11 @@
     "ofTotalPages": "{n} av {total} sidor",
     "showingRows": "Visar {n} av {total} rader",
     "openInPanel": "Öppna i sidopanelen",
-    "closeFilePanel": "Stäng filen"
+    "closeFilePanel": "Stäng filen",
+    "zoom": "Zoom",
+    "zoomIn": "Zooma in",
+    "zoomOut": "Zooma ut",
+    "zoomReset": "Anpassa till bredden"
   },
   "skillCatalog": {
     "subtitle": "Utvalda guider som agenten laddar vid behov. Aktivera dem ditt team behöver.",

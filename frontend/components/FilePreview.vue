@@ -19,8 +19,10 @@
       <Icon name="heroicons:arrows-pointing-out" class="w-3.5 h-3.5" />
     </button>
 
-    <!-- Document: the browser's own PDF viewer, opened at the page that was
-         read. Office files reach here only once converted server-side. -->
+    <!-- Document, opened at the page that was read. Office files reach here
+         only once converted server-side. Our own viewer, except in the desktop
+         side panel: there the browser's viewer fits the width itself and adds
+         search and print. -->
     <template v-if="kind === 'pdf'">
       <!-- Placeholder only while the token is still being minted. When the
            mint failed outright, render nothing: the card's text path still
@@ -34,6 +36,17 @@
       >
         <Spinner class="w-4 h-4 text-ink-muted" />
       </div>
+      <PdfViewer
+        v-else-if="embedUrl && ownViewer"
+        :key="fileId || src || ''"
+        :src="embedUrl"
+        :target-page="targetPage"
+        :name="name"
+        :fill="expanded"
+        :max-height="inlineHeight"
+        :class="{ 'flex-1 min-h-0': expanded }"
+        @failed="viewerFailed = true"
+      />
       <iframe
         v-else-if="embedUrl"
         :src="frameSrc"
@@ -91,6 +104,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import AuthenticatedImage from '~/components/AuthenticatedImage.vue'
+import PdfViewer from '~/components/PdfViewer.vue'
 
 const props = withDefaults(defineProps<{
   /** What to render. Comes from the backend's `preview.kind` — never inferred. */
@@ -150,7 +164,16 @@ const imageClass = computed(() => [
 
 // Inline (card) frames are a compact glance at the document; the side panel
 // (`expanded`) fills its height via flex, so this only sizes the inline card.
-const frameHeight = computed(() => (props.wholePage ? '440px' : '200px'))
+const inlineHeight = computed(() => (props.wholePage ? 440 : 200))
+const frameHeight = computed(() => `${inlineHeight.value}px`)
+
+// Phones and tablets have no usable built-in viewer inside a page: iOS ignores
+// the fit-width hint below and cuts the page off, Android shows no page at all.
+const touchScreen = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+const viewerFailed = ref(false)
+const ownViewer = computed(() => !viewerFailed.value && (!props.expanded || touchScreen))
+watch(() => [props.fileId, props.src], () => { viewerFailed.value = false })
+
 // PDF Open Parameters, read by the browser's built-in viewer:
 //   page      open at the page the model actually read
 //   view=FitH fit the page WIDTH to the frame, not a zoomed-in corner
