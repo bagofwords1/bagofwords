@@ -7881,6 +7881,16 @@ onMounted(async () => {
 	font-size: 13px;
 }
 
+/* A pasted payload (JSON, a URL, a log line) can hold hundreds of characters
+   with no break opportunity. `anywhere`, unlike `break-word`, also lowers the
+   bubble's min-content width, so the flex column around it can shrink to the
+   transcript instead of stretching it sideways. */
+.user-bubble {
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
 /*
  * Chat reading size.
  *
