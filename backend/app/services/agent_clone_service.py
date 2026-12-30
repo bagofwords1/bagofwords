@@ -215,6 +215,21 @@ def _means_a_table(mentions: Any, ctx: CloneContext) -> bool:
     return names_table and not names_agent
 
 
+def _remapped_pieces(text: Optional[str], ctx: CloneContext, mentions: Any = None) -> List[tuple]:
+    """``text`` in pieces: (as written, as it reads on the clone). The two
+    differ only where an ``@`` resolves to the source agent."""
+    from app.utils.mentions import format_mention, parse_mention_segments
+
+    if not text or (mentions and _means_a_table(mentions, ctx)):
+        return [(text, text)] if text else []
+    old = ctx.source.name.replace('"', "").casefold()
+    return [
+        (seg.text, format_mention(ctx.clone.name)
+         if seg.label is not None and seg.label.replace('"', "").casefold() == old else seg.text)
+        for seg in parse_mention_segments(text, ctx.mention_matcher)
+    ]
+
+
 def remap_mention_text(text: Optional[str], ctx: CloneContext, mentions: Any = None) -> Optional[str]:
     """Mentions of the source agent in text a user wrote become mentions of
     the clone. The text is split by the same parser that resolves it
@@ -222,17 +237,20 @@ def remap_mention_text(text: Optional[str], ctx: CloneContext, mentions: Any = N
     ``@"Sales"`` and ``@Sales`` do, ``@Sales Orders`` (another name) doesn't.
     ``mentions`` (the item's stored mentions, before remapping) settle an
     ``@`` that names both the source and one of its tables."""
-    from app.utils.mentions import format_mention, parse_mention_segments
-
-    if not text or (mentions and _means_a_table(mentions, ctx)):
+    if not text:
         return text
-    old = ctx.source.name.replace('"', "").casefold()
-    return "".join(
-        format_mention(ctx.clone.name)
-        if seg.label is not None and seg.label.replace('"', "").casefold() == old
-        else seg.text
-        for seg in parse_mention_segments(text, ctx.mention_matcher)
-    )
+    return "".join(new for _, new in _remapped_pieces(text, ctx, mentions))
+
+
+def remapped_mention_spans(text: Optional[str], ctx: CloneContext) -> List[tuple]:
+    """Where remap_mention_text rewrote a mention: (start, end) in ``text``
+    and (start, end) in the result, in characters."""
+    spans, at, to = [], 0, 0
+    for old, new in _remapped_pieces(text, ctx):
+        if old != new:
+            spans.append((at, at + len(old), to, to + len(new)))
+        at, to = at + len(old), to + len(new)
+    return spans
 
 
 def remap_entity_ids(text: Optional[str], ctx: CloneContext) -> Optional[str]:

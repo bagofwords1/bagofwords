@@ -776,3 +776,29 @@ def test_only_changes_the_source_announced_are_announced_on_the_clone(test_clien
     waiting = _pending(test_client, w, clone["id"])
     assert len(waiting) == 2
     assert _feed(clone["id"]) == {waiting[w["plain_instr"]["text"]]}
+
+
+def test_a_decision_about_the_mention_itself_stays_decided_on_the_clone(test_client, with_instructions):
+    """A suggestion that turns the @mention of the source into plain text is
+    one hunk on the source ("@" removed) and several on the copy, where the
+    mention reads as the clone's name. Turned down once, all of them are."""
+    w = with_instructions
+    name = w["agent"]["name"]
+    base = f"For @{name} round every number"
+    half = _instr(test_client, w, base, [w["agent"]["id"]])
+    _suggest_edit(test_client, w, half["id"], f"For {name} round each number")
+    review = _review(test_client, w, half["id"])
+    [suggestion] = review["suggestions"]
+    unmention = next(h for h in suggestion["hunks"] if (h["before"], h["after"]) != ("every", "each"))
+    r = test_client.post(f"/api/instructions/{half['id']}/hunks/reject", json={
+        "build_id": suggestion["build_id"], "hunk_key": unmention["key"],
+        "against_main_build_id": review["main_build_id"], "against_main_version_id": review["main_version_id"],
+    }, headers=_h(w["admin"]["token"], w["org_id"]))
+    assert r.status_code == 200, r.text
+    assert [(x["before"], x["after"]) for x in _review(test_client, w, half["id"])["suggestions"][0]["hunks"]] == [
+        ("every", "each")]
+
+    clone = _clone(test_client, w, {"instructions": "copy", "name": f"Finance team {uuid.uuid4().hex[:6]}"}).json()["data_source"]
+    [copy_id] = _pending(test_client, w, clone["id"]).values()
+    [on_clone] = _review(test_client, w, copy_id)["suggestions"]
+    assert [(h["before"], h["after"]) for h in on_clone["hunks"]] == [("every", "each")]
