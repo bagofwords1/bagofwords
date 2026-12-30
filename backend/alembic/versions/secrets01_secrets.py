@@ -5,7 +5,7 @@ shared in the organization; `secret_uses` records each time a run used one
 (who, which tool, where; never the value). Nothing existing changes.
 
 Revision ID: secrets01
-Revises: stepfiles01
+Revises: filereplace01
 Create Date: 2026-12-30
 """
 from collections.abc import Sequence
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "secrets01"
-down_revision: str | None = "stepfiles01"
+down_revision: str | None = "filereplace01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
