@@ -121,6 +121,7 @@ class AgentPick:
     is_enabled: bool
     admin_policy: str
     effective: str
+    tied: bool = False  # another agent's rule was just as good; order decided
 
 
 def pick_via_agent(tool, agent_ids: Iterable[str], overlays_by_agent: Dict[str, object],
@@ -145,11 +146,13 @@ def pick_via_agent(tool, agent_ids: Iterable[str], overlays_by_agent: Dict[str, 
         effective = clamp_to_effect(tool, effective_fn(admin, user_policy))
         if best is None or strictness(effective) < strictness(best.effective):
             best = AgentPick(agent_id, True, admin, effective)
+        elif strictness(effective) == strictness(best.effective):
+            best.tied = True
     if best is not None:
         return best
     enabled, admin = agent_admin_setting(tool, overlays_by_agent.get(ids[0]) if ids else None)
     return AgentPick(ids[0] if ids else None, False, admin,
-                     clamp_to_effect(tool, effective_fn(admin, user_policy)))
+                     clamp_to_effect(tool, effective_fn(admin, user_policy)), tied=len(ids) > 1)
 
 
 @dataclass
@@ -161,6 +164,7 @@ class ToolPolicyResolution:
     user_policy: Optional[str] # raw user preference (normalized), if any
     is_enabled: bool
     via_agent_id: Optional[str] = None  # the agent whose rule applied
+    via_tied: bool = False     # another agent's rule was just as good
 
 
 class ToolPolicyService:
@@ -269,6 +273,7 @@ class ToolPolicyService:
             user_policy=user_policy,
             is_enabled=pick.is_enabled,
             via_agent_id=pick.agent_id,
+            via_tied=pick.tied,
         )
 
     # Machine turns posted in the report: their approval card shows there and
