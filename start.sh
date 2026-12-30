@@ -199,8 +199,12 @@ done
 # which returns whatever memory the old one had accumulated. Off by default:
 # the worker finishes the requests it is serving first, but background work
 # running inside it (an agent run still streaming, a scheduled job) is cut off.
+# Needs at least two workers: a single worker has no supervisor, so uvicorn
+# itself would exit at the limit and the app would be down until restarted.
 EXTRA_ARGS=()
-if [[ "${UVICORN_MAX_REQUESTS:-}" =~ ^[1-9][0-9]*$ ]]; then
+if [ -n "${UVICORN_MAX_REQUESTS:-}" ] && ! [[ "$WORKERS" =~ ^[0-9]+$ && "$WORKERS" -ge 2 ]]; then
+    echo "⚠️  Ignoring UVICORN_MAX_REQUESTS: it needs at least 2 workers (UVICORN_WORKERS=$WORKERS)"
+elif [[ "${UVICORN_MAX_REQUESTS:-}" =~ ^[1-9][0-9]*$ ]]; then
     EXTRA_ARGS+=(--limit-max-requests "$UVICORN_MAX_REQUESTS")
     echo "♻️  Workers are replaced after $UVICORN_MAX_REQUESTS requests (UVICORN_MAX_REQUESTS)"
 elif [ -n "${UVICORN_MAX_REQUESTS:-}" ]; then

@@ -2,14 +2,15 @@
 
 A worker that keeps growing is otherwise invisible until Linux kills it. Every
 worker logs one ``worker_memory`` line per interval (resident memory, live
-Python objects, threads, the sizes of the process caches), and a warning when
-resident memory grew sharply since the last line, naming the requests and
-scheduled jobs that ran in between.
+Python objects, threads, the sizes of the process caches), and a
+``worker_memory_growth`` warning each time resident memory has grown by a set
+amount since its lowest reading after the previous warning, however slowly,
+naming the requests and scheduled jobs that ran in that time.
 
 Settings (environment, read at start):
 
 - ``BOW_MEMORY_LOG_INTERVAL_S``  seconds between lines; 300 by default, 0 turns it off.
-- ``BOW_MEMORY_GROWTH_WARN_MB``  growth between two lines that warns; 500 by default.
+- ``BOW_MEMORY_GROWTH_WARN_MB``  growth that warns; 500 by default.
 - ``BOW_MEMORY_DEBUG=1``         also log the allocation sites holding the most
   memory (tracemalloc). Slows the worker; for a diagnosis, not for everyday use.
 """
@@ -21,6 +22,7 @@ import os
 import re
 import sys
 import threading
+import time
 import tracemalloc
 from collections import Counter
 from typing import Any, Dict, List, Optional
@@ -48,6 +50,16 @@ def _env_float(name: str, default: float) -> float:
 
 def normalize(name: str) -> str:
     return _ID_TOKEN.sub(":id", name)
+
+
+def route_key(method: str, path: str) -> str:
+    """API routes by name; everything else (the SPA's hashed asset files,
+    health probes) by its first segment, so those cannot use up the names a
+    window keeps and crowd an API route out of the warning."""
+    if path.startswith("/api/"):
+        return f"{method} {normalize(path)}"
+    first = path.split("/", 2)[1] if path.count("/") > 1 else ""
+    return f"{method} /{first}/*" if first else f"{method} {normalize(path)}"
 
 
 def rss_mb() -> Optional[float]:
@@ -87,12 +99,15 @@ class _Activity:
             if self._running[key] <= 0:
                 del self._running[key]
 
-    def drain(self) -> Dict[str, List[str]]:
+    def drain(self) -> Counter:
+        """What started since the last call."""
         with self._lock:
-            started = [f"{k} x{n}" for k, n in self._started.most_common(_TOP_ACTIVITY)]
-            running = [f"{k} x{n}" for k, n in self._running.most_common(_TOP_ACTIVITY)]
-            self._started.clear()
-        return {"started": started, "running": running}
+            started, self._started = self._started, Counter()
+        return started
+
+    def running(self) -> Counter:
+        with self._lock:
+            return Counter(self._running)
 
 
 activity = _Activity()
@@ -108,7 +123,7 @@ class MemoryActivityMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        key = f"{scope.get('method', '')} {normalize(scope.get('path', ''))}"
+        key = route_key(scope.get("method", ""), scope.get("path", ""))
         activity.begin(key)
         try:
             await self.app(scope, receive, send)
@@ -151,24 +166,48 @@ def _top_allocations() -> List[str]:
     return [f"{s.traceback[0].filename}:{s.traceback[0].lineno} {s.size / 1e6:.1f}MB/{s.count}" for s in stats]
 
 
-def check(previous_rss: Optional[float], warn_mb: float, debug: bool) -> Optional[float]:
-    """Log one sample; warn when memory grew by ``warn_mb`` since
-    ``previous_rss``. Returns the resident memory just read."""
-    current = sample()
-    seen = activity.drain()
-    rss = current["rss_mb"]
-    fields = " ".join(f"{k}={v:.0f}" if isinstance(v, float) else f"{k}={v}" for k, v in current.items())
-    logger.info("worker_memory %s", fields)
-    if rss is not None and previous_rss is not None and rss - previous_rss >= warn_mb:
-        logger.warning(
-            "worker_memory_growth pid=%s grew %.0f MB (%.0f -> %.0f MB) since the last sample; "
-            "started in that time: %s; still running: %s",
-            current["pid"], rss - previous_rss, previous_rss, rss,
-            ", ".join(seen["started"]) or "nothing", ", ".join(seen["running"]) or "nothing",
-        )
-    if debug:
-        logger.info("worker_memory_top pid=%s %s", current["pid"], " | ".join(_top_allocations()))
-    return rss
+def _top(counter: Counter) -> str:
+    return ", ".join(f"{k} x{n}" for k, n in counter.most_common(_TOP_ACTIVITY)) or "nothing"
+
+
+class GrowthTracker:
+    """Warns each time memory is ``warn_mb`` above its lowest reading since the
+    last warning. Measuring from that low point rather than from the previous
+    sample is what catches a worker that grows a little every interval."""
+
+    def __init__(self, warn_mb: float, debug: bool = False, clock=time.monotonic) -> None:
+        self.warn_mb = warn_mb
+        self.debug = debug
+        self._clock = clock
+        self._baseline: Optional[float] = None
+        self._baseline_at = clock()
+        self._started: Counter = Counter()  # since the last warning
+
+    def check(self) -> Optional[float]:
+        """Log one sample, and the warning when due. Returns resident memory."""
+        current = sample()
+        for key, n in activity.drain().items():
+            if key in self._started or len(self._started) < _MAX_ACTIVITY_KEYS:
+                self._started[key] += n
+        rss = current["rss_mb"]
+        fields = " ".join(f"{k}={v:.0f}" if isinstance(v, float) else f"{k}={v}" for k, v in current.items())
+        logger.info("worker_memory %s", fields)
+        if rss is not None:
+            if self._baseline is None or rss < self._baseline:
+                self._baseline, self._baseline_at = rss, self._clock()
+            elif rss - self._baseline >= self.warn_mb:
+                logger.warning(
+                    "worker_memory_growth pid=%s grew %.0f MB (%.0f -> %.0f MB) in %.0f min; "
+                    "started since the last warning: %s; still running: %s",
+                    current["pid"], rss - self._baseline, self._baseline, rss,
+                    (self._clock() - self._baseline_at) / 60.0,
+                    _top(self._started), _top(activity.running()),
+                )
+                self._baseline, self._baseline_at = rss, self._clock()
+                self._started.clear()
+        if self.debug:
+            logger.info("worker_memory_top pid=%s %s", current["pid"], " | ".join(_top_allocations()))
+        return rss
 
 
 async def run(stop_event: Optional[asyncio.Event] = None) -> None:
@@ -179,11 +218,11 @@ async def run(stop_event: Optional[asyncio.Event] = None) -> None:
     debug = os.environ.get("BOW_MEMORY_DEBUG", "").strip().lower() in ("1", "true", "yes")
     if debug and not tracemalloc.is_tracing():
         tracemalloc.start()
-    previous: Optional[float] = None
+    tracker = GrowthTracker(warn_mb, debug)
     while stop_event is None or not stop_event.is_set():
         try:
             # The snapshot walks every traced block; keep it off the event loop.
-            previous = await asyncio.to_thread(check, previous, warn_mb, debug)
+            await asyncio.to_thread(tracker.check)
         except Exception:
             logger.exception("worker_memory sample failed")
         try:

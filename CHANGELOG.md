@@ -1,9 +1,9 @@
 # Release Notes
 
 ## Version 0.0.669 (December 30, 2026)
-- Fixed app memory growing with every new question and every new combination of agents asked (#2384)
-- Added worker memory to the backend log, with a warning naming what ran when a worker grows sharply (#2384) — `BOW_MEMORY_LOG_INTERVAL_S` (default 300, 0 = off)
-- Added optional replacement of a worker after a number of requests (#2384) — `UVICORN_MAX_REQUESTS` (off by default)
+- Fixed one source of app memory growing with every new question and every new combination of agents asked (#2384)
+- Added worker memory to the backend log, with a warning naming what ran each time a worker grows by 500 MB (#2384) — `BOW_MEMORY_LOG_INTERVAL_S` (default 300, 0 = off)
+- Added optional replacement of a worker after a number of requests (#2384) — `UVICORN_MAX_REQUESTS` (off by default, needs 2 or more workers)
 
 ## Version 0.0.668 (December 28, 2026)
 - Added thumbs up / down on answers in an app's own chat, embedded apps included (#2358)

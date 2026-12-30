@@ -78,10 +78,10 @@ services:
       # at rest and more under large queries, so fewer workers is the first
       # thing to try on a small host. Every worker logs a "worker_memory" line
       # every BOW_MEMORY_LOG_INTERVAL_S seconds (300; 0 = off) and a
-      # "worker_memory_growth" warning naming what ran when it grows by
-      # BOW_MEMORY_GROWTH_WARN_MB (500) between two lines. UVICORN_MAX_REQUESTS
+      # "worker_memory_growth" warning naming what ran each time it has grown
+      # by BOW_MEMORY_GROWTH_WARN_MB (500), however slowly. UVICORN_MAX_REQUESTS
       # replaces a worker after that many requests (off by default: it cuts
-      # off agent runs and jobs still going in that worker).
+      # off agent runs and jobs still going in that worker; needs 2+ workers).
       # - BOW_MEMORY_LOG_INTERVAL_S=${BOW_MEMORY_LOG_INTERVAL_S:-300}
       # - BOW_MEMORY_GROWTH_WARN_MB=${BOW_MEMORY_GROWTH_WARN_MB:-500}
       # - UVICORN_MAX_REQUESTS=${UVICORN_MAX_REQUESTS:-}
