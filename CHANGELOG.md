@@ -1,5 +1,11 @@
 # Release Notes
 
+## Version 0.0.670 (December 30, 2026)
+- Added watches: a query checked daily or every few minutes, with an alert or a prompt run when its result matches a rule (#2387) — Automations → Watches, "Create watch" on any result, or ask in chat
+- Added sharing a watch with people, groups or everyone (#2387) — each person's checks use their own access, and each chooses whether the prompt runs by itself
+- Added limits for watches in AI Settings (#2387) — on by default, at most every 5 minutes, and every hour when shared
+- Added "Save Query" to citation previews (#2387)
+
 ## Version 0.0.669 (December 30, 2026)
 - Added SAP Business One as a read-only data source, with a shared account or each member's own sign-in (#2375)
 - Added secrets: passwords and API keys the agent can use in the browser, web requests, connector tools and code without seeing the value (#2386) — Profile → Secrets for your own
