@@ -8801,7 +8801,11 @@
     "ofTotalPages": "{n} von {total} Seiten",
     "showingRows": "{n} von {total} Zeilen angezeigt",
     "openInPanel": "In der Seitenleiste öffnen",
-    "closeFilePanel": "Datei schließen"
+    "closeFilePanel": "Datei schließen",
+    "zoom": "Zoom",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "zoomReset": "An Breite anpassen"
   },
   "skillCatalog": {
     "subtitle": "Kuratierte Leitfäden, die der Agent bei Bedarf lädt. Aktivieren Sie die, die Ihr Team braucht.",

@@ -10563,7 +10563,11 @@
     "ofTotalPages": "{n} מתוך {total} עמודים",
     "showingRows": "מוצגות {n} מתוך {total} שורות",
     "openInPanel": "פתיחה בפאנל הצדדי",
-    "closeFilePanel": "סגירת הקובץ"
+    "closeFilePanel": "סגירת הקובץ",
+    "zoom": "גודל תצוגה",
+    "zoomIn": "הגדלה",
+    "zoomOut": "הקטנה",
+    "zoomReset": "התאמה לרוחב"
   },
   "entityForm": {
     "title": "כותרת",

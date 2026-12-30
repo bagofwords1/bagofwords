@@ -8801,7 +8801,11 @@
     "ofTotalPages": "{n} من {total} صفحة",
     "showingRows": "عرض {n} من {total} صف",
     "openInPanel": "فتح في اللوحة الجانبية",
-    "closeFilePanel": "إغلاق الملف"
+    "closeFilePanel": "إغلاق الملف",
+    "zoom": "التكبير والتصغير",
+    "zoomIn": "تكبير",
+    "zoomOut": "تصغير",
+    "zoomReset": "ملاءمة العرض"
   },
   "skillCatalog": {
     "subtitle": "أدلة منسّقة يحمّلها الوكيل عند الحاجة. فعّل ما يحتاجه فريقك.",
