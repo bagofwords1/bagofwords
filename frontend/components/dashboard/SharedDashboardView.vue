@@ -1231,6 +1231,16 @@ async function loadReport() {
                 return;
             }
             if (status === 403) {
+                // An editor may be refused the published version alone
+                // (someone else's run of an agent's history): their draft
+                // opens. Asked first, so anyone else stays on this page.
+                if (props.source === 'dashboard' && !fromDraft && !embedded && currentUser.value) {
+                    const { data: draft } = await useMyFetch(`/api/d/${encodeURIComponent(props.id)}/draft`);
+                    if (draft.value) {
+                        navigateTo(keepBack(`/d/${props.id}/draft`, route.query[BACK_PARAM]), { replace: true });
+                        return;
+                    }
+                }
                 accessError.value = 'denied';
                 await loadBlockedState();
                 return;
