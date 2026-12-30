@@ -413,7 +413,8 @@ def test_personal_time_survives_the_owners_edits(world):
     mine = world.call("post", f"/watches/shared/{shared}/turn-on", world.member, json={"personal_time": "06:30"}).json()
     assert mine["cron_schedule"] == "30 6 * * 1-5"
     world.call("patch", f"/watches/{watch['id']}", json={"cron_schedule": "0 9 * * *"})
-    assert world.call("get", f"/watches/{mine['id']}", world.member).json()["cron_schedule"] == "30 6 * * *"
+    copy = world.call("get", f"/watches/{mine['id']}", world.member).json()
+    assert (copy["cron_schedule"], copy["shared"]["cron_schedule"]) == ("30 6 * * *", "0 9 * * *")
     assert world.call("get", f"/watches/{watch['id']}").json()["cron_schedule"] == "0 9 * * *"
 
 
@@ -439,6 +440,21 @@ def test_losing_access_to_the_data_stops_the_answers(world):
     assert world.call("delete", f"/data_sources/{world.ds_id}/members/{world.member_id}").status_code == 204
     after = world.check(mine["id"], world.member)
     assert (after["status"], after["error_code"], after["last_value"]) == ("error", "access_lost", None)
+
+
+def test_sharing_tells_only_people_who_can_open_the_data(world):
+    def told():
+        rows = world.call("get", "/notifications", world.member).json()["items"]
+        return [n["title"] for n in rows if n["type"] == "share_watch"]
+
+    first, second = world.create(), world.create(title="Second")
+    world.share(first["id"], user_ids=[world.member_id])
+    assert len(told()) == 1
+    world.call("delete", f"/data_sources/{world.ds_id}/members/{world.member_id}")
+    world.share(second["id"], user_ids=[world.member_id])
+    assert len(told()) == 1
+    invites = world.call("get", "/watches", world.member).json()["invites"]
+    assert {i["title"]: i["has_access"] for i in invites}["Second"] is False
 
 
 def test_a_transfer_needs_acceptance_and_leaves_the_old_values_behind(world):
@@ -545,3 +561,34 @@ def test_the_agent_changes_only_its_users_own_watches(world):
     assert (out["interval_minutes"], out["rule"]["conditions"][0]["value"]) == (120, 100)
     assert _use_tool(EditWatchTool, world, world.admin_id, watch_id=watch["id"], action="delete")["success"]
     assert world.call("get", f"/watches/{watch['id']}").status_code == 404
+
+
+def test_the_agent_sees_its_users_watches_as_they_are_now(world):
+    """Started or paused outside the chat, or made in another one."""
+    def section(user_id):
+        async def go():
+            from sqlalchemy import select
+
+            from app.ai.context.context_hub import ContextHub
+            from app.dependencies import async_session_maker
+            from app.models.report import Report
+            from app.models.user import User
+            async with async_session_maker() as db:
+                hub = ContextHub.__new__(ContextHub)
+                hub.db = db
+                hub.report = (await db.execute(select(Report).limit(1))).scalars().first()
+                hub.user = await db.get(User, user_id)
+                out = await hub._build_watches_section()
+                return {w.title: w for w in out.items} if out else {}
+        return _run(go())
+
+    first, second = world.create(), world.create(title="Second")
+    world.call("patch", f"/watches/{second['id']}", json={"is_active": False})
+    owner = world.call("get", f"/watches/{first['id']}").json()["user_id"]
+    seen = section(owner)
+    assert seen[first["title"]].status.startswith("running") and seen["Second"].status == "paused"
+    assert section(world.member_id) == {}
+
+    shared = world.share(first["id"], user_ids=[world.member_id])["shared"]["id"]
+    world.call("post", f"/watches/shared/{shared}/turn-on", world.member, json={})
+    assert section(world.member_id)[first["title"]].shared_by

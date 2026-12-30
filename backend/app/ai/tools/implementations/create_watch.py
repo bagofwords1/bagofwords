@@ -66,8 +66,8 @@ class CreateWatchTool(Tool):
                 "create_scheduled_task. A watch costs no model run per check, so prefer it for conditions.\n\n"
                 "It watches an existing result: pass the query_id or viz_id of a create_data result as result_id. If no "
                 "result has the number yet, call create_data first. The query must stay current by itself: use "
-                "relative dates (today, last 7 days), never fixed ones; if this tool reports fixed dates, re-create "
-                "the data with relative dates and call it again.\n\n"
+                "relative dates (today, last 7 days), not fixed ones, unless the user asked for a fixed date (then set "
+                "keep_fixed_dates).\n\n"
                 "The rule is column + condition + value, on exact column names. The tool only proposes: the user sees "
                 "a card and presses Start watching. Never say that the watch is running."
             ),
@@ -134,8 +134,9 @@ class CreateWatchTool(Tool):
                 return
             if seen["fixed_dates"] and not data.keep_fixed_dates:
                 yield refused("Not created: the query uses fixed dates (" + ", ".join(seen["fixed_dates"]) + "), so its "
-                              "result would never change. Re-create the data with dates relative to today, then call "
-                              "create_watch again with the new result.", fixed_dates=seen["fixed_dates"])
+                              "result may stop following today. If the user asked for exactly these dates, call "
+                              "create_watch again with keep_fixed_dates=true. Otherwise re-create the data with dates "
+                              "relative to today and call create_watch with the new result.", fixed_dates=seen["fixed_dates"])
                 return
             agents = [str(d.id) for d in (getattr(report, "data_sources", None) or [])]
             w = await watch_service.create(db, WatchCreate(

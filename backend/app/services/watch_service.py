@@ -221,6 +221,7 @@ class WatchService:
         sees_code = await _may_view_code(db, user, organization)
         ds_names = await self._agent_names(db, organization, rows)
         out = []
+        own_reports = await self._own_reports(db, user, organization, {w.source_report_id for w in rows if w.source_report_id})
         for w in rows:
             mine = str(w.user_id) == str(user.id)
             t = templates.get(str(w.template_id)) if w.template_id else None
@@ -238,7 +239,9 @@ class WatchService:
                 "error_code": w.error_code,
                 "user_id": str(w.user_id), "user_name": names.get(str(w.user_id)), "mine": mine,
                 "data_sources": [{"id": i, "name": ds_names.get(i)} for i in (w.data_source_ids or [])],
-                "source": {"step_id": w.source_step_id, "report_id": w.source_report_id, "entity_id": w.source_entity_id},
+                "source": {"step_id": w.source_step_id, "entity_id": w.source_entity_id,
+                           # The conversation is its owner's: nobody else can open it.
+                           "report_id": w.source_report_id if w.source_report_id in own_reports else None},
                 "created_at": w.created_at,
                 "shared": None,
             }
@@ -262,12 +265,21 @@ class WatchService:
                     "updated": bool(mine and not owns_shared and t.revised_at
                                     and (w.template_seen_at is None or t.revised_at > w.template_seen_at)),
                     "updated_fields": t.revised_fields or [],
+                    "cron_schedule": t.cron_schedule,  # the owner's time, next to a personal one
                 }
                 if owns_shared and mine:
                     d["shared"]["user_ids"] = [str(s.user_id) for s in t.shares if s.user_id]
                     d["shared"]["group_ids"] = [str(s.group_id) for s in t.shares if s.group_id]
             out.append(d)
         return out
+
+    async def _own_reports(self, db, user, organization, ids) -> set:
+        from app.models.report import Report
+        if not ids:
+            return set()
+        return {str(i) for i in (await db.execute(select(Report.id).where(
+            Report.id.in_(ids), Report.organization_id == str(organization.id), Report.user_id == str(user.id),
+            Report.deleted_at.is_(None)))).scalars()}
 
     async def _agent_names(self, db, organization, rows) -> Dict[str, str]:
         from app.models.data_source import DataSource

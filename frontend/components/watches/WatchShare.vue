@@ -41,8 +41,8 @@ watch(open, async (v) => {
   groupIds.value = [...(s?.group_ids || [])]
   const [m, g] = await Promise.all([
     request<any[]>('/organization/members').catch(() => []), request<any[]>('/organization/groups').catch(() => [])])
-  members.value = (m || []).filter((x) => x.user && String(x.user.id) !== String(props.watch.user_id))
-    .map((x) => ({ id: String(x.user.id), label: x.user.name ? `${x.user.name} (${x.user.email})` : x.user.email }))
+  members.value = (m || []).filter((x) => String(x.id) !== String(props.watch.user_id))
+    .map((x) => ({ id: String(x.id), label: x.name ? `${x.name} (${x.email})` : x.email }))
   groups.value = (g || []).map((x) => ({ id: String(x.id), label: x.name || '' }))
 }, { immediate: true })
 

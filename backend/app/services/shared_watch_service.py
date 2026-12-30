@@ -122,8 +122,20 @@ class SharedWatchService:
         await db.commit()
         await db.refresh(w)
         from app.services.watch_alerts import notify_shared
-        await notify_shared(db, t, user, [u for u in reached - already if u != str(user.id)])
+        # Someone who cannot open its data cannot turn it on: they are not told
+        # to. The Watches tab lists it for them, with the reason.
+        new = reached - already - {str(user.id)}
+        people = (await db.execute(select(User).where(User.id.in_(new)))).scalars().all() if new else []
+        await notify_shared(db, t, user, [
+            str(p.id) for p in people if await self._has_data(db, t, p, organization)])
         return w
+
+    async def _has_data(self, db, t: SharedWatch, user: User, organization: Organization) -> bool:
+        try:
+            await watch_query.usable_sources(db, organization, user, t.data_source_ids)
+            return True
+        except AppError:
+            return False
 
     async def _reached(self, db, t: SharedWatch) -> set:
         return await shares.reached_user_ids(db, SHARE_TYPE, str(t.id), str(t.organization_id), t.visibility)
@@ -174,16 +186,11 @@ class SharedWatchService:
         names = await _names(db, {t.created_by for t in rows})
         out = []
         for t in rows:
-            try:
-                await watch_query.usable_sources(db, organization, user, t.data_source_ids)
-                has_access = True
-            except AppError:
-                has_access = False
             out.append({
                 "id": str(t.id), "title": t.title, "rule": t.rule, "trip_after": t.trip_after,
                 "cron_schedule": t.cron_schedule, "interval_minutes": t.interval_minutes,
                 "action": t.action, "prompt": {"content": (t.prompt or {}).get("content")} if t.prompt else None,
-                "owner_name": names.get(str(t.created_by)), "has_access": has_access, "created_at": t.created_at,
+                "owner_name": names.get(str(t.created_by)), "has_access": await self._has_data(db, t, user, organization), "created_at": t.created_at,
             })
         return out
 

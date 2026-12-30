@@ -1050,6 +1050,33 @@
         "body_deleted": "Die Verbindung \"{connection}\" wurde gelöscht. Die nächste Aktualisierung des Dashboards schlägt fehl.",
         "title_several": "\"{dashboard}\" verwendet entfernte Verbindungen",
         "body_several": "Die Verbindungen {connections}, die dieses Dashboard verwendet, wurden entfernt. Seine nächste Aktualisierung schlägt fehl; die Details nennen jede einzelne."
+      },
+      "watch_tripped": {
+        "title": "{name} hat ausgelöst",
+        "body": "{value}. Überwacht wird: {rule}."
+      },
+      "watch_reminder": {
+        "title": "{name} ist weiterhin ausgelöst",
+        "body": "{value}. Überwacht wird: {rule}."
+      },
+      "watch_normal": {
+        "title": "{name} ist wieder normal",
+        "body": "{value}."
+      },
+      "watch_problem": {
+        "title": "{name} kann nicht geprüft werden",
+        "body": "Die letzten 3 Prüfungen ergaben keine Antwort. Es wird weiter versucht, und Sie werden benachrichtigt, sobald es wieder funktioniert."
+      },
+      "watch_no_data": {
+        "title": "{name} hat keine Daten",
+        "body": "Die letzten 3 Prüfungen fanden nichts zum Vergleichen. Es wird weiter versucht."
+      },
+      "watch_run_done": {
+        "title": "{name}: Der Prompt ist fertig"
+      },
+      "share_watch": {
+        "title": "{actor} hat eine Überwachung mit Ihnen geteilt",
+        "body": "Aktivieren Sie „{name}“, um benachrichtigt zu werden, wenn sie auslöst."
       }
     },
     "checkin": {
@@ -1201,7 +1228,8 @@
         "stepNone": "#. Wenn keine Verbindung sie hat, sag es mir: rate keinen Ersatz."
       }
     },
-    "filterBroadcasts": "Rundsendungen"
+    "filterBroadcasts": "Rundsendungen",
+    "filterWatches": "Überwachungen"
   },
   "reviewFeed": {
     "title": "Review",
@@ -1596,7 +1624,8 @@
       "createdViaExcel": "Erstellt via Excel",
       "runningOnSchedule": "Läuft nach Zeitplan",
       "createdBySchedule": "Von einer geplanten Aufgabe erstellt",
-      "createdByTrigger": "Von einem Trigger erstellt"
+      "createdByTrigger": "Von einem Trigger erstellt",
+      "createdByWatch": "Von einer Überwachung gestartet"
     },
     "pagination": {
       "showing": "Zeige {from} bis {to} von {total} Berichten",
@@ -4443,6 +4472,10 @@
         "broadcasts": {
           "title": "Rundsendungen",
           "description": "Eine Nachricht an viele Personen senden, jeweils mit den eigenen Zahlen"
+        },
+        "watches": {
+          "title": "Überwachungen",
+          "description": "Abfragen, die nach Zeitplan geprüft werden und Personen benachrichtigen, wenn eine Regel erfüllt ist"
         }
       },
       "llmAccessWarning": "Das Ändern dieser Einstellung wirkt sich auf den Datenschutz aus. Eine Bestätigung ist erforderlich.",
@@ -4824,6 +4857,30 @@
         "enforce_private_connectors": {
           "name": "Persönliche Konnektoren im Monitoring privat halten",
           "description": "Persönliche Konnektoren (ein Postfach, Chat, Laufwerk oder eine App, bei denen sich jede Person selbst anmeldet) sind zunächst privat: Das Monitoring zeigt anderen, dass eine Unterhaltung stattgefunden hat, nicht was gesagt wurde. Aktivieren Sie dies, um das für alle persönlichen Konnektoren zu erzwingen und die Einstellung an jeder Verbindung zu sperren. Unterhaltungen, die bereits einen verwendet haben, werden ebenfalls privat."
+        },
+        "enable_watches": {
+          "name": "Überwachungen",
+          "description": "Personen können eine Abfrage nach Zeitplan überwachen und benachrichtigt werden oder einen Prompt ausführen lassen, wenn das Ergebnis eine Regel erfüllt. Jede Prüfung läuft im Namen der Person und nutzt kein Modell."
+        },
+        "watch_min_interval_minutes": {
+          "name": "Kürzestes Intervall (Minuten)",
+          "description": "Wie oft eine Überwachung höchstens prüfen darf."
+        },
+        "watch_max_active_per_user": {
+          "name": "Aktive Überwachungen pro Person",
+          "description": "Wie viele Überwachungen eine Person höchstens gleichzeitig aktiv haben kann."
+        },
+        "watch_shared_min_interval_minutes": {
+          "name": "Kürzestes Intervall bei geteilten Überwachungen (Minuten)",
+          "description": "Wie oft eine geteilte Überwachung höchstens prüfen darf. Für jede Person, die sie aktiviert, läuft eine eigene Prüfung."
+        },
+        "watch_max_people_per_shared": {
+          "name": "Personen pro geteilter Überwachung",
+          "description": "Wie viele Personen eine geteilte Überwachung höchstens aktivieren können."
+        },
+        "watch_history_days": {
+          "name": "Verlauf von Überwachungen aufbewahren (Tage)",
+          "description": "Jede Prüfung wird nach so vielen Tagen gelöscht."
         }
       },
       "retention": {
@@ -6707,7 +6764,24 @@
     "harness.decision_target_invalid": "Wählen Sie {what} aus dieser Organisation",
     "organization.notify_domain_invalid": "„{domain}“ ist keine gültige Domain.",
     "organization.notify_domains_required": "Fügen Sie mindestens eine Domain hinzu, bevor Sie dies aktivieren.",
-    "api_key.lifetime_too_long": "Diese Organisation erlaubt API-Schlüssel für bis zu {days} Tage."
+    "api_key.lifetime_too_long": "Diese Organisation erlaubt API-Schlüssel für bis zu {days} Tage.",
+    "watch.not_found": "Diese Überwachung existiert nicht mehr.",
+    "watch.disabled": "Überwachungen sind für diese Organisation deaktiviert.",
+    "watch.limit": "Sie können {count} aktive Überwachungen haben. Pausieren Sie zuerst eine.",
+    "watch.interval_min": "Das kürzeste Intervall beträgt {minutes} Minuten.",
+    "watch.schedule_invalid": "Wählen Sie eine tägliche Uhrzeit oder ein Intervall.",
+    "watch.prompt_missing": "Geben Sie den Prompt ein, der ausgeführt werden soll.",
+    "watch.agents_invalid": "Einen dieser Agenten können Sie nicht verwenden.",
+    "watch.query_withheld": "Sie können dieses Ergebnis nicht überwachen.",
+    "watch.query_files": "Eine Abfrage, die hochgeladene Dateien liest, kann nicht überwacht werden, da sich die Dateien nicht ändern.",
+    "watch.query_steps": "Eine Abfrage, die auf einem anderen Ergebnis aufbaut, kann nicht überwacht werden. Bitten Sie im Chat um eine einzelne Abfrage, die dieses Ergebnis liefert.",
+    "watch.no_access": "Sie haben keinen Zugriff auf die Daten, die diese Überwachung prüft.",
+    "watch.shared_edit": "Nur die Person, die diese Überwachung geteilt hat, kann sie ändern.",
+    "watch.shared_full": "{count} Personen nutzen diese Überwachung bereits. Mehr sind nicht erlaubt.",
+    "watch.admin_shares": "Nur ein Administrator kann eine Überwachung teilen.",
+    "watch.not_tripped": "Diese Überwachung hat nicht ausgelöst, daher gibt es nichts auszuführen.",
+    "watch.prompt_started": "Der Prompt wurde für diese Auslösung bereits ausgeführt.",
+    "watch.busy": "Die Überwachung wird gerade geprüft. Versuchen Sie es gleich noch einmal."
   },
   "email": {
     "dashboardShare": {
@@ -8351,7 +8425,8 @@
     "scheduledTab": "Geplant",
     "triggersTab": "Trigger",
     "scheduledDescription": "Wiederkehrende Aufgaben, die nach einem Zeitplan laufen.",
-    "broadcastsTab": "Rundsendungen"
+    "broadcastsTab": "Rundsendungen",
+    "watchesTab": "Überwachungen"
   },
   "sharedTasks": {
     "enrolledCount": "{n} aktiviert",
@@ -11250,5 +11325,213 @@
         "description": "Für Apps, die Sie außerhalb Ihres Teams teilen. Lehnt Fragen zur Funktionsweise des Assistenten ab."
       }
     }
+  },
+  "watches": {
+    "description": "Sie werden benachrichtigt, wenn Ihre Daten eine Regel erfüllen.",
+    "new": "Neue Überwachung",
+    "edit": "Überwachung bearbeiten",
+    "create": "Überwachung erstellen",
+    "watching": "Wird überwacht",
+    "empty": "Noch keine Überwachungen",
+    "emptyDescription": "Eine Überwachung prüft eine Abfrage nach Zeitplan und benachrichtigt Sie, wenn das Ergebnis eine Regel erfüllt.",
+    "search": "Überwachungen suchen …",
+    "noMatch": "Keine passenden Überwachungen.",
+    "loadFailed": "Ihre Überwachungen konnten nicht geladen werden",
+    "saveFailed": "Die Überwachung konnte nicht gespeichert werden",
+    "everyone": "Alle",
+    "mine": "Meine",
+    "everyoneHint": "Überwachungen anderer Personen. Deren Werte bleiben privat.",
+    "offByAdmin": "Überwachungen sind für diese Organisation deaktiviert.",
+    "status": {
+      "waiting": "Noch nicht geprüft",
+      "normal": "Normal",
+      "tripped": "Ausgelöst",
+      "no_data": "Keine Daten",
+      "error": "Prüfung nicht möglich",
+      "paused": "Pausiert",
+      "draft": "Nicht gestartet"
+    },
+    "title": "Titel",
+    "titlePlaceholder": "Tägliche Bestellungen",
+    "pickSource": "Was überwacht wird",
+    "pickSourcePlaceholder": "Gespeicherte Abfrage auswählen",
+    "pickSourceHint": "Sie können auch bei jedem Ergebnis in einer Unterhaltung auf „Überwachung erstellen“ klicken.",
+    "noSaved": "Noch keine gespeicherten Abfragen. Klicken Sie bei einem Ergebnis in einer Unterhaltung auf „Überwachung erstellen“ oder beschreiben Sie die Überwachung im Chat.",
+    "running": "Abfrage wird ausgeführt …",
+    "tellMeWhen": "Benachrichtigen, wenn",
+    "matchAll": "alle",
+    "matchAny": "eine",
+    "sameRow": "dieselbe Zeile {match} dieser Bedingungen erfüllt",
+    "sameTotals": "das Ergebnis {match} dieser Bedingungen erfüllt",
+    "anyRows": "die Abfrage Zeilen liefert",
+    "addCondition": "Bedingung hinzufügen",
+    "removeCondition": "Bedingung entfernen",
+    "column": "Spalte",
+    "condition": "Bedingung",
+    "value": "Wert",
+    "op": {
+      "lt": "ist unter",
+      "gt": "ist über",
+      "eq": "ist",
+      "ne": "ist nicht",
+      "contains": "enthält",
+      "not_contains": "enthält nicht",
+      "older_than": "ist älter als",
+      "before": "ist vor",
+      "after": "ist nach",
+      "is_true": "ist wahr",
+      "is_false": "ist falsch"
+    },
+    "unit": {
+      "hours": "Stunden",
+      "days": "Tage"
+    },
+    "rule": {
+      "has_rows": "beliebige Zeilen",
+      "and": "und",
+      "or": "oder",
+      "lt": "{c} unter {v}",
+      "gt": "{c} über {v}",
+      "eq": "{c} ist {v}",
+      "ne": "{c} ist nicht {v}",
+      "contains": "{c} enthält {v}",
+      "not_contains": "{c} enthält nicht {v}",
+      "older_than_hours": "{c} älter als {v} Stunden",
+      "older_than_days": "{c} älter als {v} Tage",
+      "before": "{c} vor {v}",
+      "after": "{c} nach {v}",
+      "is_true": "{c} ist wahr",
+      "is_false": "{c} ist falsch"
+    },
+    "valueIs": "{column} ist {value}",
+    "emptyValue": "leer",
+    "oneRow": "1 Zeile trifft zu",
+    "manyRows": "{count} Zeilen treffen zu",
+    "latestValue": "Letzter Wert",
+    "wouldTrip": "Die Regel ist bereits erfüllt, daher löst schon die erste Prüfung aus.",
+    "queryFailed": "Die Abfrage ist fehlgeschlagen und kann daher noch nicht überwacht werden.",
+    "noColumns": "Diese Abfrage hat keine Spalten geliefert, die sich überwachen lassen.",
+    "fixedDates": "Diese Abfrage verwendet feste Daten, daher ändert sich ihr Ergebnis möglicherweise nicht mehr.",
+    "fixInChat": "Im Chat beheben",
+    "fixPrompt": "Schreibe die Abfrage hinter „{title}“ so um, dass sie statt fester Daten Daten relativ zu heute verwendet, und richte dann eine Überwachung dafür ein.",
+    "needElse": "Brauchen Sie etwas anderes?",
+    "describeInChat": "Im Chat beschreiben",
+    "describePrompt": "Richte eine Überwachung für „{title}“ ein, die mich benachrichtigt, wenn ",
+    "describeNew": "Richte eine Überwachung ein, die mich benachrichtigt, wenn ",
+    "editPrompt": "Ändere die Überwachung „{title}“: ",
+    "check": "Prüfen",
+    "daily": "Täglich",
+    "interval": "Intervall",
+    "everyDay": "Jeden Tag",
+    "weekdays": "Werktags",
+    "setDays": "Bestimmte Tage",
+    "at": "um",
+    "every": "Alle",
+    "minutes": "Minuten",
+    "hours": "Stunden",
+    "shortest": "Das kürzeste Intervall beträgt {n} Minuten.",
+    "timezone": "Zeitzone: {tz}",
+    "whenItTrips": "Beim Auslösen",
+    "notifyMe": "Mich benachrichtigen",
+    "runPrompt": "Prompt ausführen",
+    "notifyHint": "Sie erhalten den Wert in Ihrem Posteingang und per Slack, Teams oder E-Mail.",
+    "promptHint": "Startet in Ihrem Namen eine neue Sitzung mit den zutreffenden Zeilen. Läuft bei jedem Auslösen einmal.",
+    "prompt": "Prompt",
+    "agents": "Agenten",
+    "promptMissing": "Geben Sie den Prompt ein, der ausgeführt werden soll.",
+    "autoRun": "Prompt automatisch ausführen",
+    "autoRunOnHint": "Er läuft bei jedem Auslösen in Ihrem Namen.",
+    "autoRunOffHint": "Sie erhalten eine Benachrichtigung mit der Schaltfläche „Prompt ausführen“.",
+    "moreOptions": "Weitere Optionen",
+    "rows": "Prüfen",
+    "rowsLatest": "die neueste Zeile",
+    "rowsAny": "eine beliebige Zeile",
+    "rowsSum": "die Summe aller Zeilen",
+    "rowsAvg": "den Durchschnitt aller Zeilen",
+    "tripAfter": "Auslösen nach",
+    "checksInARow": "Prüfungen in Folge",
+    "tellNormal": "Benachrichtigen, wenn wieder alles normal ist",
+    "remindEvery": "Erinnern alle",
+    "whileTripped": "Stunden, solange sie ausgelöst ist",
+    "start": "Überwachung starten",
+    "discard": "Verwerfen",
+    "discarded": "Verworfen. Es wird nichts überwacht.",
+    "started": "{title} wird überwacht",
+    "saved": "Überwachung gespeichert",
+    "restartNote": "Wenn Sie die Regel ändern, beginnt die Überwachung von vorn.",
+    "back": "Überwachungen",
+    "pause": "Pausieren",
+    "resume": "Fortsetzen",
+    "checkNow": "Jetzt prüfen",
+    "delete": "Löschen",
+    "deleteConfirm": "Diese Überwachung und ihren Verlauf löschen?",
+    "deleteSharedConfirm": "Diese geteilte Überwachung löschen? Sie endet für alle, die sie aktiviert haben.",
+    "removeCopyConfirm": "Diese Überwachung für Sie deaktivieren? Ihr Verlauf wird gelöscht.",
+    "deleted": "Überwachung gelöscht",
+    "editInChat": "Im Chat bearbeiten",
+    "lastChecks": "{column}, letzte {n} Prüfungen",
+    "limit": "Grenzwert {value}",
+    "trips": "Auslösungen",
+    "noTrips": "Sie hat noch nicht ausgelöst.",
+    "checks": "Prüfungen",
+    "checked": "Geprüft",
+    "result": "Ergebnis",
+    "setup": "Einrichtung",
+    "query": "Abfrage",
+    "ruleLabel": "Regel",
+    "openSource": "Unterhaltung öffnen",
+    "openRun": "Sitzung öffnen",
+    "runNow": "Prompt ausführen",
+    "runningNow": "Der Prompt läuft",
+    "lastChecked": "Geprüft {time}",
+    "nextCheck": "Nächste Prüfung {time}",
+    "trippedSince": "Ausgelöst {time}",
+    "neverChecked": "Die erste Prüfung steht noch aus.",
+    "problem": {
+      "column_missing": "Die Abfrage liefert eine Spalte nicht mehr, die diese Regel verwendet.",
+      "column_type": "Der Typ einer Spalte, die diese Regel verwendet, hat sich geändert.",
+      "access_lost": "Sie haben keinen Zugriff mehr auf diese Daten.",
+      "query_failed": "Die Abfrage ist fehlgeschlagen.",
+      "other": "Die letzte Prüfung ergab keine Antwort. Es wird weiter versucht.",
+      "share_ended": "Sie wird nicht mehr mit Ihnen geteilt.",
+      "timeout": "Die Abfrage hat zu lange gedauert."
+    },
+    "share": "Teilen",
+    "shared": "Geteilt",
+    "shareTitle": "{title} teilen",
+    "shareWho": "Wer sie aktivieren kann",
+    "sharePrivate": "Nur Sie nutzen diese Überwachung.",
+    "shareNote": "Für andere ist sie zunächst deaktiviert. Jede Person aktiviert sie selbst; geprüft wird mit ihrem eigenen Zugriff, und nur sie wird benachrichtigt.",
+    "sharePromptNote": "Der Prompt läuft nur für Sie automatisch. Alle anderen erhalten eine Benachrichtigung mit der Schaltfläche „Prompt ausführen“ und können die automatische Ausführung für sich einschalten.",
+    "shareStopNote": "Beim Speichern endet das Teilen. Für alle anderen wird die Überwachung deaktiviert und ihr Verlauf gelöscht.",
+    "peopleCount": "{n} aktiviert",
+    "sharedBy": "Geteilt von {name}",
+    "ownerOnly": "Nur {name} kann sie ändern.",
+    "runsAt": "Prüft um",
+    "resetTime": "Zurück auf {time}",
+    "updatedBadge": "Aktualisiert",
+    "turnOn": "Für mich aktivieren",
+    "turnOff": "Für mich deaktivieren",
+    "offForYou": "Für Sie deaktiviert",
+    "inviteLine": "{actor} hat die Überwachung {title} mit Ihnen geteilt",
+    "noAccess": "Sie können sie nicht aktivieren, da Sie keinen Zugriff auf ihre Daten haben.",
+    "duplicate": "Als meine duplizieren",
+    "duplicateHelp": "Sie erhalten eine eigene Überwachung, die Sie ändern können. Sie ist pausiert, bis Sie sie fortsetzen.",
+    "duplicateStop": "Die geteilte deaktivieren, damit Sie nicht doppelt benachrichtigt werden",
+    "duplicated": "Dupliziert. Sie ist pausiert, bis Sie sie fortsetzen.",
+    "copyTitle": "{title} (meine Kopie)",
+    "proposed": "{title}, startbereit",
+    "changedInChat": "{title} aktualisiert",
+    "pausedInChat": "{title} pausiert",
+    "resumedInChat": "{title} fortgesetzt",
+    "deletedInChat": "{title} gelöscht",
+    "settingUp": "Überwachung wird eingerichtet",
+    "gone": "Diese Überwachung existiert nicht mehr.",
+    "open": "In Automatisierungen öffnen",
+    "editAction": "Bearbeiten",
+    "eventTitle": "{title} hat ausgelöst",
+    "by": "von {name}",
+    "everyHour": "Jede Stunde",
+    "rowsMatching": "Passende Zeilen"
   }
 }

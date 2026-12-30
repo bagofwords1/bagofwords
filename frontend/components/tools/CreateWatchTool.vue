@@ -10,7 +10,7 @@
               <span class="font-medium text-ink"><bdi>{{ view.title }}</bdi></span>
               <WatchStatus v-if="watch" :status="watch.is_draft ? 'draft' : watch.status" />
             </div>
-            <div class="mt-0.5 text-chat-3 text-ink-2"><bdi>{{ ruleText(view.rule, t) }}</bdi></div>
+            <div class="mt-0.5 text-chat-3 text-ink-2"><span>{{ ruleText(view.rule, t) }}</span></div>
           </div>
           <div v-if="headline" class="shrink-0 text-end">
             <div class="text-base font-semibold text-ink nums"><bdi>{{ headline }}</bdi></div>
@@ -18,6 +18,7 @@
           </div>
         </div>
         <p v-if="draft && rj.matched" class="mt-1 text-chat-3 text-amber-700 dark:text-amber-300">{{ t('watches.wouldTrip') }}</p>
+        <p v-if="draft && rj.fixed_dates?.length" class="mt-1 text-chat-3 text-amber-700 dark:text-amber-300">{{ t('watches.fixedDates') }}</p>
         <p class="mt-2 text-chat-3 text-ink-muted">
           {{ scheduleText(view) }} · {{ t(view.action === 'prompt' ? 'watches.runPrompt' : 'watches.notifyMe') }}
         </p>

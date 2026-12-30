@@ -15,6 +15,10 @@ export const WATCH_OPERATORS: Record<WatchColumnType, string[]> = {
   bool: ['is_true', 'is_false'],
 }
 
+// Column names and values come from the data: isolated, so a Hebrew sentence
+// around a Latin name keeps its order. Render these texts without <bdi>.
+const isolated = (v: string) => `\u2068${v}\u2069`
+
 export function watchNumber(v: any): string {
   return typeof v === 'number' && Number.isFinite(v) ? v.toLocaleString(undefined, { maximumFractionDigits: 4 }) : String(v)
 }
@@ -33,12 +37,12 @@ export function ruleText(rule: WatchRule | null | undefined, t: T): string {
   if (!rule) return ''
   if (rule.has_rows) return t('watches.rule.has_rows')
   return (rule.conditions || []).map((c) =>
-    t(`watches.rule.${c.op === 'older_than' ? `older_than_${c.unit || 'days'}` : c.op}`, { c: c.column, v: watchNumber(c.value) }),
+    t(`watches.rule.${c.op === 'older_than' ? `older_than_${c.unit || 'days'}` : c.op}`, { c: isolated(c.column), v: isolated(watchNumber(c.value)) }),
   ).join(` ${t(rule.match === 'any' ? 'watches.rule.or' : 'watches.rule.and')} `)
 }
 
 export function valueText(value: WatchValue | null | undefined, t: T): string {
-  const parts = (value?.items || []).map((i) => t('watches.valueIs', { column: i.column, value: watchCell(i.value, t) }))
+  const parts = (value?.items || []).map((i) => t('watches.valueIs', { column: isolated(i.column), value: isolated(watchCell(i.value, t)) }))
   const n = value?.matched_rows || 0
   if (n && (n > 1 || !parts.length)) parts.push(n === 1 ? t('watches.oneRow') : t('watches.manyRows', { count: watchNumber(n) }))
   return parts.join(', ')

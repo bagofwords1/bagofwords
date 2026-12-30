@@ -36,7 +36,7 @@
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-2 text-sm font-medium text-ink"><bdi>{{ inv.title }}</bdi><span class="watch-pill">{{ $t('watches.offForYou') }}</span></div>
-                  <p class="mt-1 text-xs text-ink-2"><bdi>{{ ruleText(inv.rule, t) }}</bdi> · {{ scheduleText(inv) }}</p>
+                  <p class="mt-1 text-xs text-ink-2"><span>{{ ruleText(inv.rule, t) }}</span> · {{ scheduleText(inv) }}</p>
                   <p class="mt-1 text-2xs text-ink-muted">{{ inv.has_access ? $t('watches.sharedBy', { name: inv.owner_name || '' }) : $t('watches.noAccess') }}</p>
                 </div>
                 <UButton size="2xs" color="blue" :disabled="!inv.has_access" :loading="busyId === inv.id" :data-testid="`watch-turn-on-${inv.id}`" @click="turnOn(inv)">{{ $t('watches.turnOn') }}</UButton>
@@ -57,7 +57,7 @@
                   <span v-if="w.shared" class="watch-pill !bg-violet-50 !text-violet-700 dark:!bg-violet-950/40 dark:!text-violet-300">{{ $t('watches.shared') }}</span>
                   <span v-if="w.shared?.updated" class="watch-pill !bg-amber-50 !text-amber-800 dark:!bg-amber-950/40 dark:!text-amber-200" data-testid="watch-updated">{{ $t('watches.updatedBadge') }}</span>
                 </div>
-                <p class="mt-1 text-xs text-ink-2"><bdi>{{ ruleText(w.rule, t) }}</bdi> · {{ scheduleText(w) }}</p>
+                <p class="mt-1 text-xs text-ink-2"><span>{{ ruleText(w.rule, t) }}</span> · {{ scheduleText(w) }}</p>
                 <p class="mt-1 text-2xs text-ink-muted">
                   <template v-if="!w.mine">{{ $t('watches.by', { name: w.user_name || '' }) }}</template>
                   <template v-else-if="w.shared && !w.shared.is_owner">{{ $t('watches.sharedBy', { name: w.shared.owner_name || '' }) }}</template>
@@ -103,6 +103,7 @@ const { relativeTime } = useRelativeTime()
 const scheduleText = useWatchSchedule()
 const { watches, invites, settings, enabled, load, request, act, replace, openForm } = useWatches()
 
+const { load: reloadInviteBar } = useSharedTaskInvites()
 const loaded = ref(false)
 const failed = ref(false)
 const search = ref('')
@@ -137,7 +138,9 @@ async function turnOn(inv: any) {
   busyId.value = inv.id
   const w = await act<any>(`/watches/shared/${inv.id}/turn-on`, 'POST', {})
   busyId.value = ''
-  if (w) reload()
+  if (!w) return
+  await reload()
+  reloadInviteBar()
 }
 async function setScope(s: 'mine' | 'everyone') {
   scope.value = s

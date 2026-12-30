@@ -37,7 +37,7 @@
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div class="text-2xl font-semibold text-ink nums" data-testid="watch-value"><bdi>{{ headline || '—' }}</bdi></div>
-          <div class="mt-0.5 text-xs text-ink-muted"><bdi>{{ ruleText(watch.rule, t) }}</bdi></div>
+          <div class="mt-0.5 text-xs text-ink-muted"><span>{{ ruleText(watch.rule, t) }}</span></div>
         </div>
         <WatchRunPrompt :key="watch.trip_check_id || 'none'" ref="runner" :watch="watch" @started="refresh" />
       </div>
@@ -50,7 +50,7 @@
       <ul v-else class="divide-y divide-line rounded-lg border border-line">
         <li v-for="c in trips" :key="c.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs" data-testid="watch-trip">
           <span class="text-ink-muted nums">{{ formatDateTime(c.checked_at) }}</span>
-          <span class="min-w-0 flex-1 text-ink"><bdi>{{ valueText(c.value, t) }}</bdi></span>
+          <span class="min-w-0 flex-1 text-ink"><span>{{ valueText(c.value, t) }}</span></span>
           <NuxtLink v-if="c.report_id" :to="`/reports/${c.report_id}`" class="text-blue-600 hover:underline dark:text-blue-400">{{ $t('watches.openRun') }}</NuxtLink>
         </li>
       </ul>
@@ -59,7 +59,7 @@
     <section class="mt-5">
       <h3 class="mb-2 text-xs font-semibold text-ink">{{ $t('watches.setup') }}</h3>
       <dl class="divide-y divide-line rounded-lg border border-line text-xs">
-        <div class="watch-row"><dt>{{ $t('watches.ruleLabel') }}</dt><dd><bdi>{{ ruleText(watch.rule, t) }}</bdi></dd></div>
+        <div class="watch-row"><dt>{{ $t('watches.ruleLabel') }}</dt><dd><span>{{ ruleText(watch.rule, t) }}</span></dd></div>
         <div class="watch-row">
           <dt>{{ $t('watches.check') }}</dt>
           <dd class="flex flex-wrap items-center gap-2">
@@ -97,7 +97,7 @@
         <tbody>
           <tr v-for="c in checks.slice(0, 20)" :key="c.id" class="border-b border-line" data-testid="watch-check">
             <td class="py-1.5 pe-3 text-ink-muted nums">{{ formatDateTime(c.checked_at) }}</td>
-            <td class="py-1.5 pe-3 text-ink"><bdi>{{ valueText(c.value, t) || '—' }}</bdi></td>
+            <td class="py-1.5 pe-3 text-ink"><span>{{ valueText(c.value, t) || '—' }}</span></td>
             <td class="py-1.5 text-end"><WatchStatus v-if="c.status !== 'normal'" :status="c.status" /></td>
           </tr>
         </tbody>
@@ -141,7 +141,7 @@ const canShare = computed(() => !isCopy.value && (!!settings.value?.can_share ||
 const trips = computed(() => checks.value.filter((c) => c.tripped).slice(0, 10))
 const headline = computed(() => headlineValue(props.watch.rule, props.watch.last_value, t))
 const sharedTime = computed(() => {
-  const [m, h] = String(props.watch.cron_schedule || '').split(' ')
+  const [m, h] = String(props.watch.shared?.cron_schedule || '').split(' ')
   return h ? `${h.padStart(2, '0')}:${m.padStart(2, '0')}` : ''
 })
 const problem = computed(() => (props.watch.status !== 'error' ? '' : t(`watches.problem.${PROBLEMS.includes(props.watch.error_code) ? props.watch.error_code : 'other'}`)))

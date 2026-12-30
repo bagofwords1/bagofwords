@@ -146,7 +146,7 @@
                   v-if="body(n)"
                   :class="['text-xs mt-0.5', n.resolved ? 'text-gray-400 dark:text-gray-500' : 'text-gray-500 dark:text-gray-400',
                            expandedId === n.id ? 'whitespace-pre-line' : (isCheckin(n) ? 'line-clamp-3 whitespace-pre-line' : 'line-clamp-2')]"
-                  dir="auto"
+                  :dir="n.source === 'watch' ? undefined : 'auto'"
                 >{{ body(n) }}</p>
                 <span v-if="isCheckin(n) && n.link" class="inline-flex items-center gap-0.5 mt-1 text-2xs font-medium text-blue-600 dark:text-blue-400">
                   {{ $t('notifications.checkin.openReport') }}

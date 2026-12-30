@@ -12,10 +12,14 @@ class WatchItem(BaseModel):
     schedule: str
     status: str
     prompt: Optional[str] = None
+    from_here: bool = False
+    shared_by: Optional[str] = None
 
 
 class WatchesSection(ContextSection):
-    """The user's watches that came from this conversation, for edit_watch."""
+    """The user's watches as they are now, for edit_watch and for questions
+    about them. Earlier messages may say otherwise: a watch is started, paused
+    and changed outside the conversation too."""
 
     tag_name = "watches"
     items: List[WatchItem] = []
@@ -27,4 +31,6 @@ class WatchesSection(ContextSection):
             xml_tag("title", xml_escape(w.title)), xml_tag("trips_on", xml_escape(w.rule)),
             xml_tag("schedule", xml_escape(w.schedule)), xml_tag("status", w.status),
             xml_tag("runs_prompt", xml_escape(w.prompt)) if w.prompt else "",
-        ])), {"id": w.id}) for w in self.items))
+            xml_tag("shared_by", xml_escape(w.shared_by) + " (only they can change it)") if w.shared_by else "",
+        ])), {"id": w.id, **({"from_this_conversation": "true"} if w.from_here else {})}) for w in self.items),
+            {"note": "current state; it replaces what earlier messages say about these watches"})

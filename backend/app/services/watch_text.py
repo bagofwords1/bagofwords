@@ -45,7 +45,7 @@ STRINGS = {
         "older_than_days": "{c} ישן מ-{v} ימים", "older_than_hours": "{c} ישן מ-{v} שעות",
         "before": "{c} לפני {v}", "after": "{c} אחרי {v}", "is_true": "{c} נכון", "is_false": "{c} לא נכון",
         "problem_body": "3 הבדיקות האחרונות לא החזירו תשובה. הבדיקות ימשיכו כרגיל.",
-        "open": "פתיחת המעקב", "run": "הרצת הפרומפט", "open_run": "פתיחת השיחה",
+        "open": "פתיחת המעקב", "run": "הרצת הפרומפט", "open_run": "פתיחת הסשן",
     },
     "fr": {
         "tripped": "{name} s'est déclenchée", "reminder": "{name} est toujours déclenchée", "normal": "{name} est revenue à la normale",
@@ -88,7 +88,7 @@ STRINGS = {
     },
     "ru": {
         "tripped": "{name}: условие сработало", "reminder": "{name}: условие всё ещё выполняется", "normal": "{name}: снова в норме",
-        "problem": "{name}: не удаётся проверить", "no_data": "{name}: нет данных", "run_done": "{name}: запрос выполнен",
+        "problem": "{name}: не удаётся проверить", "no_data": "{name}: нет данных", "run_done": "{name}: промпт выполнен",
         "shared": "{actor} поделился(-ась) с вами наблюдением", "shared_body": "Включите «{name}», чтобы получать уведомления.",
         "value": "{column}: {value}", "empty": "пусто", "rows": "Подходящих строк: {count}", "row": "Подходит 1 строка",
         "watching": "Условие: {rule}.", "has_rows": "есть строки", "all": "и", "any": "или",
@@ -97,7 +97,7 @@ STRINGS = {
         "older_than_days": "{c} старше {v} дн.", "older_than_hours": "{c} старше {v} ч.",
         "before": "{c} раньше {v}", "after": "{c} позже {v}", "is_true": "{c}: да", "is_false": "{c}: нет",
         "problem_body": "Последние 3 проверки не дали ответа. Попытки продолжаются.",
-        "open": "Открыть наблюдение", "run": "Выполнить запрос", "open_run": "Открыть сеанс",
+        "open": "Открыть наблюдение", "run": "Запустить промпт", "open_run": "Открыть сеанс",
     },
     "de": {
         "tripped": "{name} hat ausgelöst", "reminder": "{name} ist weiterhin ausgelöst", "normal": "{name} ist wieder normal",
@@ -115,9 +115,9 @@ STRINGS = {
     "pt": {
         "tripped": "{name} disparou", "reminder": "{name} continua disparado", "normal": "{name} voltou ao normal",
         "problem": "Não é possível verificar {name}", "no_data": "{name} não tem dados", "run_done": "{name}: o prompt terminou",
-        "shared": "{actor} partilhou uma vigilância consigo", "shared_body": "Ative «{name}» para ser avisado quando disparar.",
+        "shared": "{actor} compartilhou uma vigilância com você", "shared_body": "Ative «{name}» para receber um aviso quando disparar.",
         "value": "{column} é {value}", "empty": "vazio", "rows": "{count} linhas correspondem", "row": "1 linha corresponde",
-        "watching": "A vigiar: {rule}.", "has_rows": "quaisquer linhas", "all": "e", "any": "ou",
+        "watching": "Vigiando: {rule}.", "has_rows": "quaisquer linhas", "all": "e", "any": "ou",
         "lt": "{c} abaixo de {v}", "gt": "{c} acima de {v}", "eq": "{c} é {v}", "ne": "{c} não é {v}",
         "contains": "{c} contém {v}", "not_contains": "{c} não contém {v}",
         "older_than_days": "{c} com mais de {v} dias", "older_than_hours": "{c} com mais de {v} horas",
@@ -148,6 +148,11 @@ def text(locale: Optional[str], key: str, **params: Any) -> str:
     return s
 
 
+def _isolated(locale: Optional[str], v: str) -> str:
+    """A name or value from the data keeps its place in a right-to-left sentence."""
+    return f"\u2068{v}\u2069" if (locale or "en") in ("he", "ar") else v
+
+
 def number(v: Any) -> str:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return str(v)
@@ -160,14 +165,14 @@ def rule(locale: Optional[str], r: dict) -> str:
     parts = []
     for c in r.get("conditions") or []:
         key = f"older_than_{c.get('unit') or 'days'}" if c["op"] == "older_than" else c["op"]
-        parts.append(text(locale, key, c=c["column"], v=number(c.get("value"))))
+        parts.append(text(locale, key, c=_isolated(locale, c["column"]), v=_isolated(locale, number(c.get("value")))))
     return f" {text(locale, 'all' if r.get('match', 'all') == 'all' else 'any')} ".join(parts)
 
 
 def value(locale: Optional[str], v: Optional[dict]) -> str:
     v = v or {}
-    parts = [text(locale, "value", column=i["column"],
-                  value=text(locale, "empty") if i["value"] is None else number(i["value"]))
+    parts = [text(locale, "value", column=_isolated(locale, i["column"]),
+                  value=text(locale, "empty") if i["value"] is None else _isolated(locale, number(i["value"])))
              for i in v.get("items") or []]
     n = v.get("matched_rows") or 0
     if n and (n > 1 or not parts):

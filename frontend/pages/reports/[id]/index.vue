@@ -234,7 +234,7 @@
 								</div>
 								<!-- A tripped watch: its rule, and the prompt this run answers. -->
 								<div v-if="watchEvent(m)" class="mt-1 ms-5 text-chat-3 text-ink-muted" data-testid="watch-event">
-									<bdi>{{ ruleText(watchEvent(m).rule, t) }}</bdi>
+									<span>{{ ruleText(watchEvent(m).rule, t) }}</span>
 									<NuxtLink v-if="watchEvent(m).watch_id" :to="`/automations?tab=watches&watch=${watchEvent(m).watch_id}`" class="ms-2 text-blue-600 hover:underline dark:text-blue-400">{{ t('watches.open') }}</NuxtLink>
 									<p v-if="watchEvent(m).prompt" class="mt-1 whitespace-pre-line text-chat-2 text-ink-2" dir="auto">{{ watchEvent(m).prompt }}</p>
 								</div>
@@ -2082,6 +2082,9 @@ const citationChips = useCitationChips<ChatMessage>({
 	// file with nothing to open (a text or table read).
 	canOpen: (source) => canOpenHere(source),
 })
+// "Create watch" in the preview opens a form over the page: the preview is done.
+const { form: watchForm } = useWatches()
+watch(watchForm, (v) => { if (v) citationChips.hide() })
 
 function effortLabel(effort: string): string {
     const key = `prompt.effort.levels.${effort}`

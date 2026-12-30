@@ -27,7 +27,7 @@ class CreateWatchInput(BaseModel):
     notify_on_normal: bool = Field(True, description="Also tell the user when it is back to normal.")
     remind_every_hours: Optional[int] = Field(None, ge=1, le=720, description="Remind every N hours while it stays tripped.")
     keep_fixed_dates: bool = Field(False, description=(
-        "Set true only after the user said they want the query's fixed dates kept."))
+        "Set true only when the user asked for those exact dates, e.g. 'since 1 December'."))
 
 
 class CreateWatchOutput(BaseModel):

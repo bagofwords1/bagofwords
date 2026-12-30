@@ -80,8 +80,8 @@
               </div>
               <p class="mt-2 text-xs text-ink-muted" data-testid="watch-latest" aria-live="polite">
                 <template v-if="result">
-                  {{ $t('watches.latestValue') }}: <span class="font-medium text-ink nums"><bdi>{{ latest }}</bdi></span>
-                  <span v-if="result.matched" class="ms-1 text-amber-700 dark:text-amber-300">{{ $t('watches.wouldTrip') }}</span>
+                  {{ $t('watches.latestValue') }}: <span class="font-medium text-ink nums">{{ latest }}</span>
+                  <span v-if="result.matched" class="block text-amber-700 dark:text-amber-300">{{ $t('watches.wouldTrip') }}</span>
                 </template>
                 <span v-else>&nbsp;</span>
               </p>

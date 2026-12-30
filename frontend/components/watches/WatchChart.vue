@@ -2,7 +2,7 @@
   <!-- The checked number over time, with the rule's limit. Only for numbers:
        text, dates and yes/no read better in the table below it. -->
   <figure v-if="bars.length > 1" data-testid="watch-chart">
-    <figcaption class="mb-2 text-xs text-ink-muted">{{ $t('watches.lastChecks', { column: label, n: bars.length }) }}</figcaption>
+    <figcaption class="mb-2 text-xs text-ink-muted">{{ $t('watches.lastChecks', { column: `\u2068${label}\u2069`, n: bars.length }) }}</figcaption>
     <div class="relative h-32" dir="ltr">
       <div class="absolute inset-0 flex items-stretch gap-[2px]">
         <div v-for="b in bars" :key="b.id" class="relative min-w-0 flex-1" :title="`${b.when}: ${b.text}`">
@@ -29,7 +29,7 @@ const { t } = useI18n()
 const { formatDateTime } = useFormatDate()
 
 const condition = computed(() => props.rule?.conditions?.[0])
-const label = computed(() => (props.rule?.has_rows ? t('watches.rows') : condition.value?.column || ''))
+const label = computed(() => (props.rule?.has_rows ? t('watches.rowsMatching') : condition.value?.column || ''))
 const numeric = computed(() => props.rule?.has_rows || condition.value?.type === 'number')
 const limit = computed(() => (!props.rule?.has_rows && condition.value && ['lt', 'gt'].includes(condition.value.op) ? Number(condition.value.value) : null))
 const bars = computed(() => (!numeric.value ? [] : [...props.checks].slice(0, 30).reverse().map((c) => {

@@ -5,7 +5,7 @@
       <div v-if="rj.success === false || toolExecution.status === 'error'" class="break-words text-ink-muted">{{ rj.error || rj.message }}</div>
       <div v-else-if="rj.success && rj.rule" class="rounded-lg border border-line bg-surface p-3">
         <div class="font-medium text-ink"><bdi>{{ rj.title }}</bdi></div>
-        <div class="mt-0.5 text-chat-3 text-ink-2"><bdi>{{ ruleText(rj.rule, t) }}</bdi> · {{ scheduleText(rj) }}</div>
+        <div class="mt-0.5 text-chat-3 text-ink-2"><span>{{ ruleText(rj.rule, t) }}</span> · {{ scheduleText(rj) }}</div>
         <NuxtLink v-if="!readonly && rj.status !== 'not started'" :to="`/automations?tab=watches&watch=${rj.watch_id}`" class="mt-2 inline-block text-chat-3 text-blue-600 hover:underline dark:text-blue-400">{{ t('watches.open') }}</NuxtLink>
       </div>
     </div>
