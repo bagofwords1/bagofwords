@@ -711,3 +711,68 @@ def test_waiting_changes_that_stay_behind_are_reported(test_client, with_instruc
     assert part["pending"] == 0
     assert [(s["id"], s["name"], s["reason"]) for s in part["skipped"]] == [("", None, "pending_hidden")]
     assert "Quote amounts" not in r.text and new_id not in r.text
+
+
+def test_a_decided_hunk_stays_decided_when_the_copy_splits_the_change_differently(test_client, with_instructions):
+    """A suggestion that drops the @mention of the source is one hunk more on
+    the source than on the copy (where the mention is the clone's, shorter,
+    name), so decisions can't be carried over by counting hunks."""
+    w = with_instructions
+    name = w["agent"]["name"]  # "Sales Ops <id>"
+    base = f'In @"{name}" round every number'
+    half = _instr(test_client, w, base, [w["agent"]["id"]])
+    _suggest_edit(test_client, w, half["id"], "In Ops round each number")
+    review = _review(test_client, w, half["id"])
+    [suggestion] = review["suggestions"]
+    wording = next(h for h in suggestion["hunks"] if (h["before"], h["after"]) == ("every", "each"))
+    r = test_client.post(f"/api/instructions/{half['id']}/hunks/reject", json={
+        "build_id": suggestion["build_id"], "hunk_key": wording["key"],
+        "against_main_build_id": review["main_build_id"], "against_main_version_id": review["main_version_id"],
+    }, headers=_h(w["admin"]["token"], w["org_id"]))
+    assert r.status_code == 200, r.text
+    on_source = [(x["before"], x["after"]) for x in _review(test_client, w, half["id"])["suggestions"][0]["hunks"]]
+    assert on_source and ("every", "each") not in on_source
+
+    clone = _clone(test_client, w, {"instructions": "copy", "name": f"Finance{uuid.uuid4().hex[:6]}"}).json()["data_source"]
+    [copy_id] = _pending(test_client, w, clone["id"]).values()
+    [on_clone] = _review(test_client, w, copy_id)["suggestions"]
+    shown = [(h["before"], h["after"]) for h in on_clone["hunks"]]
+    # Still something to review (the mention), but not what was turned down.
+    assert shown and ("every", "each") not in shown
+
+
+def test_only_changes_the_source_announced_are_announced_on_the_clone(test_client, with_instructions):
+    """A copied change waits on the clone either way. It gets an item in the
+    Review feed only if the source's has one: a draft still being written was
+    never put up for review."""
+    w = with_instructions
+    h = _h(w["admin"]["token"], w["org_id"])
+    put_up = _suggest_edit(test_client, w, w["plain_instr"]["id"], w["plain_instr"]["text"] + " sorted by date")
+    drafted = _instr(test_client, w, "Never show test accounts", [w["agent"]["id"]])
+    draft_id = test_client.post("/api/builds", json={"source": "user"}, headers=h).json()["id"]
+    r = test_client.put(f"/api/instructions/{drafted['id']}",
+                        json={"text": "Never show test or demo accounts", "target_build_id": draft_id}, headers=h)
+    assert r.status_code == 200, r.text
+
+    # The feed item a non-admin's submit leaves. Called directly: every user of
+    # this fixture who may open a build may also publish it, so none is left.
+    async def _announce():
+        from app.dependencies import async_session_maker
+        from app.models.instruction_build import InstructionBuild
+        from app.services.review_producers import emit_instruction_suggestions_for_build
+
+        async with async_session_maker() as db:
+            await emit_instruction_suggestions_for_build(db, w["org_id"], await db.get(InstructionBuild, put_up))
+            await db.commit()
+    asyncio.run(_announce())
+
+    def _feed(agent_id):
+        r = test_client.get("/api/review", params={"agent_id": agent_id, "type": "instruction_suggestion"}, headers=h)
+        assert r.status_code == 200, r.text
+        return {i["subject"]["instruction_id"] for i in r.json()["items"]}
+
+    assert _feed(w["agent"]["id"]) == {w["plain_instr"]["id"]}
+    clone = _clone(test_client, w, {"instructions": "copy"}).json()["data_source"]
+    waiting = _pending(test_client, w, clone["id"])
+    assert len(waiting) == 2
+    assert _feed(clone["id"]) == {waiting[w["plain_instr"]["text"]]}
