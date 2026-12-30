@@ -320,22 +320,30 @@ async def _follows_the_clone(ctx, instruction_id: str) -> bool:
 
 
 async def clone_instructions(ctx) -> None:
-    from app.services.agent_clone_pending import add_pending_builds, load_pending
+    from app.services.agent_clone_pending import add_pending_builds, announced, load_pending
     mode = ctx.opts.instructions
     part = ctx.part("instructions")
     if mode == "none":
         return
     db, org_id = ctx.db, str(ctx.organization.id)
 
-    # Lock main FIRST and read what to clone under the lock: a promotion that
+    # What waits for approval is read BEFORE the lock: finding what is still
+    # open rebases every suggestion, and the lock holds up every promotion in
+    # the organization until this clone commits.
+    seen_main = await _main_build_id(db, org_id)
+    pending = await load_pending(ctx)
+    # Lock main and read what to clone under the lock: a promotion that
     # landed earlier is then part of what we read, and none can land between
     # this read and our claim (it waits for our commit).
     main_id = await _main_build_id(db, org_id, lock=True)
+    if main_id != seen_main:
+        # One did land in between: what is open is judged against main.
+        pending = await load_pending(ctx, stale=pending)
     items = await live_instructions(db, org_id, ctx.source_id)
     if mode == "link":
         await check_link_authority(db, ctx.organization, ctx.user, ctx.source_id, items)
         await check_no_pending_changes(db, ctx.organization, items)
-    pending = await load_pending(ctx, {str(i.id) for i, _ in items})
+    pending.set_live({str(i.id) for i, _ in items})
     for _ in range(pending.hidden):
         # No id or title: the cloner may not see these.
         ctx.skip("instructions", "", None, "pending_hidden")
@@ -352,7 +360,9 @@ async def clone_instructions(ctx) -> None:
         base_id = await _publish_live(ctx, items, pending, main_id, versions)
     if mode == "copy" and pending.suggestions:
         await _copy_new_pending(ctx, pending, versions)
-        ctx.pending_build_ids = await add_pending_builds(ctx, pending, base_id, versions)
+        made = await add_pending_builds(ctx, pending, base_id, versions)
+        in_feed = await announced(db, org_id, list(made))
+        ctx.pending_build_ids = [copy for src, copy in made.items() if src in in_feed]
         part.pending = len({s.instruction_id for s in pending.suggestions})
 
     # Folders and placements, mirrored onto the clone.

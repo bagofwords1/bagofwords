@@ -40,16 +40,32 @@ class Pending:
     new: List[Instruction] = field(default_factory=list)
     # How many instructions have a change the cloner may not see.
     hidden: int = 0
+    # The source's instructions, by id (what ``new`` is picked from).
+    rows: Dict[str, Instruction] = field(default_factory=dict)
 
     def of(self, instruction_id: str) -> List[Suggestion]:
         return [s for s in self.suggestions if s.instruction_id == instruction_id]
 
+    def set_live(self, live_ids: set) -> None:
+        """Which proposed instructions are not live: known once the live ones
+        were read under the lock."""
+        proposed = {s.instruction_id for s in self.suggestions}
+        self.new = [r for i, r in self.rows.items() if i in proposed and i not in live_ids]
 
-async def load_pending(ctx, live_ids: set) -> Pending:
-    """The source's waiting changes the cloner may see, oldest first."""
+
+async def load_pending(ctx, stale: Optional[Pending] = None) -> Pending:
+    """The source's waiting changes the cloner may see, oldest first.
+
+    Working out what is still open is the slow part of a clone (a word-level
+    rebase per suggestion), so the caller reads this BEFORE it locks the main
+    build, and again (``stale``: the first read) only when main moved in
+    between."""
     from app.services.instruction_service import InstructionService
 
     db, org, isvc = ctx.db, ctx.organization, InstructionService()
+    for build in {id(s.build): s.build for s in (stale.suggestions if stale else [])}.values():
+        # Read again: the session would hand back the verdicts it already holds.
+        db.expire(build)
     rows = {str(i.id): i for i in (await db.execute(
         select(Instruction)
         .join(ids_assoc, ids_assoc.c.instruction_id == Instruction.id)
@@ -61,7 +77,7 @@ async def load_pending(ctx, live_ids: set) -> Pending:
         db, org, ctx.user, candidate_ids=list(rows), verify=False)}
     visible = await isvc._visible_pending_instruction_ids(db, org, ctx.user, waiting)
 
-    out = Pending(hidden=len(waiting - visible))
+    out = Pending(hidden=len(waiting - visible), rows=rows)
     for iid in (i for i in rows if i in visible):
         review = await isvc.review_hunks(db, iid, organization=org, current_user=ctx.user)
         for s in (review or {}).get("suggestions", []):
@@ -73,36 +89,93 @@ async def load_pending(ctx, live_ids: set) -> Pending:
                 base=await db.get(InstructionVersion, str(base_id)) if base_id else None,
             ))
     out.suggestions.sort(key=lambda s: (s.build.created_at, s.build.build_number or 0))
-    proposed = {s.instruction_id for s in out.suggestions}
-    out.new = [r for i, r in rows.items() if i in proposed and i not in live_ids]
     return out
+
+
+def _boundary_map(old: List[str], new: List[str]) -> tuple:
+    """Where each token boundary of ``old`` falls in ``new``, for two texts that
+    differ only where a mention was rewritten: (start side, end side). Inside a
+    rewritten stretch a boundary has no exact place, so a range that starts
+    there opens at the stretch's start and one that ends there closes at its end."""
+    from difflib import SequenceMatcher
+
+    places: List[set] = [set() for _ in range(len(old) + 1)]
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        for i in range(i1, i2 + 1):
+            if tag == "equal":
+                places[i].add(j1 + (i - i1))
+            else:
+                places[i] |= {j1} if i == i1 else set()
+                places[i] |= {j2} if i == i2 else set()
+                places[i] |= {j1, j2} if i1 < i < i2 else set()
+    return [min(p) for p in places], [max(p) for p in places]
 
 
 def _verdicts(s: Suggestion, new_id: str, base_text: str, text: str) -> List[dict]:
     """The hunks already accepted or rejected in a half-reviewed suggestion.
-    A hunk's key is made from its text, so when an @mention of the source was
-    rewritten the same hunk has another key on the copy: match by position."""
-    from app.services.text_hunks import compute_hunks
+    A hunk's key is made from its text and place, so when an @mention of the
+    source was rewritten the same hunk has another key on the copy, and the
+    diff can even split or join hunks differently. Same number of hunks: they
+    are the same ones, in order. Otherwise a decision is carried over by
+    place: a hunk of the copy is decided when it sits where decided hunks of
+    the source sat, and only there. One that also covers an undecided change
+    stays open, so nothing is hidden from the reviewer."""
+    from app.services.text_hunks import _legacy_oversized_key, _tokenize, compute_hunks
 
     mine = [r for r in s.build.rejected_hunks or [] if r.get("instruction_id") == s.instruction_id]
-    if not mine:
-        return []
-    old = compute_hunks((s.base.text if s.base else "") or "", s.version.text or "")
-    new = compute_hunks(base_text, text)
-    keys: Dict[str, str] = {}
-    if len(old) == len(new):
-        for a, b in zip(old, new):
-            keys[a.key] = keys[a.unscoped_key] = b.key
     # A __settled__ marker names the proposal it closed. One found here closed
     # an earlier proposal (the suggestion is still live): it means nothing now.
-    return [{**r, "instruction_id": new_id, "key": keys.get(r.get("key"), r.get("key"))}
-            for r in mine if "proposed_version_id" not in r]
+    mine = [r for r in mine if "proposed_version_id" not in r]
+    if not mine:
+        return []
+    old_base, old_text = (s.base.text if s.base else "") or "", s.version.text or ""
+    old, new = compute_hunks(old_base, old_text), compute_hunks(base_text, text)
+    by_key = {r.get("key"): r for r in mine}
+    legacy = _legacy_oversized_key(old_base, old_text)
+    hunk_keys = {k for h in old for k in (h.key, h.unscoped_key)} | ({legacy} if legacy else set())
+    # Decisions that aren't about a text hunk (a status or load-mode change).
+    out = [{**r, "instruction_id": new_id} for r in mine if r.get("key") not in hunk_keys]
+    if legacy and legacy in by_key:
+        # The whole proposal was decided as one (documents too long to split).
+        return out + [{**by_key[legacy], "instruction_id": new_id, "key": h.key} for h in new]
+    if len(old) == len(new):
+        # The same hunks, in the same order.
+        return out + [{**r, "instruction_id": new_id, "key": b.key}
+                      for a, b in zip(old, new) for r in [by_key.get(a.key) or by_key.get(a.unscoped_key)] if r]
+    lo, hi = _boundary_map(_tokenize(old_base), _tokenize(base_text))
+    spans = [(lo[h.base_lo], hi[h.base_hi], by_key.get(h.key) or by_key.get(h.unscoped_key)) for h in old]
+    for h in new:
+        # Ranges that overlap. An insertion is an empty range: it matches by
+        # touching, give or take the space it may sit before or after.
+        over = [r for a, b, r in spans
+                if (a < h.base_hi and h.base_lo < b)
+                or ((a == b or h.base_lo == h.base_hi) and a - 1 <= h.base_hi and h.base_lo <= b + 1)]
+        if over and all(over):
+            out.append({**over[0], "instruction_id": new_id, "key": h.key})
+    return out
+
+
+async def announced(db, organization_id: str, build_ids: List[str]) -> set:
+    """The builds whose change has an item in the Review feed. A draft still
+    being written has none, nor does a change its author could publish: their
+    copies wait on the clone the same way, without being announced."""
+    from app.models.review_item import ACTIVE_STATUSES, TYPE_INSTRUCTION_SUGGESTION, ReviewItem
+
+    if not build_ids:
+        return set()
+    return {str(b) for b in (await db.execute(
+        select(ReviewItem.build_id).where(
+            ReviewItem.organization_id == organization_id, ReviewItem.type == TYPE_INSTRUCTION_SUGGESTION,
+            ReviewItem.build_id.in_(build_ids), ReviewItem.status.in_(list(ACTIVE_STATUSES)),
+            ReviewItem.deleted_at.is_(None))
+    )).scalars().all()}
 
 
 async def add_pending_builds(ctx, pending: Pending, base_build_id: Optional[str],
-                             versions: Dict[str, InstructionVersion]) -> List[str]:
+                             versions: Dict[str, InstructionVersion]) -> Dict[str, str]:
     """One waiting build on the clone per source build. ``versions`` maps each
-    source version (proposals and baselines) to its copy."""
+    source version (proposals and baselines) to its copy. Returns source build
+    id -> its counterpart."""
     from app.services.build_service import BuildService, _generate_build_title
 
     db, org_id, bs = ctx.db, str(ctx.organization.id), BuildService()
@@ -110,7 +183,7 @@ async def add_pending_builds(ctx, pending: Pending, base_build_id: Optional[str]
     for s in pending.suggestions:
         by_build.setdefault(str(s.build.id), []).append(s)
     new_ids = {str(i.id) for i in pending.new}
-    created = []
+    created: Dict[str, str] = {}
     for group in by_build.values():
         src = group[0].build
         added = sum(s.instruction_id in new_ids for s in group)
@@ -144,13 +217,13 @@ async def add_pending_builds(ctx, pending: Pending, base_build_id: Optional[str]
                     BuildContent.build_id == str(build.id), BuildContent.instruction_id == iid,
                 ).values(**change).execution_options(synchronize_session=False))
         build.total_instructions = total + added
-        created.append(str(build.id))
+        created[str(src.id)] = str(build.id)
     await db.flush()
     return created
 
 
 async def announce(db, organization_id: str, build_ids: List[str]) -> None:
-    """Put the copied changes in the clone's Review feed, as a submit does.
+    """Put the copied changes in the clone's Review feed, as on the source.
     After the clone committed: the feed's service commits on its own."""
     from app.services.review_producers import emit_instruction_suggestions_for_build
 
