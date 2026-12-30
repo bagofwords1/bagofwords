@@ -355,6 +355,24 @@ async def open_draft(db, ref: str, user, *, verify_layout=False) -> Artifact:
     return artifact
 
 
+async def may_edit_draft(db, artifact: Artifact, user) -> bool:
+    """An editor for whom the draft page opens: they may edit the dashboard
+    and read both the conversation that opens it (open_draft) and the one the
+    version shown lives in. It says nothing about the published release, whose
+    rows may be someone else's run."""
+    from app.services.bow_source_access import can_read_report
+    from app.services.dashboard_collab import editing_report_ids, my_conversation
+    from app.services.dashboard_data import draft_version
+
+    if not await can_edit(db, artifact, user):
+        return False
+    editing = await editing_report_ids(db, artifact)
+    if not editing or not await can_read_report(db, await my_conversation(db, artifact, user) or editing[0], user):
+        return False
+    shown = await draft_version(db, artifact, light=True)
+    return shown is None or await can_read_report(db, shown.report_id, user)
+
+
 async def admit_reader(db, artifact: Artifact, user) -> None:
     """Raise unless `user` may read this dashboard through /d: its editors,
     or -- once published -- whoever its sharing lets in. For what the page

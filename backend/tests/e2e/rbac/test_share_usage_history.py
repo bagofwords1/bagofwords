@@ -429,3 +429,37 @@ def test_one_chart_of_history_still_closes_it_with_its_publisher(world, code):
     assert world.opens(aid, "viewer") == 200 and aid in listed(world, "viewer")
     stop_managing(world)
     assert world.opens(aid, "viewer") == 403 and aid not in listed(world, "viewer")
+
+
+def test_an_owner_keeps_in_their_list_a_dashboard_someone_else_published(world):
+    """Its published rows are another editor's run of the agent's prompts, which
+    the owner no longer manages: they stay refused, picture included, while the
+    draft -- the owner's own work -- opens, and is what their list leads to."""
+    from app.models.artifact_release import ArtifactRelease
+
+    aid = world.dashboard({"Asked": PROMPTS})
+    assert world.share(aid, editor_user_ids=[world.people["manager"]["user_id"]]).status_code == 200
+    assert world.client.post(f"/api/artifacts/{aid}/publish", headers=world.h("manager")).status_code == 202
+    drain(world.spawned)
+    release = asyncio.run(_published(aid))
+    assert str(release.run_by) == str(world.people["manager"]["user_id"])
+    asyncio.run(_update(ArtifactRelease, str(release.id), thumbnail_path=f"thumbnails/release-{release.id}.png"))
+
+    def card(who, tab):
+        out = world.client.get("/api/artifacts", params={"filter": tab}, headers=world.h(who)).json()
+        return next(c for c in out["dashboards"] if c["id"] == aid)
+
+    assert card("creator", "my")["opens_draft"] is False and card("creator", "my")["thumbnail_url"]
+    stop_managing(world)
+    assert world.opens(aid, "creator") == 403
+    assert world.client.get(f"/api/d/{aid}/draft", headers=world.h("creator")).status_code == 200
+    assert aid in listed(world, "creator", tab="my")
+    mine = card("creator", "my")
+    assert mine["opens_draft"] is True and mine["thumbnail_url"] is None
+    assert world.client.post(f"/api/artifacts/{aid}/star", headers=world.h("creator")).status_code == 200
+    # The one who ran it opens it as before; nobody else gains anything.
+    assert card("manager", "shared")["opens_draft"] is False
+    for who in ("viewer", "outsider"):
+        assert aid not in listed(world, who)
+        assert world.client.get(f"/api/d/{aid}/draft", headers=world.h(who)).status_code == 404
+        assert world.client.post(f"/api/artifacts/{aid}/star", headers=world.h(who)).status_code == 404

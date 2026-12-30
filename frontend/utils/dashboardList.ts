@@ -65,6 +65,8 @@ export interface DashboardCardData {
   description?: string | null
   mode: string
   published: boolean
+  // Its editor may not read the published version, only the draft.
+  opens_draft?: boolean
   is_owner?: boolean
   role: string // 'owner' | 'edit' | 'view'
   report_id?: string | null
@@ -724,6 +726,11 @@ export function refreshLine(card: DashboardCardData, tab: DashboardTab): 'failin
   if (card.last_run_status === 'failed') return 'failing'
   if (tab === 'shared' && card.access?.primary === 'org' && card.last_run_at) return 'dataAsOf'
   return null
+}
+
+/** Where a card leads: the dashboard's page, or its draft for an editor who may not read the published version. */
+export function dashboardPath(card: Pick<DashboardCardData, 'id' | 'slug' | 'opens_draft'>): string {
+  return `/d/${card.slug || card.id}${card.opens_draft ? '/draft' : ''}`
 }
 
 /**
