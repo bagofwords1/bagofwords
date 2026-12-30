@@ -140,7 +140,11 @@ await run('artifactChatFeedback', [{name: 'ended answers carry the thumbs, with 
     await down(s, 'a1').click();
     await shows(s, 'a1', 0);
   }
-  const sent = (await s.log()).filter((e) => e.op === 'feedback').map((e) => [e.args.direction, e.args.message]);
+  // The thumb shows before its request is sent: wait for the last one, or it
+  // is missing here and lands in the next scenario's log.
+  const votes = async () => (await s.log()).filter((e) => e.op === 'feedback').map((e) => [e.args.direction, e.args.message]);
+  for (const deadline = Date.now() + 8000; (await votes()).length < 8 && Date.now() < deadline;) await new Promise((r) => setTimeout(r, 15));
+  const sent = await votes();
   assert.deepEqual(sent, [[-1, undefined], [0, undefined], [-1, undefined], [0, undefined], [-1, undefined], [0, undefined], [-1, undefined], [0, undefined]]);
   await s.done();
 }}, {name: 'Enter sends the note, Shift+Enter adds a line', fn: async (env) => {
