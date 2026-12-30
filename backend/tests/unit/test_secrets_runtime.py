@@ -323,3 +323,23 @@ def test_what_generated_code_returns_prints_or_raises_is_scrubbed():
     _scrub_exception(error, redact)
     assert API_VALUE not in str(error) and API_VALUE not in error.captured_stdout
     assert "[API_KEY hidden]" in str(error)
+
+
+# ── the planner prompt ───────────────────────────────────────────────────
+
+def test_the_turn_restates_current_secrets_only_when_history_could_contradict_them():
+    from types import SimpleNamespace
+
+    from app.ai.agents.planner.prompt_builder_v3 import PromptBuilderV3
+
+    block = _secrets().render_block()
+    with_history = SimpleNamespace(secrets_context=block, messages_context="<conversation>earlier turn</conversation>")
+    line = PromptBuilderV3._secrets_now(with_history)
+    for name in ("API_KEY", "PORTAL_PASSWORD", "PIN"):
+        assert name in line
+    for value in (API_VALUE, PASSWORD):
+        assert value not in line
+
+    assert PromptBuilderV3._secrets_now(SimpleNamespace(secrets_context=block, messages_context=None)) == ""
+    no_secrets = RunSecrets(user_id="u1").render_block()
+    assert PromptBuilderV3._secrets_now(SimpleNamespace(secrets_context=no_secrets, messages_context="x")) == ""
