@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import cached_property
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from sqlalchemy import and_, case, delete, exists, false, func, or_, select, text, true, union_all, update
@@ -171,6 +172,9 @@ class ReaderScope:
         # (admit_monitoring): left out before counting, as admit_reader
         # would leave them out of the page.
         self.monitoring_denied: tuple[str, ...] = ()
+        # Those whose published release they may not read but whose draft they
+        # edit (dashboard_access.may_edit_draft): listed, opening the draft.
+        self.draft_only: frozenset[str] = frozenset()
 
     def _share(self, *where):
         return exists(select(ArtifactShare.id).where(ArtifactShare.artifact_id == Artifact.id, *where))
@@ -444,39 +448,62 @@ def _admit_attention(scope: ReaderScope, query: ListQuery) -> None:
         raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "Needs attention is for the organization's admins")
 
 
-async def admit_monitoring(db, scope: ReaderScope, user) -> None:
+async def admit_monitoring(db, scope: ReaderScope, user, *, published_only: bool = False) -> None:
     """Leave out, before counting and paging, the dashboards admit_reader
-    would refuse for their monitoring marker: the live release's, else (a
-    draft, for its editors) its conversation's. As visible_reports_clause
-    does for conversations, so a count never names a dashboard its list
-    cannot show. Only marked dashboards are asked, each distinct marker once."""
+    would refuse for their monitoring marker, by the check it makes: for a
+    live release, usage_sharing.can_open (its sharing may let in a reader who
+    manages no agent); for a draft, its editors' access to its conversation's.
+    As visible_reports_clause does for conversations, so a count never names
+    a dashboard its list cannot show. Only marked dashboards are asked, each
+    distinct marker once -- a release's together with whose rows it holds and,
+    where it says what its charts read, the release: can_open asks those too.
+
+    An editor refused a live release (someone else ran it) keeps the dashboard
+    in their list while its draft opens for them (`draft_only`), except where
+    only published ones are listed (`published_only`)."""
     import json
 
     from app.models.report import Report
     from app.services.bow_source_access import can_read
+    from app.services.dashboard_access import is_live, may_edit_draft
+    from app.services.usage_sharing import can_open
 
+    # Columns, not the release itself: its content is large, and one loaded in
+    # part would stay in the session for whoever gets it next.
+    columns = (ArtifactRelease.id, ArtifactRelease.organization_id, ArtifactRelease.status,
+               ArtifactRelease.deleted_at, ArtifactRelease.run_by, ArtifactRelease.published_by,
+               ArtifactRelease.bow_source_access)
     rows = (await db.execute(
-        select(Artifact.id, ArtifactRelease.bow_source_access, ArtifactRelease.status,
-               ArtifactRelease.deleted_at, Report.bow_source_access)
+        select(Artifact.id, Report.bow_source_access, Report.user_id, *columns)
         .select_from(Artifact)
         .outerjoin(ArtifactRelease, ArtifactRelease.id == Artifact.published_release_id)
         .outerjoin(Report, Report.id == Artifact.report_id)
         .where(Artifact.organization_id == scope.organization_id, Artifact.deleted_at.is_(None),
                or_(ArtifactRelease.bow_source_access.isnot(None), Report.bow_source_access.isnot(None)))
     )).all()
-    answers: dict[str, bool] = {}
-    denied = []
-    for artifact_id, on_release, status, release_deleted, on_report in rows:
-        live = status == "ready" and release_deleted is None  # dashboard_access.is_live
-        access = on_release if live else on_report
+    answers: dict[tuple, bool] = {}
+    denied, refused_live = [], []
+    for artifact_id, on_report, author, *values in rows:
+        release = SimpleNamespace(**{c.key: v for c, v in zip(columns, values)})
+        live = is_live(release)
+        access = release.bow_source_access if live else on_report
         if not access:
             continue
-        key = json.dumps(access, sort_keys=True, default=str)
+        # A draft's author keeps their own conversation (can_read's owner_id).
+        asked = (release.run_by or release.published_by, release.id if access.get("steps") else None) if live else author
+        key = (asked, json.dumps(access, sort_keys=True, default=str))
         if key not in answers:
-            answers[key] = await can_read(db, access, user)
+            answers[key] = await (can_open(db, release, user) if live
+                                  else can_read(db, access, user, owner_id=author))
         if not answers[key]:
             denied.append(str(artifact_id))
-    scope.monitoring_denied = tuple(sorted(denied))
+            if live:
+                refused_live.append(str(artifact_id))
+    if refused_live and not published_only:
+        theirs = (await db.execute(
+            select(Artifact).where(Artifact.id.in_(refused_live), scope.can_edit))).scalars().all()
+        scope.draft_only = frozenset([str(a.id) for a in theirs if await may_edit_draft(db, a, user)])
+    scope.monitoring_denied = tuple(sorted(set(denied) - scope.draft_only))
 
 
 def _admit_folder(scope: ReaderScope, query: ListQuery) -> None:
@@ -652,7 +679,7 @@ async def _page_extras(db, scope: ReaderScope, rows, *, shared: bool) -> dict:
     ids = [str(a.id) for a in artifacts]
     extras = {"user_id": scope.user_id, "shared": shared, "columns": {str(row.Artifact.id): row for row in rows},
               "releases": {}, "owners": {}, "drafts": {}, "legacy_titles": {}, "shares": {}, "projects": {},
-              "starred": set(), "agents": {}, "public_links": True,
+              "starred": set(), "agents": {}, "public_links": True, "draft_only": scope.draft_only,
               # The folders the reader sees, by id: a card names its folder
               # only to whoever holds a role on it.
               "folders": scope.folder_names}
@@ -854,7 +881,10 @@ def _card(artifact: Artifact, extras: dict, editor: bool, report_id: str | None)
     role = "owner" if mine else ("edit" if editor else "view")
     release = _live_release(artifact, extras)
     published = release is not None
-    if published:
+    draft_only = aid in extras["draft_only"]
+    if draft_only:
+        thumbnail_url = None  # the release's pictures rows this reader may not see
+    elif published:
         thumbnail_url = _thumbnail_url(release.thumbnail_path, artifact_id=aid)
     elif editor and aid in extras["drafts"]:
         draft_version_id, draft_path = extras["drafts"][aid]
@@ -872,7 +902,7 @@ def _card(artifact: Artifact, extras: dict, editor: bool, report_id: str | None)
         "id": aid, "slug": artifact.slug, "title": _card_title(artifact, extras),
         "description": artifact.description,
         "mode": artifact.mode,
-        "published": published, "is_owner": mine, "report_id": report_id, "role": role,
+        "published": published, "opens_draft": draft_only, "is_owner": mine, "report_id": report_id, "role": role,
         "owner": {"id": str(owner.id), "name": owner.name or owner.email} if owner else None,
         # updated_at moves on agent edits and data refreshes: the editors'
         # alone, so a view-only reader's card shows no draft activity (#1).
@@ -963,7 +993,7 @@ async def list_dashboards(db, user, organization, query: ListQuery) -> dict:
     scope = await reader_scope(db, user, organization, new_since=query.new_since)
     _admit_attention(scope, query)
     _admit_folder(scope, query)
-    await admit_monitoring(db, scope, user)
+    await admit_monitoring(db, scope, user, published_only=query.published_only)
     where = conditions(scope, query)
     page, limit = query.page, query.limit
     # The SQL narrows to what admit_reader can let in, counts and pages; the
@@ -979,6 +1009,9 @@ async def list_dashboards(db, user, organization, query: ListQuery) -> dict:
     total_pages = (total + limit - 1) // limit if total else 0
     shown = []
     for row in candidates:
+        if str(row.Artifact.id) in scope.draft_only:
+            shown.append(row)
+            continue
         try:
             await dashboard_access.admit_reader_in_visible_org(db, row.Artifact, user)
         except (AppError, HTTPException) as refused:
@@ -1101,7 +1134,7 @@ async def list_facets(db, user, organization, query: ListQuery) -> dict:
     scope = await reader_scope(db, user, organization, new_since=query.new_since)
     _admit_attention(scope, query)
     _admit_folder(scope, query)
-    await admit_monitoring(db, scope, user)
+    await admit_monitoring(db, scope, user, published_only=query.published_only)
     queries = facet_queries(scope, query)
 
     async def one(name):
@@ -1156,7 +1189,7 @@ def _is_unique_pair(exc: IntegrityError, constraint: str, columns: str) -> bool:
 
 async def set_star(db, user, organization, dashboard_id: str, starred: bool) -> dict:
     """Star or unstar a dashboard the reader can open (dashboard_access.
-    admit_reader). A missing dashboard and one the reader cannot open answer
+    admit_reader, or as an editor its draft: what their list shows). A missing dashboard and one the reader cannot open answer
     the same 404, so a star never tells whether a dashboard exists. Starring
     twice, or two POSTs at once, leaves one star; unstarring deletes it."""
     from app.services import dashboard_access
@@ -1170,7 +1203,11 @@ async def set_star(db, user, organization, dashboard_id: str, starred: bool) -> 
     try:
         await dashboard_access.admit_reader(db, artifact, user)
     except (AppError, HTTPException):
-        raise AppError.not_found(ErrorCode.ARTIFACT_NOT_FOUND) from None
+        from app.services.viewer_data_policy import org_has_company_policy
+
+        if (await org_has_company_policy(db, str(organization.id))
+                or not await dashboard_access.may_edit_draft(db, artifact, user)):
+            raise AppError.not_found(ErrorCode.ARTIFACT_NOT_FOUND) from None
     aid, uid = str(artifact.id), str(user.id)
     if starred:
         # No existence check first: a repeat meets the unique pair exactly as

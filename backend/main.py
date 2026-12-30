@@ -128,6 +128,7 @@ from app.routes import (
     trigger_sharing,
     prompt as prompt_routes,
     harness as harness_routes,
+    secret as secret_routes,
     excel,
     agent_yaml,
     agent_bundle_import,
@@ -354,6 +355,7 @@ from app.routes import broadcast as _broadcast_routes  # noqa: E402
 app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(harness_routes.router, prefix="/api")
+app.include_router(secret_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
 from app.routes import query_run as _query_run_routes  # noqa: E402
@@ -1290,6 +1292,20 @@ async def startup_event():
     except Exception as e:
         logger.error(f"Failed to start license refresher: {e}")
 
+    # Worker memory in the log (app/core/memory_monitor.py). Memory is per
+    # process, so every worker reports its own.
+    try:
+        import asyncio
+        from app.core import memory_monitor
+
+        memory_monitor.watch_scheduler(scheduler)
+        app.state.memory_monitor_stop = asyncio.Event()
+        app.state.memory_monitor_task = asyncio.create_task(
+            memory_monitor.run(stop_event=app.state.memory_monitor_stop)
+        )
+    except Exception as e:
+        logger.error(f"Failed to start memory monitor: {e}")
+
     # Settings → System logs, only when the deployment turns it on
     # (system_logs.enabled / BOW_SYSTEM_LOGS_ENABLED); otherwise nothing is
     # captured and no files are written. Every worker writes its own log
@@ -1382,6 +1398,9 @@ async def shutdown_event():
         app_log_service.stop()
     except Exception:
         pass
+    memory_monitor_stop = getattr(app.state, "memory_monitor_stop", None)
+    if memory_monitor_stop is not None:
+        memory_monitor_stop.set()
     license_refresher_stop = getattr(app.state, "license_refresher_stop", None)
     if license_refresher_stop is not None:
         license_refresher_stop.set()
@@ -1430,3 +1449,6 @@ app.add_middleware(BaseHTTPMiddleware, dispatch=_audit_context.middleware)
 app.add_middleware(ControlCharGuardMiddleware)
 from app.core.workspace_access import SignupIntentMiddleware
 app.add_middleware(SignupIntentMiddleware)
+# Which routes ran, for the worker memory growth warning.
+from app.core.memory_monitor import MemoryActivityMiddleware
+app.add_middleware(MemoryActivityMiddleware)

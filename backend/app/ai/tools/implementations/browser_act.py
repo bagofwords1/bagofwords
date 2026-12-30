@@ -99,6 +99,11 @@ class BrowserActTool(Tool):
             return
 
         page = s.page
+        # A secret typed here is logged against the site it went to.
+        secret_call = runtime_ctx.get("secret_call")
+        if secret_call is not None and secret_call.used:
+            from app.ai.secrets import CHANNEL_BROWSER, host_of
+            secret_call.note((), CHANNEL_BROWSER, host_of(page.url))
         s.pending_downloads = []
         pages_before = list(s.context.pages) if s.context is not None else []
         fetches_before = mark_action(s)
@@ -155,10 +160,17 @@ class BrowserActTool(Tool):
             snapshot=snap, truncated=truncated, blocked_reason=blocked,
             downloads=s.pending_downloads or None,
         )
+        # A typed secret is blanked in every snapshot, so the field reads as
+        # empty: say that it is filled, or the model tries again or gives up.
+        secret_note = ""
+        if secret_call is not None and secret_call.used and action == "type":
+            names = ", ".join(sorted(secret_call.used))
+            secret_note = (f" The secret {names} was typed into {data.ref}. The field shows as empty in "
+                           "snapshots because secret values are hidden; it is filled. Continue (e.g. submit the form).")
         yield ToolEndEvent(type="tool.end", payload={
             "output": out.model_dump(),
             "observation": {
-                "summary": f"{action} on {data.ref} → {cur_url}" + (" (opened in a new tab)" if new_tab else "") + downloads_hint(s.pending_downloads)
+                "summary": f"{action} on {data.ref} → {cur_url}" + secret_note + (" (opened in a new tab)" if new_tab else "") + downloads_hint(s.pending_downloads)
                 + (f" A request this action started ({loading[:120]}) is still loading; if it "
                    f"delivers a file, call browser_snapshot in a few seconds to collect it."
                    if loading else ""), "success": True,

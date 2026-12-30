@@ -66,6 +66,20 @@ async def initialize(db, entity, sources, user):
         return
 
 
+async def verify_first(db, entity, user) -> bool:
+    """Verify a saved query that was stored but never got to it: a cloned
+    agent's copy whose first run was lost. Only as its owner, whose definition
+    it is, and only one that never ran (an older definition stays withheld
+    until it is edited). True when it is verified now; the caller commits."""
+    from app.services.entity_live import never_ran
+
+    if entity.protected_read or user is None or str(entity.owner_id) != str(user.id) or not never_ran(entity):
+        return False
+    await initialize(db, entity, list(entity.data_sources), user)
+    await db.flush()
+    return bool(entity.protected_read)
+
+
 async def read(db, entity, user, resolved=None):
     from app.data_sources.query_tag import query_tag_defaults
 

@@ -201,7 +201,8 @@ async def test_a_refused_file_is_answered_with_a_link_to_the_report(session, gra
 
         url = f"{settings.bow_config.base_url}/reports/{answer.report_id}"
         assert graph.documents == []
-        assert graph.texts == [("N1", file_not_delivered_text(locale, "top_shops.xlsx", url))]
+        notice = wa.markdown_to_whatsapp(file_not_delivered_text(locale, "top_shops.xlsx", url))
+        assert graph.texts == [("N1", notice)]
 
 
 def test_every_locale_has_the_undelivered_notice():

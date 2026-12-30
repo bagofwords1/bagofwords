@@ -3,7 +3,7 @@ import contextlib
 import os
 
 from fastapi import UploadFile
-from app.schemas.file_schema import FileSchema, FileSchemaWithCompletionId
+from app.schemas.file_schema import AgentFileSchema, FileSchema, FileSchemaWithCompletionId
 from app.models.file import File
 import uuid
 from app.models.report import Report
@@ -531,7 +531,7 @@ class FileService:
         db: AsyncSession,
         data_source_id: str,
         organization: Organization,
-    ) -> list[FileSchema]:
+    ) -> list[AgentFileSchema]:
         ds_stmt = select(DataSource).filter(
             DataSource.id == data_source_id,
             DataSource.organization_id == organization.id,
@@ -548,7 +548,7 @@ class FileService:
         )
         files_res = await db.execute(files_stmt)
         files = files_res.scalars().all()
-        return [FileSchema.from_orm(f) for f in files]
+        return [AgentFileSchema.from_orm(f) for f in files]
 
     async def remove_file_from_data_source(
         self,
@@ -794,7 +794,7 @@ async def purge_files(db: AsyncSession, files: list, *, discard_bytes=True) -> l
     if not files:
         return []
     ids = [str(f.id) for f in files]
-    paths = [f.path for f in files if f.path]
+    paths = [p for f in files for p in f.stored_paths]
     for table in (report_file_association, data_source_file_association, project_file_association):
         await db.execute(table.delete().where(table.c.file_id.in_(ids)))
     for model in (FileTag, SheetSchema):

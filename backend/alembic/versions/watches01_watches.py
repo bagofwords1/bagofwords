@@ -6,7 +6,7 @@ watch_checks its history, and shared_watches the definitions admins share
 a watch started, like webhook_id and scheduled_prompt_id.
 
 Revision ID: watches01
-Revises: stepfiles01
+Revises: secrets01
 Create Date: 2026-12-30
 """
 import sqlalchemy as sa
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "watches01"
-down_revision = "stepfiles01"
+down_revision = "secrets01"
 branch_labels = None
 depends_on = None
 

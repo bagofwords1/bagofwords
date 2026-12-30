@@ -29,6 +29,7 @@ from app.errors.redact import redact_error
 from app.services.connection_oauth_service import (
     generate_pkce_pair,
     get_oauth_params,
+    warm_sap_business_one_oidc,
     exchange_code_for_tokens,
 )
 
@@ -245,6 +246,7 @@ async def oauth_authorize(
         return _teamcenter_sso_authorize(connection, user, return_to)
 
     # Get OAuth params for this connection type
+    await warm_sap_business_one_oidc(connection)
     try:
         oauth_params = get_oauth_params(connection)
     except ValueError as e:
@@ -408,6 +410,7 @@ async def oauth_callback(
 
     # Get OAuth params and exchange code
     try:
+        await warm_sap_business_one_oidc(connection)
         oauth_params = get_oauth_params(connection)
         redirect_uri = connection_oauth_redirect_uri()
         tokens = await exchange_code_for_tokens(

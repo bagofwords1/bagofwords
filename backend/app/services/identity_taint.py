@@ -143,12 +143,16 @@ async def analyze_code_taint(
 
     if entity_refs and organization_id:
         # Resolved exactly as the run resolves load_entity (id, slug, title,
-        # a former name, then a partial match): the taint must follow the
-        # saved query the run reads, no other.
-        from app.services.entity_former_names import resolve_entity_ref
+        # a former name, then a partial match, on the code's own agents):
+        # the taint must follow the saved query the run reads, no other.
+        from app.services.entity_former_names import agents_in_play, resolve_entity_ref
+        agents = await agents_in_play(db, report_id=report_id, release_id=release_id)
         for ref in entity_refs:
             key = str(ref)
-            ent = await resolve_entity_ref(db, str(organization_id), key)
+            # Nothing under that name on its agents: a new run fails, but rows
+            # stored earlier may be from a namesake on another agent.
+            ent = (await resolve_entity_ref(db, str(organization_id), key, agent_ids=agents)
+                   or await resolve_entity_ref(db, str(organization_id), key))
             if ent is None:
                 continue
             vkey = f"entity:{ent.id}"

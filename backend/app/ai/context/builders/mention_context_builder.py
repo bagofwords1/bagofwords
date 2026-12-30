@@ -86,8 +86,8 @@ class MentionContextBuilder:
                     entity_sample_rows = None
                     # A live query's stored rows are not current: none are
                     # shown; loading it runs it.
-                    from app.services.entity_live import is_live
-                    live = is_live(ent)
+                    from app.services.entity_live import runs_on_read
+                    live = runs_on_read(ent)
                     try:
                         data_json = {} if live else await resolve_entity_data(self.db, ent, self.user)
                         # Expect optional shape: {"columns": ["col1", ...], "rows": [{...}, ...]}

@@ -109,7 +109,7 @@ class ReportService:
             if not await has_workspace_access(db, user, str(report.organization_id)):
                 user = None
         from app.services.bow_source_access import assert_read
-        await assert_read(db, getattr(report, "bow_source_access", None), user)
+        await assert_read(db, getattr(report, "bow_source_access", None), user, owner_id=report.user_id)
         from app.models.membership import Membership
         from app.models.report_share import ReportShare
 
@@ -882,7 +882,7 @@ class ReportService:
             raise HTTPException(status_code=404, detail="Report not found")
 
         from app.services.bow_source_access import assert_read
-        await assert_read(db, report.bow_source_access, current_user)
+        await assert_read(db, report.bow_source_access, current_user, owner_id=report.user_id)
 
         # Per-user starred state (same source of truth as the list view)
         from app.models.report_star import ReportStar

@@ -316,6 +316,9 @@
           <!-- Memory: the agent's per-user memory entries (gated by enable_user_memory) -->
           <UserMemoryPanel v-else-if="activeTab === 'memory' && isUserMemoryEnabled" @open-instructions="activeTab = 'instructions'" />
 
+          <!-- Secrets: the person's own, and the organization's they may use -->
+          <UserSecretsPanel v-else-if="activeTab === 'secrets'" @navigate="isOpen = false" />
+
           <!-- Usage -->
           <div v-else-if="activeTab === 'usage'" class="space-y-4">
             <div>
@@ -640,6 +643,7 @@ import McpIcon from '~/components/icons/McpIcon.vue'
 import McpKeysDisabledPanel from '~/components/McpKeysDisabledPanel.vue'
 import LLMProviderIcon from '~/components/LLMProviderIcon.vue'
 import UserMemoryPanel from '~/components/profile/UserMemoryPanel.vue'
+import UserSecretsPanel from '~/components/profile/UserSecretsPanel.vue'
 
 // `appUser`: the app launcher opens the modal for an app user (no
 // `access_workspace`). It shows General cut down to name, photo and email,
@@ -666,7 +670,7 @@ const { organization } = useOrganization()
 const { isMcpEnabled, isUserMemoryEnabled } = useOrgSettings()
 const colorMode = useColorMode()
 
-const activeTab = ref<'general' | 'instructions' | 'memory' | 'usage' | 'apiKeys' | 'mcp' | 'appearance'>('general')
+const activeTab = ref<'general' | 'instructions' | 'memory' | 'secrets' | 'usage' | 'apiKeys' | 'mcp' | 'appearance'>('general')
 
 const navItems = computed(() => {
   if (props.appUser) {
@@ -683,6 +687,7 @@ const navItems = computed(() => {
     items.push({ key: 'memory', label: t('profile.nav.memory'), icon: 'i-heroicons-bookmark' })
   }
   items.push(
+    { key: 'secrets', label: t('profile.nav.secrets'), icon: 'i-heroicons-lock-closed' },
     { key: 'usage', label: t('profile.nav.usage'), icon: 'i-heroicons-chart-bar' },
     { key: 'apiKeys', label: t('profile.nav.apiKeys'), icon: 'i-heroicons-key' },
   )

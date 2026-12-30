@@ -4,6 +4,7 @@ ContextHub - Main orchestrator for all agent context.
 import asyncio
 import json
 import logging
+import os
 import time
 from typing import Optional, Dict, Any, Tuple, List
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +34,34 @@ _SCHEMA_CACHE_TTL_S: float = 300.0
 # always correct; only LLM-ranked load_mode="auto" entries lag.
 _INSTRUCTIONS_CACHE: Dict[Tuple[str, Tuple[str, ...], Optional[str], str], Tuple[float, Any]] = {}
 _INSTRUCTIONS_CACHE_TTL_S: float = 120.0
+
+
+def _cache_cap(env_name: str, default: int) -> int:
+    try:
+        return max(1, int(os.environ.get(env_name, "") or default))
+    except ValueError:
+        return default
+
+
+# Entries a worker keeps in each cache at most. A read never removes anything,
+# so without a bound every distinct key stayed for the life of the process: the
+# instructions cache is keyed on the prompt (one entry per question asked), and
+# a schema entry holds a whole built catalog per data-source set, build and,
+# for per-user connections, user.
+_SCHEMA_CACHE_MAX: int = _cache_cap("BOW_SCHEMA_CACHE_MAX_ENTRIES", 64)
+_INSTRUCTIONS_CACHE_MAX: int = _cache_cap("BOW_INSTRUCTIONS_CACHE_MAX_ENTRIES", 256)
+
+
+def _cache_put(cache: Dict[Any, Tuple[float, Any]], key: Any, value: Any, ttl_s: float, max_entries: int) -> None:
+    """Store one entry, then drop what can no longer be served (older than the
+    TTL) and, past ``max_entries``, the entries stored longest ago."""
+    now = time.monotonic()
+    cache.pop(key, None)  # re-insert so dict order stays oldest-first
+    cache[key] = (now, value)
+    for k in [k for k, (stored_at, _) in cache.items() if now - stored_at >= ttl_s]:
+        cache.pop(k, None)
+    while len(cache) > max_entries:
+        cache.pop(next(iter(cache)), None)
 
 
 def invalidate_schema_cache(org_id: Optional[str] = None) -> None:
@@ -989,7 +1018,7 @@ class ContextHub:
                 f"[context_hub:prime_static] schemas done (cache miss) +{(time.monotonic()-t)*1000:.0f}ms"
             )
             if not held:
-                _SCHEMA_CACHE[cache_key] = (time.monotonic(), built)
+                _cache_put(_SCHEMA_CACHE, cache_key, built, _SCHEMA_CACHE_TTL_S, _SCHEMA_CACHE_MAX)
             return built
 
         # Enrich the instruction-search query with recent user prompts from this
@@ -1039,7 +1068,7 @@ class ContextHub:
                 f"[context_hub:prime_static] instructions done (cache miss) +{(time.monotonic()-t)*1000:.0f}ms"
             )
             if not exact_folder:
-                _INSTRUCTIONS_CACHE[instr_key] = (time.monotonic(), built)
+                _cache_put(_INSTRUCTIONS_CACHE, instr_key, built, _INSTRUCTIONS_CACHE_TTL_S, _INSTRUCTIONS_CACHE_MAX)
             return built
 
         # Static builders share self.db too, so they run serially for the same

@@ -155,10 +155,10 @@ async def list_queries(
         artifact_id=artifact_id,
         organization_id=str(organization.id) if organization else None,
     )
-    from app.services.bow_source_access import can_read, report_access
+    from app.services.bow_source_access import can_read_report
     from app.services.row_owner import query_report_id
     queries = [q for q in queries
-               if await can_read(db, await report_access(db, await query_report_id(db, q)), current_user)]
+               if await can_read_report(db, await query_report_id(db, q), current_user)]
     queries = [q for q in queries if await _can_read_query(db, q, current_user, organization)]
     # Pydantic v2: model_validate for each, then apply the per-viewer step-data
     # policy so a non-owner never receives a withheld creator snapshot in the
@@ -198,7 +198,7 @@ async def list_query_step_statuses(
     it was); anyone else gets the status alone.
     """
     from app.services.access_errors import NO_ACCESS_CODE, NO_ACCESS_REASON
-    from app.services.bow_source_access import can_read, report_access
+    from app.services.bow_source_access import can_read_report
     from app.services.row_owner import query_report_id
 
     queries = await service.list_queries(
@@ -208,7 +208,7 @@ async def list_query_step_statuses(
     result = []
     for q in queries:
         rid = await query_report_id(db, q)
-        if not await can_read(db, await report_access(db, rid), current_user):
+        if not await can_read_report(db, rid, current_user):
             continue
         if not await _can_read_query(db, q, current_user, organization):
             continue

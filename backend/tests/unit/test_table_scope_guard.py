@@ -23,6 +23,7 @@ from app.ai.code_execution.table_scope import (
     TABLE_SCOPE_ATTR,
     TableScope,
     TableScopeViolation,
+    UnknownTableViolation,
     check_table_scope,
     enforce_table_scope,
     is_allowed,
@@ -597,6 +598,59 @@ HIDDEN_CODE = (
 
 # Generated code that catches the refusal and answers from an allowed table
 # instead: the run must still fail, not quietly return something else.
+# ---------------------------------------------------------------------------
+# A name no table has, apart from a table that is turned off
+# ---------------------------------------------------------------------------
+
+NAMING_SCOPE = TableScope.from_names(
+    active=["dbo.dim_po", "dbo.Customers", "dbo.fact_sales"],
+    inactive=["dbo.customer", "dbo.payroll", "hr.dim_purchase_orders"],
+)
+
+
+def _refusal(sql, dialect="tsql", scope=NAMING_SCOPE):
+    with pytest.raises(TableScopeViolation) as exc:
+        check_table_scope(sql, dialect, scope)
+    return exc.value
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("written, meant", [
+    ("dbo.dim_purchase_order", "dbo.dim_po"),  # initials written out
+    ("dim_purchase_order", "dbo.dim_po"),
+    ("dbo.fact_sale", "dbo.fact_sales"),
+    ("dbo.custmers", "dbo.Customers"),         # as the catalog writes it
+])
+def test_a_wrong_table_name_is_refused_as_unknown_with_the_enabled_table_it_is_close_to(dialect, written, meant):
+    refusal = _refusal(f"SELECT * FROM {written}", dialect)
+    assert isinstance(refusal, UnknownTableViolation)
+    assert meant in str(refusal)
+
+
+def test_suggestions_never_name_a_disabled_table():
+    for written in ("dbo.payrol", "dbo.custmer", "dbo.dim_purchase_order"):
+        text = str(_refusal(f"SELECT * FROM {written}")).lower().replace(written, "")
+        words = {w.strip(",.") for w in text.split()}
+        assert not words & {"dbo.payroll", "dbo.customer", "hr.dim_purchase_orders"}
+
+
+def test_an_unknown_name_like_no_enabled_table_is_refused_without_suggestions():
+    refusal = _refusal("SELECT * FROM dbo.weather_stations")
+    assert isinstance(refusal, UnknownTableViolation)
+    assert not any(".".join(t) in str(refusal).lower() for t in NAMING_SCOPE.active)
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT * FROM dbo.payroll",
+    "SELECT * FROM payroll",
+    "SELECT * FROM other.payroll",      # a disabled table's name, elsewhere
+    "SELECT * FROM other.fact_sales",   # an enabled table's name, elsewhere
+    "SELECT * FROM dbo.payroll p JOIN dbo.weather_stations w ON p.id = w.id",
+])
+def test_a_name_some_table_has_keeps_the_disabled_refusal(sql):
+    assert not isinstance(_refusal(sql), UnknownTableViolation)
+
+
 SWALLOWING_CODE = (
     "def generate_df(ds_clients, excel_files):\n"
     "    try:\n"

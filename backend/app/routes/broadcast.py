@@ -255,6 +255,8 @@ async def broadcast_permissions(
         # Email allowed but nothing to send it with (no SMTP / mailbox): the
         # panel warns instead of letting Email look like it works.
         "email_configured": await svc.email_available(db, organization.id),
+        # The panel offers "send without approval" only where the org allows it.
+        "auto_send_allowed": bool(_cfg(settings, "broadcast_allow_auto_send", False)),
     }
 
 

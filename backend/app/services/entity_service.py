@@ -413,16 +413,21 @@ class EntityService:
             return None, None
         from app.services.viewer_data_policy import entity_has_company_policy
         if entity.protected_read or await entity_has_company_policy(db, entity):
+            from app.services.protected_entity_read import verify_first
+            await verify_first(db, entity, user)
             if user is None or not entity.protected_read:
                 return None, None
             from app.services.protected_entity_read import read
             resolved = await self._resolve_entity_params(db, entity, user, organization, {})
             return await read(db, entity, user, resolved), None
-        from app.services.entity_live import is_live
-        if is_live(entity) and user is not None:
+        from app.services.entity_live import never_ran, runs_on_read
+        if user is None and never_ran(entity):
+            return None, None  # no rows to show is not an empty result
+        if runs_on_read(entity) and user is not None:
             # A live query is run for its reader (reused within its max
-            # age), never served from the stored snapshot. An anonymous
-            # reader cannot run anything and keeps the rules below.
+            # age), never served from the stored snapshot; so is one that has
+            # no snapshot yet. An anonymous reader cannot run anything and
+            # keeps the rules below.
             result = await self.run_entity_for_user(db, entity, organization, user)
             return result["data"], result.get("bow_source")
         from app.services.identity_taint import entity_identity_scope
@@ -919,7 +924,8 @@ class EntityService:
             raise HTTPException(status_code=403, detail="Permission denied")
 
         new_title = (title_override or "").strip() or entity.title
-        await self._refuse_self_load(db, entity, step.code, new_title, organization)
+        await self._refuse_self_load(db, entity, step.code, new_title, organization,
+                                     report=step.query.report)
 
         # One step is the source of one saved query (Step.created_entity).
         other = (await db.execute(
@@ -1033,7 +1039,7 @@ class EntityService:
 
     async def _refuse_self_load(
         self, db: AsyncSession, entity: Entity, code: Optional[str], new_title: str,
-        organization: Organization,
+        organization: Organization, *, report=None,
     ) -> None:
         """ValueError when `code` loads the saved query it is about to replace
         (`load_entity(<its id, slug or title>)`): the query would load itself."""
@@ -1043,7 +1049,7 @@ class EntityService:
         if not entity_refs:
             return
         own = {str(v).strip().lower() for v in (entity.id, entity.slug, entity.title, new_title) if v}
-        resolver = LoadablesResolver(db, organization)
+        resolver = LoadablesResolver(db, organization, report)
         for ref in entity_refs:
             key = str(ref).strip()
             loaded = key.lower() in own
@@ -1765,6 +1771,10 @@ class EntityService:
         owner_personal = bool(
             personal and current_user is not None and str(entity.owner_id) == str(current_user.id)
         )
+        if protected:
+            from app.services.protected_entity_read import verify_first
+            if await verify_first(db, entity, current_user):
+                await db.commit()
         if request_values or protected or (personal and not owner_personal):
             result = await self.run_entity_for_user(
                 db, entity, organization, current_user, request_values,

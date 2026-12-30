@@ -8,7 +8,10 @@ from curl_cffi.requests.exceptions import RequestException, Timeout
 from pydantic import BaseModel
 
 from app.ai.tools.base import Tool
-from app.ai.http.safe_client import is_safe_host, parse_html as _parse_html, pinned_curl_get
+from app.ai.http.safe_client import (
+    clean_request_headers, is_safe_host, parse_html as _parse_html, pinned_curl_get, same_origin,
+)
+from app.ai.secrets import CHANNEL_WEB, host_of, resolve_for_send, scrub_for_run
 from app.core.url_safety import UnsafeURLError
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas.web_fetch import WebFetchInput, WebFetchOutput
@@ -53,6 +56,15 @@ def _is_safe_host(hostname: str) -> bool:
     addresses). Used to report a refused redirect with its target; the fetch
     itself is guarded and pinned by ``pinned_curl_get`` (app.core.egress)."""
     return is_safe_host(hostname)
+
+
+async def _audit(runtime_ctx, **kw) -> None:
+    """log_tool_audit, with the run's secret values hidden in the details: an
+    audit record is durable and read by people who must not see a key that a
+    redirect or a query string carried."""
+    if kw.get("details") is not None:
+        kw["details"] = scrub_for_run(runtime_ctx, kw["details"])
+    await log_tool_audit(runtime_ctx, **kw)
 
 
 class WebFetchTool(Tool):
@@ -108,7 +120,7 @@ Do not use when:
         if organization_settings:
             enable_web_fetch = organization_settings.get_config("enable_web_fetch")
             if not enable_web_fetch or not enable_web_fetch.value:
-                await log_tool_audit(
+                await _audit(
                     runtime_ctx,
                     action="tool.access_blocked_by_policy",
                     resource_type="report",
@@ -149,7 +161,16 @@ Do not use when:
             payload={"title": f"Fetching {data.url}", "url": data.url},
         )
 
-        parsed_url = urlparse(data.url)
+        # The person's secrets ({{secrets.NAME}} in the URL or a header) become
+        # values in `send_url` / `request_headers` only. Everything this tool
+        # reports, logs or audits uses data.url, which keeps the placeholder;
+        # what the server sends back (a redirect address, an error) is scrubbed.
+        sending = resolve_for_send(
+            runtime_ctx, {"url": data.url, "headers": dict(data.headers or {})},
+            target=host_of(data.url), channel=CHANNEL_WEB,
+        )
+        send_url = sending["url"]
+        parsed_url = urlparse(send_url)
         if parsed_url.scheme not in ("http", "https") or not parsed_url.hostname:
             yield ToolEndEvent(
                 type="tool.end",
@@ -166,16 +187,23 @@ Do not use when:
 
         yield ToolProgressEvent(type="tool.progress", payload={"stage": "fetching"})
 
-        current_url = data.url
+        current_url = send_url
+        # Caller headers (an API key, usually from a secret) go to the origin
+        # that was asked for and nowhere a redirect leads: not another host,
+        # another port, or the same host over plain http.
+        request_headers = clean_request_headers(sending["headers"])
         try:
             for _hop in range(MAX_REDIRECTS + 1):
                 try:
                     # Resolve once, validate every address, connect to the
                     # validated one: a rebinding DNS answer is never used.
-                    response = await pinned_curl_get(current_url, timeout=REQUEST_TIMEOUT_SECONDS)
+                    response = await pinned_curl_get(
+                        current_url, timeout=REQUEST_TIMEOUT_SECONDS,
+                        headers=request_headers if same_origin(current_url, send_url) else None,
+                    )
                 except UnsafeURLError:
-                    await log_tool_audit(
-                        runtime_ctx,
+                    await _audit(
+                    runtime_ctx,
                         action="tool.web_fetch_blocked_unsafe_host",
                         resource_type="report",
                         resource_id=report_id,
@@ -191,7 +219,7 @@ Do not use when:
                             "output": WebFetchOutput(
                                 success=False,
                                 url=data.url,
-                                final_url=current_url if _hop > 0 else None,
+                                final_url=scrub_for_run(runtime_ctx, current_url) if _hop > 0 else None,
                                 error_message=(
                                     "Refusing to follow redirect to a non-public address."
                                     if _hop > 0 else "Refusing to fetch a non-public address."
@@ -208,10 +236,11 @@ Do not use when:
                     if not location:
                         break
                     redirect_url = urljoin(current_url, location)
+                    shown_redirect = scrub_for_run(runtime_ctx, redirect_url)
                     redirect_host = urlparse(redirect_url).hostname
                     if not redirect_host or not _is_safe_host(redirect_host):
-                        await log_tool_audit(
-                            runtime_ctx,
+                        await _audit(
+                    runtime_ctx,
                             action="tool.web_fetch_blocked_unsafe_host",
                             resource_type="report",
                             resource_id=report_id,
@@ -227,7 +256,7 @@ Do not use when:
                                 "output": WebFetchOutput(
                                     success=False,
                                     url=data.url,
-                                    final_url=redirect_url,
+                                    final_url=shown_redirect,
                                     error_message="Refusing to follow redirect to a non-public address.",
                                 ).model_dump(),
                                 "observation": {
@@ -241,7 +270,7 @@ Do not use when:
                     continue
 
                 content_type = (response.headers.get("content-type") or "").lower()
-                final_url = str(response.url)
+                final_url = scrub_for_run(runtime_ctx, str(response.url))
                 body_bytes = response.content or b""
                 truncated = False
                 if len(body_bytes) > MAX_RESPONSE_BYTES:
@@ -321,7 +350,7 @@ Do not use when:
                         output.truncated = True
                     output.content = body_text
 
-                await log_tool_audit(
+                await _audit(
                     runtime_ctx,
                     action="tool.web_fetch_executed",
                     resource_type="report",
@@ -372,7 +401,7 @@ Do not use when:
                     "output": WebFetchOutput(
                         success=False,
                         url=data.url,
-                        final_url=current_url,
+                        final_url=scrub_for_run(runtime_ctx, current_url),
                         error_message=f"Too many redirects (limit {MAX_REDIRECTS}).",
                     ).model_dump(),
                     "observation": {"summary": "Too many redirects", "success": False},
@@ -391,7 +420,7 @@ Do not use when:
                 },
             )
         except RequestException as e:
-            logger.warning(f"web_fetch: request error for {data.url}: {e}")
+            logger.warning("web_fetch: request error for %s: %s", data.url, scrub_for_run(runtime_ctx, str(e)))
             yield ToolEndEvent(
                 type="tool.end",
                 payload={

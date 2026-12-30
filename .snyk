@@ -323,6 +323,35 @@ ignore:
           @nuxt/schema 4.6.4 (the Nuxt 4 major upgrade) and cannot be forced
           under nuxt 3. Deferred to the Nuxt 4 upgrade; re-review on expiry.
         expires: 2027-03-21T00:00:00.000Z
+  # SNYK-JS-CSSSELECT-24785834 (CVE-2026-160132) — Inefficient Algorithmic
+  # Complexity in css-select. Build-time-only transitive of the CSS/SVG
+  # minification toolchain:
+  #   nuxt > @nuxt/vite-builder > cssnano > cssnano-preset-default
+  #     > postcss-svgo > svgo > css-select
+  # svgo/cssnano run under `nuxt build` / `nuxt generate` to minify the app's
+  # OWN stylesheets and inline SVGs into static assets; they never ship in the
+  # runtime artifact (production serves the static `nuxt generate` .output via
+  # FastAPI — no Node runtime, no build toolchain), so the vulnerable selector
+  # parser is only ever fed the team's own build-time CSS/SVG, never attacker-
+  # controlled request data. No fix is installable: every css-select version is
+  # flagged (fixedIn [], semver '*'), and Snyk's only remediation is nuxt 4.6.0
+  # (the Nuxt 4 major upgrade), which swaps the vite-builder/cssnano tree and
+  # cannot be forced under nuxt 3. Deferred to the tracked Nuxt 4 upgrade
+  # alongside the other nuxt-3 dev/build ignores; time-boxed for joint re-review.
+  SNYK-JS-CSSSELECT-24785834:
+    - '*':
+        reason: >-
+          Build-time-only transitive of the CSS/SVG minifier
+          (nuxt > @nuxt/vite-builder > cssnano > postcss-svgo > svgo >
+          css-select). svgo/cssnano run only under `nuxt build` / `generate` on
+          the app's own stylesheets and SVGs; they never ship in the runtime
+          artifact (production serves the static `nuxt generate` .output via
+          FastAPI, no Node runtime), so the vulnerable selector parser is never
+          fed attacker-controlled input. No fix exists (all css-select versions
+          affected, fixedIn []); Snyk's only remediation is the nuxt 4.6.0 major
+          upgrade, which cannot be forced under nuxt 3. Deferred to the tracked
+          Nuxt 4 upgrade; re-review on expiry.
+        expires: 2027-03-21T00:00:00.000Z
   # CVE-2026-142228 — Data Amplification in httpx (High, Snyk CVSS 4.0 8.2;
   # CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:H, CWE-409), disclosed 2026-12-02.
   # httpx's decompression decoders (GZip/Deflate/Brotli/ZStandard/Multi) inflate

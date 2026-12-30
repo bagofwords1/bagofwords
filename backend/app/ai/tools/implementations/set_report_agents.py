@@ -270,6 +270,8 @@ class SetReportAgentsTool(Tool):
             report.focused_data_source_ids = final_ids
             db.add(report)
             await db.commit()
+            from app.ai.tools.implementations.agent_focus_common import note_agents_chosen
+            note_agents_chosen(runtime_ctx, valid_ids)
             # The run's working set follows a replace: agents dropped here stop
             # counting as loaded (instruction scope, focus key, next turn).
             loaded = runtime_ctx.get("loaded_agent_ids")

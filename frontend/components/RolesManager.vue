@@ -512,6 +512,7 @@ const GROUPS: { key: string; perms: string[] }[] = [
     { key: 'agents', perms: ['create_data_source', 'create_connections', 'manage_connections'] },
     { key: 'knowledge', perms: ['manage_instructions', 'manage_entities', 'manage_evals'] },
     { key: 'harnesses', perms: ['create_harnesses', 'manage_harnesses'] },
+    { key: 'secrets', perms: ['create_secrets', 'manage_secrets'] },
     { key: 'code', perms: ['view_code', 'run_custom_code'] },
     { key: 'dashboards', perms: ['share_to_organization'] },
     { key: 'broadcasts', perms: ['create_broadcasts', 'send_broadcasts', 'manage_broadcasts'] },
@@ -537,6 +538,7 @@ const ORG_IMPLIED_BY: Record<string, string> = {
     view_code: 'run_custom_code',
     create_connections: 'manage_connections',
     create_harnesses: 'manage_harnesses',
+    create_secrets: 'manage_secrets',
     create_broadcasts: 'send_broadcasts',
     send_broadcasts: 'manage_broadcasts',
 }
@@ -564,6 +566,7 @@ const KNOWN_PERMISSIONS = new Set([
     'manage_connection', 'create_data_sources', 'manage_data_sources',
     'create_broadcasts', 'send_broadcasts', 'manage_broadcasts',
     'create_harnesses', 'manage_harnesses',
+    'create_secrets', 'manage_secrets',
     'share_to_organization',
 ])
 

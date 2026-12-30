@@ -35,6 +35,11 @@ class File(BaseSchema):
     # Raw preview data (no LLM) - stores sheet names, raw cells, text preview, etc.
     preview = Column(JSON, nullable=True)
 
+    # What the file held before its content was last replaced, for "restore":
+    # {path, content_type, replaced_at, restored}. One version back only. Its
+    # bytes are the file's own: deleting the file deletes them too.
+    previous_version = Column(JSON(none_as_null=True), nullable=True)
+
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False)
     user = relationship("User", back_populates="files")
     organization_id = Column(String(36), ForeignKey("organizations.id"), nullable=False)
@@ -49,6 +54,21 @@ class File(BaseSchema):
 
     file_tags = relationship("FileTag", back_populates="file", lazy="selectin")
     sheet_schemas = relationship("SheetSchema", back_populates="file", lazy="selectin")
+
+    @property
+    def stored_paths(self) -> list[str]:
+        """Every path whose bytes belong to this file."""
+        return [p for p in (self.path, (self.previous_version or {}).get("path")) if p]
+
+    @property
+    def replaced_at(self) -> str | None:
+        """When the content was last replaced; None when there is nothing to restore."""
+        return (self.previous_version or {}).get("replaced_at")
+
+    @property
+    def restored(self) -> bool:
+        """Whether the last change of content brought the version before it back."""
+        return bool((self.previous_version or {}).get("restored"))
 
     def prompt_schema(self):
         """Legacy method - returns description for backward compatibility."""

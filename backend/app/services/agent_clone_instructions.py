@@ -1,8 +1,10 @@
 """Instructions for an agent clone: copy, link (share) or leave out.
 
-Works on what the source agent USES today: instructions attached to it that
-are live on the main build, read from their main (approved) version, not from
-the instruction row, which can hold an edit still waiting for review.
+Live instructions are the ones attached to the agent and on the main build,
+read from their main (approved) version, not from the instruction row, which
+can hold an edit still waiting for review. Changes waiting for approval come
+along with a copy, still waiting (agent_clone_pending); a link shares live
+instructions only.
 
 - copy: a new instruction per source instruction, attached to the clone only
   (not to the source's folders, so it applies to the clone alone). Table
@@ -21,7 +23,7 @@ gets them the same way).
 Both: the source's instruction folders are mirrored onto the clone with the
 same placements, and the clone's primary instruction follows.
 
-Everything goes into ONE dedicated build, approved and promoted inside the
+What is live goes into ONE dedicated build, approved and promoted inside the
 caller's transaction: no shared draft build (someone else's pending edits
 would ride along) and no service that commits.
 """
@@ -32,7 +34,7 @@ from datetime import datetime
 from typing import Dict, List, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, insert, select, update
+from sqlalchemy import and_, case, func, insert, or_, select, update
 
 from app.core.main_build import main_build_select
 from app.models.build_content import BuildContent
@@ -139,18 +141,30 @@ async def check_link_authority(db, organization, user, source_id: str, items: Li
 _OPEN_BUILD_STATUSES = ("draft", "pending_approval")
 
 
-async def check_no_pending_changes(db, organization, items: List[Item]) -> None:
+# The builds the review screen reads. A change in any other open build (a
+# merge being published) has no verdict to read, so it always counts as waiting.
+_REVIEWED_SOURCES = ("user", "ai", "git")
+
+
+async def check_no_pending_changes(db, organization, user, items: List[Item]) -> List[Tuple[str, str]]:
     """Linking gives each instruction a new version. A change already waiting
     in an open build was based on the old one, so promoting it later would
     make a version without the clone live again (the row keeps the clone's
     agent link and table references, but row and version would disagree).
-    Refuse up front, naming the instructions, instead. Unchanged carry-over
-    rows of open builds are moved onto the new version (rebase_open_builds)."""
+    Refuse up front, naming the instructions, instead.
+
+    Waiting means what it means in review: accepting or rejecting a change
+    records the verdict on its build, and the build stays open. Returns those
+    decided leftovers as (build content id, version id), for
+    rebase_open_builds to move onto the new version."""
+    from app.services.instruction_service import InstructionService
+
     ids = [str(i.id) for i, _ in items]
     if not ids:
-        return
-    waiting = set(str(w) for w in (await db.execute(
-        select(BuildContent.instruction_id)
+        return []
+    changes = (await db.execute(
+        select(BuildContent.id, BuildContent.instruction_id, BuildContent.instruction_version_id,
+               InstructionBuild.source)
         .join(InstructionBuild, InstructionBuild.id == BuildContent.build_id)
         .where(
             InstructionBuild.organization_id == str(organization.id),
@@ -159,7 +173,12 @@ async def check_no_pending_changes(db, organization, items: List[Item]) -> None:
             BuildContent.is_change.is_(True),
             BuildContent.instruction_id.in_(ids),
         )
-    )).scalars().all())
+    )).all()
+    if not changes:
+        return []
+    waiting = {str(i) for i in await InstructionService().get_pending_change_instruction_ids(
+        db, organization, user, candidate_ids=sorted({str(iid) for _, iid, _, _ in changes}))}
+    waiting |= {str(iid) for _, iid, _, source in changes if source not in _REVIEWED_SOURCES}
     blocked = [i.title or (i.text or "")[:60] for i, _ in items if str(i.id) in waiting]
     if blocked:
         raise HTTPException(
@@ -171,6 +190,7 @@ async def check_no_pending_changes(db, organization, items: List[Item]) -> None:
                 "instructions": blocked,
             },
         )
+    return [(str(cid), str(vid)) for cid, _, vid, _ in changes]
 
 
 def _version_row(instruction_id: str, number: int, v: InstructionVersion, *, user_id: str,
@@ -234,10 +254,13 @@ async def _row_labels(db, ids: List[str]) -> Dict[str, List[str]]:
     return out
 
 
-async def rebase_open_builds(db, org_id: str, own_build_id: str, new_versions: Dict[str, str]) -> None:
+async def rebase_open_builds(db, org_id: str, own_build_id: str, new_versions: Dict[str, str],
+                             decided: List[Tuple[str, str]]) -> None:
     """Open builds copied from main hold the linked instructions' old version
     as unchanged carry-over rows; promoting one would make that version live
-    again. Point those rows at the new version, as if copied after the link."""
+    again. Point those rows at the new version, as if copied after the link.
+    So are ``decided`` changes (check_no_pending_changes): publishing what is
+    left of their build must not bring back a version the review closed."""
     if not new_versions:
         return
     open_builds = (
@@ -247,9 +270,14 @@ async def rebase_open_builds(db, org_id: str, own_build_id: str, new_versions: D
     )
     await db.execute(
         update(BuildContent)
-        .where(BuildContent.build_id.in_(open_builds), BuildContent.is_change.is_(False),
-               BuildContent.instruction_id.in_(list(new_versions)))
-        .values(instruction_version_id=case(new_versions, value=BuildContent.instruction_id))
+        .where(BuildContent.build_id.in_(open_builds),
+               BuildContent.instruction_id.in_(list(new_versions)),
+               # The version too: a change staged since the check is a new one.
+               or_(BuildContent.is_change.is_(False),
+                   and_(BuildContent.id.in_([c for c, _ in decided]),
+                        BuildContent.instruction_version_id.in_([v for _, v in decided]))))
+        .values(instruction_version_id=case(new_versions, value=BuildContent.instruction_id),
+                is_change=False, base_version_id=None)
         .execution_options(synchronize_session=False)
     )
 
@@ -298,26 +326,175 @@ async def _mirror_directories(ctx) -> Dict[str, str]:
     return dir_map
 
 
+async def _follows_the_clone(ctx, instruction_id: str) -> bool:
+    """An instruction that isn't the source's own still reaches the clone when
+    it is global, or when it comes from the folder both agents sit in."""
+    from app.models.folder import folder_instructions
+
+    inst = await ctx.db.get(Instruction, instruction_id)
+    if inst is None or inst.deleted_at is not None:
+        return False
+    if inst.scope_mode == "global":
+        attached = await ctx.db.scalar(
+            select(ids_assoc.c.data_source_id).where(ids_assoc.c.instruction_id == instruction_id).limit(1))
+        if attached is None:
+            return True
+    return bool(ctx.clone.folder_id) and await ctx.db.scalar(
+        select(folder_instructions.c.folder_id).where(
+            folder_instructions.c.instruction_id == instruction_id,
+            folder_instructions.c.folder_id == ctx.clone.folder_id)) is not None
+
+
 async def clone_instructions(ctx) -> None:
-    from app.services.build_service import BuildService, MainBuildChangedError, _generate_build_title
-    from app.services.instruction_service import InstructionService
+    from app.services.agent_clone_pending import add_pending_builds, announced, load_pending
     mode = ctx.opts.instructions
     part = ctx.part("instructions")
     if mode == "none":
         return
-    db, org_id, user_id = ctx.db, str(ctx.organization.id), str(ctx.user.id)
-    bs = BuildService()
+    db, org_id = ctx.db, str(ctx.organization.id)
 
-    # Lock main FIRST and read what to clone under the lock: a promotion that
+    # What waits for approval is read BEFORE the lock: finding what is still
+    # open rebases every suggestion, and the lock holds up every promotion in
+    # the organization until this clone commits.
+    seen_main = await _main_build_id(db, org_id)
+    pending = await load_pending(ctx)
+    # Lock main and read what to clone under the lock: a promotion that
     # landed earlier is then part of what we read, and none can land between
     # this read and our claim (it waits for our commit).
     main_id = await _main_build_id(db, org_id, lock=True)
+    if main_id != seen_main:
+        # One did land in between: what is open is judged against main.
+        pending = await load_pending(ctx, stale=pending)
     items = await live_instructions(db, org_id, ctx.source_id)
-    if not items:
-        return
+    decided: List[Tuple[str, str]] = []
     if mode == "link":
         await check_link_authority(db, ctx.organization, ctx.user, ctx.source_id, items)
-        await check_no_pending_changes(db, ctx.organization, items)
+        decided = await check_no_pending_changes(db, ctx.organization, ctx.user, items)
+    pending.set_live({str(i.id) for i, _ in items})
+    for _ in range(pending.hidden):
+        # No id or title: the cloner may not see these.
+        ctx.skip("instructions", "", None, "pending_hidden")
+    if mode == "link":
+        for inst in pending.new:
+            ctx.skip("instructions", str(inst.id), inst.title or (inst.text or "")[:60], "pending_not_shared")
+    else:
+        # Ids first, so references to another copied instruction can follow.
+        for iid in [str(i.id) for i, _ in items] + [str(i.id) for i in pending.new]:
+            ctx.instruction_map[iid] = str(uuid.uuid4())
+
+    base_id, versions = str(main_id) if main_id else None, {}
+    if items:
+        base_id = await _publish_live(ctx, items, pending, main_id, versions, decided)
+    if mode == "copy" and pending.suggestions:
+        await _copy_new_pending(ctx, pending, versions)
+        made = await add_pending_builds(ctx, pending, base_id, versions)
+        in_feed = await announced(db, org_id, list(made))
+        ctx.pending_build_ids = [copy for src, copy in made.items() if src in in_feed]
+        part.pending = len({s.instruction_id for s in pending.suggestions})
+
+    # Folders and placements, mirrored onto the clone.
+    dir_map = await _mirror_directories(ctx)
+    if dir_map:
+        for p in (await db.execute(
+            select(InstructionDirectoryPlacement).where(InstructionDirectoryPlacement.directory_id.in_(list(dir_map)))
+        )).scalars().all():
+            target = ctx.instruction_map.get(str(p.instruction_id))
+            if target:
+                db.add(InstructionDirectoryPlacement(instruction_id=target, directory_id=dir_map[str(p.directory_id)]))
+    primary = str(ctx.source.primary_instruction_id) if ctx.source.primary_instruction_id else None
+    if primary in ctx.instruction_map:
+        ctx.clone.primary_instruction_id = ctx.instruction_map[primary]
+    elif primary and await _follows_the_clone(ctx, primary):
+        ctx.clone.primary_instruction_id = primary
+    await db.flush()
+
+
+async def _copy_rows(ctx, rows, versions, row_labels) -> Dict[str, InstructionVersion]:
+    """New instructions for ``rows`` (instruction, the version its row mirrors,
+    row status), each with a copy of every version in ``versions[id]``, in
+    order. Returns source version id -> its copy, and links agent and labels."""
+    from app.services.agent_clone_service import remap_entity_ids, remap_mention_text
+
+    def own_text(text):
+        # A copy is the clone's own: "@<source>" in it means the clone, and a
+        # copied saved query's id its copy, as in the clone's copied prompts.
+        return remap_entity_ids(remap_mention_text(text, ctx), ctx)
+
+    db, org_id, user_id = ctx.db, str(ctx.organization.id), str(ctx.user.id)
+    copies: Dict[str, InstructionVersion] = {}
+    assoc, labels, current = [], [], []
+    for inst, v, status in rows:
+        new_id = ctx.instruction_map[str(inst.id)]
+        # The version is the content: the row mirrors it, as after a promote.
+        db.add(Instruction(
+            id=new_id, text=own_text(v.text), title=v.title, description=v.description,
+            structured_data=v.structured_data, formatted_content=v.formatted_content,
+            status=status, category=_version_category(v) if v.category_ids else inst.category,
+            kind=inst.kind, load_mode=v.load_mode or "always",
+            applicable_modes=v.applicable_modes, applicable_channels=v.applicable_channels,
+            is_seen=inst.is_seen, can_user_toggle=inst.can_user_toggle,
+            organization_id=org_id, user_id=user_id, source_type="user",
+            # The clone's own: not owned by, nor attached to, a folder.
+            scope_mode=_scope_mode(inst, v), owner_folder_id=None,
+        ))
+        assoc.append({"instruction_id": new_id, "data_source_id": ctx.clone_id})
+        label_ids = row_labels.get(str(inst.id), [])
+        labels += [{"instruction_id": new_id, "label_id": lid} for lid in label_ids]
+        for r in _remap_refs(v.references_json, ctx):
+            db.add(InstructionReference(instruction_id=new_id, object_type=r["object_type"], object_id=r["object_id"],
+                                        column_name=r.get("column_name"), display_text=r.get("display_text")))
+        for number, source_version in enumerate(versions[str(inst.id)], start=1):
+            copy = _version_row(new_id, number, source_version, user_id=user_id, data_source_ids=[ctx.clone_id],
+                                references_json=_remap_refs(source_version.references_json, ctx) or None,
+                                label_ids=label_ids or None, folder_ids=[],
+                                scope_mode=_scope_mode(inst, source_version),
+                                text=own_text(source_version.text))
+            copy.id, copy.evidence = str(uuid.uuid4()), source_version.evidence
+            db.add(copy)
+            copies[str(source_version.id)] = copy
+        current.append({"id": new_id, "current_version_id": copies[str(v.id)].id})
+    await db.flush()
+    await db.execute(insert(ids_assoc), assoc)
+    if labels:
+        await db.execute(insert(instruction_label_association), labels)
+    await db.execute(update(Instruction), current)
+    return copies
+
+
+def _version_chain(live, suggestions) -> List[InstructionVersion]:
+    """The versions a copy needs, oldest first: what waiting changes were
+    written against (when the live one moved on since), the live version, and
+    the proposals."""
+    live_id = str(live.id) if live else None
+    older = [s.base for s in suggestions if s.base and str(s.base.id) != live_id]
+    chain = older + ([live] if live else []) + [s.version for s in suggestions]
+    return list({str(v.id): v for v in chain}.values())
+
+
+async def _copy_new_pending(ctx, pending, versions) -> None:
+    """Instructions that were never live: on the clone they only exist in the
+    waiting builds, as on the source."""
+    if not pending.new:
+        return
+    rows, chains = [], {}
+    for inst in pending.new:
+        mine = pending.of(str(inst.id))
+        # The row shows the proposal it was created with, unless it moved on.
+        shown = next((s.version for s in mine if str(s.version.id) == str(inst.current_version_id)), mine[-1].version)
+        rows.append((inst, shown, inst.status))
+        chains[str(inst.id)] = _version_chain(None, mine)
+    versions.update(await _copy_rows(ctx, rows, chains, await _row_labels(ctx.db, list(chains))))
+
+
+async def _publish_live(ctx, items: List[Item], pending, main_id, versions, decided) -> str:
+    """Copy or link the live instructions in one build and make it main.
+    Fills ``versions`` (source version id -> its copy); returns the build id.
+    ``decided`` is what check_no_pending_changes returned (link only)."""
+    from app.services.build_service import BuildService, MainBuildChangedError, _generate_build_title
+    from app.services.instruction_service import InstructionService
+
+    db, org_id, user_id = ctx.db, str(ctx.organization.id), str(ctx.user.id)
+    mode, part, bs = ctx.opts.instructions, ctx.part("instructions"), BuildService()
     build = InstructionBuild(
         build_number=await bs._get_next_build_number(db, org_id), status="draft", source="user",
         is_main=False, base_build_id=str(main_id) if main_id else None,
@@ -327,50 +504,13 @@ async def clone_instructions(ctx) -> None:
     await db.flush()
     build.total_instructions = await bs._copy_contents_bulk(db, str(main_id), str(build.id), False) if main_id else 0
 
-    current: List[dict] = []  # instruction id -> its new version, set after one flush
     row_labels = await _row_labels(db, [str(i.id) for i, _ in items])
     if mode == "copy":
-        # Ids first, so references to another copied instruction can follow.
-        for inst, _ in items:
-            ctx.instruction_map[str(inst.id)] = str(uuid.uuid4())
-        assoc, labels = [], []
+        chains = {str(i.id): _version_chain(v, pending.of(str(i.id))) for i, v in items}
+        versions.update(await _copy_rows(ctx, [(i, v, v.status) for i, v in items], chains, row_labels))
         for inst, v in items:
-            new_id = ctx.instruction_map[str(inst.id)]
-            # A copy is the clone's own: "@<source>" in it means the clone,
-            # as in the clone's copied prompts.
-            from app.services.agent_clone_service import remap_mention_text
-            text = remap_mention_text(v.text, ctx)
-            # The version is the content: the row mirrors it, as after a promote.
-            db.add(Instruction(
-                id=new_id, text=text, title=v.title, description=v.description,
-                structured_data=v.structured_data, formatted_content=v.formatted_content,
-                status=v.status, category=_version_category(v) if v.category_ids else inst.category,
-                kind=inst.kind, load_mode=v.load_mode or "always",
-                applicable_modes=v.applicable_modes, applicable_channels=v.applicable_channels,
-                is_seen=inst.is_seen, can_user_toggle=inst.can_user_toggle,
-                organization_id=org_id, user_id=user_id, source_type="user",
-                # The clone's own: not owned by, nor attached to, a folder.
-                scope_mode=_scope_mode(inst, v), owner_folder_id=None,
-            ))
-            assoc.append({"instruction_id": new_id, "data_source_id": ctx.clone_id})
-            label_ids = row_labels.get(str(inst.id), [])
-            labels += [{"instruction_id": new_id, "label_id": l} for l in label_ids]
-            refs = _remap_refs(v.references_json, ctx)
-            for r in refs:
-                db.add(InstructionReference(instruction_id=new_id, object_type=r["object_type"], object_id=r["object_id"],
-                                            column_name=r.get("column_name"), display_text=r.get("display_text")))
-            version = _version_row(new_id, 1, v, user_id=user_id, data_source_ids=[ctx.clone_id],
-                                   references_json=refs or None, label_ids=label_ids or None,
-                                   folder_ids=[], scope_mode=_scope_mode(inst, v), text=text)
-            version.id = str(uuid.uuid4())
-            db.add(version)
-            current.append({"id": new_id, "current_version_id": version.id})
-            db.add(BuildContent(build_id=str(build.id), instruction_id=new_id,
-                                instruction_version_id=version.id, is_change=True))
-        await db.flush()
-        await db.execute(insert(ids_assoc), assoc)
-        if labels:
-            await db.execute(insert(instruction_label_association), labels)
+            db.add(BuildContent(build_id=str(build.id), instruction_id=ctx.instruction_map[str(inst.id)],
+                                instruction_version_id=versions[str(v.id)].id, is_change=True))
         build.added_count = len(items)
         build.total_instructions = (build.total_instructions or 0) + len(items)
         part.copied = len(items)
@@ -388,6 +528,7 @@ async def clone_instructions(ctx) -> None:
             .where(BuildContent.build_id == str(build.id), BuildContent.instruction_id.in_(ids))
         )).all()}
         content_updates = []
+        current: List[dict] = []  # instruction id -> its new version, set after one flush
         for inst, v in items:
             iid = str(inst.id)
             added = []
@@ -415,23 +556,10 @@ async def clone_instructions(ctx) -> None:
         await db.flush()
         await db.execute(update(BuildContent), content_updates)
         await rebase_open_builds(db, org_id, str(build.id),
-                                 {c["id"]: c["current_version_id"] for c in current})
+                                 {c["id"]: c["current_version_id"] for c in current}, decided)
         build.modified_count = len(items)
         part.linked = len(items)
-    await db.execute(update(Instruction), current)
-
-    # Folders and placements, mirrored onto the clone.
-    dir_map = await _mirror_directories(ctx)
-    if dir_map:
-        for p in (await db.execute(
-            select(InstructionDirectoryPlacement).where(InstructionDirectoryPlacement.directory_id.in_(list(dir_map)))
-        )).scalars().all():
-            target = ctx.instruction_map.get(str(p.instruction_id))
-            if target:
-                db.add(InstructionDirectoryPlacement(instruction_id=target, directory_id=dir_map[str(p.directory_id)]))
-    primary = ctx.source.primary_instruction_id
-    if primary and str(primary) in ctx.instruction_map:
-        ctx.clone.primary_instruction_id = ctx.instruction_map[str(primary)]
+        await db.execute(update(Instruction), current)
 
     # Approve and make it main, in this transaction.
     await db.flush()
@@ -448,3 +576,4 @@ async def clone_instructions(ctx) -> None:
         raise HTTPException(status_code=409, detail={"code": "instructions_changed",
                                                       "message": "Instructions changed while cloning. Try again."})
     ctx.promoted_build_id = str(build.id)
+    return str(build.id)

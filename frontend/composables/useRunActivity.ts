@@ -478,7 +478,7 @@ function toMs(v: any): number | null {
 // A run that ends on one of these is waiting for the user (an answer to a
 // question, a sign-in to an agent): it has no conclusion, and its card must
 // stay in view instead of folding into the steps.
-const WAITS_ON_USER = new Set<string>(['clarify', 'request_agent_signin'])
+const WAITS_ON_USER = new Set<string>(['clarify', 'request_agent_signin', 'request_secret'])
 
 /**
  * The block that ends the run's conclusion, or null while there is none. When

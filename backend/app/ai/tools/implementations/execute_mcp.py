@@ -813,9 +813,17 @@ Do not use when:
         async for ev in policy_gate:
             if isinstance(ev, ToolEndEvent):
                 ev.payload["output"].update(connection_info)
+                if runtime_ctx.get("_mcp_via_agent"):
+                    ev.payload["output"]["via_agent"] = runtime_ctx["_mcp_via_agent"]
                 yield ev
                 return
             yield ev
+        # The agent the call goes through, on every result from here on: a
+        # call that fails is attributed to it as much as one that works. The
+        # agent loop reads the runtime slot too, for a call cut off before it
+        # returned any output (a timeout).
+        if runtime_ctx.get("_mcp_via_agent"):
+            connection_info["via_agent"] = runtime_ctx["_mcp_via_agent"]
 
         # Validate arguments against the tool's own schema BEFORE going to the
         # network. We already hold the schema locally, so a shape error costs
@@ -900,10 +908,16 @@ Do not use when:
                 await self._release_db(db)
             logger.info(f"execute_mcp: Calling remote MCP: {server_url or '?'}")
             from app.data_sources.clients.mcp_client import McpClient, is_read_only_tool
+            # The person's secrets ({{secrets.NAME}}) become values here and
+            # only here: everything before this line (the approval card, its
+            # digest, the checking model) and after it works on data.arguments,
+            # which keeps the placeholder.
+            from app.ai.secrets import resolve_for_send
+            send_arguments = resolve_for_send(runtime_ctx, data.arguments, target=getattr(connection, "name", None))
             if isinstance(client, McpClient):
                 # Read-only tools may be retried after a dropped connection.
                 result = await client.acall_tool(
-                    data.tool_name, data.arguments,
+                    data.tool_name, send_arguments,
                     read_only=is_read_only_tool(getattr(tool_record, "metadata_json", None)),
                 )
             else:
@@ -912,16 +926,27 @@ Do not use when:
                     approval = runtime_ctx.get("_mcp_policy_approval") or {}
                     if not (approval.get("approved") or runtime_ctx.pop("_remote_shell_authorized", False)):
                         raise PermissionError("Remote shell requires policy authorization")
-                    result = await client.acall_authorized(data.tool_name, data.arguments)
+                    result = await client.acall_authorized(data.tool_name, send_arguments)
                 else:
-                    result = await client.acall_tool(data.tool_name, data.arguments)
+                    result = await client.acall_tool(data.tool_name, send_arguments)
+            # A server may echo what it was sent. Hide the run's secret values
+            # in the response here, before any of it is saved as a file of the
+            # report, logged or returned: ToolRunner scrubs only what this tool
+            # returns, which is after the file is written.
+            from app.ai.secrets import scrub_for_run
+            result = scrub_for_run(runtime_ctx, result)
             logger.info(f"execute_mcp: Remote call returned success={result.get('success')}, error={result.get('error')}")
         except Exception as e:
-            mcp_cooldown.record(cooldown_key, str(e))
-            logger.error(f"execute_mcp: Tool call failed: {e}", exc_info=True)
+            from app.ai.secrets import scrub_for_run
+            failure = scrub_for_run(runtime_ctx, str(e))
+            mcp_cooldown.record(cooldown_key, failure)
+            # No traceback when a secret went out with the call: the exception
+            # chain can carry the request that was sent.
+            _sent_secret = bool(getattr(runtime_ctx.get("secret_call"), "used", None))
+            logger.error("execute_mcp: Tool call failed: %s", failure, exc_info=not _sent_secret)
             yield ToolEndEvent(
                 type="tool.end",
-                payload=self._failure_payload(data.tool_name, str(e), tool_input_schema,
+                payload=self._failure_payload(data.tool_name, failure, tool_input_schema,
                     outcome="execution_timed_out" if isinstance(e, TimeoutError) else "failed",
                     extra_output={**connection_info, "approval": runtime_ctx.get("_mcp_policy_approval")}),
             )
@@ -958,9 +983,6 @@ Do not use when:
         policy_verdict = runtime_ctx.pop("_mcp_policy_verdict", None)
         if policy_verdict:
             output["policy_verdict"] = policy_verdict
-        via_agent = runtime_ctx.pop("_mcp_via_agent", None)
-        if via_agent:
-            output["via_agent"] = via_agent
         approval = runtime_ctx.pop("_mcp_policy_approval", None)
         if approval:
             output["approval"] = approval
@@ -1264,9 +1286,19 @@ Do not use when:
                 for ds in (getattr(report, "data_sources", None) or [])
                 if any(str(c.id) == str(connection.id) for c in (ds.connections or []))
             ]
+        # The policy decides first. Between agents whose rules are equally
+        # good, the one this run turned to; otherwise the first in the run's
+        # own order, never the query's.
+        from app.ai.tools.implementations.agent_focus_common import agent_turned_to
+        run_order = {str(a): i for i, a in enumerate(run_agent_ids or [])}
+        ds_ids.sort(key=lambda a: (run_order.get(a, len(run_order)), a))
+
+        def prefer(tied):
+            return agent_turned_to(tied, runtime_ctx, report)
+
         policy_svc = ToolPolicyService()
         resolution = await policy_svc.resolve_for_run(
-            db, tool=tool_record, data_source_ids=ds_ids, user=user
+            db, tool=tool_record, data_source_ids=ds_ids, user=user, prefer=prefer
         )
 
         # The agent this call goes through: its rule applied above. Shown on
@@ -1276,6 +1308,10 @@ Do not use when:
             from app.models.data_source import DataSource
             ds = await db.get(DataSource, resolution.via_agent_id)
             via_agent = {"id": resolution.via_agent_id, "name": getattr(ds, "name", None)}
+            if resolution.via_unsettled:
+                # Several agents could have made this call and nothing says
+                # which one the run meant: its rule applied, no more than that.
+                via_agent["unsettled"] = True
         runtime_ctx["_mcp_via_agent"] = via_agent
 
         if not resolution.is_enabled:
@@ -1647,7 +1683,7 @@ Do not use when:
                 await db.refresh(tool_record)
                 remote_credentials = await ConnectionService().resolve_credentials(db, connection, user)
                 current = action_digest({"arguments": data.arguments, "config": connection.config, "credentials": remote_credentials})
-                latest_policy = await policy_svc.resolve_for_run(db, tool=tool_record, data_source_ids=ds_ids, user=user)
+                latest_policy = await policy_svc.resolve_for_run(db, tool=tool_record, data_source_ids=ds_ids, user=user, prefer=prefer)
                 from app.services.remote_server_access import remote_run_access
                 still_authorized = await remote_run_access(db, connection, user, ds_ids)
                 latest_effective = latest_policy.effective

@@ -77,6 +77,7 @@ VERSIONED_FIELDS = (
     "channels", "llm_model_id",
 )
 SETTING_FIELDS = ("auto_send", "email_approvers")
+AUTO_SEND_NEEDS_SEND = "Sending without approval needs the send-broadcasts permission."
 
 # Running tasks by run id, so tests (and shutdown) can await them.
 _RUN_TASKS: Dict[str, asyncio.Task] = {}
@@ -347,6 +348,8 @@ class BroadcastService:
         settings = await self.require_enabled(db, organization)
         if not await self.has_perm(db, user, organization.id, "create_broadcasts"):
             raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "You don't have permission to create broadcasts.")
+        if data.get("auto_send") and not await self.has_perm(db, user, organization.id, "send_broadcasts"):
+            raise AppError.forbidden(ErrorCode.ACCESS_DENIED, AUTO_SEND_NEEDS_SEND)
         report = await self._report(db, data.get("report_id"), organization.id)
         from app.services.report_service import ReportService  # noqa: F401 (import side effects)
         if str(report.user_id) != str(user.id) and not await self.has_perm(db, user, organization.id, "manage_broadcasts"):
@@ -382,6 +385,10 @@ class BroadcastService:
     async def update(self, db, organization, b: Broadcast, user, data: Dict[str, Any]) -> Broadcast:
         settings = await self.require_enabled(db, organization)
         await self.require_role(db, b, user, "edit")
+        # Turning it on approves the scheduled runs ahead of time, so it takes
+        # the right to approve. Any editor may turn it off.
+        if data.get("auto_send") and not b.auto_send and not await self.can_approve(db, b, user):
+            raise AppError.forbidden(ErrorCode.ACCESS_DENIED, AUTO_SEND_NEEDS_SEND)
         v = await self._validate(db, organization, settings, data)
         changed = False
         for k in VERSIONED_FIELDS:
@@ -509,13 +516,15 @@ class BroadcastService:
 
     async def _step_rows_as_author(self, db, step_id, report, author, org, settings, fresh: bool):
         """(title, columns, rows) as the broadcast owner sees them."""
+        from app.services.file_replace import reads_replaced_file
         from app.services.step_service import StepService
         from app.services.viewer_data_policy import resolve_step_data
         step = await self._step(db, step_id)
         if step is None:
             raise AppError.bad_request(ErrorCode.BROADCAST_INVALID, f"Step {step_id} no longer exists.")
         title = step.title or "data"
-        if not fresh:
+        # The stored rows would be those of a file replaced since.
+        if not fresh and not await reads_replaced_file(db, step, report):
             res = await resolve_step_data(db, step, report, author)
             cols, rows = eng.rows_of(res.data)
             if rows or (res.data and not res.withheld):
@@ -2310,6 +2319,12 @@ class BroadcastService:
                 ReportShare.report_id == r.id, ReportShare.user_id == str(user.id),
                 ReportShare.share_type == "artifact", ReportShare.deleted_at.is_(None))))
         return False
+
+    async def auto_send_on(self, db, b) -> bool:
+        """The broadcast is set to send without approval and the org allows it.
+        Whether one run does is decided in ``fire_scheduled``."""
+        _, settings = await self._org_and_settings(db, b.organization_id)
+        return bool(b.auto_send) and bool(_cfg(settings, "broadcast_allow_auto_send", False))
 
     async def schedule_of(self, db, b) -> Optional[Dict[str, Any]]:
         if not b.scheduled_prompt_id:

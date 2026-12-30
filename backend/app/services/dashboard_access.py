@@ -326,7 +326,7 @@ async def open_draft(db, ref: str, user, *, verify_layout=False) -> Artifact:
     admin, as main's /r shows an admin every conversation's dashboard (#1400).
     Every draft route is a read; running and editing go through the
     conversation, which stays its owner's."""
-    from app.services.bow_source_access import assert_read, report_access
+    from app.services.bow_source_access import assert_read_report
 
     if user is None:
         # Said to every anonymous caller alike, so it reveals nothing.
@@ -347,8 +347,30 @@ async def open_draft(db, ref: str, user, *, verify_layout=False) -> Artifact:
     for report_id in editing:
         if not verify_layout and await report_has_company_policy(db, report_id, artifact.organization_id):
             raise _not_found()
-    await assert_read(db, await report_access(db, editing[0]), user)
+    from app.services.dashboard_collab import my_conversation
+
+    # An editor's own conversation opens the draft for them; each version
+    # shown is then checked on the conversation it lives in.
+    await assert_read_report(db, await my_conversation(db, artifact, user) or editing[0], user)
     return artifact
+
+
+async def may_edit_draft(db, artifact: Artifact, user) -> bool:
+    """An editor for whom the draft page opens: they may edit the dashboard
+    and read both the conversation that opens it (open_draft) and the one the
+    version shown lives in. It says nothing about the published release, whose
+    rows may be someone else's run."""
+    from app.services.bow_source_access import can_read_report
+    from app.services.dashboard_collab import editing_report_ids, my_conversation
+    from app.services.dashboard_data import draft_version
+
+    if not await can_edit(db, artifact, user):
+        return False
+    editing = await editing_report_ids(db, artifact)
+    if not editing or not await can_read_report(db, await my_conversation(db, artifact, user) or editing[0], user):
+        return False
+    shown = await draft_version(db, artifact, light=True)
+    return shown is None or await can_read_report(db, shown.report_id, user)
 
 
 async def admit_reader(db, artifact: Artifact, user) -> None:
@@ -363,7 +385,7 @@ async def admit_reader(db, artifact: Artifact, user) -> None:
 
 async def admit_reader_in_visible_org(db, artifact: Artifact, user) -> None:
     """Apply dashboard-specific checks after checking the workspace hold."""
-    from app.services.bow_source_access import assert_read, report_access
+    from app.services.bow_source_access import assert_read_report
     from app.services.usage_sharing import assert_open
 
     release = await published_release(db, artifact)
@@ -373,7 +395,7 @@ async def admit_reader_in_visible_org(db, artifact: Artifact, user) -> None:
         if release is not None:
             await assert_open(db, release, user)
         elif artifact.report_id:
-            await assert_read(db, await report_access(db, artifact.report_id), user)
+            await assert_read_report(db, artifact.report_id, user)
         return
     if release is None:
         raise _not_found()

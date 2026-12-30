@@ -53,13 +53,18 @@ class World:
     def h(self, who):
         return auth_headers(self.people[who]["token"], self.org)
 
-    def dashboard(self, charts: dict, by="creator") -> str:
-        """`by`'s published dashboard with these charts {title: code}."""
+    def dashboard(self, charts: dict, by="creator", also_read=None) -> str:
+        """`by`'s published dashboard with these charts {title: code};
+        `also_read`: code its conversation ran that is not on the dashboard."""
         h, c = self.h(by), self.client
         report = c.post("/api/reports", headers=h, json={"title": "Usage", "mode": "training",
                                                          "data_sources": [self.agent]}).json()["id"]
         c.put(f"/api/reports/{report}", headers=h, json={"mode": "training"})
         ids = []
+        if also_read:
+            query = c.post("/api/queries", headers=h, json={"title": "Aside", "report_id": report}).json()["id"]
+            ran = c.post(f"/api/queries/{query}/run", headers=h, json={"code": also_read})
+            assert ran.status_code == 200 and not ran.json().get("error"), ran.text
         for title, code in charts.items():
             query = c.post("/api/queries", headers=h, json={"title": title, "report_id": report}).json()["id"]
             ran = c.post(f"/api/queries/{query}/run", headers=h, json={"code": code})
@@ -331,3 +336,130 @@ def test_the_admins_list_of_dashboards_is_not_shared_with_the_usage(world):
     only = world.dashboard({"Dashboards": DASHBOARDS}, by="admin")
     assert world.share(only, "viewer", by="admin").json()["usage_history"]["viewers_see"] == "none"
     assert world.opens(only, "viewer") == 403
+
+
+# ── a conversation that read history, a dashboard that shows none of it ───
+
+def agent_list_dashboard(world) -> str:
+    """The creator's dashboard with an ordinary chart and one over an Agent
+    List, from a conversation that also read run history."""
+    made = world.client.post(f"/api/data_sources/{world.agent}/lists", headers=world.h("creator"), json={
+        "name": "Insights", "fields": [{"name": "insight", "type": "string"}]})
+    assert made.status_code == 201, made.text
+    rows = bow('{"dataset": "list", "list_id": "%s"}' % made.json()["id"])
+    return world.dashboard({"Plain": ORDINARY, "Insights": rows}, also_read=USAGE)
+
+
+def stop_managing(world, who="creator"):
+    from sqlalchemy import delete
+
+    from app.models.data_source import DataSource
+    from app.models.resource_grant import ResourceGrant
+
+    async def revoke():
+        async with async_session_maker() as db:
+            await db.execute(delete(ResourceGrant).where(
+                ResourceGrant.resource_type == "data_source", ResourceGrant.resource_id == world.agent,
+                ResourceGrant.principal_id == world.people[who]["user_id"]))
+            await db.commit()
+    asyncio.run(revoke())
+    # Owning the agent is managing it.
+    asyncio.run(_update(DataSource, world.agent, owner_user_id=world.people["manager"]["user_id"]))
+
+
+async def _last_run(aid):
+    from app.models.artifact import Artifact
+    async with async_session_maker() as db:
+        row = await db.get(Artifact, aid)
+        return row.last_run_status, row.last_run_at
+
+
+def listed(world, who, tab="shared") -> set:
+    out = world.client.get("/api/artifacts", params={"filter": tab, "limit": 100}, headers=world.h(who))
+    assert out.status_code == 200, out.text
+    body = out.json()
+    counts = world.client.get("/api/artifacts/facets", params={"filter": tab}, headers=world.h(who)).json()
+    ids = {c["id"] for c in body["dashboards"]}
+    assert body["meta"]["total"] == counts["tabs"][tab] == len(ids)
+    return ids
+
+
+def test_a_dashboard_that_shows_no_history_opens_and_is_listed_whoever_runs_it(world):
+    """Its conversation read run history, its charts did not: whoever it is
+    shared with opens it and finds it in Shared -- also after the person whose
+    run its rows are stops managing the agent, and after its schedule runs it
+    as them."""
+    from app.models.artifact import Artifact
+    from app.services.dashboard_refresh import scheduled_refresh
+
+    aid = agent_list_dashboard(world)
+    world.share(aid, "viewer")
+
+    def check(when):
+        assert world.opens(aid, "viewer") == 200, when
+        assert aid in listed(world, "viewer"), when
+        assert world.charts(aid, "viewer")["Plain"], when
+        assert world.opens(aid, "outsider") == 403 and aid not in listed(world, "outsider"), when
+
+    check("published")
+    stop_managing(world)
+    check("its publisher no longer manages the agent")
+    before = asyncio.run(_last_run(aid))
+    asyncio.run(_update(Artifact, aid, cron_schedule="0 3 * * *"))
+    asyncio.run(scheduled_refresh(aid))
+    drain(world.spawned)
+    status, ran_at = asyncio.run(_last_run(aid))
+    assert status == "success" and ran_at > before[1]
+    check("its nightly refresh ran as someone who does not manage the agent")
+
+
+def test_the_list_follows_the_link_when_usage_is_shared(world):
+    """Listed exactly while the link opens: until the publisher stops managing."""
+    aid = world.dashboard({"Usage": USAGE})
+    world.share(aid, "viewer")
+    assert world.opens(aid, "viewer") == 200 and aid in listed(world, "viewer")
+    stop_managing(world)
+    assert world.opens(aid, "viewer") == 403 and aid not in listed(world, "viewer")
+
+
+@pytest.mark.parametrize("code", [PROMPTS, USAGE], ids=["prompts", "usage"])
+def test_one_chart_of_history_still_closes_it_with_its_publisher(world, code):
+    aid = world.dashboard({"Plain": ORDINARY, "History": code})
+    world.share(aid, "viewer")
+    assert world.opens(aid, "viewer") == 200 and aid in listed(world, "viewer")
+    stop_managing(world)
+    assert world.opens(aid, "viewer") == 403 and aid not in listed(world, "viewer")
+
+
+def test_an_owner_keeps_in_their_list_a_dashboard_someone_else_published(world):
+    """Its published rows are another editor's run of the agent's prompts, which
+    the owner no longer manages: they stay refused, picture included, while the
+    draft -- the owner's own work -- opens, and is what their list leads to."""
+    from app.models.artifact_release import ArtifactRelease
+
+    aid = world.dashboard({"Asked": PROMPTS})
+    assert world.share(aid, editor_user_ids=[world.people["manager"]["user_id"]]).status_code == 200
+    assert world.client.post(f"/api/artifacts/{aid}/publish", headers=world.h("manager")).status_code == 202
+    drain(world.spawned)
+    release = asyncio.run(_published(aid))
+    assert str(release.run_by) == str(world.people["manager"]["user_id"])
+    asyncio.run(_update(ArtifactRelease, str(release.id), thumbnail_path=f"thumbnails/release-{release.id}.png"))
+
+    def card(who, tab):
+        out = world.client.get("/api/artifacts", params={"filter": tab}, headers=world.h(who)).json()
+        return next(c for c in out["dashboards"] if c["id"] == aid)
+
+    assert card("creator", "my")["opens_draft"] is False and card("creator", "my")["thumbnail_url"]
+    stop_managing(world)
+    assert world.opens(aid, "creator") == 403
+    assert world.client.get(f"/api/d/{aid}/draft", headers=world.h("creator")).status_code == 200
+    assert aid in listed(world, "creator", tab="my")
+    mine = card("creator", "my")
+    assert mine["opens_draft"] is True and mine["thumbnail_url"] is None
+    assert world.client.post(f"/api/artifacts/{aid}/star", headers=world.h("creator")).status_code == 200
+    # The one who ran it opens it as before; nobody else gains anything.
+    assert card("manager", "shared")["opens_draft"] is False
+    for who in ("viewer", "outsider"):
+        assert aid not in listed(world, who)
+        assert world.client.get(f"/api/d/{aid}/draft", headers=world.h(who)).status_code == 404
+        assert world.client.post(f"/api/artifacts/{aid}/star", headers=world.h(who)).status_code == 404

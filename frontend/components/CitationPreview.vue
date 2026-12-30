@@ -3,7 +3,7 @@
 		<!-- Stays mounted (v-show) so the result cards below survive between
 		     hovers: each card hydrates once, not on every hover of its chip. -->
 		<div
-			v-show="visible"
+			v-show="visible && !held"
 			ref="rootEl"
 			class="citation-preview fixed z-popover w-[420px] max-w-[calc(100vw-24px)] overflow-hidden rounded-lg border border-line bg-surface-elevated text-start shadow-lg"
 			:style="style"
@@ -26,7 +26,7 @@
 				:can-expand="canOpen"
 				data-testid="citation-preview-card"
 				@openDataPanel="$emit('open')"
-				@hold="$emit('hold', $event)"
+				@hold="onHold"
 			>
 				<template #header-prefix>
 					<span v-if="number" class="citation-number me-2 shrink-0" aria-hidden="true">{{ number }}</span>
@@ -209,7 +209,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (e: 'enter'): void; (e: 'leave'): void; (e: 'open'): void; (e: 'hold', open: boolean): void }>()
 const saveOpen = ref(false)
-watch(saveOpen, (v) => emit('hold', v))
+// Out of the way while its Save Query dialog is open, still mounted under it.
+const held = ref(false)
+function onHold(on: boolean) {
+	held.value = on
+	emit('hold', on)
+}
+watch(saveOpen, onHold)
 
 const MAX_ROWS = 5
 const MAX_COLUMNS = 4

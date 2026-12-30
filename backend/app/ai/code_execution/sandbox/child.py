@@ -159,8 +159,13 @@ class _RemoteHttp:
     def __init__(self, rpc: _Rpc):
         self._rpc = rpc
 
-    def get(self, url, *, timeout=None):
-        return self._rpc.call("http_get", url=str(url), timeout=timeout)
+    def get(self, url, *, timeout=None, headers=None):
+        if headers is not None and not isinstance(headers, dict):
+            raise TypeError("headers must be a dict")
+        return self._rpc.call(
+            "http_get", url=str(url), timeout=timeout,
+            headers={str(k): str(v) for k, v in headers.items()} if headers else None,
+        )
 
     def batch_get(self, urls, *, concurrency=None, timeout=None):
         if not isinstance(urls, (list, tuple)):
@@ -234,6 +239,10 @@ def _run_data_job(job: Dict[str, Any], rpc: _Rpc):
     load_step, load_entity = build_loadable_closures(
         job.get("loadables"), enable_load_step=bool(job.get("load_step_enabled"))
     )
+    secrets = {str(k): str(v) for k, v in (job.get("secrets") or {}).items()}
+    if secrets:
+        # Libraries that read a key from the environment find it there too.
+        os.environ.update(secrets)
     namespace: Dict[str, Any] = {
         "pd": pd,
         "np": np,
@@ -259,7 +268,7 @@ def _run_data_job(job: Dict[str, Any], rpc: _Rpc):
     return invoke_generate_df(
         generate_df, clients, excel_files, http,
         load_step=load_step, load_entity=load_entity, params=job.get("params"),
-        lists=lists, browser=browser, llm=llm,
+        lists=lists, browser=browser, llm=llm, secrets=secrets,
     )
 
 

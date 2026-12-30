@@ -165,6 +165,14 @@ class CreateDataInput(BaseModel):
         ),
     )
 
+    secrets: List[str] = Field(
+        default_factory=list,
+        description=(
+            "Names of secrets from <secrets> the code needs, e.g. ['STRIPE_API_KEY'] for an API "
+            "call that needs a key. The code reads each as secrets[\"NAME\"]. Leave empty otherwise."
+        ),
+    )
+
     @field_validator("tables_by_source", "source_file_ids", mode="before")
     @classmethod
     def _coerce_list_arguments(cls, value):

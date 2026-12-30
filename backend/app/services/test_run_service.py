@@ -349,7 +349,84 @@ class TestRunService:
         if owned is None:
             raise HTTPException(status_code=404, detail="Build not found")
 
-    async def create_run(self, db: AsyncSession, organization, current_user, case_ids: Optional[List[str]] = None, trigger_reason: Optional[str] = "manual", build_id: Optional[str] = None, folder_id: Optional[str] = None) -> TestRun:
+    async def _authorize_folder_cases(self, db: AsyncSession, organization, current_user, cases: List[TestCase], folder_id: str) -> List[str]:
+        """Check the user may run these cases in the folder; return the ids of
+        the agents a case without pinned agents runs against."""
+        from types import SimpleNamespace
+        from app.services.folder_knowledge import require_capability
+        from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
+        from app.routes.test import _require_case_authority
+        from app.models.folder import folder_eval_suites
+
+        await require_capability(db, organization, current_user, folder_id, "manage_evals")
+        roster = sorted(a.id for a in await resolve_run_agents(db, organization, current_user,
+                        SimpleNamespace(agent_folder_id=folder_id, data_sources=[])))
+        linked = set(await db.scalars(select(folder_eval_suites.c.suite_id).where(
+            folder_eval_suites.c.folder_id == folder_id)))
+        if not {str(c.suite_id) for c in cases} <= linked:
+            raise HTTPException(404, "Suite unavailable")
+        for case in cases:
+            suite = await db.get(TestSuite, case.suite_id)
+            if suite.owner_folder_id:
+                await require_capability(db, organization, current_user, suite.owner_folder_id, "manage_evals")
+            if case.data_source_ids_json or not suite.owner_folder_id:
+                await _require_case_authority(db, current_user, organization, case)
+            if not set(case.data_source_ids_json or []) <= set(roster):
+                raise HTTPException(409, "An eval target is unavailable in this folder")
+        return roster
+
+    async def _pick_run_folder(self, db: AsyncSession, cases: List[TestCase], scope_folder_ids: List[str]) -> str:
+        """The folder a conversation's run of folder-owned cases executes in:
+        the conversation's own folder when it holds every suite, or the folder
+        that owns them when the conversation has none selected. Authority is
+        checked separately (_authorize_folder_cases)."""
+        from app.models.folder import folder_eval_suites
+
+        blocked = [c.name for c in cases if c.status != "active"]
+        if blocked:
+            raise HTTPException(409, f"Only active evals can run in a folder. Promote these first: {', '.join(blocked)}")
+        blocked = [c.name for c in cases if c.fixtures_json]
+        if blocked:
+            raise HTTPException(409, f"Evals with fixtures cannot run in a folder: {', '.join(blocked)}")
+        suite_ids = {str(c.suite_id) for c in cases}
+        owners = set(await db.scalars(select(TestSuite.owner_folder_id).where(
+            TestSuite.id.in_(suite_ids), TestSuite.owner_folder_id.is_not(None))))
+        candidates = scope_folder_ids or sorted(owners)
+        links = (await db.execute(select(folder_eval_suites.c.folder_id, folder_eval_suites.c.suite_id).where(
+            folder_eval_suites.c.folder_id.in_(candidates), folder_eval_suites.c.suite_id.in_(suite_ids)))).all()
+        holding = [f for f in candidates if suite_ids <= {sid for fid, sid in links if fid == f}]
+        if holding:
+            return next((f for f in holding if f in owners), holding[0])
+        if scope_folder_ids:
+            raise HTTPException(409, "These evals are not in this conversation's folder. Select the folder that contains them")
+        raise HTTPException(409, "These evals belong to different folders. Run each folder's evals separately")
+
+    async def _execute_run_headless(self, run_id: str, organization_id: str, user_id: str) -> None:
+        """Execute a run created by ``create_run`` with no browser attached, by
+        consuming the same stream the run page opens."""
+        from app.models.user import User
+
+        async_session = create_async_session_factory()
+        try:
+            async with async_session() as session:
+                organization = await session.get(Organization, str(organization_id))
+                user = await session.get(User, str(user_id))
+                response = await self.stream_run(session, organization, user, str(run_id))
+                async for _ in response.body_iterator:
+                    pass
+        except Exception as e:
+            logging.exception(f"eval run {run_id}: background execution failed: {e}")
+            # Cases that never started would otherwise sit until the watch
+            # timeout; the watcher armed by create_run then finalizes the run.
+            async with async_session() as session:
+                rows = (await session.scalars(select(TestResult).where(
+                    TestResult.run_id == str(run_id), TestResult.status == "init"))).all()
+                for row in rows:
+                    row.status = "error"
+                    row.failure_reason = f"Could not start the agent: {e}"
+                await session.commit()
+
+    async def create_run(self, db: AsyncSession, organization, current_user, case_ids: Optional[List[str]] = None, trigger_reason: Optional[str] = "manual", build_id: Optional[str] = None, folder_id: Optional[str] = None, origin_report_id: Optional[str] = None, origin_user_id: Optional[str] = None, wake_on_finish: bool = False) -> TestRun:
         await self._require_org_build(db, organization, build_id)
         # Resolve cases set
         if not case_ids or len(case_ids) == 0:
@@ -371,26 +448,9 @@ class TestRunService:
 
         roster = []
         if folder_id:
-            from types import SimpleNamespace
-            from app.services.folder_knowledge import require_capability
-            from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
-            from app.routes.test import _require_case_authority
-            from app.models.folder import folder_eval_suites
-            await require_capability(db, organization, current_user, folder_id, "manage_evals")
-            roster = sorted(a.id for a in await resolve_run_agents(db, organization, current_user,
-                            SimpleNamespace(agent_folder_id=folder_id, data_sources=[])))
-            linked = set(await db.scalars(select(folder_eval_suites.c.suite_id).where(
-                folder_eval_suites.c.folder_id == folder_id)))
-            if not suite_ids_set <= linked or len(cases) != len(set(case_ids)):
+            roster = await self._authorize_folder_cases(db, organization, current_user, cases, folder_id)
+            if len(cases) != len(set(case_ids)):
                 raise HTTPException(404, "Suite unavailable")
-            for case in cases:
-                suite = await db.get(TestSuite, case.suite_id)
-                if suite.owner_folder_id:
-                    await require_capability(db, organization, current_user, suite.owner_folder_id, "manage_evals")
-                if case.data_source_ids_json or not suite.owner_folder_id:
-                    await _require_case_authority(db, current_user, organization, case)
-                if not set(case.data_source_ids_json or []) <= set(roster):
-                    raise HTTPException(409, "An eval target is unavailable in this folder")
 
         # Build human-readable run title
         title: str
@@ -422,6 +482,9 @@ class TestRunService:
             started_at=datetime.utcnow(),
             title=title,
             build_id=resolved_build_id,
+            origin_report_id=str(origin_report_id) if origin_report_id else None,
+            origin_user_id=str(origin_user_id) if origin_user_id else None,
+            wake_on_finish=bool(wake_on_finish and origin_report_id),
         )
         db.add(run)
         await db.flush()
@@ -879,7 +942,11 @@ class TestRunService:
         wake_on_finish: bool = False,
         benchmark_model_id: Optional[str] = None,
         benchmark_harness_id: Optional[str] = None,
+        scope_folder_ids: Optional[List[str]] = None,
     ) -> tuple[TestRun, List[TestResult]]:
+        """``scope_folder_ids``: the calling conversation's folders (empty when
+        it has none). None means the caller has no folder context, and
+        folder-owned suites are refused."""
         await self._require_org_build(db, organization, build_id)
         # Resolve cases from inputs
         cases = await self._resolve_cases_inputs(db, str(organization.id), case_ids, suite_id)
@@ -888,8 +955,13 @@ class TestRunService:
 
         has_folder_suite = await db.scalar(select(TestSuite.id).where(TestSuite.id.in_({c.suite_id for c in cases}),
                                                 TestSuite.owner_folder_id.is_not(None)).limit(1))
+        folder_id = None
+        roster: List[str] = []
         if has_folder_suite:
-            raise HTTPException(409, "Select a folder to run this suite")
+            if scope_folder_ids is None:
+                raise HTTPException(409, "Select a folder to run this suite")
+            folder_id = await self._pick_run_folder(db, cases, scope_folder_ids)
+            roster = await self._authorize_folder_cases(db, organization, current_user, cases, folder_id)
         # Seed case fixtures before resolving the build — seeding can promote
         # a new main build, and the run must execute against it.
         await self._apply_case_fixtures(db, organization, current_user, cases)
@@ -912,10 +984,10 @@ class TestRunService:
                 continue
             if str(existing.build_id or "") != str(resolved_build_id or ""):
                 continue
-            prior = await db.execute(select(TestResult.case_id, TestResult.data_source_ids_json).where(
+            prior = await db.execute(select(TestResult.case_id, TestResult.folder_id, TestResult.data_source_ids_json).where(
                 TestResult.run_id == str(existing.id)))
-            prior_targets = {cid: sorted(ids) if ids is not None else None for cid, ids in prior}
-            targets = {case.id: sorted(case.data_source_ids_json or []) for case in cases}
+            prior_targets = {cid: (fid, sorted(ids) if ids is not None else None) for cid, fid, ids in prior}
+            targets = {case.id: (folder_id, sorted(case.data_source_ids_json or roster)) for case in cases}
             if prior_targets == targets:
                 # Adopt the wake request so the asking conversation still gets
                 # notified when the already-running run finishes.
@@ -959,6 +1031,22 @@ class TestRunService:
                     f"(org limit {max_concurrent}). Wait for one to finish or stop it."
                 ),
             )
+
+        if folder_id:
+            # Folder runs re-check their scope against the persisted TestResult
+            # when the agent starts, so the results must exist first: create
+            # them the way the folder's Evals panel does, then execute.
+            run = await self.create_run(
+                db, organization, current_user,
+                case_ids=[str(c.id) for c in cases], trigger_reason=trigger_reason,
+                build_id=resolved_build_id, folder_id=folder_id,
+                origin_report_id=origin_report_id, origin_user_id=origin_user_id,
+                wake_on_finish=wake_on_finish,
+            )
+            results = (await db.scalars(select(TestResult).where(
+                TestResult.run_id == str(run.id)).order_by(TestResult.created_at.asc()))).all()
+            asyncio.create_task(self._execute_run_headless(str(run.id), str(organization.id), str(current_user.id)))
+            return run, list(results)
 
         # Create run
         case_names = [c.name for c in cases]

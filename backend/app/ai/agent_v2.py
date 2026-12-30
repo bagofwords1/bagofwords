@@ -1234,6 +1234,9 @@ class AgentV2:
             # Agents a tool actually OPERATED on this run (file resolvers and
             # data tools mark these) — drives focus-on-use.
             self.used_agent_ids: set = set()
+            # Which agent this run turned to, for a call several agents could
+            # make (agent_focus_common.agent_turned_to).
+            self.agent_picks: dict = {}
             # Connections a tool resolved this run, by id. Monitoring privacy
             # reads it (app.services.private_content.note_tool_batch).
             self.used_connection_ids: set = set()
@@ -2423,6 +2426,17 @@ class AgentV2:
             logger.exception("[agent] sign-in-required resolution failed")
             self._signin_required = []
         return self._signin_required
+
+    async def _get_run_secrets(self):
+        """The secrets this run's person may use (app/ai/secrets.py), read once
+        per run on a short session of its own."""
+        cached = getattr(self, "_run_secrets", None)
+        if cached is not None:
+            return cached
+        from app.ai.secrets import load_run_secrets
+        user = getattr(self.head_completion, "user", None) if self.head_completion else None
+        self._run_secrets = await load_run_secrets(self._session_maker, self.organization, user, self.report)
+        return self._run_secrets
 
     async def _signin_required_block(self) -> tuple:
         """``(ids, xml)`` for the planner's <agents_needing_signin> block."""
@@ -3635,6 +3649,7 @@ class AgentV2:
                         "platform_context": self.platform_context,
                         "tool_call_id": str(tool_execution.id) if tool_execution else None,
                         "pending_officejs_registry": pending_officejs_registry,
+                        "secrets": await self._get_run_secrets(),
                     }
                     try:
                         seq_ts = await self.project_manager.next_seq(self.db, self.current_execution)
@@ -9580,6 +9595,7 @@ class AgentV2:
                             available_steps_context=available_steps_context,
                             scheduled_tasks_context=scheduled_tasks_context,
                             watches_context=watches_context or None,
+                            secrets_context=(await self._get_run_secrets()).render_block() or None,
                             broadcasts_context=broadcasts_context or None,
                             app_activity_context=app_activity_context or None,
                             history_summary=history_summary,
@@ -11127,6 +11143,7 @@ class AgentV2:
                                         "read_session_maker": self._session_maker,
                                         "loaded_agent_ids": self.loaded_agent_ids,
                                         "used_agent_ids": self.used_agent_ids,
+                                        "agent_picks": self.agent_picks,
                                         "used_connection_ids": self.used_connection_ids,
                                         "_file_enum_seen": self._file_enum_seen,
                                         "excel_files": self.analysis_files,
@@ -11140,6 +11157,7 @@ class AgentV2:
                                         "platform_context": self.platform_context,
                                         "tool_call_id": str(tool_execution.id) if tool_execution else None,
                                         "usage_limit_context": self.usage_limit_context,
+                                        "secrets": await self._get_run_secrets(),
                                         "verification_group_id": tool_input.get("_verification_group_id"),
                                         "artifact_check_run": self._artifact_check_run_for_execution(),
                                         "planner_phase": "main",
@@ -11218,6 +11236,11 @@ class AgentV2:
                                         if _agent_token is not None:
                                             reset_llm_identity(_agent_token)
                                     span.set_attribute("tool.result_type", type(tool_result).__name__)
+                                # The agent an MCP call went through. Recorded here, not
+                                # read back from the output: a call that timed out has none.
+                                _via_agent_id = (runtime_ctx.get("_mcp_via_agent") or {}).get("id")
+                                if _via_agent_id and tool_execution is not None:
+                                    tool_execution.agent_ids = [str(_via_agent_id)]
                                 # A detached call: the planner gets the synthetic
                                 # running_in_background result; the job's finalizer
                                 # does the output handling and the row's final write.
@@ -12759,6 +12782,7 @@ class AgentV2:
             available_steps_context=available_steps_context,
             scheduled_tasks_context=scheduled_tasks_context,
             watches_context=watches_context or None,
+            secrets_context=(await self._get_run_secrets()).render_block() or None,
             broadcasts_context=broadcasts_context or None,
             app_activity_context=app_activity_context or None,
             history_summary=history_summary,

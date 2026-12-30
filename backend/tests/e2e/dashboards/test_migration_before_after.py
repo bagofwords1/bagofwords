@@ -161,6 +161,11 @@ def test_every_reader_lists_the_same_conversations(migrated_corpus, corpus_rows,
     for reader in GROUPS[group]:
         before = _cards(json.loads(golden_path(reader).read_text(encoding="utf-8"))["lists"], bodies)
         after = _cards(snapper.lists(c.cast.people[reader]), None)
+        if reader == "owner":
+            # Main hid the author's own conversation once it held monitoring
+            # rows of agents they do not manage; it is theirs and listed now.
+            assert not [k for k in before if k[2] == "<bow_source>"]
+            after = {k: v for k, v in after.items() if k[2] != "<bow_source>"}
         # Card order within each list (the files sort the list labels).
         if sorted(before, key=lambda k: k[0]) != sorted(after, key=lambda k: k[0]):
             problems.append(f"{reader}: the lists hold other cards or another order")

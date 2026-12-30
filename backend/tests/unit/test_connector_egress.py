@@ -81,6 +81,7 @@ CASES = [
     ("servicenow", lambda u: _client("servicenow_client", "ServiceNowClient")(instance_url=u, access_token="t")),
     ("posthog", lambda u: _client("posthog_client", "PostHogClient")(api_key="k", host=u, project_id="1")),
     ("priority_erp", lambda u: _client("priority_erp_client", "PriorityErpClient")(service_root=u + "/odata/Priority/t.ini/c", access_token="t")),
+    ("sap_business_one", lambda u: _client("sap_business_one_client", "SapBusinessOneClient")(server_url=u, company_db="c", username="u", password="p")),
     ("crowdstrike", lambda u: _client("crowdstrike_client", "CrowdStrikeClient")(client_id="i", client_secret="s", base_url=u)),
     ("tableau", lambda u: _client("tableau_client", "TableauClient")(server_url=u, pat_name="n", pat_token="t")),
     # A session held on the client between calls.

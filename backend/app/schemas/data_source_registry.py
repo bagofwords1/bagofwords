@@ -269,6 +269,9 @@ from app.schemas.data_sources.configs import (
     PriorityErpConfig,
     PriorityErpPatCredentials,
     PriorityErpBasicCredentials,
+    SapBusinessOneConfig,
+    SapBusinessOneUserPassCredentials,
+    SapBusinessOneTechnicalUserCredentials,
     # Workday
     WorkdayConfig,
     WorkdayRefreshTokenCredentials,
@@ -1222,6 +1225,41 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.priority_erp_client.PriorityErpClient",
         # Priority catalogs *forms*, not database tables — say so in the copy.
         catalog_nouns=("form", "forms"),
+        version="beta",
+    ),
+    "sap_business_one": DataSourceRegistryEntry(
+        type="sap_business_one",
+        category="services",
+        title="SAP Business One",
+        description="SAP Business One ERP. Query sales, purchasing, inventory and finance objects through the "
+                    "Service Layer, with each user's own SAP Business One authorizations. Read-only.",
+        config_schema=SapBusinessOneConfig,
+        credentials_auth=AuthOptions(default="userpass", by_auth={
+            # A Business One user and POST /Login: the one way that works on
+            # every version. `user` scope lets each member enter their own
+            # user, so queries run with that member's authorizations.
+            "userpass": AuthVariant(
+                title="User Name / Password", schema=SapBusinessOneUserPassCredentials,
+                scopes=["system", "user"],
+            ),
+            # A daemon service from the Extension Single Sign-On Manager, for
+            # landscapes with an identity provider. Shared identity only.
+            "technical_user": AuthVariant(
+                title="Technical User (identity provider)", schema=SapBusinessOneTechnicalUserCredentials,
+                scopes=["system"],
+                description="For landscapes with an identity provider activated (10.0 FP 2208 and later). "
+                            "Register a Daemon Service in the Extension Single Sign-On Manager, bind its "
+                            "technical user to the company, and enter the SLD URL above.",
+            ),
+            # Each member signs in at the Business One authentication server
+            # (OpenID Connect). Endpoints come from the SLD at sign-in.
+            "oauth": AuthVariant(
+                title="Sign in with SAP Business One", schema=OAuthDelegatedCredentials, scopes=["user"],
+            ),
+        }, exclusive_methods=True),
+        client_path="app.data_sources.clients.sap_business_one_client.SapBusinessOneClient",
+        # Business One catalogs business objects, not database tables.
+        catalog_nouns=("object", "objects"),
         version="beta",
     ),
     "workday": DataSourceRegistryEntry(

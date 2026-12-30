@@ -184,6 +184,9 @@
           :checks="current.checks" :attachments="current.attachments" :variant="variant"
         />
 
+        <!-- Above the buttons: below them it falls under the panel's fold, unseen. -->
+        <div v-if="actionError" class="text-xs text-red-500" dir="auto" role="alert" data-testid="broadcast-action-error">{{ actionError }}</div>
+        <div v-if="actionNotice" class="text-xs text-emerald-700 dark:text-emerald-400" dir="auto" role="status" data-testid="broadcast-action-notice">{{ actionNotice }}</div>
         <div v-if="canWrite && !editing && !['skipped', 'unreachable', 'left_out'].includes(current.status) && !writingIds.has(current.id)" class="flex flex-wrap items-center gap-3 text-xs">
           <button v-if="isWritten(current) && sampleUsable(current)" class="text-ink-muted hover:text-ink-2 inline-flex items-center gap-1" data-testid="broadcast-sample-edit" @click="startEdit">
             <Icon name="heroicons-pencil-square" class="w-3.5 h-3.5" />{{ $t('broadcasts.panel.edit') }}
@@ -193,7 +196,7 @@
             {{ current.status === 'pending' ? $t('broadcasts.review.writeNow') : (sampleUsable(current) ? $t('broadcasts.panel.regenerate') : $t('broadcasts.failed.retry')) }}
           </button>
           <button v-if="isWritten(current) && sampleUsable(current)" class="text-ink-muted hover:text-ink-2 inline-flex items-center gap-1 disabled:opacity-50" :disabled="!!busy" data-testid="broadcast-sample-test" @click="sendTest">
-            <Icon name="heroicons-paper-airplane" class="w-3.5 h-3.5" />{{ $t('broadcasts.panel.test') }}
+            <Spinner v-if="busy === 'test'" class="w-3 h-3" /><Icon v-else name="heroicons-paper-airplane" class="w-3.5 h-3.5" />{{ $t('broadcasts.panel.test') }}
           </button>
           <button
             v-if="current.status !== 'sent' && current.status !== 'queued'"
@@ -206,8 +209,6 @@
             <Icon name="heroicons-user-minus" class="w-3.5 h-3.5" />{{ $t('broadcasts.review.leaveOut') }}
           </button>
         </div>
-        <div v-if="actionError" class="text-xs text-red-500" dir="auto">{{ actionError }}</div>
-        <div v-if="actionNotice" class="text-xs text-emerald-700 dark:text-emerald-400">{{ actionNotice }}</div>
       </div>
     </div>
   </div>

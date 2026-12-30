@@ -46,6 +46,14 @@ from app.ai.tools.implementations._instruction_window import read_window
 
 logger = logging.getLogger(__name__)
 
+
+def instruction_mode(runtime_ctx: Dict[str, Any]) -> str:
+    """The mode instructions are scoped by in this run. A sub-agent is shown the
+    chat-mode set (AgentV2._instruction_mode), so it reads and searches that set."""
+    mode = runtime_ctx.get("mode") or "chat"
+    return "chat" if mode == "subagent" else mode
+
+
 class ReadInstructionTool(Tool):
     """Read the full text of one instruction or skill by its short id prefix."""
 
@@ -88,7 +96,7 @@ class ReadInstructionTool(Tool):
             idempotent=True,
             required_permissions=[],
             tags=["instruction", "skill", "read", "knowledge"],
-            allowed_modes=["chat", "training", "knowledge"],
+            allowed_modes=["chat", "training", "knowledge", "subagent"],
             examples=[
                 {
                     "input": {"id": "be8090f2"},
@@ -236,7 +244,7 @@ class ReadInstructionTool(Tool):
                 db,
                 organization,
                 current_user=user, folder_id=folder_id,
-                data_source_ids=data_source_ids, mode=runtime_ctx.get("mode") or "chat",
+                data_source_ids=data_source_ids, mode=instruction_mode(runtime_ctx),
                 channel=getattr(hub_builder, "channel", None) or "app",
                 application_id=getattr(hub_builder, "application_id", None),
                 platform_id=getattr(hub_builder, "platform_id", None),

@@ -18,7 +18,7 @@
 				     which takes over from here. -->
 				<div v-if="pendingPrompt" class="p-1">
 					<div class="flex justify-end mb-3">
-						<div class="user-bubble inline-block max-w-xl rounded-xl px-3 py-2 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white text-start whitespace-pre-wrap text-sm" dir="auto">{{ pendingPrompt.text }}</div>
+						<div class="user-bubble inline-block max-w-xl rounded-xl px-3 py-2 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white text-start whitespace-pre-wrap [overflow-wrap:anywhere] text-sm" dir="auto">{{ pendingPrompt.text }}</div>
 					</div>
 					<div class="simple-dots"></div>
 				</div>

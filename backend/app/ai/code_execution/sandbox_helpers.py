@@ -143,6 +143,9 @@ class MeteredHttp:
         self._used = 0
         self._lock = threading.Lock()
         self._texts = page_texts
+        # Set when the run holds secrets: a page whose address carries one is
+        # not kept as a source.
+        self.redact = None
 
     @property
     def used(self) -> int:
@@ -163,14 +166,21 @@ class MeteredHttp:
             return
         for p in pages:
             if getattr(p, "success", False) and not getattr(p, "error", None):
+                url = getattr(p, "url", None)
+                if self.redact is not None and isinstance(url, str) and self.redact(url) != url:
+                    continue
                 self._texts.add(getattr(p, "url", None), getattr(p, "text", None),
                                 final_url=getattr(p, "final_url", None))
 
-    def get(self, url, *, timeout=None):
+    def get(self, url, *, timeout=None, headers=None):
         self._reserve(1)
         kw = {"timeout": timeout} if timeout is not None else {}
+        if headers:
+            kw["headers"] = headers
         page = self._inner.get(url, **kw)
-        self._keep([page])
+        if not headers:
+            # A request with its own headers is an API call, not a page to cite.
+            self._keep([page])
         return page
 
     def batch_get(self, urls, *, concurrency=None, timeout=None):
@@ -457,6 +467,11 @@ class SandboxHelpers:
         self.llm = llm
         self.page_texts = page_texts or PageTextStore()
         self.urls_fetched = 0
+        # The person's secrets this tool call asked for ({NAME: value}), and
+        # what hides their values in the run's output (app/ai/secrets.py).
+        # Only the agent's own run sets them; a re-run of saved code has none.
+        self.secrets: Dict[str, str] = {}
+        self.secret_redact = None
 
     def begin_attempt(self, timeout_seconds: Optional[float] = None) -> None:
         """A code attempt starts; `timeout_seconds` is its sandbox wall clock

@@ -1002,7 +1002,10 @@ const toggleStar = async (d: any) => {
 const editingId = ref<string | null>(null)
 const editDashboard = async (d: any) => {
     if (editingId.value) return
-    if (d.report_id) return navigateTo(`/reports/${d.report_id}`)
+    // Names the dashboard, as Edit on its page does: the conversation opens on
+    // it, and a refusal is explained rather than bounced back to the dashboard.
+    const editorPath = (reportId: string) => `/reports/${reportId}?dashboard=${encodeURIComponent(d.id)}`
+    if (d.report_id) return navigateTo(editorPath(d.report_id))
     editingId.value = d.id
     try {
         const { data, error } = await useMyFetch(`/artifacts/${encodeURIComponent(d.id)}/edit`, { method: 'POST' })
@@ -1011,7 +1014,7 @@ const editDashboard = async (d: any) => {
             toast.add({ title: t('dashboardCollab.list.editFailed'), description: getErrorMessage(error.value), color: 'red' })
             return
         }
-        await navigateTo(`/reports/${reportId}`)
+        await navigateTo(editorPath(reportId))
     } catch (error) {
         toast.add({ title: t('dashboardCollab.list.editFailed'), description: getErrorMessage(error), color: 'red' })
     } finally {

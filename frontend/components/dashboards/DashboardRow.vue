@@ -179,7 +179,7 @@ const { relativeTime } = useRelativeTime()
 const { formatDate, formatDateTime } = useFormatDate()
 
 // The dashboard's /d page; its back arrow returns here.
-const link = computed(() => withBack(`/d/${props.dashboard.slug || props.dashboard.id}`, 'dashboards'))
+const link = computed(() => withBack(dashboardPath(props.dashboard), 'dashboards'))
 const title = computed(() => props.dashboard.title || t('dashboardCollab.page.untitled'))
 const shared = computed(() => props.tab === 'shared')
 const editable = computed(() => props.dashboard.role === 'owner' || props.dashboard.role === 'edit')

@@ -2856,6 +2856,7 @@ _EXPECTED_LITERAL_RULES = {
     "PowerBIReportServerClient": "standard", "PrestoClient": "standard", "PriorityErpClient": "standard",
     "PrometheusClient": None, "LokiClient": None, "TempoClient": None, "QVDClient": "standard", "QlikSenseClient": "standard",
     "QlikSenseOnPremClient": "standard", "S3Client": "standard", "SageIntacctClient": "standard", "SalesforceClient": "backslash",
+    "SapBusinessOneClient": "standard",
     "SapBwXmlaClient": "standard", "SapDatasphereClient": "standard", "SapHanaClient": "standard",
     "ServiceNowClient": "standard", "SharepointClient": "standard",
     "SharepointListsClient": "standard", "SharepointOnpremClient": "standard", "SharepointOnpremListsClient": "standard", "SisenseClient": "standard",

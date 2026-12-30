@@ -332,6 +332,9 @@ class DashboardListItem(BaseModel):
     description: str | None = None
     mode: str
     published: bool
+    # Its editor may not read the published version (someone else's run of an
+    # agent's history), only the draft: the card opens the draft.
+    opens_draft: bool = False
     is_owner: bool
     # 'owner' | 'edit' | 'view' (collab01)
     role: str = "view"
