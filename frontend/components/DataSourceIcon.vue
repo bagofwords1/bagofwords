@@ -82,6 +82,8 @@ const normalizeType = (raw: string) => {
     // SAP BusinessObjects and BW reuse the generic SAP logo (sap_datasphere.png).
     if (t === 'businessobjects' || t === 'business_objects' || t === 'bobj' || t === 'sap_bo') t = 'sap_datasphere'
     if (t === 'sap_bw' || t === 'bw' || t === 'sap_bw_xmla' || t === 'bw4hana') t = 'sap_datasphere'
+    // SAP Business One has no mark of its own; it carries the SAP logo too.
+    if (t === 'sap_business_one' || t === 'sap_b1' || t === 'sapb1' || t === 'business_one') t = 'sap_datasphere'
 
     return t
 }

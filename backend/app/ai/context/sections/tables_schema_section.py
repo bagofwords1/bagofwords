@@ -198,6 +198,11 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # come from. `shared_by` marks a subform under several parents, which has
     # no single path and must be read via the parent the question means.
     "priority_erp": ("title", "subform_of", "navigation", "shared_by"),
+    # SapBusinessOneClient: `label` is what Business One calls the object
+    # ("Sales Order" for Orders) and `db_table` its database table, sent by
+    # newer servers only. `lines_of` marks a line table (Orders/DocumentLines),
+    # whose document columns are written <lines_of>/<column> in a query.
+    "sap_business_one": ("label", "db_table", "lines_of"),
     # WorkdayClient: `kind` says whether a table is a WQL data source (query
     # with WQL text) or a RaaS report (query with a {"report": ...} spec), and
     # `prompts` the report's default prompt values; `title` is the data

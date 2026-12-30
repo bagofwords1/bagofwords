@@ -90,6 +90,9 @@ def _prune_unresolvable_fks(normalized):
 # the mandatory-column list.
 _CLIENT_ONLY_METADATA = {
     "priority_erp": ("column_titles", "columns", "path", "mandatory"),
+    # A line table's translation data: the client reads it to tell a line
+    # column from a column of the document.
+    "sap_business_one": ("line_columns", "parent_keys", "collection", "joinable", "entity_type"),
     # The name -> reference map of a model table: the client resolves query
     # fields with it. The prompt already shows each column's reference.
     "cognos": ("fields", "prompts"),
