@@ -909,9 +909,10 @@ class QueryService:
             # A result run under the owner's credentials on a report that
             # reads a row-filtered relation is the owner's slice: run again.
             cache_fresh = not await report_reads_rls()
-        from app.services.bow_source_access import report_access, assert_read
-        bow_access = await report_access(db, await query_report_id(db, q))
-        await assert_read(db, bow_access, caller)
+        from app.services.bow_source_access import assert_read_report, report_access
+        bow_report_id = await query_report_id(db, q)
+        bow_access = await report_access(db, bow_report_id)
+        await assert_read_report(db, bow_report_id, caller)
         if cache_fresh and not bow_access:
             return {
                 "data": existing.data or {},

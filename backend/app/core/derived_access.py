@@ -109,7 +109,8 @@ async def can_edit_report(
     if not await can_read_folder_output(db, report, user):
         return False
     from app.services.bow_source_access import can_read
-    if not await can_read(db, getattr(report, "bow_source_access", None), user):
+    if not await can_read(db, getattr(report, "bow_source_access", None), user,
+                          owner_id=getattr(report, "user_id", None)):
         return False
     resolved = await resolve_permissions(db, str(user.id), str(organization.id))
     if FULL_ADMIN in resolved.org_permissions:

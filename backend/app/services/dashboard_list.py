@@ -467,7 +467,7 @@ async def admit_monitoring(db, scope: ReaderScope, user) -> None:
                ArtifactRelease.deleted_at, ArtifactRelease.run_by, ArtifactRelease.published_by,
                ArtifactRelease.bow_source_access)
     rows = (await db.execute(
-        select(Artifact.id, Report.bow_source_access, *columns)
+        select(Artifact.id, Report.bow_source_access, Report.user_id, *columns)
         .select_from(Artifact)
         .outerjoin(ArtifactRelease, ArtifactRelease.id == Artifact.published_release_id)
         .outerjoin(Report, Report.id == Artifact.report_id)
@@ -476,16 +476,18 @@ async def admit_monitoring(db, scope: ReaderScope, user) -> None:
     )).all()
     answers: dict[tuple, bool] = {}
     denied = []
-    for artifact_id, on_report, *values in rows:
+    for artifact_id, on_report, author, *values in rows:
         release = SimpleNamespace(**{c.key: v for c, v in zip(columns, values)})
         live = is_live(release)
         access = release.bow_source_access if live else on_report
         if not access:
             continue
-        asked = (release.run_by or release.published_by, release.id if access.get("steps") else None) if live else None
+        # A draft's author keeps their own conversation (can_read's owner_id).
+        asked = (release.run_by or release.published_by, release.id if access.get("steps") else None) if live else author
         key = (asked, json.dumps(access, sort_keys=True, default=str))
         if key not in answers:
-            answers[key] = await (can_open(db, release, user) if live else can_read(db, access, user))
+            answers[key] = await (can_open(db, release, user) if live
+                                  else can_read(db, access, user, owner_id=author))
         if not answers[key]:
             denied.append(str(artifact_id))
     scope.monitoring_denied = tuple(sorted(denied))

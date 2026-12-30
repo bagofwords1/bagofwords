@@ -197,13 +197,26 @@ async def _shared_by_a_manager(db, release, user) -> bool:
         return True
     runner_id = getattr(release, "run_by", None) or release.published_by
     runner = await db.get(User, str(runner_id)) if runner_id else None
-    return runner is not None and await can_read(db, release.bow_source_access, runner, owner_id=str(runner.id))
+    # Not as the rows' owner: sharing them on takes managing the agents still.
+    return runner is not None and await can_read(db, release.bow_source_access, runner, check_revision=False)
+
+
+async def rows_are_theirs(db, release, user) -> bool:
+    """The published rows are `user`'s own run, which they keep reading after
+    they stop managing the agents (can_read's author)."""
+    from app.services.bow_source_access import can_read
+
+    runner_id = getattr(release, "run_by", None) or release.published_by
+    if user is None or not runner_id or str(runner_id) != str(user.id):
+        return False
+    return await can_read(db, release.bow_source_access, user, owner_id=runner_id)
 
 
 async def can_open(db, release, user) -> bool:
     """Whether the release's run history lets `user` open it; its visibility
     is asked separately (dashboard_access.check_visibility)."""
-    return await manages_history(db, release, user) or await _shared_by_a_manager(db, release, user)
+    return (await rows_are_theirs(db, release, user) or await manages_history(db, release, user)
+            or await _shared_by_a_manager(db, release, user))
 
 
 async def assert_open(db, release, user) -> None:
@@ -214,7 +227,8 @@ async def assert_open(db, release, user) -> None:
 async def step_readable(db, release, step_id, user) -> bool:
     """Whether the history in one chart may reach `user`; the usual reader
     rules still apply to it after this."""
-    if not release.bow_source_access or await manages_history(db, release, user):
+    if (not release.bow_source_access or await rows_are_theirs(db, release, user)
+            or await manages_history(db, release, user)):
         return True
     return str(step_id) in _kinds(release) and await _shared_by_a_manager(db, release, user)
 

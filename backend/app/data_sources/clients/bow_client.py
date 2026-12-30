@@ -204,8 +204,8 @@ The current conversation (current_report_id) is excluded unless query names it a
         from app.models.organization import Organization
         from app.models.user import User
         from app.services.bow_source_service import BowSourceService
-        from app.services.bow_source_access import (assert_read, merge_access, protect_release, protect_report,
-                                                    report_access)
+        from app.services.bow_source_access import (assert_read, assert_read_report, merge_access,
+                                                    protect_release, protect_report)
         from app.models.artifact_release import ArtifactRelease
         from sqlalchemy import select
         from sqlalchemy.exc import OperationalError
@@ -236,10 +236,13 @@ The current conversation (current_report_id) is excluded unless query names it a
                             if self._record else
                             "This saved query reads monitoring data (run history). Running it needs manage "
                             "access on at least one agent, or organization console access.")
-                    saved = (await db.scalar(select(ArtifactRelease.bow_source_access)
-                                             .where(ArtifactRelease.id == self._release_id))
-                             if self._release_id else await report_access(db, self._report_id))
-                    await assert_read(db, saved, user)
+                    if self._release_id:
+                        # Shared rows: the runner must still manage what they
+                        # came from, their own run or not.
+                        await assert_read(db, await db.scalar(select(ArtifactRelease.bow_source_access).where(
+                            ArtifactRelease.id == self._release_id)), user)
+                    else:
+                        await assert_read_report(db, self._report_id, user)
                     df = await BowSourceService().query(db, org, user, request, exclude_report_id=self._report_id)
                     access = dict(df.attrs["bow_source"])
                 if not self._record:

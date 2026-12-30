@@ -85,8 +85,8 @@ async def prepare(db, artifact, release, *, draft_reader=None):
             Report.id == release.report_id, Report.organization_id == artifact.organization_id))
         if report is None:
             return None
-        from app.services.bow_source_access import assert_read, report_access
-        await assert_read(db, await report_access(db, report.id), draft_reader)
+        from app.services.bow_source_access import assert_read_report
+        await assert_read_report(db, report.id, draft_reader)
         sources = report.data_sources
     release_source_ids = {str(source.id) for source in sources}
     publisher = draft_reader or await db.get(User, release.published_by)

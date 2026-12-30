@@ -180,9 +180,13 @@ def test_saved_query_executes_bow_and_reloads_as_an_ordinary_table(world, test_c
             if grant['principal_id'] == world[actor]['user_id']:
                 deleted = test_client.delete(f"/api/organizations/{world['org_id']}/resource-grants/{grant['id']}", headers=admin_headers)
                 assert deleted.status_code == 204, deleted.text
-        # Ownership and a previously successful cached viewer run do not survive revocation.
-        assert test_client.get(f"/api/queries/{query['id']}", headers=headers).status_code == 403
-        assert test_client.post(f"/api/queries/{query['id']}/run", json={"mode":"viewer"}, headers=headers).status_code == 403
+        # Their own conversation stays readable, with the rows they had read;
+        # a run reads run history as they are now, and gets none.
+        kept = test_client.get(f"/api/queries/{query['id']}", headers=headers)
+        assert kept.status_code == 200, kept.text
+        assert sum(r["runs"] for r in kept.json()["default_step"]["data"]["rows"]) == expected
+        again = test_client.post(f"/api/queries/{query['id']}/run", json={"mode": "viewer"}, headers=headers)
+        assert not (again.json().get("data") or {}).get("rows"), again.text
         # The saved query itself stays its author's (a monitoring marker never
         # hides a query), but it holds no monitoring rows and running it
         # re-checks the runner's access now: refused, with the reason.
