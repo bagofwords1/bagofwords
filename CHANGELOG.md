@@ -1,5 +1,10 @@
 # Release Notes
 
+## Version 0.0.669 (December 30, 2026)
+- Fixed app memory growing with every new question and every new combination of agents asked
+- Added worker memory to the backend log, with a warning naming what ran when a worker grows sharply — `BOW_MEMORY_LOG_INTERVAL_S` (default 300, 0 = off)
+- Added optional replacement of a worker after a number of requests — `UVICORN_MAX_REQUESTS` (off by default)
+
 ## Version 0.0.668 (December 28, 2026)
 - Added thumbs up / down on answers in an app's own chat, embedded apps included (#2358)
 - Added Security settings: how long web sessions, linked chat identities, personal API keys and MCP / OAuth connections last (#2357) — Admin → Security; defaults keep the current behavior
