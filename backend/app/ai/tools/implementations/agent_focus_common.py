@@ -24,6 +24,39 @@ from app.services.model_training.access import training_grants
 logger = logging.getLogger(__name__)
 
 
+def note_agents_chosen(runtime_ctx: Dict[str, Any], agent_ids) -> None:
+    """The run settled on these agents: set_report_agents, or a search only one
+    agent answers to by name. See agent_turned_to."""
+    picks = runtime_ctx.get("agent_picks")
+    if isinstance(picks, dict) and agent_ids:
+        picks["chosen"] = [{str(a) for a in agent_ids}, *picks.get("chosen", [])]
+
+
+def note_best_match(runtime_ctx: Dict[str, Any], agent_id: Optional[str]) -> None:
+    """The run's last search matched this agent better than any other (None: no
+    single best). A run often goes straight from the search to a tool."""
+    picks = runtime_ctx.get("agent_picks")
+    if isinstance(picks, dict):
+        picks["found"] = {str(agent_id)} if agent_id else set()
+
+
+def agent_turned_to(agent_ids, runtime_ctx: Dict[str, Any], report: Any) -> Optional[str]:
+    """Which of ``agent_ids`` the run is working with, or None when nothing
+    says. They share a connection, so a call on it could be any of theirs.
+
+    Narrowed in turn by the agents the run chose last, the best match of its
+    last search, and the conversation's focus; a step that names none of the
+    agents left says nothing.
+    """
+    picks = runtime_ctx.get("agent_picks") or {}
+    left = {str(a) for a in agent_ids}
+    chosen = next((c for c in picks.get("chosen", []) if c & left), set())
+    focus = {str(a) for a in (getattr(report, "focused_data_source_ids", None) or [])}
+    for named in (chosen, picks.get("found") or set(), focus):
+        left = (left & named) or left
+    return next(iter(left)) if len(left) == 1 else None
+
+
 async def accessible_agents(db, organization: Any, user: Any) -> List[Any]:
     """All live agents this user can use: org-scoped, active, not disabled,
     public OR granted (full admin sees all). Connections eager-loaded."""

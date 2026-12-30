@@ -813,9 +813,17 @@ Do not use when:
         async for ev in policy_gate:
             if isinstance(ev, ToolEndEvent):
                 ev.payload["output"].update(connection_info)
+                if runtime_ctx.get("_mcp_via_agent"):
+                    ev.payload["output"]["via_agent"] = runtime_ctx["_mcp_via_agent"]
                 yield ev
                 return
             yield ev
+        # The agent the call goes through, on every result from here on: a
+        # call that fails is attributed to it as much as one that works. The
+        # agent loop reads the runtime slot too, for a call cut off before it
+        # returned any output (a timeout).
+        if runtime_ctx.get("_mcp_via_agent"):
+            connection_info["via_agent"] = runtime_ctx["_mcp_via_agent"]
 
         # Validate arguments against the tool's own schema BEFORE going to the
         # network. We already hold the schema locally, so a shape error costs
@@ -958,9 +966,6 @@ Do not use when:
         policy_verdict = runtime_ctx.pop("_mcp_policy_verdict", None)
         if policy_verdict:
             output["policy_verdict"] = policy_verdict
-        via_agent = runtime_ctx.pop("_mcp_via_agent", None)
-        if via_agent:
-            output["via_agent"] = via_agent
         approval = runtime_ctx.pop("_mcp_policy_approval", None)
         if approval:
             output["approval"] = approval
@@ -1264,6 +1269,13 @@ Do not use when:
                 for ds in (getattr(report, "data_sources", None) or [])
                 if any(str(c.id) == str(connection.id) for c in (ds.connections or []))
             ]
+        # Ties between equally strict agents go to the first, so the one this
+        # run turned to comes first; otherwise the run's own order, never the
+        # query's.
+        from app.ai.tools.implementations.agent_focus_common import agent_turned_to
+        turned_to = agent_turned_to(ds_ids, runtime_ctx, report)
+        run_order = {str(a): i for i, a in enumerate(run_agent_ids or [])}
+        ds_ids.sort(key=lambda a: (a != turned_to, run_order.get(a, len(run_order)), a))
         policy_svc = ToolPolicyService()
         resolution = await policy_svc.resolve_for_run(
             db, tool=tool_record, data_source_ids=ds_ids, user=user
@@ -1276,6 +1288,10 @@ Do not use when:
             from app.models.data_source import DataSource
             ds = await db.get(DataSource, resolution.via_agent_id)
             via_agent = {"id": resolution.via_agent_id, "name": getattr(ds, "name", None)}
+            if resolution.via_tied and resolution.via_agent_id != turned_to:
+                # Several agents could have made this call and nothing says
+                # which one the run meant: its rule applied, no more than that.
+                via_agent["unsettled"] = True
         runtime_ctx["_mcp_via_agent"] = via_agent
 
         if not resolution.is_enabled:

@@ -338,10 +338,10 @@ def _call_on_agent(agent_condition, ctx: CompileContext):
     (``DataSource`` columns), by the agents each call records (agent_ids).
 
     The run's own attribution (folder_execution_agents) is written only from
-    calls that succeeded on a connection one agent owns, so a folder run whose
-    MCP call failed, or went through a connection several agents share, has
-    none: agent: and folder: also read the calls themselves (the run list
-    shows those agents as "tried").
+    calls that succeeded and whose agent is certain, so a folder run whose MCP
+    call failed, or could have been any of several agents', has none: agent:
+    and folder: also read the calls themselves (the run list shows those
+    agents as "tried").
     Correlated on the run, so it reads only the calls of the runs the query's
     window already admitted. For a scoped reader, only their own agents."""
     pattern = literal('%"') + DataSource.id + literal('"%')

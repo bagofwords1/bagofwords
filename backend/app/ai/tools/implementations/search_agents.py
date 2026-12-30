@@ -439,6 +439,12 @@ class SearchAgentsTool(Tool):
             # set_report_agents — loading on a guess is what floods context.
             auto = []
             strong_items = [it for it in items if (scored.get(it.id) and scored[it.id].strong)]
+            if patterns and not no_match_fallback:
+                from app.ai.tools.implementations.agent_focus_common import note_agents_chosen, note_best_match
+                ranks = [(s.strong, s.hits, s.weight) for s in (scored[it.id] for it in items)]
+                note_best_match(runtime_ctx, items[0].id if len(ranks) == 1 or ranks[0] > ranks[1] else None)
+                if len(strong_items) == 1:
+                    note_agents_chosen(runtime_ctx, [strong_items[0].id])
             if (patterns and not no_match_fallback and len(strong_items) == 1
                     and strong_items[0].attached and not strong_items[0].needs_signin
                     and not strong_items[0].loaded and isinstance(loaded, set)):

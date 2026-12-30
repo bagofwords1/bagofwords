@@ -1234,6 +1234,9 @@ class AgentV2:
             # Agents a tool actually OPERATED on this run (file resolvers and
             # data tools mark these) — drives focus-on-use.
             self.used_agent_ids: set = set()
+            # Which agent this run turned to, for a call several agents could
+            # make (agent_focus_common.agent_turned_to).
+            self.agent_picks: dict = {}
             # Connections a tool resolved this run, by id. Monitoring privacy
             # reads it (app.services.private_content.note_tool_batch).
             self.used_connection_ids: set = set()
@@ -11125,6 +11128,7 @@ class AgentV2:
                                         "read_session_maker": self._session_maker,
                                         "loaded_agent_ids": self.loaded_agent_ids,
                                         "used_agent_ids": self.used_agent_ids,
+                                        "agent_picks": self.agent_picks,
                                         "used_connection_ids": self.used_connection_ids,
                                         "_file_enum_seen": self._file_enum_seen,
                                         "excel_files": self.analysis_files,
@@ -11216,6 +11220,11 @@ class AgentV2:
                                         if _agent_token is not None:
                                             reset_llm_identity(_agent_token)
                                     span.set_attribute("tool.result_type", type(tool_result).__name__)
+                                # The agent an MCP call went through. Recorded here, not
+                                # read back from the output: a call that timed out has none.
+                                _via_agent_id = (runtime_ctx.get("_mcp_via_agent") or {}).get("id")
+                                if _via_agent_id and tool_execution is not None:
+                                    tool_execution.agent_ids = [str(_via_agent_id)]
                                 # A detached call: the planner gets the synthetic
                                 # running_in_background result; the job's finalizer
                                 # does the output handling and the row's final write.
