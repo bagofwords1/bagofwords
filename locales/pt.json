@@ -10047,7 +10047,7 @@
     },
     "hints": {
       "instructions": {
-        "copy": "Cópias próprias, editadas separadamente",
+        "copy": "Cópias próprias, com as alterações pendentes",
         "link": "Mesmas instruções; edições valem para ambos",
         "none": "Só instruções globais"
       },
@@ -10064,6 +10064,8 @@
     "linkBlocked": "Essas instruções também são usadas por agentes ou pastas que você não gerencia, então não podem ser compartilhadas. Copie-as ou peça a quem as gerencia.",
     "linkPending": "Essas instruções têm alterações aguardando aprovação, então ainda não podem ser compartilhadas. Aprove ou rejeite essas alterações primeiro, ou copie as instruções.",
     "notInFolder": "Você não gerencia a pasta de {name}, então o novo agente foi criado no nível superior.",
+    "pendingHidden": "Não copiadas porque você não pode vê-las: {count} instruções aguardando aprovação.",
+    "pendingNotShared": "Não compartilhadas porque ainda não foram aprovadas: {count} instruções.",
     "done": "{name} criado",
     "failed": "Não foi possível clonar o agente"
   },

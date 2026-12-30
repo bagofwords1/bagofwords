@@ -14,6 +14,9 @@ Contracts:
 - Linking an instruction that is also used by an agent or folder the cloner
   doesn't manage is refused up front, and nothing is created; copying it is
   allowed. So is linking an instruction with a change waiting in an open build.
+- Changes waiting for approval come along with a copy, still waiting: the same
+  review on the clone as on the source, decided on each agent separately. Ones
+  the cloner may not see, or that a link can't share, are reported.
 """
 import asyncio
 import uuid
@@ -451,3 +454,209 @@ def test_a_copy_that_mentions_the_source_mentions_the_clone(test_client, with_in
     v = test_client.get(f"/api/instructions/{copies[0]['id']}/versions/{_get(test_client, w, copies[0]['id'])['current_version_id']}",
                         headers=_h(w["admin"]["token"], w["org_id"]))
     assert v.json()["text"] == copies[0]["text"]
+
+
+# ── changes waiting for approval ───────────────────────────────────────────
+
+def _suggest_edit(test_client, w, instruction_id, text):
+    """An edit that waits in a build of its own."""
+    h = _h(w["admin"]["token"], w["org_id"])
+    build_id = test_client.post("/api/builds", json={"source": "user"}, headers=h).json()["id"]
+    r = test_client.put(f"/api/instructions/{instruction_id}", json={"text": text, "target_build_id": build_id}, headers=h)
+    assert r.status_code == 200, r.text
+    assert test_client.post(f"/api/builds/{build_id}/submit", headers=h).status_code == 200
+    return build_id
+
+
+def _suggest_new(w, text):
+    """A new instruction the AI suggested for the source, never approved."""
+    from types import SimpleNamespace
+
+    from app.ai.tools.implementations.create_instruction import CreateInstructionTool
+    from app.dependencies import async_session_maker
+    from tests.e2e.test_instruction_stale_base import _open_ai_draft
+
+    async def _run():
+        build_id = await _open_ai_draft(w["org_id"], w["admin"]["user_id"])
+        async with async_session_maker() as db:
+            ctx = {"db": db, "user": SimpleNamespace(id=w["admin"]["user_id"]), "mode": "training",
+                   "organization": SimpleNamespace(id=w["org_id"]), "training_build_id": build_id,
+                   "report": SimpleNamespace(id=str(uuid.uuid4()),
+                                             data_sources=[SimpleNamespace(id=w["agent"]["id"])])}
+            async for evt in CreateInstructionTool().run_stream(
+                {"text": text, "category": "general", "confidence": 0.9, "evidence": "User confirmed."}, ctx,
+            ):
+                assert evt.type != "tool.error", evt.payload
+                if evt.type == "tool.end":
+                    return evt.payload["output"]
+    out = asyncio.run(_run())
+    assert out["success"], out
+    return str(out["instruction_id"])
+
+
+def _review(test_client, w, instruction_id):
+    r = test_client.get(f"/api/instructions/{instruction_id}/review-hunks", headers=_h(w["admin"]["token"], w["org_id"]))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _shape(review):
+    """A review without its ids: what the reviewer reads."""
+    return [review["main_text"], [(s["source"], s["evidence"], [(h["before"], h["after"]) for h in s["hunks"]])
+                                  for s in review["suggestions"]]]
+
+
+def _pending(test_client, w, ds_id):
+    """{text: id} of the agent's instructions with a change waiting."""
+    r = test_client.get("/api/instructions", params={
+        "data_source_ids": ds_id, "include_global": False, "limit": 200, "pending_only": True, "include_own": True,
+        "include_drafts": True}, headers=_h(w["admin"]["token"], w["org_id"]))
+    assert r.status_code == 200, r.text
+    return {i["text"]: i["id"] for i in r.json()["items"]}
+
+
+def _decide(test_client, w, instruction_id, verdict):
+    review = _review(test_client, w, instruction_id)
+    body = {"against_main_build_id": review["main_build_id"], "against_main_version_id": review["main_version_id"],
+            "hunks": [{"build_id": s["build_id"], "hunk_key": h["key"]} for s in review["suggestions"] for h in s["hunks"]]}
+    r = test_client.post(f"/api/instructions/{instruction_id}/hunks/{verdict}-all", json=body,
+                         headers=_h(w["admin"]["token"], w["org_id"]))
+    assert r.status_code == 200, r.text
+
+
+def _copy_of(test_client, w, clone_id, text):
+    return next(i for i, v in _list(test_client, w, clone_id).items() if v["text"] == text)
+
+
+def test_waiting_changes_wait_on_the_clone_too_and_are_decided_separately(test_client, with_instructions):
+    w = with_instructions
+    live = w["plain_instr"]
+    # Two suggestions on one instruction, the live text moving on in between.
+    _suggest_edit(test_client, w, live["id"], live["text"].replace("short", "wide"))
+    moved = "Always: " + live["text"]
+    _edit(test_client, w, live["id"], moved)
+    _suggest_edit(test_client, w, live["id"], moved + " sorted by date")
+    new_id = _suggest_new(w, "Quote amounts in thousands")
+    before = {i: _shape(_review(test_client, w, i)) for i in (live["id"], new_id)}
+    assert len(before[live["id"]][1]) == 2 and len(before[new_id][1]) == 1
+
+    r = _clone(test_client, w, {"instructions": "copy"})
+    assert r.status_code == 201, r.text
+    clone = r.json()["data_source"]
+    summary = r.json()["summary"]["instructions"]
+    assert (summary["copied"], summary["pending"], summary["skipped"]) == (2, 2, [])
+
+    live_copy = _copy_of(test_client, w, clone["id"], moved)
+    new_copy = _pending(test_client, w, clone["id"])["Quote amounts in thousands"]
+    # As many as on the source (whose row already shows the edit; the copy's shows the live text).
+    assert len(_pending(test_client, w, clone["id"])) == len(_pending(test_client, w, w["agent"]["id"])) == 2
+    assert new_copy != new_id
+    assert _shape(_review(test_client, w, live_copy)) == before[live["id"]]
+    assert _shape(_review(test_client, w, new_copy)) == before[new_id]
+
+    # Approved on the clone, still waiting on the source; and the other way.
+    _decide(test_client, w, live_copy, "accept")
+    text = _get(test_client, w, live_copy)["text"]
+    assert text.startswith("Always: ") and "a wide table" in text and "sorted by date" in text
+    assert _get(test_client, w, live_copy)["status"] == "published"
+    assert {i: _shape(_review(test_client, w, i)) for i in before} == before
+    _decide(test_client, w, new_id, "reject")
+    assert _shape(_review(test_client, w, new_copy)) == before[new_id]
+    _decide(test_client, w, new_copy, "accept")
+    copy = _get(test_client, w, new_copy)
+    assert copy["status"] == "published" and [d["id"] for d in copy["data_sources"]] == [clone["id"]]
+    assert _pending(test_client, w, clone["id"]) == {}
+
+
+def test_a_later_edit_does_not_ride_along_with_the_clones_waiting_changes(test_client, with_instructions):
+    """An ordinary save reuses the open draft build; the clone's waiting builds
+    must not be picked up (and published) by it."""
+    w = with_instructions
+    _suggest_new(w, "Quote amounts in thousands")
+    clone = _clone(test_client, w, {"instructions": "copy"}).json()["data_source"]
+    waiting = _pending(test_client, w, clone["id"])
+    assert waiting
+    _edit(test_client, w, w["global_instr"]["id"], "Unrelated edit")
+    assert _pending(test_client, w, clone["id"]) == waiting
+
+
+def test_a_decided_change_does_not_come_back_on_the_clone(test_client, with_instructions):
+    """Rejected hunks stay rejected, also when the text names the source agent
+    (the mention, and with it the hunk's key, changes on the copy)."""
+    w = with_instructions
+    name = w["agent"]["name"]
+    base = f"In @{name} use net amounts for revenue and round every number"
+    rejected = _instr(test_client, w, "Never show drafts", [w["agent"]["id"]])
+    _suggest_edit(test_client, w, rejected["id"], "Never show drafts or tests")
+    _decide(test_client, w, rejected["id"], "reject")
+    half = _instr(test_client, w, base, [w["agent"]["id"]])
+    _suggest_edit(test_client, w, half["id"], base.replace("net", "gross").replace("every", "each"))
+    review = _review(test_client, w, half["id"])
+    [suggestion] = review["suggestions"]
+    first, second = suggestion["hunks"]
+    r = test_client.post(f"/api/instructions/{half['id']}/hunks/reject", json={
+        "build_id": suggestion["build_id"], "hunk_key": first["key"],
+        "against_main_build_id": review["main_build_id"], "against_main_version_id": review["main_version_id"],
+    }, headers=_h(w["admin"]["token"], w["org_id"]))
+    assert r.status_code == 200, r.text
+
+    clone = _clone(test_client, w, {"instructions": "copy"}).json()["data_source"]
+    [copy_id] = _pending(test_client, w, clone["id"]).values()
+    [on_clone] = _review(test_client, w, copy_id)["suggestions"]
+    assert [(h["before"], h["after"]) for h in on_clone["hunks"]] == [(second["before"], second["after"])]
+
+
+def test_a_waiting_instruction_keeps_its_place_and_can_stay_primary(test_client, with_instructions):
+    w = with_instructions
+    h = _h(w["admin"]["token"], w["org_id"])
+    new_id = _suggest_new(w, "Quote amounts in thousands")
+    d = test_client.post("/api/instructions/directories", json={"name": "Amounts", "data_source_id": w["agent"]["id"]},
+                         headers=h).json()
+    r = test_client.put(f"/api/instructions/{new_id}/directory", json={"directory_id": d["id"]}, headers=h)
+    assert r.status_code == 200, r.text
+
+    def _primary(instruction_id):
+        r = test_client.put(f"/api/data_sources/{w['agent']['id']}", json={"primary_instruction_id": instruction_id}, headers=h)
+        assert r.status_code == 200, r.text
+        clone = _clone(test_client, w, {"instructions": "copy"}).json()["data_source"]
+        return clone, test_client.get(f"/api/data_sources/{clone['id']}", headers=h).json()["primary_instruction_id"]
+
+    clone, primary = _primary(new_id)
+    [copy_id] = _pending(test_client, w, clone["id"]).values()
+    tree = test_client.get("/api/instructions/directories", params={"data_source_id": clone["id"]}, headers=h).json()
+    assert [d["name"] for d in tree["directories"]] == ["Amounts"]
+    assert [p["instruction_id"] for p in tree["placements"]] == [copy_id]
+    assert primary == copy_id
+    # A global instruction isn't copied: both agents point at the same one.
+    assert _primary(w["global_instr"]["id"])[1] == w["global_instr"]["id"]
+
+
+def test_waiting_changes_that_stay_behind_are_reported(test_client, with_instructions, grant_resource):
+    """A link shares live instructions only; and a change the cloner may not
+    see is counted, never named. Direct write: is_seen=False has no API."""
+    from sqlalchemy import update
+
+    from app.dependencies import async_session_maker
+    from app.models.instruction import Instruction
+
+    w = with_instructions
+    new_id = _suggest_new(w, "Quote amounts in thousands")
+    skipped = _clone(test_client, w, {"instructions": "link"}).json()["summary"]["instructions"]["skipped"]
+    assert [(s["id"], s["reason"]) for s in skipped] == [(new_id, "pending_not_shared")]
+
+    async def _hide():
+        async with async_session_maker() as db:
+            await db.execute(update(Instruction).where(Instruction.id == new_id).values(is_seen=False))
+            await db.commit()
+    asyncio.run(_hide())
+    for conn in (w["sql"], w["api"]):
+        r = grant_resource(resource_type="connection", resource_id=conn, principal_type="user",
+                           principal_id=w["manager"]["user_id"], permissions=["create_data_sources"],
+                           user_token=w["admin"]["token"], org_id=w["org_id"])
+        assert r.status_code in (200, 201), r.text
+    r = _clone(test_client, w, {"instructions": "copy"}, actor="manager")
+    assert r.status_code == 201, r.text
+    part = r.json()["summary"]["instructions"]
+    assert part["pending"] == 0
+    assert [(s["id"], s["name"], s["reason"]) for s in part["skipped"]] == [("", None, "pending_hidden")]
+    assert "Quote amounts" not in r.text and new_id not in r.text

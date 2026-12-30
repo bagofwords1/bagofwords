@@ -10047,7 +10047,7 @@
     },
     "hints": {
       "instructions": {
-        "copy": "Copie proprie, modificate separatamente",
+        "copy": "Copie proprie, incluse le modifiche in attesa",
         "link": "Stesse istruzioni; le modifiche valgono per entrambi",
         "none": "Solo istruzioni globali"
       },
@@ -10064,6 +10064,8 @@
     "linkBlocked": "Queste istruzioni sono usate anche da agenti o cartelle che non gestisci, quindi non possono essere condivise. Copiale, oppure chiedi a chi le gestisce.",
     "linkPending": "Queste istruzioni hanno modifiche in attesa di approvazione, quindi non possono ancora essere condivise. Approva o rifiuta prima quelle modifiche, oppure copia le istruzioni.",
     "notInFolder": "Non gestisci la cartella di {name}, quindi il nuovo agente è stato creato al livello principale.",
+    "pendingHidden": "Non copiate perché non puoi vederle: {count} istruzioni in attesa di approvazione.",
+    "pendingNotShared": "Non condivise perché non ancora approvate: {count} istruzioni.",
     "done": "{name} creato",
     "failed": "Impossibile clonare l'agente"
   },

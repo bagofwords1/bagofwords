@@ -10047,7 +10047,7 @@
     },
     "hints": {
       "instructions": {
-        "copy": "Eigene Kopien, getrennt bearbeitet",
+        "copy": "Eigene Kopien, inklusive ausstehender Änderungen",
         "link": "Dieselben Anweisungen; Änderungen wirken auf beide",
         "none": "Nur globale Anweisungen"
       },
@@ -10064,6 +10064,8 @@
     "linkBlocked": "Diese Anweisungen werden auch von Agenten oder Ordnern genutzt, die du nicht verwaltest, daher können sie nicht geteilt werden. Kopiere sie stattdessen oder frage jemanden, der sie verwaltet.",
     "linkPending": "Für diese Anweisungen warten Änderungen auf Freigabe, daher können sie noch nicht geteilt werden. Gib diese Änderungen zuerst frei oder lehne sie ab, oder kopiere die Anweisungen stattdessen.",
     "notInFolder": "Du verwaltest den Ordner von {name} nicht, daher wurde der neue Agent auf der obersten Ebene erstellt.",
+    "pendingHidden": "Nicht kopiert, weil du sie nicht sehen darfst: {count} Anweisungen, die auf Freigabe warten.",
+    "pendingNotShared": "Nicht geteilt, weil noch nicht freigegeben: {count} Anweisungen.",
     "done": "{name} erstellt",
     "failed": "Der Agent konnte nicht geklont werden"
   },
