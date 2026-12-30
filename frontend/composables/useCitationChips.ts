@@ -69,6 +69,7 @@ export function useCitationChips<M>(opts: {
   function hold(on: boolean) {
     held = on
     if (on) clearTimers()
+    else hideSoon()  // the pointer is elsewhere by now, unless it re-enters
   }
 
   function hideSoon() {
