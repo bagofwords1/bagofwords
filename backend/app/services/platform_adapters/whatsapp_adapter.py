@@ -9,6 +9,7 @@ import app.core.mime_types  # noqa: F401  registers .xlsx/.docx/.pptx
 from typing import Dict, Any, Optional, Tuple
 from urllib.parse import quote, urlsplit
 from .base_adapter import PlatformAdapter
+from app.services.text_direction import is_rtl, rtl_lines
 from app.settings.config import settings
 
 logger = logging.getLogger(__name__)
@@ -120,13 +121,15 @@ def markdown_to_whatsapp(text: str) -> str:
       ``{{viz:<id>}}``        -> removed (doc-only embed; nothing to render here)
 
     Text inside ```fenced``` code blocks is never changed. Bullet lines
-    (``- item``) are left as-is — WhatsApp renders them fine.
+    (``- item``) are left as-is in a left-to-right message; a mostly
+    Hebrew/Arabic one is laid out right to left (see text_direction.rtl_lines).
     """
     if not text:
         return text
     parts = _CODE_FENCE_RE.split(text)
     # split() with a capture group puts code blocks at odd indexes.
-    return "".join(p if i % 2 else _convert_prose(p) for i, p in enumerate(parts))
+    out = "".join(p if i % 2 else _convert_prose(p) for i, p in enumerate(parts))
+    return rtl_lines(out) if is_rtl("".join(parts[::2])) else out
 
 
 # What the agent can do with an inbound message (message_kind).
