@@ -61,7 +61,8 @@ class CreateWatchTool(Tool):
                 "ACTION: Set up a WATCH: a query checked on a schedule that tells the user (or runs a prompt) only WHEN "
                 "its result matches a simple rule. Use this when the user wants to hear about a condition: 'tell me "
                 "when orders drop below 1,000', 'alert me if the import is late', 'watch this number', 'investigate "
-                "if refunds spike'.\n\n"
+                "if refunds spike', 'watch the match rate every 2 minutes and check why if it goes below 0.6' (give "
+                "`prompt` when they want work done on a trip).\n\n"
                 "Not for work that repeats whatever the data says ('every Monday email me the numbers'): that is "
                 "create_scheduled_task. A watch costs no model run per check, so prefer it for conditions.\n\n"
                 "It watches an existing result: pass the query_id or viz_id of a create_data result as result_id. If no "
@@ -94,7 +95,7 @@ class CreateWatchTool(Tool):
 
     async def run_stream(self, tool_input: Dict[str, Any], runtime_ctx: Dict[str, Any]) -> AsyncIterator[ToolEvent]:
         from app.schemas.watch_schema import WatchCreate, WatchPreviewRequest
-        from app.services.watch_service import watch_service
+        from app.services.watch_service import conversation_of, watch_service
 
         try:
             data = CreateWatchInput(**tool_input)
@@ -141,12 +142,14 @@ class CreateWatchTool(Tool):
                               "relative to today and call create_watch with the new result.", fixed_dates=seen["fixed_dates"])
                 return
             agents = [str(d.id) for d in (getattr(report, "data_sources", None) or [])]
+            here = None if data.new_session or not data.prompt else await conversation_of(
+                db, str(report.id), user.id, organization.id)
             w = await watch_service.create(db, WatchCreate(
                 **source, title=data.title, rule=data.rule, trip_after=data.trip_after,
                 cron_schedule=data.cron_schedule, interval_minutes=data.interval_minutes,
                 action="prompt" if data.prompt else "notify", prompt={"content": data.prompt} if data.prompt else None,
                 agent_ids=agents if data.prompt else [], notify_on_normal=data.notify_on_normal,
-                remind_every_hours=data.remind_every_hours,
+                remind_every_hours=data.remind_every_hours, run_report_id=str(here.id) if here is not None else None,
             ), user, organization, draft=True)
             from app.services.watch_text import rule as rule_text
             from app.services.watch_text import value as value_text

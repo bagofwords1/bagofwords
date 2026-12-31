@@ -109,6 +109,7 @@ class WatchCreate(_WatchFields, WatchSource):
     notify_on_normal: bool = True
     remind_every_hours: Optional[int] = Field(None, ge=1, le=24 * 30)
     auto_run: bool = True
+    run_report_id: Optional[str] = None  # the person's conversation the prompt runs in; null = a new session each time
 
 
 class WatchUpdate(_WatchFields):
@@ -126,6 +127,7 @@ class WatchUpdate(_WatchFields):
     remind_every_hours: Optional[int] = Field(None, ge=1, le=24 * 30)  # null = off
     is_active: Optional[bool] = None
     auto_run: Optional[bool] = None
+    run_report_id: Optional[str] = None  # null = a new session each time
     personal_time: Optional[str] = None  # copies of a shared daily watch; null = its own time
     seen: Optional[bool] = None
 

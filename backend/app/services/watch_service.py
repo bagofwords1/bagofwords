@@ -39,10 +39,11 @@ DEFINITION_FIELDS = ("title",) + QUERY_FIELDS + RULE_FIELDS + SCHEDULE_FIELDS + 
 
 DEFAULTS = {
     "enable_watches": True,
-    "watch_min_interval_minutes": 5,
+    "watch_min_interval_minutes": 1,
     "watch_shared_min_interval_minutes": 60,
     "watch_max_active_per_user": 20,
     "watch_max_people_per_shared": 50,
+    "watch_max_runs_per_day": 10,
     "watch_history_days": 90,
 }
 
@@ -157,6 +158,24 @@ async def shared_watch_of(db: AsyncSession, w: Watch) -> Optional[SharedWatch]:
         SharedWatch.deleted_at.is_(None)))).scalar_one_or_none()
 
 
+async def conversation_of(db: AsyncSession, report_id: Optional[str], user_id: str, organization_id: str):
+    """The person's own live conversation with that id: a prompt may run there."""
+    from app.models.report import Report
+    if not report_id:
+        return None
+    return (await db.execute(select(Report).where(
+        Report.id == str(report_id), Report.organization_id == str(organization_id), Report.user_id == str(user_id),
+        Report.report_type == "regular", Report.status != "archived", Report.deleted_at.is_(None)))).scalar_one_or_none()
+
+
+def describe_conversation(report) -> Optional[dict]:
+    """`shared`: others can open it, so they see what a run there finds."""
+    if report is None:
+        return None
+    return {"id": str(report.id), "title": report.title,
+            "shared": bool(report.conversation_visibility != "none" or report.project_id)}
+
+
 async def _names(db: AsyncSession, ids) -> Dict[str, str]:
     ids = {str(i) for i in ids if i}
     if not ids:
@@ -255,6 +274,8 @@ class WatchService:
                 d.update({
                     "last_value": await masked(w.last_value, organization.id),
                     "error_message": w.error_message if sees_code else None,
+                    "run_report": describe_conversation(
+                        await conversation_of(db, w.run_report_id, user.id, organization.id)),
                     "prompt": w.prompt, "agent_ids": w.agent_ids or [], "agent_folder_ids": w.agent_folder_ids or [],
                     "agents": [{"id": i, "name": ds_names.get(i)} for i in (w.agent_ids or [])],
                     "fixed_dates": watch_rules.fixed_dates(w.code, w.applied_params),
@@ -315,6 +336,7 @@ class WatchService:
         out = {
             "title": q.title, "fixed_dates": watch_rules.fixed_dates(q.code, q.applied_params),
             "source": {"step_id": q.source_step_id, "report_id": q.source_report_id, "entity_id": q.source_entity_id},
+            "report": describe_conversation(await conversation_of(db, q.source_report_id, user.id, organization.id)),
             "data_source_ids": q.data_source_ids,
             "columns": [], "default_rows": "any", "rows": [], "total_rows": 0, "result": None, "error": None,
         }
@@ -348,6 +370,11 @@ class WatchService:
         folders = await validate_scope_folders(db, organization.id, user.id, folder_ids or [])
         return {"action": action, "prompt": prompt, "agent_ids": wanted or None, "agent_folder_ids": folders or None}
 
+    async def _check_report(self, db, report_id, user, organization) -> Optional[str]:
+        if report_id and await conversation_of(db, report_id, user.id, organization.id) is None:
+            raise AppError.bad_request(ErrorCode.WATCH_REPORT_INVALID, "The prompt can only run in a conversation of yours")
+        return str(report_id) if report_id else None
+
     async def _check_limit(self, db, user, organization, settings, exclude: Optional[str] = None) -> None:
         q = select(func.count()).select_from(Watch).where(
             Watch.organization_id == str(organization.id), Watch.user_id == str(user.id),
@@ -373,6 +400,7 @@ class WatchService:
             organization_id=str(organization.id), user_id=str(user.id), title=data.title.strip(),
             rule=data.rule.model_dump(), trip_after=data.trip_after, cron_schedule=cron, interval_minutes=interval,
             notify_on_normal=data.notify_on_normal, remind_every_hours=data.remind_every_hours,
+            run_report_id=await self._check_report(db, data.run_report_id, user, organization),
             auto_run=data.auto_run, is_draft=draft, is_active=not draft, revision=0, status=STATUS_WAITING,
             match_streak=0, failure_streak=0, **action, **{f: getattr(q, f) for f in QUERY_FIELDS},
         )
@@ -434,6 +462,10 @@ class WatchService:
             w.remind_every_hours = data.remind_every_hours
         if data.auto_run is not None:
             w.auto_run = data.auto_run
+        if "run_report_id" in fields and str(data.run_report_id or "") != str(w.run_report_id or ""):
+            if not owns:
+                raise AppError.forbidden(ErrorCode.WATCH_SHARED_EDIT, "A shared watch opens a new session each time.")
+            w.run_report_id = await self._check_report(db, data.run_report_id, user, organization)
         if "personal_time" in fields and template is not None and not owns:
             shared_watch_service.set_personal_time(w, template, data.personal_time)
         if data.seen:

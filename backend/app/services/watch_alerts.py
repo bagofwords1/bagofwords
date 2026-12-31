@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Iterable, Optional
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification import SOURCE_SHARE, SOURCE_WATCH, Notification
@@ -20,6 +20,10 @@ from app.services import watch_text
 from app.services.watch_rules import EVENT_NORMAL, EVENT_PROBLEM, EVENT_REMINDER, EVENT_TRIPPED
 
 logger = logging.getLogger(__name__)
+
+# What the prompt is told of the earlier checks.
+HISTORY_CHECKS = 200
+HISTORY_VALUES = 10
 
 SEVERITY = {EVENT_TRIPPED: "warning", EVENT_REMINDER: "warning", EVENT_NORMAL: "info", EVENT_PROBLEM: "error"}
 
@@ -62,7 +66,35 @@ async def facts_for_agent(db: AsyncSession, w: Watch, value: Optional[dict], org
         if rows:
             lines.append(f"Matching rows ({len(rows)} of {(value or {}).get('matched_rows')}): "
                          + json.dumps(rows, ensure_ascii=False, default=str))
+    lines += await _history(db, w, with_values=sees is not False)
     return "\n".join(lines)
+
+
+async def _history(db: AsyncSession, w: Watch, *, with_values: bool) -> list:
+    """The checks so far, in a few lines however many there were."""
+    total, trips, first = (await db.execute(select(
+        func.count(WatchCheck.id), func.sum(case((WatchCheck.tripped.is_(True), 1), else_=0)),
+        func.min(WatchCheck.checked_at)).where(WatchCheck.watch_id == str(w.id)))).one()
+    if not total or total < 2:
+        return []
+    lines = [f"Checked {total} times since {first:%Y-%m-%d %H:%M} UTC, tripped {int(trips or 0)} times including now."]
+    if not with_values:
+        return lines
+    recent = (await db.execute(select(WatchCheck).where(WatchCheck.watch_id == str(w.id))
+                               .order_by(WatchCheck.checked_at.desc()).limit(HISTORY_CHECKS))).scalars().all()
+    series: dict = {}
+    for c in recent:
+        for item in (c.value or {}).get("items") or []:
+            v = item.get("value")
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                series.setdefault(str(item.get("column")), []).append((v, c.status))
+    for column, points in list(series.items())[:3]:
+        normal = [v for v, status in points if status == "normal"]
+        if normal:
+            lines.append(f"{column} while normal, last {len(points)} checks: {min(normal):g} to {max(normal):g}")
+        lines.append(f"{column}, latest checks, oldest first: "
+                     + ", ".join(f"{v:g}" for v, _ in reversed(points[:HISTORY_VALUES])))
+    return lines
 
 
 async def _last_check(db, w: Watch) -> Optional[WatchCheck]:
@@ -90,7 +122,8 @@ async def _withdraw_offers(db: AsyncSession, w: Watch) -> None:
     await db.commit()
 
 
-async def send(db: AsyncSession, w: Watch, event: str, *, running: bool = False) -> None:
+async def send(db: AsyncSession, w: Watch, event: str, *, running: bool = False, run_limit: Optional[int] = None) -> None:
+    """`run_limit`: the prompt stayed off because it ran that often today."""
     from app.services.inbox_service import inbox_service
     from app.services.watch_service import masked
 
@@ -106,12 +139,15 @@ async def send(db: AsyncSession, w: Watch, event: str, *, running: bool = False)
     title = watch_text.text(locale, key, name=w.title)
     detail = watch_text.text(locale, "problem_body") if problem else " ".join(filter(None, [
         f"{watch_text.value(locale, value)}." if watch_text.value(locale, value) else "",
-        watch_text.text(locale, "watching", rule=watch_text.rule(locale, w.rule)) if event != EVENT_NORMAL else ""]))
+        watch_text.text(locale, "watching", rule=watch_text.rule(locale, w.rule)) if event != EVENT_NORMAL else "",
+        watch_text.text(locale, "run_limit", n=run_limit) if run_limit else ""]))
     offers_run = (event in (EVENT_TRIPPED, EVENT_REMINDER) and w.action == ACTION_PROMPT
                   and not running and not w.prompt_started_at)
     episode = "problem" if problem else f"{w.trip_check_id}" + (":normal" if event == EVENT_NORMAL else "")
     subject = _subject(w, event, value, status=w.status, error_code=w.error_code,
                        run="running" if running else ("offer" if offers_run else None))
+    if run_limit:
+        subject["run_limit"] = run_limit
     if event == EVENT_REMINDER and w.prompt_report_id:
         subject.update(run="done", report_id=str(w.prompt_report_id))
     try:

@@ -281,6 +281,7 @@ class SharedWatchService:
         w.user_id = str(new_owner.id)
         await db.execute(sql_delete(WatchCheck).where(WatchCheck.watch_id == str(w.id)))
         w.last_value = w.last_checked_at = w.trip_check_id = w.prompt_started_at = w.prompt_report_id = None
+        w.run_report_id = None  # the previous owner's conversation
         start_over(w)
         usable = {str(a.id) for a in await accessible_agents(db, organization, new_owner)}
 

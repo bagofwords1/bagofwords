@@ -26,6 +26,8 @@
         </ul>
       </section>
 
+      <ReportWatches :report-id="reportId" />
+
       <!-- Broadcasts: their schedules are left out of Scheduled tasks
            ("broadcasts list their own schedule"), so without this section a
            broadcast was reachable only from its card in the chat. -->
@@ -302,6 +304,7 @@
 </template>
 
 <script setup lang="ts">
+import ReportWatches from '~/components/watches/ReportWatches.vue'
 import { computed, ref, watch, onMounted } from 'vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import WebhookConfigModal from '~/components/report/WebhookConfigModal.vue'
@@ -546,7 +549,9 @@ function subAgentOutcomeClass(outcome: string): string {
 const { getCronLabel } = useCronLabel()
 const broadcastItems = computed(() => (props.broadcasts || []).filter((b: any) => b && b.id))
 
+const { watchesOf } = useWatches()
 const hasAnything = computed(() =>
+  watchesOf(props.reportId).length > 0 ||
   broadcastItems.value.length > 0 ||
   subAgentItems.value.length > 0 ||
   props.scheduledPrompts.length > 0 ||

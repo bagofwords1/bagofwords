@@ -5719,6 +5719,10 @@
         "watch_history_days": {
           "name": "Conservar el historial de vigilancias (días)",
           "description": "Cada comprobación se elimina tras este número de días."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Ejecuciones automáticas del prompt al día",
+          "description": "Las veces que, como máximo, una vigilancia ejecuta su prompt sola en 24 horas. Las que se ejecutan en la misma conversación cuentan juntas. Después se sigue avisando a su propietario, que puede ejecutarlo."
         }
       },
       "retention": {
@@ -8541,7 +8545,8 @@
     "watch.not_tripped": "La regla de esta vigilancia no se ha cumplido, así que no hay nada que ejecutar.",
     "watch.prompt_started": "El prompt ya se ejecutó para esta activación.",
     "watch.trip_over": "Se ha vuelto a activar desde entonces. Abre la vigilancia para ejecutar el prompt de la última activación.",
-    "watch.busy": "Se está comprobando ahora mismo. Inténtalo de nuevo en un momento."
+    "watch.busy": "Se está comprobando ahora mismo. Inténtalo de nuevo en un momento.",
+    "watch.report_invalid": "El prompt solo puede ejecutarse en una conversación tuya."
   },
   "email": {
     "dashboardShare": {
@@ -10633,6 +10638,7 @@
   "chatSummary": {
     "empty": "Aún no hay elementos",
     "scheduledTasks": "Tareas programadas",
+    "watches": "Vigilancias",
     "broadcasts": "Difusiones",
     "broadcastSent": "{sent} de {total} enviados",
     "artifacts": "Artefactos",
@@ -13761,7 +13767,7 @@
     "notifyMe": "Avisarme",
     "runPrompt": "Ejecutar un prompt",
     "notifyHint": "Recibes el valor en tu bandeja de entrada y por Slack, Teams o correo.",
-    "promptHint": "Inicia una sesión nueva en tu nombre con las filas que coinciden. Se ejecuta una vez cada vez que se cumple la regla.",
+    "promptHint": "Se ejecuta en tu nombre, con las filas que coinciden, una vez cada vez que se activa.",
     "prompt": "Prompt",
     "agents": "Agentes",
     "promptMissing": "Escribe el prompt que se ejecutará.",
@@ -13858,6 +13864,11 @@
     "eventTitle": "{title} se activó",
     "by": "de {name}",
     "everyHour": "Cada hora",
-    "rowsMatching": "Filas que cumplen"
+    "rowsMatching": "Filas que cumplen",
+    "runsIn": "Se ejecuta en",
+    "runsHere": "La conversación «{title}»",
+    "runsNew": "Una sesión nueva cada vez",
+    "runsHereShared": "Otras personas pueden abrir esta conversación, así que verán lo que encuentre.",
+    "runLimit": "Ya se ejecutó {n} veces en las últimas 24 horas, así que no se ejecutó solo."
   }
 }

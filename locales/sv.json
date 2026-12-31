@@ -4905,6 +4905,10 @@
         "watch_history_days": {
           "name": "Behåll bevakningshistorik (dagar)",
           "description": "Varje kontroll tas bort efter så här många dagar."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Automatiska promptkörningar per dag",
+          "description": "Det högsta antalet gånger på 24 timmar som en bevakning kör sin prompt själv. Bevakningar som körs i samma konversation räknas tillsammans. Därefter meddelas ägaren fortfarande och kan köra den."
         }
       },
       "retention": {
@@ -6815,7 +6819,8 @@
     "watch.not_tripped": "Bevakningen har inte löst ut, så det finns inget att köra.",
     "watch.prompt_started": "Prompten har redan körts för den här utlösningen.",
     "watch.trip_over": "Den har löst ut igen sedan dess. Öppna bevakningen för att köra prompten för den senaste utlösningen.",
-    "watch.busy": "Den kontrolleras just nu. Försök igen om en stund."
+    "watch.busy": "Den kontrolleras just nu. Försök igen om en stund.",
+    "watch.report_invalid": "Prompten kan bara köras i en av dina egna konversationer."
   },
   "email": {
     "dashboardShare": {
@@ -8714,6 +8719,7 @@
   "chatSummary": {
     "empty": "Inga objekt ännu",
     "scheduledTasks": "Schemalagda uppgifter",
+    "watches": "Bevakningar",
     "broadcasts": "Utskick",
     "broadcastSent": "{sent} av {total} skickade",
     "artifacts": "Artefakter",
@@ -11612,7 +11618,7 @@
     "notifyMe": "Meddela mig",
     "runPrompt": "Kör en prompt",
     "notifyHint": "Du får värdet i din inkorg och via Slack, Teams eller e-post.",
-    "promptHint": "Startar en ny session som du, med de matchande raderna. Körs en gång varje gång den löser ut.",
+    "promptHint": "Körs som du, med matchande rader, en gång varje gång den löser ut.",
     "prompt": "Prompt",
     "agents": "Agenter",
     "promptMissing": "Skriv prompten som ska köras.",
@@ -11709,6 +11715,11 @@
     "eventTitle": "{title} har löst ut",
     "by": "av {name}",
     "everyHour": "Varje timme",
-    "rowsMatching": "Matchande rader"
+    "rowsMatching": "Matchande rader",
+    "runsIn": "Körs i",
+    "runsHere": "Konversationen ”{title}”",
+    "runsNew": "En ny session varje gång",
+    "runsHereShared": "Andra kan öppna den här konversationen och ser då vad körningen hittar.",
+    "runLimit": "Den har redan körts {n} gånger de senaste 24 timmarna och kördes därför inte automatiskt."
   }
 }

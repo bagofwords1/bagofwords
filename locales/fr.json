@@ -4905,6 +4905,10 @@
         "watch_history_days": {
           "name": "Conserver l'historique des surveillances (jours)",
           "description": "Chaque vérification est supprimée après ce nombre de jours."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Lancements automatiques du prompt par jour",
+          "description": "Le nombre maximal de fois en 24 heures où une surveillance lance son prompt seule. Celles qui s'exécutent dans la même conversation comptent ensemble. Ensuite, son propriétaire est toujours prévenu et peut le lancer."
         }
       },
       "retention": {
@@ -6815,7 +6819,8 @@
     "watch.not_tripped": "Cette surveillance ne s'est pas déclenchée, il n'y a donc rien à lancer.",
     "watch.prompt_started": "Le prompt a déjà été lancé pour ce déclenchement.",
     "watch.trip_over": "Elle s'est de nouveau déclenchée depuis. Ouvrez la surveillance pour lancer le prompt du dernier déclenchement.",
-    "watch.busy": "Vérification en cours. Réessayez dans un instant."
+    "watch.busy": "Vérification en cours. Réessayez dans un instant.",
+    "watch.report_invalid": "Le prompt ne peut s'exécuter que dans une de vos conversations."
   },
   "email": {
     "dashboardShare": {
@@ -8714,6 +8719,7 @@
   "chatSummary": {
     "empty": "Aucun élément pour l'instant",
     "scheduledTasks": "Tâches planifiées",
+    "watches": "Surveillances",
     "broadcasts": "Diffusions",
     "broadcastSent": "{sent} sur {total} envoyés",
     "artifacts": "Artefacts",
@@ -11612,7 +11618,7 @@
     "notifyMe": "Me prévenir",
     "runPrompt": "Lancer un prompt",
     "notifyHint": "Vous recevez la valeur dans votre boîte de réception, et par Slack, Teams ou e-mail.",
-    "promptHint": "Démarre une nouvelle session en votre nom, avec les lignes correspondantes. Le prompt est lancé une fois à chaque déclenchement.",
+    "promptHint": "S'exécute en votre nom, avec les lignes correspondantes, une fois à chaque déclenchement.",
     "prompt": "Prompt",
     "agents": "Agents",
     "promptMissing": "Saisissez le prompt à lancer.",
@@ -11709,6 +11715,11 @@
     "eventTitle": "{title} s'est déclenchée",
     "by": "par {name}",
     "everyHour": "Toutes les heures",
-    "rowsMatching": "Lignes correspondantes"
+    "rowsMatching": "Lignes correspondantes",
+    "runsIn": "S'exécute dans",
+    "runsHere": "La conversation « {title} »",
+    "runsNew": "Une nouvelle session à chaque fois",
+    "runsHereShared": "D'autres personnes peuvent ouvrir cette conversation : elles verront ce qui est trouvé.",
+    "runLimit": "Il a déjà été lancé {n} fois ces dernières 24 heures, il n'a donc pas été lancé automatiquement."
   }
 }

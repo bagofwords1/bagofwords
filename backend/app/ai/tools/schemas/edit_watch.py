@@ -16,6 +16,8 @@ class EditWatchInput(BaseModel):
     interval_minutes: Optional[int] = Field(None, ge=1, le=60 * 24 * 7, description="Switches to checking every N minutes.")
     cron_schedule: Optional[str] = Field(None, description="Switches to a time of day (5-field cron, one minute and one hour).")
     prompt: Optional[str] = Field(None, description="Run this prompt on a trip. An empty string goes back to only notifying.")
+    new_session: Optional[bool] = Field(None, description=(
+        "Where its prompt runs: true = a new session each time, false = this conversation."))
     trip_after: Optional[int] = Field(None, ge=1, le=20)
     notify_on_normal: Optional[bool] = None
     remind_every_hours: Optional[int] = Field(None, ge=0, le=720, description="0 turns reminders off.")

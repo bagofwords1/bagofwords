@@ -17,6 +17,8 @@ export interface WatchFormRequest {
 }
 
 let loading: Promise<void> | null = null
+let followers = 0
+let timer: ReturnType<typeof setInterval> | null = null
 
 export function useWatches() {
   const watches = useState<any[]>('watches', () => [])
@@ -56,9 +58,28 @@ export function useWatches() {
     return loading || Promise.resolve()
   }
 
+  /** Checks go on while a watch is on screen: one refresh a minute for all that show one. */
+  function follow() {
+    onMounted(() => {
+      if (++followers > 1) return
+      timer = setInterval(() => {
+        if (!document.hidden && watches.value.some((w) => w.is_active)) load().catch(() => {})
+      }, 60_000)
+    })
+    onBeforeUnmount(() => {
+      if (--followers > 0 || !timer) return
+      clearInterval(timer)
+      timer = null
+    })
+  }
+
   const enabled = computed(() => !!settings.value?.enabled)
   const watchOnStep = (stepId?: string | null) =>
     (stepId && watches.value.find((w) => String(w.source?.step_id || '') === String(stepId))) || null
+
+  /** Those made in a conversation, or whose prompt runs in it. */
+  const watchesOf = (reportId: string) =>
+    watches.value.filter((w) => [w.source?.report_id, w.run_report?.id].some((id) => id && String(id) === String(reportId)))
 
   function replace(watch: any) {
     const rest = watches.value.filter((w) => w.id !== watch.id)
@@ -70,7 +91,7 @@ export function useWatches() {
 
   const openForm = (req: WatchFormRequest) => { form.value = req }
 
-  return { watches, invites, settings, enabled, form, request, act, load, ensure, watchOnStep, replace, openForm }
+  return { watches, invites, settings, enabled, form, request, act, load, ensure, follow, watchOnStep, watchesOf, replace, openForm }
 }
 
 /** "Every 30 minutes", "Every 2 hours" or the daily time. */

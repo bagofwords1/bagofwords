@@ -2,8 +2,9 @@
 
 ## Version 0.0.670 (December 31, 2026)
 - Added watches: a query checked daily or every few minutes, with an alert or a prompt run when its result matches a rule (#2387) — Automations → Watches, "Create watch" on any result, or ask in chat
+- Added running a watch's prompt in the conversation it was made in, with its checks in the conversation's summary (#2387) — or choose a new session each time
 - Added sharing a watch with people, groups or everyone (#2387) — each person's checks use their own access, and each chooses whether the prompt runs by itself
-- Added limits for watches in AI Settings (#2387) — on by default, at most every 5 minutes, and every hour when shared
+- Added limits for watches in AI Settings (#2387) — on by default, at most every minute, every hour when shared, and 10 automatic prompt runs a day
 - Added "Save Query" to citation previews (#2387)
 - Fixed a security vulnerability in a backend dependency: upgraded `pyarrow` to 26.0.1 (CVE-2026-111497) (#2388)
 

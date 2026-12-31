@@ -1437,12 +1437,16 @@ class ContextHub:
             return "running: started by the user, " + (
                 "first check still to come" if w.status == "waiting" else f"last check {w.status}")
 
-        return WatchesSection(items=[WatchItem(
+        if not rows:
+            return None
+        from app.services.watch_service import org_settings
+        limits = await org_settings(self.db, org_id)
+        return WatchesSection(shortest_interval_minutes=limits.watch_min_interval_minutes, items=[WatchItem(
             id=str(w.id), title=w.title, rule=rule_text("en", w.rule),
             schedule=f"every {w.interval_minutes} minutes" if w.interval_minutes else f"cron {w.cron_schedule}",
             status=state(w), prompt=((w.prompt or {}).get("content") or "")[:200] or None,
             from_here=bool(is_here), shared_by=name or email,
-        ) for w, is_here, name, email in rows]) if rows else None
+        ) for w, is_here, name, email in rows])
 
     async def _build_scheduled_tasks_section(self):
         """Build the <scheduled_tasks> section for the current report.

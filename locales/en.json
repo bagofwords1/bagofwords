@@ -5876,6 +5876,10 @@
         "watch_history_days": {
           "name": "Keep watch history (days)",
           "description": "Each check is deleted after this many days."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Automatic prompt runs per day",
+          "description": "The most times in 24 hours a watch runs its prompt by itself. Watches that run in the same conversation count together. After that its owner is still told, and can run it."
         }
       },
       "retention": {
@@ -8616,7 +8620,8 @@
     "watch.not_tripped": "This watch hasn't tripped, so there is nothing to run.",
     "watch.prompt_started": "The prompt already ran for this trip.",
     "watch.trip_over": "It has tripped again since then. Open the watch to run the prompt for the latest time.",
-    "watch.busy": "It is being checked right now. Try again in a moment."
+    "watch.busy": "It is being checked right now. Try again in a moment.",
+    "watch.report_invalid": "The prompt can only run in a conversation of yours."
   },
   "email": {
     "dashboardShare": {
@@ -10660,6 +10665,7 @@
   "chatSummary": {
     "empty": "No items yet",
     "scheduledTasks": "Scheduled tasks",
+    "watches": "Watches",
     "broadcasts": "Broadcasts",
     "broadcastSent": "{sent} of {total} sent",
     "artifacts": "Artifacts",
@@ -13779,7 +13785,7 @@
     "notifyMe": "Notify me",
     "runPrompt": "Run a prompt",
     "notifyHint": "You get the number in your inbox, and by Slack, Teams or email.",
-    "promptHint": "Starts a new session as you, with the matching rows. It runs once each time it trips.",
+    "promptHint": "Runs as you, with the matching rows, once each time it trips.",
     "prompt": "Prompt",
     "agents": "Agents",
     "promptMissing": "Write the prompt to run.",
@@ -13876,6 +13882,11 @@
     "eventTitle": "{title} tripped",
     "by": "by {name}",
     "everyHour": "Every hour",
-    "rowsMatching": "Matching rows"
+    "rowsMatching": "Matching rows",
+    "runsIn": "Runs in",
+    "runsHere": "The conversation “{title}”",
+    "runsNew": "A new session each time",
+    "runsHereShared": "Other people can open this conversation, so they will see what the run finds.",
+    "runLimit": "It already ran {n} times in the last 24 hours, so it didn't run by itself."
   }
 }

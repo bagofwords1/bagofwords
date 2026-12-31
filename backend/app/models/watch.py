@@ -90,6 +90,10 @@ class Watch(WatchDefinition, BaseSchema):
     # start a run for everyone. Off = the alert offers "Run the prompt".
     auto_run = Column(Boolean, nullable=False, default=True)
 
+    # The owner's conversation its prompt runs in (migration watches03). Null =
+    # a new session each time, always so on a copy of a shared watch.
+    run_report_id = Column(String(36), nullable=True)
+
     # A person's copy of a shared watch.
     template_id = Column(String(36), ForeignKey("shared_watches.id"), nullable=True, index=True)
     personal_time = Column(String(5), nullable=True)

@@ -4905,6 +4905,10 @@
         "watch_history_days": {
           "name": "Manter o histórico das vigilâncias (dias)",
           "description": "Cada verificação é excluída após esse número de dias."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Execuções automáticas do prompt por dia",
+          "description": "O máximo de vezes em 24 horas que uma vigilância executa o prompt sozinha. As que executam na mesma conversa contam juntas. Depois disso, o proprietário continua sendo avisado e pode executá-lo."
         }
       },
       "retention": {
@@ -6815,7 +6819,8 @@
     "watch.not_tripped": "Esta vigilância não disparou, então não há nada para executar.",
     "watch.prompt_started": "O prompt já foi executado para este disparo.",
     "watch.trip_over": "Ela disparou novamente desde então. Abra a vigilância para executar o prompt do último disparo.",
-    "watch.busy": "Ela está sendo verificada agora. Tente novamente em instantes."
+    "watch.busy": "Ela está sendo verificada agora. Tente novamente em instantes.",
+    "watch.report_invalid": "O prompt só pode ser executado em uma conversa sua."
   },
   "email": {
     "dashboardShare": {
@@ -8714,6 +8719,7 @@
   "chatSummary": {
     "empty": "Nenhum item ainda",
     "scheduledTasks": "Tarefas agendadas",
+    "watches": "Vigilâncias",
     "broadcasts": "Transmissões",
     "broadcastSent": "{sent} de {total} enviados",
     "artifacts": "Artefatos",
@@ -11612,7 +11618,7 @@
     "notifyMe": "Avisar-me",
     "runPrompt": "Executar um prompt",
     "notifyHint": "Você recebe o valor na sua caixa de entrada e por Slack, Teams ou e-mail.",
-    "promptHint": "Inicia uma nova sessão em seu nome, com as linhas correspondentes. É executado uma vez a cada disparo.",
+    "promptHint": "Executa em seu nome, com as linhas correspondentes, uma vez a cada disparo.",
     "prompt": "Prompt",
     "agents": "Agentes",
     "promptMissing": "Escreva o prompt a ser executado.",
@@ -11709,6 +11715,11 @@
     "eventTitle": "{title} disparou",
     "by": "por {name}",
     "everyHour": "A cada hora",
-    "rowsMatching": "Linhas correspondentes"
+    "rowsMatching": "Linhas correspondentes",
+    "runsIn": "Executa em",
+    "runsHere": "A conversa “{title}”",
+    "runsNew": "Uma nova sessão a cada vez",
+    "runsHereShared": "Outras pessoas podem abrir esta conversa, por isso verão o que for encontrado.",
+    "runLimit": "Já foi executado {n} vezes nas últimas 24 horas, por isso não foi executado automaticamente."
   }
 }

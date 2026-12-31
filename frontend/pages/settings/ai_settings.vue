@@ -341,6 +341,7 @@ const FEATURE_PARENT: Record<string, string> = {
     watch_max_active_per_user: 'enable_watches',
     watch_shared_min_interval_minutes: 'enable_watches',
     watch_max_people_per_shared: 'enable_watches',
+    watch_max_runs_per_day: 'enable_watches',
     watch_history_days: 'enable_watches',
     broadcast_whatsapp_wait_days: 'enable_broadcasts',
     broadcast_allow_external: 'enable_broadcasts',

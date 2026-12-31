@@ -4905,6 +4905,10 @@
         "watch_history_days": {
           "name": "Verlauf von Überwachungen aufbewahren (Tage)",
           "description": "Jede Prüfung wird nach so vielen Tagen gelöscht."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Automatische Prompt-Läufe pro Tag",
+          "description": "So oft startet eine Überwachung ihren Prompt in 24 Stunden höchstens selbst. Überwachungen in derselben Unterhaltung zählen zusammen. Danach wird der Besitzer weiter benachrichtigt und kann ihn selbst starten."
         }
       },
       "retention": {
@@ -6815,7 +6819,8 @@
     "watch.not_tripped": "Diese Überwachung hat nicht ausgelöst, daher gibt es nichts auszuführen.",
     "watch.prompt_started": "Der Prompt wurde für diese Auslösung bereits ausgeführt.",
     "watch.trip_over": "Sie hat seitdem erneut ausgelöst. Öffnen Sie die Überwachung, um den Prompt für die letzte Auslösung auszuführen.",
-    "watch.busy": "Die Überwachung wird gerade geprüft. Versuchen Sie es gleich noch einmal."
+    "watch.busy": "Die Überwachung wird gerade geprüft. Versuchen Sie es gleich noch einmal.",
+    "watch.report_invalid": "Der Prompt kann nur in einer Ihrer eigenen Unterhaltungen laufen."
   },
   "email": {
     "dashboardShare": {
@@ -8714,6 +8719,7 @@
   "chatSummary": {
     "empty": "Noch keine Einträge",
     "scheduledTasks": "Geplante Aufgaben",
+    "watches": "Überwachungen",
     "broadcasts": "Broadcasts",
     "broadcastSent": "{sent} von {total} gesendet",
     "artifacts": "Artefakte",
@@ -11612,7 +11618,7 @@
     "notifyMe": "Mich benachrichtigen",
     "runPrompt": "Prompt ausführen",
     "notifyHint": "Sie erhalten den Wert in Ihrem Posteingang und per Slack, Teams oder E-Mail.",
-    "promptHint": "Startet in Ihrem Namen eine neue Sitzung mit den zutreffenden Zeilen. Läuft bei jedem Auslösen einmal.",
+    "promptHint": "Läuft in Ihrem Namen mit den passenden Zeilen, einmal bei jedem Auslösen.",
     "prompt": "Prompt",
     "agents": "Agenten",
     "promptMissing": "Geben Sie den Prompt ein, der ausgeführt werden soll.",
@@ -11709,6 +11715,11 @@
     "eventTitle": "{title} hat ausgelöst",
     "by": "von {name}",
     "everyHour": "Jede Stunde",
-    "rowsMatching": "Passende Zeilen"
+    "rowsMatching": "Passende Zeilen",
+    "runsIn": "Läuft in",
+    "runsHere": "Die Unterhaltung „{title}“",
+    "runsNew": "Jedes Mal eine neue Sitzung",
+    "runsHereShared": "Andere können diese Unterhaltung öffnen und sehen daher, was gefunden wird.",
+    "runLimit": "Er lief in den letzten 24 Stunden bereits {n} Mal und wurde deshalb nicht automatisch gestartet."
   }
 }

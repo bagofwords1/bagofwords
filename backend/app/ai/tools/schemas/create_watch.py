@@ -22,7 +22,9 @@ class CreateWatchInput(BaseModel):
         "e.g. '0 8 * * 1-5' for weekdays at 8:00."))
     prompt: Optional[str] = Field(None, description=(
         "Only when the user asked for work to be done on a trip, not only to be told: the full, self-contained "
-        "prompt to run in a new session. Leave out to notify."))
+        "prompt to run. It runs in this conversation, as a new turn. Leave out to notify."))
+    new_session: bool = Field(False, description=(
+        "Set true only when the user wants each run in a conversation of its own instead of this one."))
     trip_after: int = Field(1, ge=1, le=20, description="Trip only after this many matching checks in a row.")
     notify_on_normal: bool = Field(True, description="Also tell the user when it is back to normal.")
     remind_every_hours: Optional[int] = Field(None, ge=1, le=720, description="Remind every N hours while it stays tripped.")

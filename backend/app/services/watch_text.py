@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 STRINGS = {
     "en": {
+        "run_limit": "The prompt already ran {n} times in the last 24 hours, so it did not run by itself.",
         "tripped": "{name} tripped", "reminder": "{name} is still tripped", "normal": "{name} is back to normal",
         "problem": "{name} can't be checked", "no_data": "{name} has no data", "run_done": "{name}: the prompt finished",
         "shared": "{actor} shared a watch with you", "shared_body": "Turn on “{name}” to be told when it trips.",
@@ -22,6 +23,7 @@ STRINGS = {
         "open": "Open the watch", "run": "Run the prompt", "open_run": "Open the session",
     },
     "es": {
+        "run_limit": "El prompt ya se ejecutó {n} veces en las últimas 24 horas, así que no se ejecutó solo.",
         "tripped": "{name} se activó", "reminder": "{name} sigue activada", "normal": "{name} volvió a la normalidad",
         "problem": "{name} no se puede comprobar", "no_data": "{name} no tiene datos", "run_done": "{name}: el prompt terminó",
         "shared": "{actor} compartió una vigilancia contigo", "shared_body": "Activa «{name}» para recibir un aviso cuando se cumpla.",
@@ -35,6 +37,7 @@ STRINGS = {
         "open": "Abrir la vigilancia", "run": "Ejecutar el prompt", "open_run": "Abrir la sesión",
     },
     "he": {
+        "run_limit": "הפרומפט כבר רץ {n} פעמים ב-24 השעות האחרונות, ולכן לא רץ אוטומטית.",
         "tripped": "{name}: התנאי התקיים", "reminder": "{name}: התנאי עדיין מתקיים", "normal": "{name} חזר לשגרה",
         "problem": "לא ניתן לבדוק את {name}", "no_data": "אין נתונים עבור {name}", "run_done": "{name}: הפרומפט הסתיים",
         "shared": "{actor} שיתף איתך מעקב", "shared_body": "הפעלת „{name}” תשלח לך הודעה כשהתנאי מתקיים.",
@@ -48,6 +51,7 @@ STRINGS = {
         "open": "פתיחת המעקב", "run": "הרצת הפרומפט", "open_run": "פתיחת הסשן",
     },
     "fr": {
+        "run_limit": "Le prompt a déjà été lancé {n} fois ces dernières 24 heures, il n'a donc pas été lancé automatiquement.",
         "tripped": "{name} s'est déclenchée", "reminder": "{name} est toujours déclenchée", "normal": "{name} est revenue à la normale",
         "problem": "{name} ne peut pas être vérifiée", "no_data": "{name} n'a pas de données", "run_done": "{name} : le prompt est terminé",
         "shared": "{actor} a partagé une surveillance avec vous", "shared_body": "Activez « {name} » pour être prévenu quand elle se déclenche.",
@@ -61,6 +65,7 @@ STRINGS = {
         "open": "Ouvrir la surveillance", "run": "Lancer le prompt", "open_run": "Ouvrir la session",
     },
     "sv": {
+        "run_limit": "Prompten har redan körts {n} gånger de senaste 24 timmarna, så den kördes inte automatiskt.",
         "tripped": "{name} har löst ut", "reminder": "{name} är fortfarande utlöst", "normal": "{name} är åter normal",
         "problem": "{name} kan inte kontrolleras", "no_data": "{name} saknar data", "run_done": "{name}: prompten är klar",
         "shared": "{actor} delade en bevakning med dig", "shared_body": "Slå på ”{name}” för att få veta när den löser ut.",
@@ -74,6 +79,7 @@ STRINGS = {
         "open": "Öppna bevakningen", "run": "Kör prompten", "open_run": "Öppna sessionen",
     },
     "ar": {
+        "run_limit": "نُفِّذ الطلب {n} مرات خلال آخر 24 ساعة، لذلك لم يُنفَّذ تلقائيًا.",
         "tripped": "{name}: تحقق الشرط", "reminder": "{name}: الشرط ما زال متحققًا", "normal": "عاد {name} إلى الوضع الطبيعي",
         "problem": "يتعذر فحص {name}", "no_data": "لا توجد بيانات في {name}", "run_done": "{name}: اكتمل تنفيذ الطلب",
         "shared": "شارك {actor} مراقبة معك", "shared_body": "فعّل «{name}» ليصلك تنبيه عند تحقق الشرط.",
@@ -87,6 +93,7 @@ STRINGS = {
         "open": "فتح المراقبة", "run": "تنفيذ الطلب", "open_run": "فتح الجلسة",
     },
     "ru": {
+        "run_limit": "За последние 24 часа промпт уже запускался {n} раз, поэтому автоматически он не запущен.",
         "tripped": "{name}: условие сработало", "reminder": "{name}: условие всё ещё выполняется", "normal": "{name}: снова в норме",
         "problem": "{name}: не удаётся проверить", "no_data": "{name}: нет данных", "run_done": "{name}: промпт выполнен",
         "shared": "{actor} поделился(-ась) с вами наблюдением", "shared_body": "Включите «{name}», чтобы получать уведомления.",
@@ -100,6 +107,7 @@ STRINGS = {
         "open": "Открыть наблюдение", "run": "Запустить промпт", "open_run": "Открыть сеанс",
     },
     "de": {
+        "run_limit": "Der Prompt lief in den letzten 24 Stunden bereits {n} Mal und wurde deshalb nicht automatisch gestartet.",
         "tripped": "{name} hat ausgelöst", "reminder": "{name} ist weiterhin ausgelöst", "normal": "{name} ist wieder normal",
         "problem": "{name} kann nicht geprüft werden", "no_data": "{name} hat keine Daten", "run_done": "{name}: Der Prompt ist fertig",
         "shared": "{actor} hat eine Überwachung mit Ihnen geteilt", "shared_body": "Schalten Sie „{name}“ ein, um benachrichtigt zu werden.",
@@ -113,6 +121,7 @@ STRINGS = {
         "open": "Überwachung öffnen", "run": "Prompt ausführen", "open_run": "Sitzung öffnen",
     },
     "pt": {
+        "run_limit": "O prompt já foi executado {n} vezes nas últimas 24 horas, por isso não foi executado automaticamente.",
         "tripped": "{name} disparou", "reminder": "{name} continua disparado", "normal": "{name} voltou ao normal",
         "problem": "Não é possível verificar {name}", "no_data": "{name} não tem dados", "run_done": "{name}: o prompt terminou",
         "shared": "{actor} compartilhou uma vigilância com você", "shared_body": "Ative «{name}» para receber um aviso quando disparar.",
@@ -126,6 +135,7 @@ STRINGS = {
         "open": "Abrir a vigilância", "run": "Executar o prompt", "open_run": "Abrir a sessão",
     },
     "it": {
+        "run_limit": "Il prompt è già stato eseguito {n} volte nelle ultime 24 ore, quindi non è partito da solo.",
         "tripped": "{name} è scattato", "reminder": "{name} è ancora scattato", "normal": "{name} è tornato alla normalità",
         "problem": "Impossibile controllare {name}", "no_data": "{name} non ha dati", "run_done": "{name}: il prompt è terminato",
         "shared": "{actor} ha condiviso un monitoraggio con te", "shared_body": "Attiva «{name}» per ricevere un avviso quando scatta.",

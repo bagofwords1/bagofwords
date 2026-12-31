@@ -4905,6 +4905,10 @@
         "watch_history_days": {
           "name": "Conserva la cronologia dei monitoraggi (giorni)",
           "description": "Ogni controllo viene eliminato dopo questo numero di giorni."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Esecuzioni automatiche del prompt al giorno",
+          "description": "Il numero massimo di volte in 24 ore in cui un monitoraggio esegue da solo il prompt. Quelli nella stessa conversazione si contano insieme. Dopo, il proprietario viene comunque avvisato e può eseguirlo."
         }
       },
       "retention": {
@@ -6815,7 +6819,8 @@
     "watch.not_tripped": "Questo monitoraggio non è scattato, quindi non c'è nulla da eseguire.",
     "watch.prompt_started": "Il prompt è già stato eseguito per questa occasione.",
     "watch.trip_over": "È scattato di nuovo da allora. Apri il monitoraggio per eseguire il prompt dell'ultima occasione.",
-    "watch.busy": "Controllo in corso. Riprova tra un attimo."
+    "watch.busy": "Controllo in corso. Riprova tra un attimo.",
+    "watch.report_invalid": "Il prompt può essere eseguito solo in una tua conversazione."
   },
   "email": {
     "dashboardShare": {
@@ -8714,6 +8719,7 @@
   "chatSummary": {
     "empty": "Ancora nessun elemento",
     "scheduledTasks": "Attività pianificate",
+    "watches": "Monitoraggi",
     "broadcasts": "Broadcast",
     "broadcastSent": "{sent} di {total} inviati",
     "artifacts": "Artefatti",
@@ -11612,7 +11618,7 @@
     "notifyMe": "Avvisami",
     "runPrompt": "Esegui un prompt",
     "notifyHint": "Ricevi il valore nella tua casella e tramite Slack, Teams o email.",
-    "promptHint": "Avvia una nuova sessione a tuo nome, con le righe corrispondenti. Viene eseguito una volta ogni volta che scatta.",
+    "promptHint": "Viene eseguito a tuo nome, con le righe corrispondenti, una volta a ogni scatto.",
     "prompt": "Prompt",
     "agents": "Agenti",
     "promptMissing": "Scrivi il prompt da eseguire.",
@@ -11709,6 +11715,11 @@
     "eventTitle": "{title} è scattato",
     "by": "di {name}",
     "everyHour": "Ogni ora",
-    "rowsMatching": "Righe corrispondenti"
+    "rowsMatching": "Righe corrispondenti",
+    "runsIn": "Viene eseguito in",
+    "runsHere": "La conversazione «{title}»",
+    "runsNew": "Una nuova sessione ogni volta",
+    "runsHereShared": "Altre persone possono aprire questa conversazione, quindi vedranno ciò che viene trovato.",
+    "runLimit": "È già stato eseguito {n} volte nelle ultime 24 ore, quindi non è partito da solo."
   }
 }

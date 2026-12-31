@@ -127,7 +127,7 @@
                 <button v-for="(key, d) in DAY_KEYS" :key="key" type="button" class="rounded border px-2 py-0.5 text-2xs" :class="days.includes(d) ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300' : 'border-line text-ink-muted'" :aria-pressed="days.includes(d)" @click="toggleDay(d)">{{ $t(`scheduled.${key}`) }}</button>
               </div>
               <p v-if="schedule === 'daily' && settings" class="mt-1 text-2xs text-ink-muted">{{ $t('watches.timezone', { tz: settings.timezone }) }}</p>
-              <p v-else-if="tooShort" class="mt-1 text-2xs text-red-600 dark:text-red-400" data-testid="watch-too-short">{{ $t('watches.shortest', { n: minInterval }) }}</p>
+              <p v-else-if="tooShort && minInterval > 1" class="mt-1 text-2xs text-red-600 dark:text-red-400" data-testid="watch-too-short">{{ $t('watches.shortest', { n: minInterval }) }}</p>
             </section>
 
             <!-- Action -->
@@ -154,6 +154,16 @@
                   :rows="3"
                   data-testid="watch-prompt"
                 />
+                <div v-if="host" class="mt-2 text-xs text-ink-2">
+                  <label class="flex flex-wrap items-center gap-2">
+                    {{ $t('watches.runsIn') }}
+                    <select v-model="runHere" class="watch-select max-w-[18rem]" data-testid="watch-runs-in">
+                      <option :value="true">{{ $t('watches.runsHere', { title: host.title || $t('prompt.untitled') }) }}</option>
+                      <option :value="false">{{ $t('watches.runsNew') }}</option>
+                    </select>
+                  </label>
+                  <p v-if="runHere && host.shared" class="mt-1 text-2xs text-amber-700 dark:text-amber-300" data-testid="watch-runs-shared">{{ $t('watches.runsHereShared') }}</p>
+                </div>
                 <label v-if="promptMounted" class="mt-2 flex items-start gap-2 text-xs text-ink-2">
                   <WatchToggle :on="autoRun" :label="$t('watches.autoRun')" class="mt-0.5" data-testid="watch-auto-run" @toggle="autoRun = $event" />
                   <span>{{ $t('watches.autoRun') }}<span class="block text-2xs text-ink-muted">{{ $t(autoRun ? 'watches.autoRunOnHint' : 'watches.autoRunOffHint') }}</span></span>
@@ -258,6 +268,9 @@ watch(action, (v) => { if (v === 'prompt') promptMounted.value = true })
 const promptBox = ref<any>(null)
 const agentObjects = ref<any[]>([])
 const autoRun = ref(true)
+// The person's conversation the result is in: the prompt runs there unless they choose otherwise.
+const host = computed<{ id: string; title: string; shared: boolean } | null>(() => editing.value?.run_report || preview.value?.report || null)
+const runHere = ref(true)
 
 const more = ref(false)
 const tripAfter = ref(1)
@@ -299,6 +312,7 @@ function reset() {
   action.value = w?.action || 'notify'
   agentObjects.value = []
   autoRun.value = w?.auto_run ?? true
+  runHere.value = w?.action === 'prompt' ? !!w.run_report : true
   tripAfter.value = w?.trip_after || 1
   notifyNormal.value = w?.notify_on_normal ?? true
   remind.value = !!w?.remind_every_hours
@@ -425,6 +439,7 @@ function actionBody() {
     agent_ids: (box?.getDataSources?.() || []).map((d: any) => String(d.id)),
     agent_folder_ids: box?.getFolderIds?.() || [],
     auto_run: autoRun.value,
+    run_report_id: runHere.value && host.value ? host.value.id : null,
   }
 }
 

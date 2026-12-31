@@ -231,7 +231,6 @@ def test_a_result_that_cannot_change_by_itself_is_refused(world, code, error):
 
 
 @pytest.mark.parametrize("schedule,error", [
-    ({"interval_minutes": 1}, "watch.interval_min"),
     ({}, "watch.schedule_invalid"),
     ({"interval_minutes": 60, "cron_schedule": "0 8 * * *"}, "watch.schedule_invalid"),
     ({"cron_schedule": "* * * * *"}, "watch.schedule_invalid"),
@@ -241,6 +240,14 @@ def test_a_result_that_cannot_change_by_itself_is_refused(world, code, error):
 def test_schedule_limits(world, schedule, error):
     r = world.call("post", "/watches", json={"step_id": world.step_id, "title": "x", "rule": RULE, **schedule})
     assert (r.status_code, r.json()["error_code"]) == (400, error)
+
+
+def test_a_watch_may_check_every_two_minutes_unless_an_admin_says_otherwise(world):
+    assert world.create(interval_minutes=2)["interval_minutes"] == 2
+    r = world.call("put", "/organization/settings", json={"config": {"watch_min_interval_minutes": {"value": 5}}})
+    assert r.status_code == 200, r.json()
+    r = world.call("post", "/watches", json={"step_id": world.step_id, "title": "x", "rule": RULE, "interval_minutes": 2})
+    assert (r.status_code, r.json()["error_code"]) == (400, "watch.interval_min")
 
 
 def test_only_the_owner_reaches_a_watch(world):
@@ -379,6 +386,147 @@ def _watch_row(watch_id, **values):
     return _run(go())
 
 
+def _home(world):
+    """The conversation the watched result is in."""
+    return world.call("post", "/watches/preview", json={"step_id": world.step_id}).json()["report"]["id"]
+
+
+def test_a_prompt_runs_in_its_conversation_each_time_with_the_earlier_checks(world, agent_runs):
+    home = _home(world)
+    watch = world.create(action="prompt", prompt={"content": "Find out why"}, agent_ids=[world.ds_id], run_report_id=home)
+    assert watch["run_report"] == {"id": home, "title": "Orders", "shared": False}
+    first, second = _trip(world, watch["id"], 40), _trip(world, watch["id"], 30)
+    assert [r["report_id"] for r in agent_runs] == [home, home]
+    told = agent_runs[1]["content"]
+    assert "Checked 4 times" in told and "tripped 2 times" in told
+    assert "total, latest checks, oldest first: 500, 40, 500, 30" in told
+    checks = world.call("get", f"/watches/{watch['id']}/checks").json()["checks"]
+    assert {c["id"]: c["report_id"] for c in checks if c["tripped"]} == {first: home, second: home}
+    assert "watch_id" not in world.call("get", f"/reports/{home}").json()  # still an ordinary conversation
+
+
+def test_what_the_prompt_is_told_does_not_grow_with_the_checks(world, agent_runs):
+    from app.dependencies import async_session_maker
+    from app.models.watch import WatchCheck
+    watch = world.create(action="prompt", prompt={"content": "Find out why"})
+
+    async def many():
+        async with async_session_maker() as db:
+            db.add_all([WatchCheck(watch_id=watch["id"], status="normal", matched=False, tripped=False,
+                                   checked_at=datetime.utcnow() - timedelta(minutes=i + 1),
+                                   value={"items": [{"column": "total", "value": 500 + i % 7}], "matched_rows": 0})
+                        for i in range(1000)])
+            await db.commit()
+    _run(many())
+    world.total(40)
+    _make_due(watch["id"])
+    _tick()
+    told = agent_runs[0]["content"]
+    assert "Checked 1001 times" in told and "tripped 1 times" in told and "500 to 506" in told
+    assert len(told) < 1000
+
+
+def test_the_earlier_values_stay_hidden_when_the_model_may_not_see_data(world, agent_runs):
+    r = world.call("put", "/organization/settings", json={"config": {"allow_llm_see_data": {"value": False}}})
+    assert r.status_code == 200, r.json()
+    watch = world.create(action="prompt", prompt={"content": "Find out why"})
+    _trip(world, watch["id"], 40)
+    assert "Checked 2 times" in agent_runs[0]["content"]
+    assert "500" not in agent_runs[0]["content"] and "40" not in agent_runs[0]["content"].split("Checked")[0]
+
+
+def test_a_prompt_waits_while_its_conversation_is_answering(world, agent_runs, monkeypatch):
+    from app.dependencies import async_session_maker
+    from app.models.completion import Completion
+    from app.services import watch_runner
+    home = _home(world)
+    watch = world.create(action="prompt", prompt={"content": "Find out why"}, run_report_id=home)
+    seen = []
+
+    async def answer(status):
+        async with async_session_maker() as db:
+            c = await db.get(Completion, seen[0]) if seen else None
+            if c is None:
+                c = Completion(prompt={}, completion={}, model="stub", report_id=home, turn_index=0, role="system",
+                               status=status, user_id=world.admin_id)
+                db.add(c)
+            c.status = status
+            await db.commit()
+            seen.append(str(c.id))
+    _run(answer("in_progress"))
+
+    async def pause(_):
+        assert agent_runs == []
+        await answer("success")
+    monkeypatch.setattr(watch_runner.asyncio, "sleep", pause)
+    monkeypatch.setattr(watch_runner, "_beat", lambda *a: _nothing())
+    _run(_prompt_of_a_trip(world, watch["id"]))
+    assert [r["report_id"] for r in agent_runs] == [home]
+
+
+async def _nothing():
+    pass
+
+
+async def _prompt_of_a_trip(world, watch_id):
+    from app.dependencies import async_session_maker
+    from app.models.watch import Watch, WatchCheck
+    from app.services import watch_runner
+    async with async_session_maker() as db:
+        check = WatchCheck(watch_id=watch_id, checked_at=datetime.utcnow(), status="tripped", matched=True, tripped=True)
+        db.add(check)
+        await db.flush()
+        (await db.get(Watch, watch_id)).trip_check_id = trip = str(check.id)
+        await db.commit()
+    assert await watch_runner.claim_prompt(watch_id, trip)
+    await watch_runner.run_prompt(watch_id, trip)
+
+
+def test_a_conversation_that_is_gone_or_not_theirs_is_not_used(world, agent_runs):
+    home = _home(world)
+    body = {"entity_id": None, "title": "x", "rule": RULE, "interval_minutes": 60, "action": "prompt",
+            "prompt": {"content": "Find out why"}, "run_report_id": home, "step_id": world.step_id}
+    watch = world.call("post", "/watches", json=body).json()
+    theirs = world.call("post", "/reports", world.member, json={"title": "Theirs", "data_sources": []}).json()["id"]
+    r = world.call("patch", f"/watches/{watch['id']}", json={"run_report_id": theirs})
+    assert (r.status_code, r.json()["error_code"]) == (400, "watch.report_invalid")
+    assert world.call("delete", f"/reports/{home}").status_code == 200
+    assert world.call("get", f"/watches/{watch['id']}").json()["run_report"] is None
+    _trip(world, watch["id"])
+    assert len(agent_runs) == 1 and agent_runs[0]["report_id"] != home
+
+
+def test_a_shared_watch_opens_a_session_of_their_own_for_each_person(world, agent_runs):
+    home = _home(world)
+    watch = world.create(action="prompt", prompt={"content": "Find out why"}, run_report_id=home)
+    shared = world.share(watch["id"], user_ids=[world.member_id])["shared"]["id"]
+    copy = world.call("post", f"/watches/shared/{shared}/turn-on", world.member, json={"auto_run": True}).json()
+    assert copy["run_report"] is None
+    r = world.call("patch", f"/watches/{copy['id']}", world.member, json={"run_report_id": home})
+    assert r.json()["error_code"] == "watch.shared_edit"
+    world.total(40)
+    _make_due(copy["id"])
+    _tick()
+    assert [r["user_id"] for r in agent_runs if r["report_id"] != home] == [world.member_id]
+
+
+def test_a_prompt_runs_by_itself_only_so_often_a_day(world, agent_runs):
+    r = world.call("put", "/organization/settings", json={"config": {"watch_max_runs_per_day": {"value": 2}}})
+    assert r.status_code == 200, r.json()
+    home = _home(world)
+    a, b = (world.create(title=t, action="prompt", prompt={"content": t}, run_report_id=home) for t in ("A", "B"))
+    world.call("patch", f"/watches/{b['id']}", json={"is_active": False})
+    _trip(world, a["id"])
+    world.call("patch", f"/watches/{a['id']}", json={"is_active": False})
+    world.call("patch", f"/watches/{b['id']}", json={"is_active": True})
+    _trip(world, b["id"], 40)
+    trip = _trip(world, b["id"], 30)
+    assert len(agent_runs) == 2
+    row = next(n for n in world.inbox() if n["subject"].get("trip_check_id") == trip)
+    assert (row["subject"]["run"], row["subject"]["run_limit"]) == ("offer", 2)
+    assert world.call("post", f"/watches/{b['id']}/run-prompt", json={"trip_check_id": trip}).json()["report_id"] == home
+
+
 def test_a_prompt_offered_for_an_earlier_trip_does_not_run_the_latest(world, agent_runs):
     watch = world.create(action="prompt", prompt={"content": "Find out why"}, auto_run=False)
     first, second = _trip(world, watch["id"], 40), _trip(world, watch["id"], 30)
@@ -474,14 +622,19 @@ def test_back_to_normal_is_told_when_its_worker_died_before_telling(world, monke
     assert [n["type"] for n in world.inbox()].count("watch_normal") == 1
 
 
-def test_a_prompt_cut_off_midway_is_reported_not_repeated(world, agent_runs):
+@pytest.mark.parametrize("hosted", [False, True])
+def test_a_prompt_cut_off_midway_is_reported_not_repeated(world, agent_runs, hosted):
     from sqlalchemy import delete, update
 
     from app.dependencies import async_session_maker
     from app.models.completion import Completion
-    watch = world.create(action="prompt", prompt={"content": "Find out why"})
+    watch = world.create(action="prompt", prompt={"content": "Find out why"},
+                         run_report_id=_home(world) if hosted else None)
+    if hosted:
+        _trip(world, watch["id"])  # an earlier run that ended well
     _trip(world, watch["id"])
-    report_id = agent_runs[0]["report_id"]
+    report_id = agent_runs[-1]["report_id"]
+    ran = len(agent_runs)
 
     async def cut_off():
         async with async_session_maker() as db:
@@ -492,7 +645,7 @@ def test_a_prompt_cut_off_midway_is_reported_not_repeated(world, agent_runs):
     _watch_row(watch["id"], prompt_started_at=datetime.utcnow() - timedelta(hours=1))
     for _ in range(2):
         _tick()
-    assert len(agent_runs) == 1
+    assert len(agent_runs) == ran
     assert [n["type"] for n in world.inbox()].count("automation_failed") == 1
     row = next(n for n in world.inbox() if n["type"] == "watch_tripped")
     assert (row["subject"]["run"], row["subject"]["report_id"]) == ("failed", report_id)
@@ -707,6 +860,20 @@ def test_the_agent_proposes_and_the_person_starts(world):
     assert started.json()["is_active"] and started.json()["next_check_at"]
 
 
+def test_the_agents_prompt_runs_in_the_conversation_it_was_asked_in(world):
+    from app.ai.tools.implementations.create_watch import CreateWatchTool
+    from app.ai.tools.implementations.edit_watch import EditWatchTool
+    out = _use_tool(CreateWatchTool, world, world.admin_id, title="Low", rule=RULE, interval_minutes=2, prompt="Check why")
+    assert out["success"], out
+
+    def runs_in():
+        return (world.call("get", f"/watches/{out['watch_id']}").json()["run_report"] or {}).get("id")
+    assert runs_in() == _home(world)
+    for new_session in (True, False):
+        assert _use_tool(EditWatchTool, world, world.admin_id, watch_id=out["watch_id"], new_session=new_session)["success"]
+        assert runs_in() == (None if new_session else _home(world))
+
+
 def test_the_agent_is_sent_back_for_fixed_dates_and_wrong_columns(world):
     from app.ai.tools.implementations.create_watch import CreateWatchTool
     wrong = {**RULE, "conditions": [{**RULE["conditions"][0], "column": "revenue"}]}
@@ -772,6 +939,8 @@ def test_the_agent_sees_its_users_watches_as_they_are_now(world):
                 hub.report = (await db.execute(select(Report).limit(1))).scalars().first()
                 hub.user = await db.get(User, user_id)
                 out = await hub._build_watches_section()
+                # The minimum as it is now, over what an earlier message says.
+                assert not out or 'shortest_interval_minutes="1"' in out.render()
                 return {w.title: w for w in out.items} if out else {}
         return _run(go())
 

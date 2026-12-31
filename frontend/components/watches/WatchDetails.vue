@@ -81,6 +81,10 @@
               <span class="text-ink-muted">{{ $t(watch.auto_run ? 'watches.autoRunOnHint' : 'watches.autoRunOffHint') }}</span>
             </dd>
           </div>
+          <div class="watch-row" data-testid="watch-runs-in">
+            <dt>{{ $t('watches.runsIn') }}</dt>
+            <dd><NuxtLink v-if="watch.run_report" :to="`/reports/${watch.run_report.id}`" class="text-blue-600 hover:underline dark:text-blue-400"><bdi>{{ watch.run_report.title || $t('prompt.untitled') }}</bdi></NuxtLink><template v-else>{{ $t('watches.runsNew') }}</template></dd>
+          </div>
           <div v-if="watch.agents?.length" class="watch-row"><dt>{{ $t('watches.agents') }}</dt><dd><bdi>{{ watch.agents.map((a: any) => a.name).filter(Boolean).join(', ') }}</bdi></dd></div>
           <div class="watch-row"><dt>{{ $t('watches.prompt') }}</dt><dd class="whitespace-pre-line" dir="auto">{{ watch.prompt?.content }}</dd></div>
         </template>

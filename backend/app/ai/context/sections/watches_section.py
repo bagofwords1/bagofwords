@@ -23,6 +23,7 @@ class WatchesSection(ContextSection):
 
     tag_name = "watches"
     items: List[WatchItem] = []
+    shortest_interval_minutes: Optional[int] = None
 
     def render(self) -> str:
         if not self.items:
@@ -33,4 +34,5 @@ class WatchesSection(ContextSection):
             xml_tag("runs_prompt", xml_escape(w.prompt)) if w.prompt else "",
             xml_tag("shared_by", xml_escape(w.shared_by) + " (only they can change it)") if w.shared_by else "",
         ])), {"id": w.id, **({"from_this_conversation": "true"} if w.from_here else {})}) for w in self.items),
-            {"note": "current state; it replaces what earlier messages say about these watches"})
+            {"note": "current state; it replaces what earlier messages say about these watches and their limits",
+             **({"shortest_interval_minutes": str(self.shortest_interval_minutes)} if self.shortest_interval_minutes else {})})

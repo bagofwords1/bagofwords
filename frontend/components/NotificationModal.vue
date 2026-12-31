@@ -172,6 +172,7 @@
               </div>
 
               <!-- A watch tripped: its prompt, started by hand or already run -->
+              <p v-if="watchRun(n) === 'offer' && n.subject.run_limit" class="mt-1 text-2xs text-ink-muted" data-testid="notification-run-limit">{{ $t('watches.runLimit', { n: n.subject.run_limit }) }}</p>
               <div v-if="watchRun(n)" class="mt-1.5">
                 <button
                   v-if="watchRun(n) === 'offer'"

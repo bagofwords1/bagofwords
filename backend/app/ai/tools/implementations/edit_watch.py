@@ -57,7 +57,7 @@ class EditWatchTool(Tool):
             return
         yield ToolStartEvent(type="tool.start", payload={"watch_id": data.watch_id, "action": data.action})
 
-        db, user, organization = (runtime_ctx.get(k) for k in ("db", "user", "organization"))
+        db, user, report, organization = (runtime_ctx.get(k) for k in ("db", "user", "report", "organization"))
 
         def refused(msg: str):
             return finished(EditWatchOutput(success=False, watch_id=data.watch_id, action=data.action, error=msg), msg)
@@ -78,10 +78,12 @@ class EditWatchTool(Tool):
                     return
                 patch: Dict[str, Any] = {"is_active": data.action == "resume"}
             else:
-                patch = data.model_dump(exclude_none=True, exclude_unset=True, exclude={"watch_id", "action", "prompt"})
+                patch = data.model_dump(exclude_none=True, exclude_unset=True, exclude={"watch_id", "action", "prompt", "new_session"})
                 if data.prompt is not None:
                     patch.update({"action": "prompt", "prompt": {"content": data.prompt}} if data.prompt.strip()
                                  else {"action": "notify", "prompt": None})
+                if data.new_session is not None:
+                    patch["run_report_id"] = None if data.new_session else str(report.id) if report else None
                 if patch.get("remind_every_hours") == 0:
                     patch["remind_every_hours"] = None
                 if not patch:

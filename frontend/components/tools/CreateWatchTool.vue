@@ -22,6 +22,7 @@
         <p class="mt-2 text-chat-3 text-ink-muted">
           {{ scheduleText(view) }} · {{ t(view.action === 'prompt' ? 'watches.runPrompt' : 'watches.notifyMe') }}
         </p>
+        <p v-if="view.action === 'prompt' && watch" class="mt-1 text-chat-3 text-ink-muted" data-testid="watch-card-runs-in">{{ t('watches.runsIn') }}: <bdi>{{ watch.run_report ? watch.run_report.title || t('prompt.untitled') : t('watches.runsNew') }}</bdi></p>
         <p v-if="view.action === 'prompt'" class="mt-1 line-clamp-3 whitespace-pre-line text-chat-3 text-ink-2" dir="auto">{{ promptText }}</p>
         <div v-if="!readonly" class="mt-3 flex flex-wrap items-center gap-2">
           <template v-if="draft">
@@ -46,7 +47,8 @@ import { useResponseI18n } from '~/composables/useResponseI18n'
 
 const props = defineProps<{ toolExecution: any; readonly?: boolean }>()
 const { t } = useResponseI18n()
-const { act, request, replace, openForm, ensure } = useWatches()
+const { watches, act, request, replace, openForm, ensure, follow } = useWatches()
+if (!props.readonly) follow()
 const scheduleText = useWatchSchedule()
 
 const open = ref(true)
@@ -75,6 +77,11 @@ async function load() {
 }
 onMounted(load)
 watchEffect(() => { if (ok.value) load() })
+// Once started, it follows the shared list.
+watchEffect(() => {
+  const now = watches.value.find((w) => w.id === rj.value.watch_id)
+  if (now) watch.value = now
+})
 
 async function start() {
   busy.value = 'start'

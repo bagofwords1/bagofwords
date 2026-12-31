@@ -418,4 +418,5 @@ class ErrorCode(str, Enum):
     WATCH_NOT_TRIPPED = "watch.not_tripped"
     WATCH_PROMPT_STARTED = "watch.prompt_started"
     WATCH_TRIP_OVER = "watch.trip_over"
+    WATCH_REPORT_INVALID = "watch.report_invalid"
     WATCH_BUSY = "watch.busy"
