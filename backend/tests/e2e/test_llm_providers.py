@@ -227,13 +227,22 @@ def test_a_provider_is_saved_with_all_its_models_or_not_at_all(llm_admin, name, 
 
 @pytest.mark.e2e
 def test_renaming_a_provider_is_saved(llm_admin):
-    first, second = (llm_admin.create(n, M1).json()["id"] for n in ("First", "Second"))
+    first, second = (llm_admin.create(n, M1, M2).json()["id"] for n in ("First", "Second"))
+
+    def m2():
+        [model] = [m for m in llm_admin("GET", "/models").json() if m["provider_id"] == first and m["model_id"] == "m2"]
+        return model
 
     renamed = llm_admin("PUT", f"/providers/{first}", json={"name": "Renamed"})
     assert renamed.status_code == 200 and renamed.json()["name"] == "Renamed"
     assert "Renamed" in llm_admin.names() and "First" not in llm_admin.names()
 
-    assert llm_admin("PUT", f"/providers/{first}", json={"name": "Second"}).status_code == 409
+    # A refused name keeps nothing of what was sent with it.
+    off = {"id": m2()["id"], "model_id": "m2", "name": "M2", "is_enabled": False}
+    assert llm_admin("PUT", f"/providers/{first}", json={"name": "Second", "models": [off]}).status_code == 409
+    assert m2()["is_enabled"] is True
+    assert llm_admin("PUT", f"/providers/{first}", json={"name": "Renamed", "models": [off]}).status_code == 200
+    assert m2()["is_enabled"] is False
     assert llm_admin("PUT", f"/providers/{first}", json={"name": " "}).status_code == 400
     assert "Renamed" in llm_admin.names()
 

@@ -228,6 +228,13 @@ _LIVE_MODEL = (
 )
 
 
+def _provider_name_taken(name: str) -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail=f"A provider with the name '{name}' already exists in this organization.",
+    )
+
+
 def _required_provider_name(name) -> str:
     name = (name or "").strip()
     if not name:
@@ -420,6 +427,17 @@ class LLMService:
         new_name = provider.name
         if update_data.get("name") is not None:
             new_name = _required_provider_name(update_data["name"])
+        if new_name != provider.name:
+            # Checked before the models: they are committed on their own, and a
+            # refused save must not keep them.
+            taken = await db.scalar(select(LLMProvider.id).where(
+                LLMProvider.organization_id == org_id,
+                LLMProvider.id != provider.id,
+                LLMProvider.name == new_name,
+                LLMProvider.deleted_at.is_(None),
+            ).limit(1))
+            if taken:
+                raise _provider_name_taken(new_name)
 
         await self._update_models(db, organization, provider, current_user, models, as_manager=as_manager)
 
@@ -489,10 +507,7 @@ class LLMService:
         except IntegrityError:
             await db.rollback()
             logger.warning("Duplicate LLM provider name on update: name=%s, org_id=%s", new_name, org_id)
-            raise HTTPException(
-                status_code=409,
-                detail=f"A provider with the name '{new_name}' already exists in this organization."
-            )
+            raise _provider_name_taken(new_name)
 
         logger.info("LLM provider updated: id=%s, name=%s, type=%s, org_id=%s", provider.id, provider.name, provider.provider_type, organization.id)
 
