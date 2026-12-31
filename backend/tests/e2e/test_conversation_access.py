@@ -9,7 +9,7 @@ Covers:
 - GET /api/reports/{id}/completions: owner yes, full admin yes (read-only
   bypass), plain org member no, dashboard-share recipient no.
 - POST /api/reports/{id}/completions: owner-only, admins included.
-- Share notification links: /r/{id} for a dashboard share, /c/{token} for a
+- Share notification links: /r/{id} for a dashboard share, /c/{id} for a
   conversation share — never /reports/{id}.
 """
 import pytest
@@ -152,7 +152,8 @@ def test_share_notification_links_to_the_shared_surface(
     test_client, create_report, set_visibility, create_user, login_user, whoami,
 ):
     """The in-app share notification points at the surface that was shared:
-    /r/{id} for a dashboard, /c/{token} for a conversation."""
+    /r/{id} for a dashboard, /c/{id} for a conversation shared with people (the
+    link token is the owner's). Both open for them."""
     admin_token, member_token, org_id, member_id = _setup_admin_and_member(
         create_user, login_user, whoami, test_client)
 
@@ -169,8 +170,7 @@ def test_share_notification_links_to_the_shared_surface(
     assert len(artifact_notes) == 1, items
     assert artifact_notes[0]["link"] == f"/r/{report['id']}"
 
-    # Conversation share: the read-only transcript link, keyed by the token
-    # set_visibility mints when conversation visibility leaves 'none'.
+    # Conversation share: the read-only transcript.
     vis = set_visibility(report["id"], "conversation", "shared", user_token=admin_token,
                          org_id=org_id, shared_user_ids=[member_id]).json()
     token = vis["conversation_share_token"]
@@ -180,4 +180,7 @@ def test_share_notification_links_to_the_shared_surface(
                            headers=_headers(member_token, org_id))
     conv_notes = [n for n in resp.json()["items"] if n["type"] == "share_conversation"]
     assert len(conv_notes) == 1, resp.json()["items"]
-    assert conv_notes[0]["link"] == f"/c/{token}"
+    assert conv_notes[0]["link"] == f"/c/{report['id']}"
+    assert token not in resp.text
+    opened = test_client.get(f"/api{conv_notes[0]['link']}", headers=_headers(member_token, org_id))
+    assert opened.status_code == 200, opened.text

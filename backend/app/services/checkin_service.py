@@ -190,10 +190,10 @@ class CheckinService:
         row = await db.get(AgentCheckin, str(checkin_id))
         if row is None or row.status != STATUS_PLANNED:
             return False
-        self._remove_job(row.job_id or job_id_for(row.id))
         row.status = STATUS_CANCELLED
         row.status_reason = reason
         await db.commit()
+        await asyncio.to_thread(self._remove_job, row.job_id or job_id_for(row.id))
         return True
 
     async def _cancel_where(self, db, reason: str, *where) -> int:
@@ -201,11 +201,15 @@ class CheckinService:
             await db.execute(select(AgentCheckin).where(AgentCheckin.status == STATUS_PLANNED, *where))
         ).scalars().all()
         for row in rows:
-            self._remove_job(row.job_id or job_id_for(row.id))
             row.status = STATUS_CANCELLED
             row.status_reason = reason
         if rows:
+            # The rows first: a job written while this transaction is open
+            # would wait for its own request's lock on SQLite.
+            job_ids = [row.job_id or job_id_for(row.id) for row in rows]
             await db.commit()
+            for job_id in job_ids:
+                await asyncio.to_thread(self._remove_job, job_id)
         return len(rows)
 
     async def cancel_for_report(self, db, report_id: str) -> int:

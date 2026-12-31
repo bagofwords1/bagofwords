@@ -34,6 +34,10 @@ def _setup_two_users(create_user, login_user, whoami, test_client):
     return token1, token2, org_id, user2_id
 
 
+def _auth(token, org_id):
+    return {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
+
+
 # ---------------------------------------------------------------------------
 # Basic visibility cycling
 # ---------------------------------------------------------------------------
@@ -789,3 +793,60 @@ def test_shared_filter_hides_after_unshare(
     # Gone
     reports = _get_reports_filtered(test_client, token2, org_id, "shared")
     assert report["id"] not in [r["id"] for r in reports]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("view", ["shared", "all", "published", "no-such-filter"])
+def test_link_shared_conversation_is_not_listed_or_searchable_for_others(
+    test_client, create_report, set_visibility, create_user, login_user, whoami, view,
+):
+    """"Anyone with the link" needs the link: other members do not find it."""
+    token1, token2, org_id, _ = _setup_two_users(create_user, login_user, whoami, test_client)
+    report = create_report(title="Quiet plum", user_token=token1, org_id=org_id, data_sources=[])
+    set_visibility(report["id"], "conversation", "public", user_token=token1, org_id=org_id)
+
+    for params in ({"filter": view}, {"filter": view, "search": "plum"}):
+        resp = test_client.get("/api/reports", params=params, headers=_auth(token2, org_id))
+        assert resp.status_code == 200
+        assert (resp.json()["reports"], resp.json()["meta"]["total"]) == ([], 0)
+
+    # Its owner still finds it, and the link works.
+    mine = test_client.get("/api/reports", params={"filter": "my", "search": "plum"}, headers=_auth(token1, org_id))
+    [row] = mine.json()["reports"]
+    assert test_client.get(f"/api/c/{row['conversation_share_token']}").status_code == 200
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("visibility", ["internal", "shared"])
+def test_conversation_shared_inside_the_org_is_listed_without_its_token(
+    test_client, create_report, set_visibility, create_user, login_user, whoami, visibility,
+):
+    """Members find what was shared with them and open it by its report id; the
+    link token stays with the owner."""
+    token1, token2, org_id, user2_id = _setup_two_users(create_user, login_user, whoami, test_client)
+    report = create_report(title="Team plum", user_token=token1, org_id=org_id, data_sources=[])
+    set_visibility(report["id"], "conversation", visibility, user_token=token1, org_id=org_id,
+                   shared_user_ids=[user2_id] if visibility == "shared" else None)
+
+    [row] = _get_reports_filtered(test_client, token2, org_id, "shared")
+    assert row["id"] == report["id"]
+    assert row["conversation_share_token"] is None
+    assert test_client.get(f"/api/c/{report['id']}", headers=_auth(token2, org_id)).status_code == 200
+    # The id is no secret, so it opens nothing for someone signed out.
+    assert test_client.get(f"/api/c/{report['id']}").status_code == 401
+
+
+@pytest.mark.e2e
+def test_public_link_does_not_open_by_report_id(
+    test_client, create_report, set_visibility, create_user, login_user, whoami,
+):
+    token1, token2, org_id, _ = _setup_two_users(create_user, login_user, whoami, test_client)
+    report = create_report(title="Link only", user_token=token1, org_id=org_id, data_sources=[])
+    set_visibility(report["id"], "conversation", "public", user_token=token1, org_id=org_id)
+    set_visibility(report["id"], "artifact", "public", user_token=token1, org_id=org_id)
+
+    assert test_client.get(f"/api/c/{report['id']}", headers=_auth(token2, org_id)).status_code == 404
+    # Nor does the page of a dashboard published from it hand out the link.
+    page = test_client.get(f"/api/r/{report['id']}")
+    assert page.status_code == 200
+    assert not page.json().get("conversation_share_token")

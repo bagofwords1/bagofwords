@@ -392,7 +392,7 @@ async def get_completion_v2(
 
 
 @router.post("/api/reports/{report_id}/completions/stop")
-@requires_permission('create_reports', model=Report, owner_only=True)
+@requires_permission('create_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def stop_report_completions(
     report_id: str,
     current_user: User = Depends(current_user),

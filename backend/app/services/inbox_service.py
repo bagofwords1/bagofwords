@@ -261,13 +261,15 @@ class InboxService:
         # Land the recipient on the surface that was actually shared — the same
         # URLs the share modals copy and the share emails carry:
         #   artifact     -> /r/{id}      read-only dashboard viewer
-        #   conversation -> /c/{token}   read-only transcript
+        #   conversation -> /c/{id}      read-only transcript, for whom it is
+        #                                shared with; /c/{token} once it is open
+        #                                to anyone with the link
         # Never /reports/{id}: that is the authoring workspace, which no share
-        # grants. set_visibility mints conversation_share_token whenever
-        # conversation visibility leaves 'none', so the token is present for
-        # every conversation share; the workspace stays a last-resort fallback
-        # for a caller that somehow notifies without one (still permission-gated).
-        if is_conv:
+        # grants; it stays a last-resort fallback for a caller that somehow
+        # notifies about a conversation shared with no one (permission-gated).
+        if is_conv and getattr(report, "conversation_visibility", None) in ("internal", "shared"):
+            link = f"/c/{report.id}"
+        elif is_conv:
             token = getattr(report, "conversation_share_token", None)
             link = f"/c/{token}" if token else f"/reports/{report.id}"
         else:
