@@ -2821,11 +2821,11 @@ class CustomQueryService:
                 raise HTTPException(
                     status_code=400,
                     detail="The cron expression needs 5 fields: minute hour day month weekday")
-            from app.services.dashboard_refresh import parse_cron
+            from app.core.scheduler import validate_cron
             try:
-                parse_cron(expression)
-            except (ValueError, TypeError) as e:
-                raise HTTPException(status_code=400, detail=f"Invalid cron expression: {e}")
+                validate_cron(expression)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=f"Invalid cron expression: {e.__cause__ or expression}")
             return expression
         if mode == SCHEDULE_TIME:
             hh, _, mm = (at_time or "").partition(":")

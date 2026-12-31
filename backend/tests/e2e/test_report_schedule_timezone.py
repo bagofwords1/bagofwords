@@ -186,3 +186,21 @@ def _store_raw_org_timezone(org_id, tz):
             await db.commit()
 
     asyncio.run(_write())
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("cron", ["not a cron", "61 25 * * *", "*/1 * * * * *", "0 0 31 2 *"])
+def test_a_refresh_schedule_that_cannot_run_is_refused(
+    test_client, create_user, login_user, whoami, create_report, schedule_report, cron,
+):
+    token, org_id, report_id = _setup(create_user, login_user, whoami, create_report)
+    schedule_report(report_id, "0 16 * * *", user_token=token, org_id=org_id)
+    before = _next_fire(report_id)
+
+    resp = test_client.post(f"/api/reports/{report_id}/schedule", json={"cron_expression": cron},
+                            headers=_headers(token, org_id))
+
+    assert resp.status_code == 400
+    stored = test_client.get(f"/api/reports/{report_id}", headers=_headers(token, org_id)).json()
+    assert stored["cron_schedule"] == "0 16 * * *"
+    assert _next_fire(report_id) == before

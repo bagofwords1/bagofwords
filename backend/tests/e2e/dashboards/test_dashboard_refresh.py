@@ -161,7 +161,8 @@ def test_the_schedule_is_a_setting_of_the_dashboard(corpus, corpus_rows, test_cl
     assert test_client.get(f"/api/artifacts/{aid}/settings",
                            headers=as_(corpus, "owner")).json()["cron_schedule"] == "0 8 * * 1-5"
 
-    for bad_cron in ("every morning", "0 25 * * *"):  # not a cron; five fields, hour out of range
+    # Not a cron; hour out of range; a date that never comes; a seconds field.
+    for bad_cron in ("every morning", "0 25 * * *", "0 8 31 2 *", "*/5 * * * * *"):
         bad = _settings(test_client, corpus, aid, cron_schedule=bad_cron)
         assert bad.status_code == 400, bad_cron
     bad_subscriber = _settings(test_client, corpus, aid, notification_subscribers=[{"type": "pigeon"}])

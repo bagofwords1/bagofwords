@@ -1075,6 +1075,14 @@ def test_the_next_send_is_on_the_right_weekday_in_the_org_timezone(cast, test_cl
     nxt = datetime.fromisoformat(r.json()["broadcast"]["schedule"]["next_run_at"]).astimezone(ZoneInfo("Asia/Jerusalem"))
     assert (nxt.day, nxt.hour) == (10, 6)
 
+    # A schedule that cannot run is refused and the current one stays.
+    for cron in ("not a cron", "61 8 * * *", "0 8 31 2 *"):
+        r = test_client.put(f"/api/broadcasts/{bid}/schedule", json={"cron": cron, "mode": "saved"},
+                            headers=_h(c["admin"]["token"], c["org"]))
+        assert r.status_code == 400, (cron, r.text)
+    r = test_client.get(f"/api/broadcasts/{bid}", headers=_h(c["admin"]["token"], c["org"]))
+    assert r.json()["broadcast"]["schedule"]["cron"] == "0 6 10 * *"
+
 
 @pytest.mark.e2e
 def test_the_details_say_whether_the_conversation_opens_for_this_person(cast, test_client):
