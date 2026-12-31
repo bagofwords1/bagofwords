@@ -18,7 +18,6 @@ consistent within a single request, which they are.
 from __future__ import annotations
 
 import copy
-import json
 import os
 from dataclasses import asdict
 from typing import Any, Optional
@@ -117,14 +116,10 @@ def _split_result(observation: dict) -> tuple:
     """(model-visible content, metadata, images) for one observation."""
     if not isinstance(observation, dict):
         return str(observation or ""), {}, []
-    metadata = {k: observation[k] for k in _METADATA_KEYS if k in observation}
-    images = observation.get("images") or []
-    visible = {k: v for k, v in observation.items() if k not in _METADATA_KEYS}
-    try:
-        content = json.dumps(visible, default=str)
-    except Exception:
-        content = str(visible)
-    return content, metadata, list(images) if isinstance(images, list) else []
+    from app.ai.context.result_parts import split_views
+
+    content, _, images = split_views({k: v for k, v in observation.items() if k == "images" or k not in _METADATA_KEYS})
+    return content, {k: observation[k] for k in _METADATA_KEYS if k in observation}, images
 
 
 def _digest_of(tool_name: str, observation: dict) -> Optional[str]:

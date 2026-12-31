@@ -905,6 +905,7 @@ from app.ai.context.parts import ToolCallPart
 from app.ai.context.result_parts import build_result_part
 from app.ai.context.transcript import Transcript
 from app.ai.context.context_budget import TokenAnchor, budget_for, estimate_planner_input_tokens, total_input_tokens
+from app.ai.tools.implementations._read_budget import STEP_LEDGER_KEY
 from app.ai.registry import ToolRegistry
 from app.schemas.ai.planner import PlannerInput, ToolDescriptor
 from app.schemas.sse_schema import SSEEvent
@@ -8093,6 +8094,14 @@ class AgentV2:
             val = 1
         return max(1, min(8, val))
 
+    def _step_read_ledger(self, loop_index: int) -> dict:
+        """What this step's file reads have shown so far (_read_budget): one
+        dict shared by the parallel calls of a step, new for the next step."""
+        if getattr(self, "_read_ledger_step", None) != loop_index:
+            self._read_ledger_step = loop_index
+            self._read_ledger = {"tokens": 0}
+        return self._read_ledger
+
     def _new_invocation_state(self, tool_name: str) -> ToolInvocationState:
         """Fresh per-invocation created-objects scope.
 
@@ -11124,6 +11133,7 @@ class AgentV2:
                                         "agent_files": getattr(self, "agent_files", None) or [],
                                         "project_manager": self.project_manager,
                                         "model": self.model,
+                                        STEP_LEDGER_KEY: self._step_read_ledger(loop_index),
                                         "reasoning_effort": tool_effort(getattr(self, "_reasoning_effort", None)),
                                         "small_model": self.small_model,
                                         "routing_controller": self._routing_controller,

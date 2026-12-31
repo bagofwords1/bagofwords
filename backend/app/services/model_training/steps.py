@@ -6,6 +6,7 @@ import random
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.ai.persisted_summary import SHOWN_TO_MODEL_FIELD, tool_context_for_replay
 from app.models.query import Query
 from app.models.step import Step
 from app.models.tool_execution import ToolExecution
@@ -197,6 +198,13 @@ def from_rows(rows, spec):
     return split(records)
 
 
+def _tool_content(summary):
+    """The stored result, with a file read's text as the model was shown it."""
+    if isinstance(summary, dict) and SHOWN_TO_MODEL_FIELD in summary:
+        return tool_context_for_replay(summary)
+    return summary
+
+
 async def trajectories(db, rows, column, eligible):
     ids = {row.get(column) for row in rows}
     selected = {eid: (report, prompt, answer) for report, prompt, answer, eid in eligible if eid in ids}
@@ -251,7 +259,7 @@ async def attach_actions(db, dataset):
                     "tool_call_id": call_id,
                     "name": call.tool_name,
                     "content": json.dumps(
-                        call.context_summary_json or call.result_summary or call.error_message, ensure_ascii=False
+                        _tool_content(call.context_summary_json) or call.result_summary or call.error_message, ensure_ascii=False
                     ),
                 },
             ]

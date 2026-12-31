@@ -20,7 +20,7 @@ _ROW_KEYS = frozenset({"rows", "head_rows", "sample_rows", "sample_values"})
 # Per-column stats computed from sample rows (visualization profiles): all of
 # it is derived from cells, so it goes as a whole.
 _SAMPLE_STATS_KEYS = frozenset({"column_stats"})
-_FILE_TOOLS = frozenset({"read_file", "read_email", "read_note"})
+_FILE_TOOLS = frozenset({"read_file", "read_email", "read_note", "read_chat_thread"})
 # Error text (a DB or conversion error can quote a cell): recorded while data
 # was visible, it is cut before the value on replay.
 _ERROR_TEXT_KEYS = frozenset({"db_message", "error_message", "error_detail", "last_error_message"})
@@ -108,7 +108,7 @@ def hide_data_for_replay(body: Any, tool_name: Any = None) -> Any:
         if receipts is not None:
             hidden["rows"] = receipts
     if name in _FILE_TOOLS:
-        removed = [hidden.pop(field) for field in ("text", "csv") if isinstance(hidden.get(field), str)]
+        removed = [hidden.pop(field) for field in ("text", "csv", "shown_to_model") if isinstance(hidden.get(field), str)]
         if removed:
             hidden["data_hidden"] = True
             hidden["note"] = HIDDEN_NOTE
