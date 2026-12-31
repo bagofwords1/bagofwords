@@ -45,8 +45,9 @@ class CloneComponent(BaseModel):
     # Instructions copied with a change that waits for approval on the clone too.
     pending: int = 0
     skipped: List[CloneSkipped] = []
-    # Copied, but may not work as is (saved queries: the code may still look
-    # for the source agent).
+    # Copied, but to look at: the code (of a saved query, or that an eval checks
+    # for) may still name the source agent; an eval that also tests other agents
+    # was copied as a draft.
     to_check: List[CloneSkipped] = []
 
 

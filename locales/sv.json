@@ -10130,6 +10130,8 @@
     "queriesSkipped": "Kopierades inte eftersom de även använder agenter där du inte kan skapa frågor: {names}",
     "queriesToCheck": "Kopierades, men koden kan fortfarande använda {agent}. Kontrollera: {names}",
     "evalsSkipped": "Utvärderingar som inte kopierades eftersom de även testar agenter vars utvärderingar du inte kan hantera: {count}.",
+    "evalsDrafted": "Utvärderingar som kopierades som utkast eftersom de även testar andra agenter: {names}.",
+    "evalsToCheck": "Utvärderingar som kopierades men kanske fortfarande letar efter {agent} i koden. Kontrollera: {names}.",
     "notInFolder": "Du förvaltar inte mappen för {name}, så den nya agenten skapades på översta nivån.",
     "pendingHidden": "Kopierades inte eftersom du inte får se dem: {count} instruktioner som väntar på godkännande.",
     "pendingNotShared": "Delades inte eftersom de inte är godkända än: {count} instruktioner.",

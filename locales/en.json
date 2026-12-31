@@ -12182,6 +12182,8 @@
     "queriesSkipped": "Not copied, because they also use agents where you can't create queries: {names}",
     "queriesToCheck": "Copied, but the code may still use {agent}. Check it: {names}",
     "evalsSkipped": "Evals not copied, because they also test agents where you can't manage evals: {count}.",
+    "evalsDrafted": "Evals copied as drafts, because they also test other agents: {names}.",
+    "evalsToCheck": "Evals copied, but they may still look for {agent} in the code. Check them: {names}.",
     "notInFolder": "You don't manage the folder of {name}, so the new agent was created at the top level.",
     "pendingHidden": "Not copied because you can't view them: {count} instructions waiting for approval.",
     "pendingNotShared": "Not shared because they aren't approved yet: {count} instructions.",

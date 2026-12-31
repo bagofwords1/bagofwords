@@ -10130,6 +10130,8 @@
     "queriesSkipped": "Nicht kopiert, weil sie auch Agenten nutzen, in denen du keine Abfragen erstellen darfst: {names}",
     "queriesToCheck": "Kopiert, aber der Code verwendet möglicherweise noch {agent}. Bitte prüfen: {names}",
     "evalsSkipped": "Nicht kopierte Auswertungen, weil sie auch Agenten testen, deren Auswertungen du nicht verwalten darfst: {count}.",
+    "evalsDrafted": "Als Entwurf kopierte Auswertungen, weil sie auch andere Agenten testen: {names}.",
+    "evalsToCheck": "Kopierte Auswertungen, die im Code möglicherweise noch nach {agent} suchen. Bitte prüfen: {names}.",
     "notInFolder": "Du verwaltest den Ordner von {name} nicht, daher wurde der neue Agent auf der obersten Ebene erstellt.",
     "pendingHidden": "Nicht kopiert, weil du sie nicht sehen darfst: {count} Anweisungen, die auf Freigabe warten.",
     "pendingNotShared": "Nicht geteilt, weil noch nicht freigegeben: {count} Anweisungen.",

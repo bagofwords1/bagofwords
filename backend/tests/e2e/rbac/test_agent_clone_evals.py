@@ -6,7 +6,8 @@ Contracts:
 - Copies sit in the clone's own suites, named "<suite> (<clone>)".
 - What a copy mentions (agent, tables, saved queries, instructions) is the
   clone's.
-- An eval that also targets other agents keeps them. When the cloner may not
+- An eval that also targets other agents keeps them, and its copy is a draft, so
+  their self-learning runs what it ran before. When the cloner may not
   manage evals there it is left out, and only counted.
 - Agent-less evals already run against the clone, and a folder's own are the
   folder's: not copied.
@@ -139,7 +140,12 @@ def test_an_eval_on_several_agents_needs_authority_over_all_of_them(test_client,
 
     body = _clone(test_client, world).json()
     clone = body["data_source"]["id"]
-    assert _cases(test_client, world, clone)["Which agent"]["data_source_ids_json"] == [other, clone]
+    copy = _cases(test_client, world, clone)["Which agent"]
+    assert (copy["data_source_ids_json"], copy["status"]) == ([other, clone], "draft")
+    assert [(c["name"], c["reason"]) for c in body["summary"]["evals"]["to_check"]] == [
+        ("Which agent", "also_tests_other_agents")]
+    # What the other agent's self-learning runs is what it ran before.
+    assert _call(test_client, world, "GET", f"/data_sources/{other}/automation")["eval_case_count"] == 1
 
     r = _clone(test_client, world, actor="manager")
     assert r.status_code == 201, r.text
@@ -182,13 +188,34 @@ def test_checks_on_code_look_for_the_clones_clients(test_client, world):
     _case(test_client, world, _suite(test_client, world, "Code", src), "Client", [src], rules=[
         _field("code", {"type": "text.contains", "value": v}) for v in values
     ] + [_field("code", {"type": "text.regex", "pattern": rf'ds_clients\["{name}:{conn}"\]'})])
-    clone = _clone(test_client, world, {"name": "Twin"}).json()["data_source"]["id"]
+    body = _clone(test_client, world, {"name": "Twin"}).json()
+    clone = body["data_source"]["id"]
+    assert [(c["name"], c["reason"]) for c in body["summary"]["evals"]["to_check"]] == [("Client", "names_source_agent")]
     rules = [r["matcher"] for r in _cases(test_client, world, clone)["Client"]["expectations_json"]["rules"]]
     # A quoted name that is not a key may be any word, and another agent's key is not ours.
     assert [r["value"] for r in rules[:-1]] == [
         f'ds_clients["Twin:{conn}"]', f"Twin:{conn}", 'ds_clients["Twin"]', *values[3:]]
     import re
     assert re.search(rules[-1]["pattern"], f'x = ds_clients["Twin:{conn}"].execute_query()')
+
+
+@pytest.mark.parametrize("pattern", [
+    r"""ds_clients\[["']Sales \(EU\):wh["']\]""", r"""ds_clients\.get\("Sales\ \(EU\):wh"\)""",
+    r"""ds_clients\[\"Sales \(EU\)\"\]""", r"""ds_clients\[["']Sales \(EU\)["']\]""", r"""Sales \(EU\):wh""",
+])
+def test_regex_checks_follow_however_they_are_written(pattern):
+    import re
+    from app.services.agent_clone_evals import _names_source, _rename_keys
+
+    keys = {"Sales (EU)": "Twin+", "Sales (EU):wh": "Twin+:wh"}
+    code = re.sub(r"\\(.)", r"\1", pattern.replace("""["']""", '"'))
+    assert re.search(pattern, code)
+    out = _rename_keys(pattern, keys, re.escape)
+    assert re.search(out, code.replace("Sales (EU)", "Twin+")) and not re.search(out, code)
+
+    def named(text):
+        return _names_source({"rules": [{"target": {"field": "code"}, "matcher": {"pattern": text}}]}, ["Sales (EU)"])
+    assert named(pattern) and not named(out) and named('ds_clients["Sales (EU):') and not named('"Pre-Sales (EU):wh"')
 
 
 def test_a_judge_check_naming_a_table_keeps_it(test_client, world):
@@ -277,8 +304,8 @@ def test_every_kind_of_eval_in_every_place(test_client, world, in_folder):
     places = {
         "agent suite": (_suite(test_client, world, "Own", src), [src], "Own (Twin)"),
         "agent suite, two agents": (_suite(test_client, world, "Pairs", src), [other, src], "Pairs (Twin)"),
-        "agent drafts": (_suite(test_client, world, "Drafts", src), [src], "Drafts"),
-        "org drafts": (_suite(test_client, world, "Drafts"), [src], "Drafts"),
+        "agent drafts": (_suite(test_client, world, "Drafts", src), [src], "Drafts (Twin)"),
+        "org drafts": (_suite(test_client, world, "Drafts"), [src], "Drafts (Twin 2)"),
         "org suite": (_suite(test_client, world, "Company"), [src], "Company (Twin)"),
         "other agent's suite": (_suite(test_client, world, "Theirs", other), [src], "Theirs (Twin)"),
         "agent suite shown in a folder": (_suite(test_client, world, "Shown", src), [src], "Shown (Twin)"),
@@ -334,10 +361,12 @@ def test_every_kind_of_eval_in_every_place(test_client, world, in_folder):
         assert (suite.name, str(suite.data_source_id), suite.owner_folder_id) == (expected[name], clone, None), name
         assert copy["data_source_ids_json"] == [clone if a == src else a for a in old["data_source_ids_json"]], name
         changed = {k for k in copy if copy[k] != old[k]} - {"id", "created_at", "updated_at"}
-        assert changed == {"suite_id", "data_source_ids_json"}, (name, changed)
+        # Active on another agent too: the copy waits as a draft.
+        waits = {"status"} if len(old["data_source_ids_json"]) > 1 and old["status"] == "active" else set()
+        assert changed == {"suite_id", "data_source_ids_json"} | waits, (name, changed)
+        assert not waits or copy["status"] == "draft", name
         assert all((copy["id"] in ids) == (copy[k] is None) for k, ids in nulls.items()), name
     assert len({s.id for i, s in suites.items() if i not in suites_before}) == len(set(expected.values()))
-    # The agent's and the org's Drafts are one on the clone: new drafts land there too.
     listed = _cases(test_client, world, clone)
     assert set(listed) == set(expected)
 

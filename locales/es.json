@@ -12164,6 +12164,8 @@
     "queriesSkipped": "No se copiaron porque también usan agentes en los que no puedes crear consultas: {names}",
     "queriesToCheck": "Se copiaron, pero el código podría seguir usando {agent}. Revísalas: {names}",
     "evalsSkipped": "Evaluaciones no copiadas porque también prueban agentes cuyas evaluaciones no puedes gestionar: {count}.",
+    "evalsDrafted": "Evaluaciones copiadas como borrador porque también prueban otros agentes: {names}.",
+    "evalsToCheck": "Evaluaciones copiadas que podrían seguir buscando {agent} en el código. Revísalas: {names}.",
     "notInFolder": "No administras la carpeta de {name}, así que el agente nuevo se creó en el nivel superior.",
     "pendingHidden": "No se copiaron porque no puedes verlas: {count} instrucciones pendientes de aprobación.",
     "pendingNotShared": "No se compartieron porque aún no están aprobadas: {count} instrucciones.",

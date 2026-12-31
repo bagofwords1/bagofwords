@@ -176,7 +176,8 @@ async function submit() {
     // also use agents where the cloner can't create queries. Copied queries
     // whose code may still look for the original agent. And evals that also
     // test agents whose evals they can't manage (they can't see those: counted,
-    // not named).
+    // not named). Copied evals that wait as drafts, or may still look for the
+    // original agent, are named.
     const notes: string[] = []
     const summary = data.value?.summary
     if (summary?.folder?.skipped?.length) notes.push(t('agentClone.notInFolder', { name: props.agent.name }))
@@ -192,6 +193,11 @@ async function submit() {
     if (queries?.to_check?.length) notes.push(t('agentClone.queriesToCheck', { agent: props.agent.name, names: listed(queries.to_check) }))
     const evalsSkipped = summary?.evals?.skipped?.length
     if (evalsSkipped) notes.push(t('agentClone.evalsSkipped', { count: evalsSkipped }))
+    const evalsToCheck: { reason: string; name?: string | null }[] = summary?.evals?.to_check || []
+    for (const [reason, key] of [['also_tests_other_agents', 'evalsDrafted'], ['names_source_agent', 'evalsToCheck']]) {
+      const items = evalsToCheck.filter(e => e.reason === reason)
+      if (items.length) notes.push(t(`agentClone.${key}`, { agent: props.agent.name, names: listed(items) }))
+    }
     toast.add({
       title: t('agentClone.done', { name: data.value?.data_source?.name }),
       description: notes.join(' ') || undefined,
