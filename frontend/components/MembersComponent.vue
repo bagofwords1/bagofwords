@@ -1298,8 +1298,6 @@ async function updateMemberRoles(member: any, selectedRoleIds: string[]) {
                         if (resp.error?.value) {
                             const detail = resp.error.value.data?.detail || t('settings.members.failedToRemoveRole')
                             toast.add({ title: detail, color: 'red' })
-                            const membersResp = await useMyFetch(`/organizations/${organizationId}/members`)
-                            members.value = membersResp.data.value as Member[]
                             return
                         }
                     }
@@ -1307,17 +1305,20 @@ async function updateMemberRoles(member: any, selectedRoleIds: string[]) {
             }
         }
 
-        const inheritedRoles = (member.roles || []).filter((r: any) => r.source && r.source !== 'direct')
-        const newDirectRoles = availableRoles.value
-            .filter((r) => selectedRoleIds.includes(r.id))
-            .map((r) => ({ id: r.id, name: r.name, source: 'direct' }))
-        member.roles = [...newDirectRoles, ...inheritedRoles]
-
         toast.add({ title: t('settings.members.rolesUpdated'), color: 'green' })
     } catch (error: any) {
         const detail = getErrorMessage(error, error?.message || t('settings.members.failedToUpdateRoles'))
         toast.add({ title: detail, color: 'red' })
+    } finally {
+        // The effective role and the seat are worked out by the server, and a
+        // failure may have applied only some of the changes.
+        await reloadMembers()
     }
+}
+
+async function reloadMembers() {
+    const { data } = await useMyFetch(`/organizations/${organizationId}/members`)
+    if (data.value) members.value = data.value as Member[]
 }
 
 onMounted(async () => {
@@ -1347,6 +1348,8 @@ const defaultMemberRole = ref('member')
 const defaultRoleSaving = ref(false)
 
 async function loadDefaultMemberRole() {
+    // Only full admins may read it (and see the picker above the table).
+    if (!useCan('full_admin_access')) return
     try {
         const { data } = await useMyFetch('/organization/default-member-role')
         const role = (data.value as any)?.role

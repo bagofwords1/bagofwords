@@ -4105,7 +4105,8 @@
     "removeDomainAria": "Eliminar dominio",
     "toastAddDomain": "Añade al menos un dominio antes de habilitar",
     "toastSaved": "Política de registro guardada",
-    "toastFailed": "No se pudo guardar"
+    "toastFailed": "No se pudo guardar",
+    "loadFailed": "No se pudo cargar la política de registro."
   },
   "settings": {
     "title": "Ajustes",
@@ -6470,7 +6471,9 @@
         "iban": "IBAN (mod 97)",
         "il_id": "Documento de identidad israelí (Teudat Zehut)",
         "aba": "Número de ruta bancaria de EE. UU. (ABA)"
-      }
+      },
+      "providersNoAccess": "Necesitas el permiso «{permission}» para ver y elegir las políticas de los proveedores.",
+      "providersLoadFailed": "No se pudieron cargar los proveedores de LLM, por lo que no se muestran sus políticas."
     },
     "piiTab": "Protección de datos",
     "adminPages": {

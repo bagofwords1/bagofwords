@@ -32,14 +32,15 @@
 </template>
 
 <script setup lang="ts">
-import { isAdminRoute, resolveAdminPage } from '~/composables/useAdminNav'
+import { isAdminRoute, resolveAdminPage, useAdminNav } from '~/composables/useAdminNav'
 
 const route = useRoute()
 const { t } = useI18n()
 
 const inConsole = computed(() => isAdminRoute(route.path))
 
-const page = computed(() => resolveAdminPage(route.path, String(route.query.tab || '')))
+const { visibleItems } = useAdminNav()
+const page = computed(() => resolveAdminPage(route.path, String(route.query.tab || ''), visibleItems.value))
 
 const pageTitle = computed(() => page.value ? t(page.value.label) : t('settings.title'))
 const pageDescription = computed(() => page.value?.description ? t(page.value.description) : '')

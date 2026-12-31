@@ -3516,7 +3516,8 @@
     "removeDomainAria": "Domäne entfernen",
     "toastAddDomain": "Fügen Sie mindestens eine Domäne hinzu, bevor Sie aktivieren",
     "toastSaved": "Registrierungsrichtlinie gespeichert",
-    "toastFailed": "Speichern fehlgeschlagen"
+    "toastFailed": "Speichern fehlgeschlagen",
+    "loadFailed": "Die Registrierungsrichtlinie konnte nicht geladen werden."
   },
   "settings": {
     "title": "Einstellungen",
@@ -5536,7 +5537,9 @@
         "iban": "IBAN (Mod 97)",
         "il_id": "Israelische ID (Teudat Zehut)",
         "aba": "US-Bankleitzahl (ABA)"
-      }
+      },
+      "providersNoAccess": "Sie benötigen die Berechtigung „{permission}“, um Anbieterrichtlinien zu sehen und auszuwählen.",
+      "providersLoadFailed": "Die LLM-Anbieter konnten nicht geladen werden, daher werden ihre Richtlinien nicht angezeigt."
     },
     "piiTab": "PII-Schutz",
     "frameAncestors": {
