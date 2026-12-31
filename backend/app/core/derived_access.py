@@ -35,7 +35,7 @@ async def visible_data_source_ids(
     Return the set of data_source IDs the user can at least `view`.
 
     - full_admin_access → all DS in the org
-    - Otherwise → DS where user has the `view` resource grant, plus public DS
+    - Otherwise → DS the user was added to (any grant or membership), plus public DS
     """
     resolved = await resolve_permissions(db, str(user.id), str(organization.id))
 
@@ -55,12 +55,13 @@ async def visible_data_source_ids(
     )
     visible: set[str] = {str(r[0]) for r in public_result.all()}
 
-    # Plus any DS the user has any grant on (any per-DS permission implies view)
-    for (rtype, rid), perms in resolved.resource_permissions.items():
-        if rtype == "data_source" and perms:
-            visible.add(str(rid))
+    # Plus every agent the user was added to: the same answer runs and the
+    # agent picker use. "Can query" on an agent is a membership whose grant
+    # lists no permissions, so a grant's emptiness never means "no access".
+    from app.core.permission_resolver import get_accessible_data_source_ids
 
-    return visible
+    _, member_ids = await get_accessible_data_source_ids(db, str(user.id), str(organization.id))
+    return visible | {str(i) for i in member_ids}
 
 
 async def can_view_report(
