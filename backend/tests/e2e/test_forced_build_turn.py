@@ -79,6 +79,8 @@ class _Provider:
                 await asyncio.to_thread(provider.on_first_call)
             step = provider.planner_step(index)
             if step[0] == "fail":
+                for partial in step[2:]:
+                    yield TextDeltaEvent(text=partial)
                 raise RuntimeError(step[1])
             if step[0] == "tool":
                 tid = f"tu_{uuid.uuid4().hex[:8]}"

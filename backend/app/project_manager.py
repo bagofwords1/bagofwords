@@ -60,11 +60,9 @@ def _json_default(o):
     import datetime as _dt
     if isinstance(o, (_dt.datetime, _dt.date, _dt.time)):
         return o.isoformat()
-    if isinstance(o, (bytes, bytearray)):
-        try:
-            return o.decode("utf-8", errors="replace")
-        except Exception:
-            return str(o)
+    if isinstance(o, (bytes, bytearray, memoryview)):
+        from app.utils.jsonable import bytes_text
+        return bytes_text(o)
     for attr in ("to_dict", "tolist", "item"):
         fn = getattr(o, attr, None)
         if callable(fn):
@@ -2110,9 +2108,15 @@ class ProjectManager:
 
         # Ensure dict
         base = completion.completion if isinstance(completion.completion, dict) else {}
+        content = '\n\n'.join(content_parts)
+        # A failed turn's content is what the reader is told went wrong; the
+        # partial text it streamed before that stays in its blocks.
+        failure = base.get('error')
+        if completion.status == 'error' and isinstance(failure, dict) and failure.get('message'):
+            content = failure['message']
         completion.completion = {
             **base,
-            'content': '\n\n'.join(content_parts),
+            'content': content,
             'reasoning': ' | '.join(reasoning_parts[-3:]) if reasoning_parts else base.get('reasoning') if isinstance(base, dict) else None,
         }
         db.add(completion)

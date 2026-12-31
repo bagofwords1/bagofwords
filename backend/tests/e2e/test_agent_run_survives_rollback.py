@@ -180,3 +180,71 @@ async def test_reload_restores_agents_and_drops_only_deleted_ones(training_repor
         assert [d.name for d in shared] == ["Music store"]
         assert [c.name for c in shared[0].connections]
         assert [f.filename for f in report.files] == ["notes.csv"]
+
+
+@pytest.mark.parametrize("training_report", ["attached"], indirect=True)
+def test_a_provider_failure_followed_by_a_broken_session_names_the_provider(
+    test_client, provider, training_report, monkeypatch
+):
+    """The provider refuses the call, then every retry finds the database
+    session unusable. The person is told about the provider, never about the
+    session, and the conversation goes on afterwards."""
+    from sqlalchemy.exc import PendingRollbackError
+
+    from app.ai.context import ContextHub
+
+    headers, report_id = training_report
+    url = f"/api/reports/{report_id}/completions"
+
+    def ask():
+        test_client.post(url, headers=headers, params={"background": False},
+                         json={"prompt": {"content": "Hello", "mode": "training"}})
+        return [c for c in test_client.get(url, headers=headers).json()["completions"] if c["role"] == "system"][-1]
+
+    refresh = ContextHub.refresh_warm
+
+    async def broken_after_the_refusal(self, *args, **kwargs):
+        if provider.offered:
+            raise PendingRollbackError("This Session's transaction has been rolled back")
+        return await refresh(self, *args, **kwargs)
+
+    provider.script = [("fail", "Error code: 500 - the model is overloaded")]
+    with monkeypatch.context() as m:
+        m.setattr(ContextHub, "refresh_warm", broken_after_the_refusal)
+        failed = ask()
+    assert failed["status"] == "error"
+    text = json.dumps(failed["completion"])
+    assert "the model is overloaded" in text and "Session" not in text, text
+
+    assert ask()["status"] == "success"
+
+
+@pytest.mark.parametrize("training_report", ["attached"], indirect=True)
+def test_a_database_failure_is_not_shown_verbatim(test_client, provider, training_report, monkeypatch):
+    from sqlalchemy.exc import PendingRollbackError
+
+    from app.ai.agent_v2 import AgentV2
+
+    async def crash(self, *args, **kwargs):
+        raise PendingRollbackError("This Session's transaction has been rolled back")
+
+    headers, report_id = training_report
+    url = f"/api/reports/{report_id}/completions"
+    monkeypatch.setattr(AgentV2, "main_execution", crash)
+    test_client.post(url, headers=headers, params={"background": False},
+                     json={"prompt": {"content": "Hello", "mode": "training"}})
+    turn = [c for c in test_client.get(url, headers=headers).json()["completions"] if c["role"] == "system"][-1]
+    assert turn["status"] == "error"
+    assert turn["completion"]["content"] and "Session" not in turn["completion"]["content"]
+
+
+@pytest.mark.parametrize("training_report", ["attached"], indirect=True)
+def test_an_answer_cut_midway_says_what_the_provider_reported(test_client, provider, training_report):
+    headers, report_id = training_report
+    url = f"/api/reports/{report_id}/completions"
+    provider.script = [("fail", "the upstream connection was dropped", "Here is half an ans")] * 6
+    test_client.post(url, headers=headers, params={"background": False},
+                     json={"prompt": {"content": "Hello", "mode": "training"}})
+    turn = [c for c in test_client.get(url, headers=headers).json()["completions"] if c["role"] == "system"][-1]
+    assert turn["status"] == "error"
+    assert "the upstream connection was dropped" in turn["completion"]["content"], json.dumps(turn, default=str)[:3000]
