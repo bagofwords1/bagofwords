@@ -582,8 +582,13 @@ def _connection_config(connection: Connection) -> dict:
 
 
 def _tcss_fernet():
-    from app.core.crypto import at_rest_cipher
-    return at_rest_cipher()
+    # Deliberately plain Fernet, not app/core/crypto.at_rest_cipher: this seals
+    # a cookie that lives for minutes, and its expiry is enforced by Fernet's
+    # own timestamp (``decrypt(..., ttl=...)``), which the at-rest token format
+    # does not carry. Nothing here is stored.
+    from cryptography.fernet import Fernet
+    key = settings.bow_config.encryption_key
+    return Fernet(key.encode() if isinstance(key, str) else key)
 
 
 def _tcss_confirm_code(nonce: str) -> str:
