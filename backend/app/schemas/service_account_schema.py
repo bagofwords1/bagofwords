@@ -1,9 +1,12 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
+from pydantic import BaseModel, StringConstraints
+from typing import Annotated, Optional, List
 from datetime import datetime
 
 from app.schemas.api_key_schema import ApiKeyResponse
 from app.schemas.base import OptionalNaiveUTCInput
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 
 
 class ServiceAccountRoleSummary(BaseModel):
@@ -12,7 +15,7 @@ class ServiceAccountRoleSummary(BaseModel):
 
 
 class ServiceAccountCreate(BaseModel):
-    name: str = Field(max_length=255)
+    name: Name
     description: Optional[str] = None
     # The org role to assign. If omitted, the account gets the system "member"
     # role. Must be a role the creator's own permissions cover.
@@ -20,7 +23,7 @@ class ServiceAccountCreate(BaseModel):
 
 
 class ServiceAccountUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, max_length=255)
+    name: Optional[Name] = None
     description: Optional[str] = None
     role_id: Optional[str] = None
     # Set disabled=True to disable the account (rejects all its keys), False to
@@ -44,7 +47,7 @@ class ServiceAccountResponse(BaseModel):
 
 
 class ServiceAccountKeyCreate(BaseModel):
-    name: str = Field(default="Default", max_length=255)
+    name: Name = "Default"
     expires_at: OptionalNaiveUTCInput = None
 
 
