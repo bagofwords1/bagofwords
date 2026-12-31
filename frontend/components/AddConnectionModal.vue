@@ -575,8 +575,8 @@ async function handleInstallDemo(demoId: string) {
   try {
     const response = await useMyFetch(`/data_sources/demos/${demoId}`, { method: 'POST' })
     const result = response.data.value as any
+    const demoName = demos.value.find(d => d.id === demoId)?.name || t('data.sampleDataFallback')
     if (result?.success) {
-      const demoName = demos.value.find(d => d.id === demoId)?.name || t('data.sampleDataFallback')
       toast.add({
         title: t('data.sampleAdded'),
         description: t('data.sampleAddedNamed', { name: demoName }),
@@ -585,6 +585,12 @@ async function handleInstallDemo(demoId: string) {
       })
       emit('created', { id: result.data_source_id, isDemo: true })
       closeModal()
+    } else {
+      toast.add({
+        title: t('data.sampleFailed'),
+        description: t('data.sampleFailedNamed', { name: demoName }),
+        color: 'red'
+      })
     }
   } finally {
     installingDemo.value = null

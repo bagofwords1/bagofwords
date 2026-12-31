@@ -5710,6 +5710,8 @@
     "sampleAdded": "Données d'exemple ajoutées",
     "sampleAddedDesc": "La base de données d'exemple a été ajoutée avec succès.",
     "sampleAddedNamed": "{name} a été ajouté avec succès.",
+    "sampleFailed": "Impossible d'ajouter les données d'exemple",
+    "sampleFailedNamed": "{name} n'a pas été ajouté. Veuillez réessayer.",
     "sampleDataFallback": "Données d'exemple",
     "connectedSuccess": "Connecté avec succès",
     "connectionFailed": "Échec de la connexion",

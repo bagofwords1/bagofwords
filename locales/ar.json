@@ -5710,6 +5710,8 @@
     "sampleAdded": "تمت إضافة بيانات تجريبية",
     "sampleAddedDesc": "تمت إضافة قاعدة البيانات التجريبية بنجاح.",
     "sampleAddedNamed": "تمت إضافة {name} بنجاح.",
+    "sampleFailed": "تعذّرت إضافة البيانات التجريبية",
+    "sampleFailedNamed": "لم تتم إضافة {name}. يُرجى المحاولة مرة أخرى.",
     "sampleDataFallback": "بيانات تجريبية",
     "connectedSuccess": "تم الاتصال بنجاح",
     "connectionFailed": "فشل الاتصال",

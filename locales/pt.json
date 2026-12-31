@@ -5710,6 +5710,8 @@
     "sampleAdded": "Dados de exemplo adicionados",
     "sampleAddedDesc": "Banco de dados de exemplo adicionado com sucesso.",
     "sampleAddedNamed": "{name} foi adicionado com sucesso.",
+    "sampleFailed": "Não foi possível adicionar os dados de exemplo",
+    "sampleFailedNamed": "{name} não foi adicionado. Tente novamente.",
     "sampleDataFallback": "Dados de exemplo",
     "connectedSuccess": "Conectado com sucesso",
     "connectionFailed": "Falha na conexão",

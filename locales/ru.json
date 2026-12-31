@@ -5710,6 +5710,8 @@
     "sampleAdded": "Демо-данные добавлены",
     "sampleAddedDesc": "Демо-база данных успешно добавлена.",
     "sampleAddedNamed": "{name} успешно добавлено.",
+    "sampleFailed": "Не удалось добавить демо-данные",
+    "sampleFailedNamed": "{name}: не добавлено. Повторите попытку.",
     "sampleDataFallback": "Демо-данные",
     "connectedSuccess": "Подключение установлено",
     "connectionFailed": "Сбой подключения",

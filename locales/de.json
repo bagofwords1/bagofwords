@@ -5710,6 +5710,8 @@
     "sampleAdded": "Beispieldaten hinzugefügt",
     "sampleAddedDesc": "Beispieldatenbank wurde erfolgreich hinzugefügt.",
     "sampleAddedNamed": "{name} wurde erfolgreich hinzugefügt.",
+    "sampleFailed": "Beispieldaten konnten nicht hinzugefügt werden",
+    "sampleFailedNamed": "{name} wurde nicht hinzugefügt. Bitte versuchen Sie es erneut.",
     "sampleDataFallback": "Beispieldaten",
     "connectedSuccess": "Erfolgreich verbunden",
     "connectionFailed": "Verbindung fehlgeschlagen",

@@ -7431,6 +7431,8 @@
     "sampleAdded": "Sample data added",
     "sampleAddedDesc": "Sample database has been added successfully.",
     "sampleAddedNamed": "{name} has been added successfully.",
+    "sampleFailed": "Could not add sample data",
+    "sampleFailedNamed": "{name} was not added. Please try again.",
     "sampleDataFallback": "Sample data",
     "connectedSuccess": "Connected successfully",
     "connectionFailed": "Connection failed",

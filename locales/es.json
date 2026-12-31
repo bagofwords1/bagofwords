@@ -7340,6 +7340,8 @@
     "sampleAdded": "Datos de muestra añadidos",
     "sampleAddedDesc": "La base de datos de muestra se añadió correctamente.",
     "sampleAddedNamed": "{name} se añadió correctamente.",
+    "sampleFailed": "No se pudieron añadir los datos de muestra",
+    "sampleFailedNamed": "No se añadió {name}. Inténtalo de nuevo.",
     "sampleDataFallback": "Datos de muestra",
     "connectedSuccess": "Conectado correctamente",
     "connectionFailed": "Error de conexión",
