@@ -111,6 +111,8 @@ class ObjectStoreClient(DataSourceClient):
     # list per-connection from the source, not the shared catalog cache.
     cheap_live_listing = True
 
+    native_byte_windows = True  # see NetworkDirClient
+
     # ---- provider identity (overridden per subclass) ----
     #: URI scheme used for web_url / description ("s3", "gs", "az").
     scheme: str = "obj"

@@ -62,6 +62,13 @@ def split_views(observation: Any) -> tuple:
     images = observation.get("images") or []
     visible = {k: v for k, v in observation.items() if k not in METADATA_KEYS}
     try:
+        # Non-English text as itself: a \uXXXX escape is six characters and
+        # several tokens per letter, and a result is cut at a character limit.
+        content = json.dumps(visible, default=str, ensure_ascii=False)
+        if not content.isascii():
+            content.encode("utf-8")
+    except UnicodeEncodeError:
+        # A lone surrogate cannot be sent as text; its escape can.
         content = json.dumps(visible, default=str)
     except Exception:
         content = str(visible)

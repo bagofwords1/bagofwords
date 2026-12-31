@@ -514,6 +514,8 @@ class SessionFileClient:
     name keeps the original extension (uuid_name.ext), so type dispatch works.
     """
 
+    native_byte_windows = True  # see NetworkDirClient
+
     def __init__(self, session_file):
         import os as _os
         self._file = session_file
@@ -565,6 +567,7 @@ class EmailAttachmentClient:
     # read_source_bytes must not split the id again: this client already IS
     # the resolved attachment (its raw reader ignores the id it is given).
     resolves_attachment_ids = True
+    native_byte_windows = True  # see NetworkDirClient
 
     def __init__(self, parent_client, parent_id: str, chain):
         self._parent = parent_client
@@ -733,6 +736,7 @@ def render_file_payload(name: str, payload: Any, max_rows: int, max_chars: int) 
         out.update({
             "content_type": "text",
             "text": payload[:max_chars],
+            "total_chars": len(payload),
             "truncated": truncated,
         })
         return out
@@ -743,6 +747,7 @@ def render_file_payload(name: str, payload: Any, max_rows: int, max_chars: int) 
         out.update({
             "content_type": "json",
             "text": text[:max_chars],
+            "total_chars": len(text),
             "truncated": truncated,
         })
         return out

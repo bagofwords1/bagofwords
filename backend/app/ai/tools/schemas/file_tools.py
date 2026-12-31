@@ -287,10 +287,14 @@ class ReadFileInput(BaseModel):
         description="For tabular files: max rows to return. Extra rows are dropped; truncated=true is set.",
     )
     max_chars: int = Field(
-        default=20000,
+        default=100_000,
         ge=100,
         le=500000,
-        description="For text files: max characters to return.",
+        description=(
+            "For text files: max characters to return. Leave unset. How much "
+            "you are shown also depends on your context size; a file longer "
+            "than that says where to continue."
+        ),
     )
     offset: Optional[int] = Field(
         default=None,
@@ -300,8 +304,10 @@ class ReadFileInput(BaseModel):
             "connection and on conversation attachments. When set, the file is "
             "NOT attached; you get one window of its content plus "
             "`next_cursor`/`eof`. Pass `next_cursor` from the previous read as "
-            "the next `offset` until `eof` is true — or fire windows at a fixed "
-            "stride (0, length, 2*length, …) in parallel; they are contiguous. "
+            "the next `offset` until `eof` is true. Never step by a length you "
+            "asked for: a window can come back shorter. Only windows of 8000 or "
+            "less can be read in parallel at a fixed stride (0, length, 2*length, "
+            "…); they are contiguous. "
             "The result's `unit` says what the offsets count: 'bytes' (raw byte "
             "windows on Files & Directories / S3 text files, adjusted by at most "
             "3 bytes at an edge so a multi-byte character is never split) or "
@@ -317,9 +323,10 @@ class ReadFileInput(BaseModel):
         le=50_000_000,
         description=(
             "For windowed reads: how much to return from `offset`, in the "
-            "result's `unit` (bytes or characters). Use 8000 or less so each "
-            "window reaches you in full; defaults to ~1 MiB. Lines are NOT kept "
-            "whole across a window boundary."
+            "result's `unit` (bytes or characters). Leave unset to get as much "
+            "as fits your context. A window may be shorter than asked: always "
+            "continue from its `next_cursor`. Lines are NOT kept whole across "
+            "a window boundary."
         ),
     )
     page_range: Optional[str] = Field(
@@ -434,6 +441,10 @@ class ReadFileOutput(BaseModel):
     sheets: Optional[List[str]] = Field(
         default=None,
         description="Every sheet name in the workbook. Pass one as `sheet` to read it.",
+    )
+    total_chars: Optional[int] = Field(
+        default=None,
+        description="Length of the whole text, when `text` may hold only its start.",
     )
     byte_count: Optional[int] = None  # for binary
     garbled: Optional[bool] = Field(

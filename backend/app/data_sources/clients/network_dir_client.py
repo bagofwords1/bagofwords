@@ -163,6 +163,10 @@ class NetworkDirClient(DataSourceClient):
     # Local FS walk is cheap → list files live, per-connection (see base).
     cheap_live_listing = True
 
+    # offset/length reads of a text file answer in raw bytes (byte_window), so
+    # read_file continues a cut whole-file read at a byte position.
+    native_byte_windows = True
+
     #: How many files the connection test looks at before it stops walking.
     TEST_CONNECTION_FILE_PROBE = 200
 
