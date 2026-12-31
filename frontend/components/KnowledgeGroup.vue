@@ -240,7 +240,8 @@ const emit = defineEmits<{
   (e: 'published'): void
 }>()
 
-const isExpanded = ref(true)
+// null until the reader clicks the header; from then on their choice wins.
+const userExpanded = ref<boolean | null>(null)
 const showInstructionModal = ref(false)
 const editingInstruction = ref<any>(null)
 const isPublishingBuild = ref(false)
@@ -527,8 +528,12 @@ const publishButtonText = computed(() => {
   return `Publish ${n} Changes`
 })
 
+// Open by default only when there is something to review: a run that changed
+// nothing stays a one-line summary.
+const isExpanded = computed(() => userExpanded.value ?? changes.value.length > 0)
+
 const toggleExpanded = () => {
-  if (!isLoading.value) isExpanded.value = !isExpanded.value
+  if (!isLoading.value) userExpanded.value = !isExpanded.value
 }
 
 const toggleSelection = (id: string, checked: boolean) => {
