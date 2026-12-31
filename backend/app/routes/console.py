@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db, get_current_organization, release_request_db
+from app.schemas.query_params import BoundedDatetime, ClampedLimit, PageNumber, PageOffset, TzOffsetMinutes
 from app.services.console_service import ConsoleService
 from app.models.user import User
 from app.models.organization import Organization
@@ -55,8 +56,8 @@ async def get_console_metrics_comparison(
 
 @router.get("/console/recent-widgets")
 async def get_recent_widgets(
-    offset: int = 0,
-    limit: int = 10,
+    offset: PageOffset = 0,
+    limit: int = Query(10, ge=1, le=1000),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -185,7 +186,7 @@ async def get_cost_breakdown(
     ),
     search: Optional[str] = Query(None, max_length=200, description="Case-insensitive match on the row's name (or a user's email)."),
     limit: Optional[int] = Query(None, ge=1, le=200, description="Page size. Omit to get every matching row, e.g. for an export."),
-    offset: int = Query(0, ge=0),
+    offset: PageOffset = 0,
     params: MetricsQueryParams = Depends(),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -238,8 +239,8 @@ async def get_trace_data(
 @router.get("/console/agent_executions/summaries", response_model=AgentExecutionSummariesResponse)
 async def get_agent_execution_summaries(
     params: MetricsQueryParams = Depends(),
-    page: int = 1,
-    page_size: int = 20,
+    page: PageNumber = 1,
+    page_size: int = Query(20, ge=1, le=1000),
     filter: Optional[str] = None,
     tool_name: Optional[str] = None,
     prompt_search: Optional[str] = None,
@@ -281,11 +282,11 @@ from app.services.diagnosis.service import (  # noqa: E402
 
 def _diag_params(
     q: str = "",
-    start: Optional[datetime] = None,
-    end: Optional[datetime] = None,
-    tz: int = 0,
+    start: Optional[BoundedDatetime] = None,
+    end: Optional[BoundedDatetime] = None,
+    tz: TzOffsetMinutes = 0,
     cursor: Optional[str] = None,
-    limit: int = 25,
+    limit: ClampedLimit = 25,
     sort: str = "created",
     dir: str = "desc",
     include: Optional[str] = None,
@@ -384,14 +385,14 @@ async def diagnosis_fields(
 @router.get("/console/dashboards", response_model=DashboardMonitoringPage)
 @requires_permission("full_admin_access")
 async def get_dashboards_overview(
-    start_date: Optional[datetime] = Query(None, description="First day (UTC) of the period; omit for all time."),
-    end_date: Optional[datetime] = Query(None, description="Last day (UTC) of the period, included."),
+    start_date: Optional[BoundedDatetime] = Query(None, description="First day (UTC) of the period; omit for all time."),
+    end_date: Optional[BoundedDatetime] = Query(None, description="Last day (UTC) of the period, included."),
     data_source_ids: Optional[str] = Query(None, description="Comma-separated: only dashboards using any of these agents."),
     reach: DashboardReach = "all",
     search: Optional[str] = Query(None, max_length=200, description="Matches the title or the owner."),
     sort: DashboardSort = "views",
     limit: Optional[int] = Query(None, ge=1, le=200, description="Page size. Omit to get every matching row, e.g. for an export."),
-    offset: int = Query(0, ge=0),
+    offset: PageOffset = 0,
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),

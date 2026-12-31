@@ -6,6 +6,7 @@ from app.ee.audit.service import audit_service
 
 from typing import List, Optional
 from pydantic import BaseModel
+from app.schemas.query_params import PageNumber
 from app.services.report_service import ReportService
 from app.services.notification_service import notification_service
 from app.services.fork_service import fork_service
@@ -117,7 +118,7 @@ async def create_report(
 @router.get("/reports", dependencies=[Depends(require_stored_company_content)], response_model=ReportListResponse)
 @requires_permission('view_reports')
 async def get_reports(
-    page: int = Query(1, ge=1, description="Page number"),
+    page: PageNumber = 1,
     limit: int = Query(10, ge=1, le=100, description="Number of items per page"),
     filter: str = Query("my", description="Filter: 'my' or 'published'"),
     search: str | None = Query(None, description="Optional search term for report title"),
@@ -677,7 +678,7 @@ async def get_public_report(
 @router.get("/c/{token}")
 async def get_public_conversation(
     token: str,
-    limit: int = 10,
+    limit: int = Query(10, ge=1, le=1000),
     before: str | None = None,
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),

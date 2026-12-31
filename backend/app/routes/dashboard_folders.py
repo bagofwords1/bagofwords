@@ -16,6 +16,7 @@ from app.core.auth import current_user, forbid_service_account_principal
 from app.dependencies import get_async_db, get_current_organization
 from app.models.organization import Organization
 from app.models.user import User
+from app.schemas.query_params import PageNumber
 from app.services import dashboard_folders as folders
 
 router = APIRouter(tags=["dashboard-folders"], dependencies=[Depends(forbid_service_account_principal)])
@@ -226,7 +227,7 @@ async def folder_audience(
 @router.get("/dashboard-folders/{folder_id}/items")
 async def folder_items(
     folder_id: str,
-    page: int = Query(1, ge=1),
+    page: PageNumber = 1,
     limit: int = Query(60, ge=1, le=100),
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),

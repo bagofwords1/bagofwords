@@ -18,6 +18,7 @@ from app.dependencies import get_async_db, get_current_organization
 from app.ee.audit.service import audit_service
 from app.models.organization import Organization
 from app.models.user import User
+from app.schemas.query_params import PageNumber
 from app.schemas.webhook_schema import (
     AutomationTransferCreate, TriggerEnrollmentUpdate, TriggerRunListResponse, TriggerSharingUpdate,
 )
@@ -76,7 +77,7 @@ async def set_shared_trigger_enrollment(trigger_id: str, body: TriggerEnrollment
 
 
 @router.get("/shared-triggers/{trigger_id}/runs", response_model=TriggerRunListResponse)
-async def list_my_shared_trigger_runs(trigger_id: str, page: int = Query(1, ge=1),
+async def list_my_shared_trigger_runs(trigger_id: str, page: PageNumber = 1,
                                       limit: int = Query(20, ge=1, le=100),
                                       current_user: User = Depends(current_user),
                                       db: AsyncSession = Depends(get_async_db),

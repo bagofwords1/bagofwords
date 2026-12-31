@@ -7,6 +7,7 @@ from app.schemas.prompt_schema import (
     PromptRunRequest, PromptRunResponse, PromptRunForRequest, PromptRunForResponse,
     PromptRunForTargetsResponse,
 )
+from app.schemas.query_params import ClampedLimit
 from app.services.prompt_service import prompt_service
 from app.core.auth import current_user
 from app.models.user import User
@@ -39,7 +40,7 @@ async def list_prompts(
     created_by: Optional[str] = None,
     scope: Optional[str] = None,
     search: Optional[str] = None,
-    limit: Optional[int] = Query(default=None, ge=1),
+    limit: Optional[ClampedLimit] = None,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),

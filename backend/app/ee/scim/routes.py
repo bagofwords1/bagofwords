@@ -23,6 +23,7 @@ from app.ee.scim.schemas import (
 from app.ee.scim.constants import SERVICE_PROVIDER_CONFIG, SCHEMAS, RESOURCE_TYPES
 from app.models.user import User
 from app.models.organization import Organization
+from app.schemas.query_params import PageNumber
 
 scim_token_service = ScimTokenService()
 scim_user_service = ScimUserService()
@@ -72,7 +73,7 @@ async def get_resource_types(
 async def list_users(
     request: Request,
     filter: Optional[str] = Query(None),
-    startIndex: int = Query(1, ge=1),
+    startIndex: PageNumber = 1,
     count: int = Query(100, ge=1, le=100),
     organization: Organization = Depends(scim_auth),
     db: AsyncSession = Depends(get_async_db),
@@ -182,7 +183,7 @@ async def delete_user(
 async def list_groups(
     request: Request,
     filter: Optional[str] = Query(None),
-    startIndex: int = Query(1, ge=1),
+    startIndex: PageNumber = 1,
     count: int = Query(100, ge=0, le=100),
     attributes: Optional[str] = Query(None),
     excludedAttributes: Optional[str] = Query(None),

@@ -1452,9 +1452,12 @@ class CompletionService:
             # `created_at < ts` cursor either skips those rows or re-serves the
             # same page forever. Bare ISO cursors (older clients) still work.
             try:
-                from datetime import datetime as _dt
+                from datetime import datetime as _dt, timezone as _tz
                 ts_part, _, before_id = before.partition('~')
                 before_dt = _dt.fromisoformat(ts_part)
+                if before_dt.tzinfo is not None:
+                    # Stored naive in UTC; PostgreSQL refuses to compare the two.
+                    before_dt = before_dt.astimezone(_tz.utc).replace(tzinfo=None)
                 if before_id:
                     conditions.append(
                         (Completion.created_at < before_dt)

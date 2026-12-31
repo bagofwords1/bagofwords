@@ -28,6 +28,7 @@ from app.schemas.agent_list import (
     RowsDeleteOut,
     RowsPage,
 )
+from app.schemas.query_params import PageOffset
 from app.services.agent_lists import service as svc
 from app.services.agent_lists.access import can_access_agent
 from app.services.agent_lists.naming import agent_slug
@@ -148,7 +149,7 @@ async def delete_agent_list(
 async def list_rows(
     data_source_id: str,
     list_id: str,
-    offset: int = Query(0, ge=0),
+    offset: PageOffset = 0,
     limit: int = Query(100, ge=1, le=500),
     report_id: Optional[str] = None,
     db: AsyncSession = Depends(get_async_db),

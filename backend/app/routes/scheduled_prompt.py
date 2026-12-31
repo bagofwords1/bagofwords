@@ -12,6 +12,7 @@ from app.core.permission_resolver import resolve_permissions, FULL_ADMIN
 from app.models.report import Report
 from app.models.user import User
 from app.models.organization import Organization
+from app.schemas.query_params import PageNumber
 from app.services.scheduled_prompt_service import scheduled_prompt_service
 from app.ee.audit.service import audit_service
 from app.schemas.scheduled_prompt_schema import (
@@ -29,7 +30,7 @@ router = APIRouter()
 
 @router.get("/scheduled-prompts", response_model=ScheduledPromptListResponse)
 async def list_all_scheduled_prompts(
-    page: int = Query(1, ge=1),
+    page: PageNumber = 1,
     limit: int = Query(20, ge=1, le=100),
     search: Optional[str] = None,
     filter: str = Query('my'),
