@@ -19,7 +19,6 @@ class UserCreate(schemas.BaseUserCreate):
     # The first user's "Send me product updates" checkbox. None when the
     # sign-up page did not show it. Never persisted on the User row.
     product_updates: Optional[bool] = None
-    #password: str = Field(..., min_length=6)
 
     def create_update_dict(self):
         d = super().create_update_dict()
@@ -37,9 +36,8 @@ class UserUpdate(schemas.BaseUserUpdate):
     # Allow users to edit their display name from the profile modal. fastapi-users
     # applies this through the standard PATCH /users/me self-update flow.
     name: Optional[str] = Field(None, min_length=1, max_length=50)
-    #password: Optional[str] = Field(None, min_length=6)
-    # Optional with `password` on PATCH /users/me; checked when sent (see
-    # UserManager.update). Never persisted on the User row.
+    # Required with `password` on PATCH /users/me unless the account signs in
+    # through a provider (see UserManager.update). Never persisted on the User row.
     current_password: Optional[str] = None
 
     def create_update_dict(self):

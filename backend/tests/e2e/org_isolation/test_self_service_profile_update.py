@@ -3,16 +3,19 @@
 Contract:
 * The display name is self-editable.
 * The login email is not: it is the key invites and first sign-in match on.
-* A new password is refused when the deployment signs in through SSO only;
-  a ``current_password`` sent along with it must be correct.
+* A new password is refused when the deployment signs in through SSO only.
+  Otherwise it needs the correct ``current_password``, unless the account signs
+  in through a provider, and must meet the length rule sign-up and reset share.
 The same rules hold for an organization admin and for a plain member.
 """
 import uuid
 
 import pytest
 
+from app.core.auth import MIN_PASSWORD_LENGTH, UserManager
 from tests.e2e.org_isolation.identity_helpers import (
-    PASSWORD, auth_mode, bootstrap_admin, hdr, invite, login, register, unique_email, whoami,
+    PASSWORD, FakeIdentityProvider, auth_mode, bootstrap_admin, feature, hdr, invite, login, oidc_provider, register,
+    unique_email, whoami,
 )
 
 
@@ -68,12 +71,12 @@ def test_wrong_current_password_refuses_the_change(test_client, account):
     assert login(test_client, account["email"], PASSWORD).status_code == 200
 
 
-def test_password_change_without_current_password_still_works(test_client, account):
-    """Existing API clients send only the new password."""
+def test_password_change_without_the_current_password_is_refused(test_client, account):
     new_password = f"New-{uuid.uuid4().hex[:10]}"
     resp = _patch_me(test_client, account, {"password": new_password})
-    assert resp.status_code == 200, resp.text
-    assert login(test_client, account["email"], new_password).status_code == 200
+    assert resp.status_code == 400, resp.text
+    assert login(test_client, account["email"], new_password).status_code == 400
+    assert login(test_client, account["email"], PASSWORD).status_code == 200
 
 
 def test_password_change_with_the_current_password_works(test_client, account):
@@ -96,3 +99,53 @@ def test_password_cannot_be_set_when_sign_in_is_sso_only(test_client, account):
     assert renamed.status_code == 200, renamed.text
     assert login(test_client, account["email"], new_password).status_code == 400
     assert login(test_client, account["email"], PASSWORD).status_code == 200
+
+
+def test_account_that_signs_in_through_a_provider_can_set_a_first_password(test_client, monkeypatch, account):
+    """It may have no password anyone knows, so there is no current one to ask for."""
+    idp = FakeIdentityProvider(monkeypatch, [oidc_provider()])
+    outcome, session = idp.sign_in(test_client, "corp", account["email"])
+    assert outcome == "ok"
+    new_password = f"New-{uuid.uuid4().hex[:10]}"
+
+    resp = _patch_me(test_client, {"token": session}, {"password": new_password})
+
+    assert resp.status_code == 200, resp.text
+    assert login(test_client, account["email"], new_password).status_code == 200
+
+
+@pytest.mark.parametrize("password", ["", "x" * (MIN_PASSWORD_LENGTH - 1)])
+def test_too_short_password_is_refused_wherever_one_is_set(test_client, monkeypatch, account, password):
+    changed = _patch_me(test_client, account, {"password": password, "current_password": PASSWORD})
+    assert changed.status_code == 400, changed.text
+    assert changed.json()["detail"]["code"] == "UPDATE_USER_INVALID_PASSWORD"
+
+    # The reset token only ever leaves the server by email.
+    sent = {}
+
+    async def _keep(self, user, token, request=None):
+        sent["token"] = token
+
+    monkeypatch.setattr(UserManager, "on_after_forgot_password", _keep)
+    assert test_client.post("/api/auth/forgot-password", json={"email": account["email"]}).status_code == 202
+    reset = test_client.post("/api/auth/reset-password", json={"token": sent["token"], "password": password})
+    assert reset.status_code == 400, reset.text
+    assert reset.json()["detail"]["code"] == "RESET_PASSWORD_INVALID_PASSWORD"
+    assert login(test_client, account["email"], PASSWORD).status_code == 200
+
+    with feature("allow_uninvited_signups", True):
+        email = unique_email("short")
+        signed_up = register(test_client, email, password=password)
+        assert signed_up.status_code == 400, signed_up.text
+        assert signed_up.json()["detail"]["code"] == "REGISTER_INVALID_PASSWORD"
+        # Nothing was left behind: the shortest accepted password works next.
+        assert register(test_client, email, password="x" * MIN_PASSWORD_LENGTH).status_code == 201
+
+
+def test_a_password_shorter_than_the_rule_still_signs_in(test_client, monkeypatch):
+    """Accounts from before the rule keep working."""
+    with monkeypatch.context() as before_the_rule:
+        before_the_rule.setattr("app.core.auth.MIN_PASSWORD_LENGTH", 0)
+        email = unique_email("old")
+        assert register(test_client, email, password="abc").status_code == 201
+    assert login(test_client, email, "abc").status_code == 200
