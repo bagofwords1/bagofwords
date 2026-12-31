@@ -187,7 +187,9 @@ def test_bedrock_adaptive_claude_puts_effort_beside_thinking(model_id, level):
     assert fields["output_config"]["effort"] in native_efforts(model_id)
 
 
-def test_bedrock_budget_claude_keeps_a_budget_below_max_tokens():
+def test_bedrock_budget_claude_keeps_a_budget_below_an_admin_limit(monkeypatch):
+    # The limit is only sent when the admin sets one.
+    monkeypatch.setenv("BOW_BEDROCK_MAX_TOKENS", "8192")
     sent = _bedrock_request("eu.anthropic.claude-haiku-4-5-20251001-v1:0", "high")
     thinking = sent["additionalModelRequestFields"]["thinking"]
     assert thinking["type"] == "enabled"

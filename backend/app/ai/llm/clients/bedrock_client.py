@@ -120,16 +120,18 @@ _MIME_TO_FORMAT = {
 }
 
 
-_DEFAULT_BEDROCK_MAX_TOKENS = 8192
+# One-shot (non-streaming) calls return nothing until the whole reply is done,
+# so an unbounded one could outlive the socket read timeout.
+_ONE_SHOT_MAX_TOKENS = 8192
 
 
-def _bedrock_max_tokens() -> int:
-    """Output-token budget for Bedrock requests (BOW_BEDROCK_MAX_TOKENS)."""
+def _bedrock_max_tokens() -> Optional[int]:
+    """Admin's output-token limit (BOW_BEDROCK_MAX_TOKENS), None when unset or invalid."""
     try:
-        value = int(os.environ.get("BOW_BEDROCK_MAX_TOKENS", "") or _DEFAULT_BEDROCK_MAX_TOKENS)
+        value = int(os.environ.get("BOW_BEDROCK_MAX_TOKENS", "").strip())
     except ValueError:
-        return _DEFAULT_BEDROCK_MAX_TOKENS
-    return value if value > 0 else _DEFAULT_BEDROCK_MAX_TOKENS
+        return None
+    return value if value > 0 else None
 
 
 # Bedrock's Converse API caches at explicit `cachePoint` blocks inserted into
@@ -350,7 +352,9 @@ class BedrockClient(LLMClient):
                 request_kwargs["additionalModelRequestFields"] = fields
             # maxTokens must exceed the thinking budget or the request fails.
             budget = int((fields.get("thinking") or {}).get("budget_tokens") or 0)
-            if budget and request_kwargs["inferenceConfig"]["maxTokens"] <= budget:
+            # Without maxTokens Bedrock allows the model's maximum: nothing to raise.
+            limit = request_kwargs.get("inferenceConfig", {}).get("maxTokens")
+            if budget and limit is not None and limit <= budget:
                 request_kwargs["inferenceConfig"]["maxTokens"] = budget + 4096
 
     def inference(self, model_id: str, prompt: str, images: Optional[list[ImageInput]] = None,
@@ -363,7 +367,7 @@ class BedrockClient(LLMClient):
         _kwargs: dict = {
             "modelId": model_id,
             "messages": [{"role": "user", "content": self._build_content(prompt, images)}],
-            "inferenceConfig": {"maxTokens": _bedrock_max_tokens()},
+            "inferenceConfig": {"maxTokens": _bedrock_max_tokens() or _ONE_SHOT_MAX_TOKENS},
         }
         if system:
             _kwargs["system"] = [{"text": system}]
@@ -578,14 +582,14 @@ class BedrockClient(LLMClient):
         request_kwargs: dict = {
             "modelId": model_id,
             "messages": bedrock_messages,
-            # Bedrock's default maxTokens when unspecified is the model
-            # provider's default — typically far below what codegen and
-            # data-generation calls need, which surfaced as generated code
-            # truncated mid-string. Pin an explicit budget instead. 8192 is
-            # accepted across the current Bedrock model families; override
-            # per-deployment when a model supports more.
-            "inferenceConfig": {"maxTokens": _bedrock_max_tokens()},
         }
+        # No maxTokens unless the admin set one: Converse then allows the
+        # model's own maximum, whatever the family. A fixed number here cut
+        # replies short, since thinking, text and tool arguments share it.
+        # https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_InferenceConfiguration.html
+        max_tokens = _bedrock_max_tokens()
+        if max_tokens is not None:
+            request_kwargs["inferenceConfig"] = {"maxTokens": max_tokens}
         _cache_on = _bedrock_cache_enabled(model_id)
         if system:
             request_kwargs["system"] = [{"text": system}]
