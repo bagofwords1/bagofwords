@@ -1,12 +1,13 @@
 """Exporting current viewer results must not decrypt older cached grids.
 
-Fernet is observed at the crypto boundary without changing its behavior. No
+The at-rest cipher is observed at the crypto boundary (app/core/crypto.py,
+whichever token format the payload was written in) without changing its
+behavior. No
 wall-clock threshold: the number of obsolete payloads read is deterministic.
 """
 from datetime import datetime, timedelta
 
-from cryptography.fernet import Fernet
-
+from app.core.crypto import AtRestCipher
 from app.ee.encryption.types import encrypt_value
 from tests.e2e.dashboards.dashboard_setup import as_
 from tests.e2e.dashboards.test_dashboard_exports import (
@@ -31,16 +32,16 @@ def test_export_reads_only_the_latest_successful_viewer_grid(
                            params_fingerprint=str(index), executed_as="viewer", data=encrypted,
                            last_run_at=datetime(2026, 4, 1) + timedelta(minutes=index))
     decrypted = []
-    original = Fernet.decrypt
+    original = AtRestCipher.decrypt
 
-    def observe(self, token, *args, **kwargs):
-        raw = original(self, token, *args, **kwargs)
+    def observe(self, token):
+        raw = original(self, token)
         key = token.encode() if isinstance(token, str) else token
         if key in tokens:
             decrypted.append(tokens[key])
         return raw
 
-    monkeypatch.setattr(Fernet, "decrypt", observe)
+    monkeypatch.setattr(AtRestCipher, "decrypt", observe)
     response = test_client.get(f"/api/d/{aid}/export/html", headers=as_(corpus, "has_results"))
     assert response.status_code == 200, response.text
     (rows,) = _rows_by_query(_embedded(response.text)).values()
