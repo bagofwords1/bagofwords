@@ -130,8 +130,8 @@ anything RTL must work for `he` (`ar` is RTL too).
 
 **Catalogs** live at the repo root, one per locale: `locales/<code>.json`.
 Every catalog should have the same shape as `en.json`; a missing key falls
-back to English. Nothing in CI enforces this yet — run the sync check snippet
-in `docs/i18n.md` by hand when you add keys. Hebrew vocabulary convention:
+back to English. CI enforces this: run `python3 tools/check_locales.py`
+when you add keys. Hebrew vocabulary convention:
 "הנחיות" (never "הוראות"), "גלריה" (never "לוח מחוונים"),
 "בדיקות איכות" (never "הערכות").
 

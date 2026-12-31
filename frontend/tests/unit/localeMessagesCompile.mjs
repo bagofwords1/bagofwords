@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 import { baseCompile } from '@intlify/message-compiler'
 
@@ -10,7 +10,7 @@ import { baseCompile } from '@intlify/message-compiler'
 // string renders nothing. The Exchange connection form went blank that way.
 // Write a literal `@` as {'@'}.
 
-const LOCALES = ['en', 'es', 'he']
+const LOCALES = readdirSync(new URL('../../../locales/', import.meta.url)).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
 
 function* strings(node, path = []) {
   if (typeof node === 'string') yield [path.join('.'), node]
