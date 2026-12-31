@@ -5,7 +5,6 @@ import os
 from fastapi import UploadFile
 from app.schemas.file_schema import AgentFileSchema, FileSchema, FileSchemaWithCompletionId
 from app.models.file import File
-import uuid
 from app.models.report import Report
 from app.models.user import User
 from app.models.organization import Organization
@@ -20,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import aiofiles
 from sqlalchemy import select, exists, or_
 from sqlalchemy.exc import IntegrityError
+from app.core.path_safety import short_filename, stored_filename
 from app.core.telemetry import telemetry
 from app.services.file_preview import generate_file_preview
 from app.data_sources.clients._file_source_common import storage_safe_name
@@ -71,6 +71,11 @@ async def _persist_or_fail(file_location: str, content_type: Optional[str]) -> N
         raise HTTPException(status_code=503, detail="File storage is unavailable; the file was not saved.")
 
 
+# What the name column's index can hold on PostgreSQL, with room to spare. The
+# name on disk is cut shorter still (stored_filename).
+MAX_NAME_BYTES = 1000
+
+
 class FileService:
     def __init__(self):
         pass
@@ -97,7 +102,8 @@ class FileService:
         # and a `../` or `\\` in it would walk the write out of uploads/files
         # (os.makedirs below happily creates the `<uuid>_..` stepping stone).
         filename = os.path.basename(storage_safe_name(file.filename or "").replace("\\", "/")) or "upload"
-        unique_filename = f"{uuid.uuid4()}_{filename}"
+        filename = short_filename(filename, MAX_NAME_BYTES)
+        unique_filename = stored_filename(filename)
         file_location = f"uploads/files/{unique_filename}"
 
         # The image pre-creates uploads/files, but a volume mounted over
@@ -230,8 +236,9 @@ class FileService:
         # An inbound attachment's name comes off a MIME header — legacy
         # codepages are routine there, so scrub it before it becomes both the
         # stored name and the on-disk path (see upload_file).
-        safe_name = os.path.basename(storage_safe_name(filename or "")) or "attachment"
-        unique_filename = f"{uuid.uuid4()}_{safe_name}"
+        safe_name = short_filename(
+            os.path.basename(storage_safe_name(filename or "")) or "attachment", MAX_NAME_BYTES)
+        unique_filename = stored_filename(safe_name)
         file_location = f"uploads/files/{unique_filename}"
 
         # Same shadowed-mount hazard as upload_file — see the note there.
