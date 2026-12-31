@@ -2492,6 +2492,7 @@
       "notStarted": "A execução da avaliação não foi iniciada",
       "pass": "{count} passou",
       "fail": "{count} falhou",
+      "error": "{count} com erro",
       "stop": "Parar",
       "stopping": "Parando…",
       "stopTitle": "Parar a execução (também interrompe o loop do agente envolvente)",
@@ -7410,6 +7411,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "Você precisa de permissão para gerenciar avaliações. Peça acesso a um administrador.",
     "totalTestCases": "Total de casos de teste",
     "totalTestRuns": "Total de execuções de teste",
     "lastTestResult": "Último resultado de teste",

@@ -2867,6 +2867,7 @@
       "notStarted": "Eval run did not start",
       "pass": "{count} pass",
       "fail": "{count} fail",
+      "error": "{count} error",
       "stop": "Stop",
       "stopping": "Stopping…",
       "stopTitle": "Stop the run (also stops the surrounding agent loop)",
@@ -9316,6 +9317,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "You need permission to manage evals. Ask an admin for access.",
     "totalTestCases": "Total Test Cases",
     "totalTestRuns": "Total Test Runs",
     "lastTestResult": "Last Test Result",

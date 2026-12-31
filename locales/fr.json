@@ -2492,6 +2492,7 @@
       "notStarted": "L'exécution de l'évaluation n'a pas démarré",
       "pass": "{count} réussi",
       "fail": "{count} échoué",
+      "error": "{count} en erreur",
       "stop": "Arrêter",
       "stopping": "Arrêt…",
       "stopTitle": "Arrêter l'exécution (arrête aussi la boucle de l'agent)",
@@ -7410,6 +7411,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "Il vous faut l'autorisation de gérer les évaluations. Demandez l'accès à un administrateur.",
     "totalTestCases": "Nombre total de cas de test",
     "totalTestRuns": "Nombre total d'exécutions de test",
     "lastTestResult": "Dernier résultat de test",

@@ -2492,6 +2492,7 @@
       "notStarted": "Esecuzione della valutazione non avviata",
       "pass": "{count} superati",
       "fail": "{count} non superati",
+      "error": "{count} con errore",
       "stop": "Interrompi",
       "stopping": "Interruzione…",
       "stopTitle": "Interrompi l'esecuzione (interrompe anche il loop dell'agente circostante)",
@@ -7410,6 +7411,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "Ti serve l'autorizzazione a gestire le valutazioni. Chiedi l'accesso a un amministratore.",
     "totalTestCases": "Totale casi di test",
     "totalTestRuns": "Totale esecuzioni di test",
     "lastTestResult": "Ultimo risultato del test",

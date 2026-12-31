@@ -49,6 +49,7 @@ def run_counts(run: TestRun, results) -> Dict[str, int]:
             "total": int(summary.get("total") or 0),
             "passed": int(summary.get("passed") or 0),
             "failed": int(summary.get("failed") or 0),
+            "errors": int(summary.get("errors") or 0),
             "finished": int(summary.get("total") or 0),
         }
     statuses = [getattr(r, "status", "") for r in results]
@@ -56,7 +57,8 @@ def run_counts(run: TestRun, results) -> Dict[str, int]:
     return {
         "total": len(statuses),
         "passed": sum(1 for s in statuses if s == "pass"),
-        "failed": sum(1 for s in statuses if s in ("fail", "error")),
+        "failed": sum(1 for s in statuses if s == "fail"),
+        "errors": sum(1 for s in statuses if s == "error"),
         "finished": sum(1 for s in statuses if s in terminal),
     }
 
@@ -68,7 +70,7 @@ class GetEvalRunsTool(Tool):
             name="get_eval_runs",
             description=(
                 "RESEARCH: List recent eval TestRuns (most recent first) — id, "
-                "title, status, trigger, build number, pass/fail counts. Use "
+                "title, status, trigger, build number, pass/fail/error counts. Use "
                 "status='in_progress' to see currently executing runs. Summary "
                 "only; read one run's per-case results with get_eval_run."
             ),

@@ -88,7 +88,7 @@ class Judge:
         # Models routinely wrap the verdict in ```json fences or lead with
         # prose, and occasionally emit malformed JSON. Parse leniently and
         # retry the inference once before declaring the judge unusable —
-        # a parse failure here fails the CASE, not just the rule.
+        # a parse failure here costs the CASE its verdict, not just the rule.
         for _attempt in range(2):
             response = await asyncio.to_thread(
                 self.llm.inference, judge_prompt, usage_scope="judge.test_case"
@@ -96,7 +96,8 @@ class Judge:
             result = self._parse_verdict(response)
             if result is not None:
                 return result
-        return False, "Failed to parse response from the LLM"
+        # None, not False: no verdict was given.
+        return None, "Failed to parse response from the LLM"
 
     @staticmethod
     def _parse_verdict(response) -> Optional[tuple]:

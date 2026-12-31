@@ -911,6 +911,24 @@ async def startup_event():
         except Exception as e:
             logger.error(f"Failed to schedule check-in stale sweep: {e}")
 
+    # Eval runs: close the ones a restart/crash left in progress.
+    if is_scheduler_leader:
+        try:
+            from app.services.test_run_service import sweep_stale_eval_runs
+            scheduler.add_job(
+                sweep_stale_eval_runs,
+                trigger="interval",
+                minutes=10,
+                id="eval_run_stale_sweep",
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=600,
+            )
+            logger.info("Scheduled job: eval_run_stale_sweep every 10 min")
+        except Exception as e:
+            logger.error(f"Failed to schedule eval run stale sweep: {e}")
+
     # Overnight learning: hourly sweep that runs the nightly user dreams
     # (01:00-03:00 org-local) and agent dreams (03:00-05:00 org-local).
     # Leader-only; each unit runs at most once per org-local night.
