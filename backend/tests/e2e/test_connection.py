@@ -885,3 +885,40 @@ def test_unified_athena_query_through_the_api_sends_one_branch_per_tenant(
     refused = preview("SELECT * FROM alerts")
     assert refused.get("error"), refused
     assert len(wrangler.calls) == calls
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("path", ["/api/data_sources", "/api/connections"])
+def test_generated_connection_name_is_free_after_a_delete_or_rename(
+    test_client, create_user, login_user, whoami, path,
+):
+    """Creating without a connection name always succeeds, whatever happened
+    to the names generated before."""
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+
+    def create(n):
+        # An agent needs a name of its own; its connection's is generated.
+        response = test_client.post(path, headers=headers, json={
+            "name": f"Agent {n}" if path == "/api/data_sources" else "",
+            "type": "browser", "config": {"url_patterns": ["https://portal.example.test:*/**"]},
+            "credentials": {}, "auth_policy": "system_only",
+        })
+        assert response.status_code == 200, response.text
+        body = response.json()
+        return body["connections"][0]["id"] if path == "/api/data_sources" else body["id"]
+
+    first, second, third = create(1), create(2), create(3)
+    assert test_client.delete(f"/api/connections/{first}", headers=headers).status_code == 200
+    fourth = create(4)
+
+    # A connection renamed onto the next generated name is skipped too.
+    renamed = test_client.put(f"/api/connections/{second}", json={"name": "browser-5"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    fifth = create(5)
+
+    listed = {c["id"]: c["name"] for c in test_client.get("/api/connections", headers=headers).json()}
+    assert set(listed) == {second, third, fourth, fifth}
+    assert len(set(listed.values())) == 4

@@ -6544,7 +6544,9 @@ class BrowserConfig(BaseModel):
             "https://portal.vendor.com/** — anything not matched is refused. "
             "The host must name a host (a hostname, wildcarded subdomains like "
             "https://*.vendor.com/** are fine, or a single literal IP); "
-            "network-spanning host wildcards like http://10.*.*.*/** are rejected."
+            "network-spanning host wildcards like http://10.*.*.*/** are rejected. "
+            "Use * as the port for any port of that host, e.g. "
+            "https://portal.vendor.com:*/**."
         ),
         json_schema_extra={"ui:type": "stringlist"},
     )

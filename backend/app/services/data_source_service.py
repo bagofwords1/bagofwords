@@ -1012,16 +1012,9 @@ class DataSourceService:
                 )
 
             # Auto-generate connection name as type-NUMBER (e.g., postgresql-1)
-            from sqlalchemy import func as sql_func
-            count_result = await db.execute(
-                select(sql_func.count(Connection.id)).filter(
-                    Connection.organization_id == organization.id,
-                    Connection.type == ds_type
-                )
-            )
-            existing_count = count_result.scalar() or 0
-            connection_name = f"{ds_type}-{existing_count + 1}"
-            
+            from app.services.connection_service import next_connection_name
+            connection_name = await next_connection_name(db, str(organization.id), ds_type)
+
             from app.services.private_content import default_monitoring_level as _default_monitoring_level
 
             # Create the Connection
@@ -1044,7 +1037,15 @@ class DataSourceService:
                 new_connection.encrypt_credentials(credentials)
             
             db.add(new_connection)
-            await db.flush()  # Get the connection ID
+            try:
+                await db.flush()  # Get the connection ID
+            except IntegrityError:
+                # Another request took the generated name in the meantime.
+                await db.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"A connection named '{connection_name}' was just created in this organization. Please try again.",
+                )
         
         # Create base data source dict (without connection-related fields)
         ds_create_dict = {

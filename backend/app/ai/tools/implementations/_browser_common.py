@@ -137,11 +137,20 @@ def _pattern_host(pattern: str) -> Optional[str]:
     return (p.hostname or "").lower() or None
 
 
+def _pattern_any_port(pattern: str) -> bool:
+    """True if the pattern's port is a wildcard (``https://x.com:*/**``): any
+    port, the scheme's default one included. ``**`` means the same as ``*``."""
+    # urlparse(...).port raises on a non-numeric port, so read the netloc.
+    port = urlparse(pattern).netloc.rpartition("@")[2].rpartition(":")[2]
+    return port in ("*", "**")
+
+
 def validate_url_pattern(pattern: str) -> Optional[str]:
     """Return an error string if `pattern` is not an acceptable allowlist entry,
     else None. The host must NAME a host: a hostname, wildcarded subdomains
     (``*.vendor.com``), or a single literal IP. Network-spanning host wildcards
-    (``10.*.*.*``, bare ``*``) are refused — that is a scan, not a target."""
+    (``10.*.*.*``, bare ``*``) are refused — that is a scan, not a target.
+    The port may be a number or ``*`` (any port of that host)."""
     if not isinstance(pattern, str) or not pattern.strip():
         return "empty pattern"
     pattern = pattern.strip()
@@ -170,33 +179,29 @@ def validate_url_pattern(pattern: str) -> Optional[str]:
         ipaddress.ip_address(core)
     except ValueError:
         pass  # a hostname — fine
+    if not _pattern_any_port(pattern):
+        try:
+            parsed.port
+        except ValueError:
+            return "port must be a number from 0 to 65535, or * for any port"
     return None
 
 
-def _canonical(s: str) -> str:
+def _canonical(s: str, *, with_port: bool = True) -> str:
     """Canonical form for matching, used for BOTH URLs and patterns so they
     compare on identical rules: lowercase scheme+host (case games and
     `user@evil.com` userinfo tricks can't slip past — urlparse drops userinfo),
     but PRESERVE path/query case (URL paths are case-sensitive, e.g. `/CARELINE`).
-    A leading `*.` in a pattern host and `*` globs in the path survive intact."""
-    try:
-        p = urlparse(s)
-    except Exception:
-        return s
+    A leading `*.` in a pattern host and `*` globs in the path survive intact.
+    ``with_port=False`` leaves the port out. Raises ValueError for a string
+    that is not a URL (bad brackets, a port that is not a number)."""
+    p = urlparse(s)
     scheme = (p.scheme or "").lower()
     host = (p.hostname or "").lower()
-    port = f":{p.port}" if p.port else ""
+    port = f":{p.port}" if with_port and p.port else ""
     path = p.path or ""
     query = f"?{p.query}" if p.query else ""
     return f"{scheme}://{host}{port}{path}{query}"
-
-
-def _normalize_for_match(url: str) -> str:
-    return _canonical(url)
-
-
-def _host_glob_to_url_glob(pattern: str) -> str:
-    return _canonical(pattern)
 
 
 def _glob_match(text: str, pattern: str) -> bool:
@@ -212,21 +217,33 @@ def _glob_match(text: str, pattern: str) -> bool:
 
 def url_matches_patterns(url: str, patterns: List[str]) -> bool:
     """True if `url` matches any allowlist pattern. `*.vendor.com` also matches
-    the apex `vendor.com`."""
-    norm = _normalize_for_match(url)
+    the apex `vendor.com`. A URL or pattern that cannot be parsed matches
+    nothing."""
+    try:
+        norm = _canonical(url)
+        norm_any_port = _canonical(url, with_port=False)
+    except ValueError:
+        return False
     host = urlparse(norm).hostname or ""
     for pat in patterns or []:
-        gl = _host_glob_to_url_glob(pat)
-        if _glob_match(norm, gl):
+        try:
+            # A wildcard port is compared by leaving the port out of both
+            # sides, not as a glob: `*` would run past the port into the path.
+            any_port = _pattern_any_port(pat)
+            gl = _canonical(pat, with_port=not any_port)
+            ph = _pattern_host(pat) or ""
+        except ValueError:
+            continue
+        target = norm_any_port if any_port else norm
+        if _glob_match(target, gl):
             return True
         # Let a leading-subdomain wildcard also cover the apex domain.
-        ph = _pattern_host(pat) or ""
         if ph.startswith("*."):
             apex = ph[2:]
             if host == apex:
                 # rebuild the pattern with the apex host and retest
                 gl2 = gl.replace(ph, apex, 1)
-                if _glob_match(norm, gl2):
+                if _glob_match(target, gl2):
                     return True
     return False
 

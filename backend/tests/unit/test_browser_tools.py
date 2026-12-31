@@ -30,6 +30,7 @@ class TestValidatePattern:
         "http://127.0.0.1:8777/**",
         "https://10.0.1.5/**",            # a single literal IP is fine
         "https://wiki.internal.corp/**",  # internal hostname is first-class
+        "https://*.vendor.com:*/**",      # any port of a named host
     ])
     def test_accepts(self, pat):
         assert validate_url_pattern(pat) is None
@@ -41,6 +42,8 @@ class TestValidatePattern:
         "https://*/**",                   # bare wildcard host
         "http://10.*.*.*/**",             # network-spanning host glob = scan
         "https://a.*.vendor.com/**",      # interior host wildcard
+        "https://*:*/**",                 # a wildcard port doesn't excuse the host
+        "https://vendor.com:80*/**",      # partial port wildcard
     ])
     def test_rejects(self, pat):
         assert validate_url_pattern(pat) is not None
@@ -53,6 +56,29 @@ class TestMatching:
         pats = ["https://*.vendor.com/**"]
         assert url_matches_patterns("https://a.vendor.com/x", pats)
         assert url_matches_patterns("https://vendor.com/x", pats)     # apex too
+
+    @pytest.mark.parametrize("url, allowed", [
+        ("https://portal.vendor.com:8443/app/x", True),
+        ("https://portal.vendor.com/app/x", True),             # default port
+        ("https://vendor.com:9000/app/x", True),               # apex
+        ("https://portal.vendor.com:8443/other/app/x", False),  # port * stops at the path
+        ("https://portal.evil.com:8443/app/x", False),
+        ("https://portal.vendor.com:8443@evil.com/app/x", False),
+        ("http://portal.vendor.com:8443/app/x", False),
+    ])
+    def test_wildcard_port_opens_only_the_port(self, url, allowed):
+        assert url_matches_patterns(url, ["https://*.vendor.com:*/app/**"]) is allowed
+
+    def test_numeric_port_stays_exact(self):
+        pats = ["https://vendor.com:8443/**"]
+        assert url_matches_patterns("https://vendor.com:8443/x", pats)
+        assert not url_matches_patterns("https://vendor.com:9000/x", pats)
+
+    def test_malformed_url_or_pattern_matches_nothing(self):
+        # A saved bad pattern must not stop the good one next to it.
+        pats = ["https://vendor.com:80*/**", "https://vendor.com/**"]
+        assert url_matches_patterns("https://vendor.com/x", pats)
+        assert not url_matches_patterns("https://vendor.com:99999/x", pats)
 
 
 class TestTopLevelDocument:

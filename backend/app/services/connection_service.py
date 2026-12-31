@@ -268,6 +268,20 @@ async def connectors_deleted_with(db: AsyncSession, connection) -> List[tuple]:
     return out
 
 
+async def next_connection_name(db: AsyncSession, organization_id: str, conn_type: str) -> str:
+    """A free generated name, ``<type>-<N>``. N starts at the number of
+    connections of that type plus one and skips names already in use: after a
+    delete or a rename the count alone lands on a name that still exists."""
+    rows = (await db.execute(
+        select(Connection.name, Connection.type).where(Connection.organization_id == organization_id)
+    )).all()
+    taken = {name for name, _ in rows}
+    n = sum(1 for _, row_type in rows if row_type == conn_type) + 1
+    while f"{conn_type}-{n}" in taken:
+        n += 1
+    return f"{conn_type}-{n}"
+
+
 async def grant_connection_owner(
     db: AsyncSession, organization_id: str, connection_id: str, user_id: str,
 ) -> None:
@@ -1110,15 +1124,7 @@ class ConnectionService:
         # "postgresql-2"), which discarded explicit user input.
         connection_name = name
         if not name or name.strip() == "":
-            from sqlalchemy import func as sql_func
-            count_result = await db.execute(
-                select(sql_func.count(Connection.id)).filter(
-                    Connection.organization_id == organization.id,
-                    Connection.type == type
-                )
-            )
-            existing_count = count_result.scalar() or 0
-            connection_name = f"{type}-{existing_count + 1}"
+            connection_name = await next_connection_name(db, str(organization.id), type)
 
         # What Monitoring shows other people about runs on this connection.
         # Unset: a personal connector (a mailbox, chat, drive or MCP preset each
@@ -1153,7 +1159,7 @@ class ConnectionService:
             await db.rollback()
             raise HTTPException(
                 status_code=409,
-                detail=f"A connection named '{name}' already exists in this organization."
+                detail=f"A connection named '{connection_name}' already exists in this organization."
             )
 
         # Grant the creator full per-connection control (manage config + manage
