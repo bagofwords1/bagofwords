@@ -1011,22 +1011,10 @@ class DataSourceService:
                     detail=f"The {ds_type} connector requires an enterprise license."
                 )
 
-            # Auto-generate connection name as type-NUMBER (e.g., postgresql-1)
-            from sqlalchemy import func as sql_func
-            count_result = await db.execute(
-                select(sql_func.count(Connection.id)).filter(
-                    Connection.organization_id == organization.id,
-                    Connection.type == ds_type
-                )
-            )
-            existing_count = count_result.scalar() or 0
-            connection_name = f"{ds_type}-{existing_count + 1}"
-            
             from app.services.private_content import default_monitoring_level as _default_monitoring_level
 
             # Create the Connection
             new_connection = Connection(
-                name=connection_name,
                 type=ds_type,
                 config=json.dumps(config) if config else "{}",
                 organization_id=str(organization.id),
@@ -1043,8 +1031,9 @@ class DataSourceService:
             if credentials:
                 new_connection.encrypt_credentials(credentials)
             
-            db.add(new_connection)
-            await db.flush()  # Get the connection ID
+            # Named type-NUMBER (e.g., postgresql-1); flushed, so it has an id.
+            from app.services.connection_service import add_auto_named_connection
+            await add_auto_named_connection(db, new_connection)
         
         # Create base data source dict (without connection-related fields)
         ds_create_dict = {
@@ -2309,10 +2298,15 @@ class DataSourceService:
         return channels
 
     async def get_data_source_fields(self, db: AsyncSession, data_source_type: str, organization: Organization, current_user: User, auth_type: str | None = None, auth_policy: str | None = None):
+        from app.schemas.data_source_registry import get_entry
+        try:
+            get_entry(data_source_type)
+        except ValueError as e:
+            raise HTTPException(status_code=404, detail=str(e))
         try:
             # Resolve schemas via registry
             config_schema = config_schema_for(data_source_type)
-            from app.schemas.data_source_registry import credentials_schema_for, get_entry, supports_user_auth
+            from app.schemas.data_source_registry import credentials_schema_for, supports_user_auth
             from app.services.connection_service import sign_in_only_auth
             from app.schemas.data_source_registry import member_identity_auth
             entry = get_entry(data_source_type)
@@ -2552,6 +2546,7 @@ class DataSourceService:
         #    rows may reappear after we clear them but before the data source is
         #    removed, causing a foreign-key violation. Re-clear and retry until
         #    the indexer stops producing rows.
+        from app.services.rbac_service import delete_grants_on
         max_attempts = 8
         for attempt in range(max_attempts):
             # Delete (possibly re-created) schema tables for this data source
@@ -2562,6 +2557,8 @@ class DataSourceService:
             # on rows that are already gone.
             db.expire(data_source, list(_AGENT_BULK_CLEARED_COLLECTIONS))
             try:
+                # Who may use this agent: polymorphic rows, no foreign key.
+                await delete_grants_on(db, organization_id, "data_source", data_source_id)
                 await db.delete(data_source)
                 await db.commit()
                 break
@@ -2906,6 +2903,7 @@ class DataSourceService:
                         organization=organization,
                         current_user=current_user,
                         persist=persist,
+                        data_source_id=str(data_source.id),
                     )
                     success = bool(last_status.get("success")) if isinstance(last_status, dict) else bool(last_status)
                     if not success:
@@ -7246,9 +7244,8 @@ class DataSourceService:
         await self.get_data_source(db, data_source_id, organization)
 
         # The principal must belong to this organization.
-        if member.principal_type in (PRINCIPAL_TYPE_USER, "group"):
-            from app.services.rbac_service import assert_principal_in_org
-            await assert_principal_in_org(db, str(organization.id), member.principal_type, member.principal_id)
+        from app.services.rbac_service import assert_principal_in_org
+        await assert_principal_in_org(db, str(organization.id), member.principal_type, member.principal_id)
 
         # Check if membership already exists (legacy table)
         existing = await db.execute(

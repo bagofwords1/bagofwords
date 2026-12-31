@@ -109,3 +109,43 @@ def test_remove_without_principal_type_defaults_to_user(test_client, populated_a
     r = test_client.delete(f"/api/data_sources/{agent_id}/members/{user_id}", headers=_hdr(token, org_id))
     assert r.status_code == 204, r.text
     assert ("user", user_id) not in _members(test_client, agent_id, token, org_id)
+
+
+def test_a_member_kind_that_does_not_exist_is_refused(test_client, populated_agent):
+    org_id, agent_id = populated_agent["org_id"], populated_agent["agent_id"]
+    r = test_client.post(
+        f"/api/data_sources/{agent_id}/members",
+        json={"principal_type": "robot", "principal_id": populated_agent["owner"]["user_id"]},
+        headers=_hdr(populated_agent["owner"]["token"], org_id),
+    )
+    assert r.status_code == 422, r.text
+
+
+def test_a_stored_member_of_an_unknown_kind_is_listed_and_can_be_removed(
+    test_client, populated_agent, group_world,
+):
+    """Rows written before the kind was checked must not break the pages."""
+    from app.dependencies import async_session_maker
+    from app.models.data_source_membership import DataSourceMembership
+    from app.models.resource_grant import ResourceGrant
+    from tests.fixtures.aio import run
+
+    org_id, agent_id = populated_agent["org_id"], populated_agent["agent_id"]
+    token = populated_agent["owner"]["token"]
+
+    async def _store():
+        async with async_session_maker() as db:
+            db.add(DataSourceMembership(data_source_id=agent_id, principal_type="robot", principal_id="r2"))
+            db.add(ResourceGrant(organization_id=org_id, resource_type="data_source", resource_id=agent_id,
+                                 principal_type="robot", principal_id="r2", permissions=[]))
+            await db.commit()
+
+    run(_store())
+    grants = test_client.get(f"/api/organizations/{org_id}/resource-grants",
+                             headers=_hdr(group_world["admin"]["token"], org_id))
+    assert grants.status_code == 200, grants.text
+    _members(test_client, agent_id, token, org_id)
+
+    r = test_client.delete(f"/api/data_sources/{agent_id}/members/r2", params={"principal_type": "robot"},
+                           headers=_hdr(token, org_id))
+    assert r.status_code == 204, r.text

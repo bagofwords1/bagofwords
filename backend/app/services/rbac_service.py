@@ -103,6 +103,16 @@ async def assert_principal_in_org(db: AsyncSession, org_id: str, principal_type:
         raise HTTPException(status_code=404, detail=f"{str(principal_type).capitalize()} not found")
 
 
+async def delete_grants_on(db: AsyncSession, org_id: str, resource_type: str, resource_id: str) -> None:
+    """Remove every grant on one resource, in the caller's transaction: grants
+    name their resource by type and id, with no foreign key to clear them."""
+    await db.execute(delete(ResourceGrant).where(
+        ResourceGrant.organization_id == str(org_id),
+        ResourceGrant.resource_type == resource_type,
+        ResourceGrant.resource_id == str(resource_id),
+    ).execution_options(synchronize_session=False))
+
+
 def _refuse_group_grant(grant) -> None:
     """Group-manager grants change only through promote/demote, and provider
     manager grants only through the LLM provider's managers routes."""

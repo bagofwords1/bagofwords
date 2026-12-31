@@ -137,9 +137,11 @@ async def count_generated(db: AsyncSession, organization_id: str) -> int:
     return sum(1 for cfg in rows if is_generated_config(cfg))
 
 
-async def _unique_connection_name(db: AsyncSession, organization_id: str, name: str) -> str:
+async def unique_name(db: AsyncSession, model, organization_id: str, name: str) -> str:
+    """``name``, or ``name (2)``, ``name (3)``... when a connection or agent
+    (``model``) of the organization has it."""
     existing = set((await db.execute(
-        select(Connection.name).where(Connection.organization_id == str(organization_id))
+        select(model.name).where(model.organization_id == str(organization_id))
     )).scalars().all())
     if name not in existing:
         return name
@@ -177,7 +179,7 @@ async def create_connection(
     if icon:
         config["icon"] = icon
     connection = Connection(
-        name=await _unique_connection_name(db, str(organization.id), spec.name.strip()),
+        name=await unique_name(db, Connection, str(organization.id), spec.name.strip()),
         type="sqlite",
         config=json.dumps(config),
         organization_id=str(organization.id),

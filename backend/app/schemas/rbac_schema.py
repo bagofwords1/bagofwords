@@ -192,7 +192,9 @@ class ResourceGrantUpdate(BaseModel):
 
 
 class ResourceGrantSchema(ResourceGrantCreate):
-    principal_type: Literal["user", "group", "role"]
+    # "user" | "group" | "role". Read as stored: one odd row must not fail the
+    # whole listing, which is also how an admin finds it to remove it.
+    principal_type: str
     id: str
     organization_id: str
 
