@@ -17,6 +17,18 @@ const BASE_CONFIG = {
   fontFamily: 'ui-sans-serif, system-ui, sans-serif',
 }
 
+/** Mermaid for markstream's diagrams, always in strict mode: the library asks for
+    `loose`, which honours click actions and links in the diagram source, and its
+    own strict option also drops line breaks from labels. */
+export async function loadStrictMermaid() {
+  const mermaid = (await import('mermaid')).default
+  return {
+    ...mermaid,
+    initialize: (config: Record<string, any>) =>
+      mermaid.initialize({ ...config, securityLevel: 'strict', dompurifyConfig: undefined }),
+  }
+}
+
 /** Render `code` with export-safe settings and trigger a PNG download. Throws on failure. */
 export async function downloadMermaidPng(code: string, filename = 'diagram.png'): Promise<void> {
   const mermaid = (await import('mermaid')).default
