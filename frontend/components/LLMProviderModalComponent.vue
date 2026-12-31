@@ -169,7 +169,7 @@ async function submit() {
         toast.add({ title: t('onboarding.llm.failedSave'), description: result.error, color: 'red' })
         return
     }
-    toast.add({ title: t(form.isNew ? 'settings.llms.form.added' : 'settings.llms.form.updated', { name: form.name }), color: 'green' })
+    toast.add({ title: t(form.isNew ? 'settings.llms.form.added' : 'settings.llms.form.updated', { name: result.name || form.name }), color: 'green' })
     await syncProxySelection()
     open.value = false
 }

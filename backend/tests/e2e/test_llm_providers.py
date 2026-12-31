@@ -181,3 +181,84 @@ def test_llm_provider_with_base_url_creates_models(create_openai_provider_with_b
     # All models should be enabled by default
     for model in provider_models:
         assert model["is_enabled"] == True
+
+
+@pytest.fixture
+def llm_admin(test_client, create_user, login_user, whoami):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": whoami(token)["organizations"][0]["id"]}
+
+    class Api:
+        def create(self, name, *models):
+            return test_client.post("/api/llm/providers", headers=headers, json={
+                "name": name, "provider_type": "custom",
+                "credentials": {"base_url": "http://127.0.0.1:9/v1", "api_key": "sk-placeholder"},
+                "models": [{"is_custom": True, "is_enabled": True, **m} for m in models],
+            })
+
+        def names(self):
+            return {p["name"] for p in test_client.get("/api/llm/providers", headers=headers).json()}
+
+        def __call__(self, method, path, **kwargs):
+            return test_client.request(method, f"/api/llm{path}", headers=headers, **kwargs)
+
+    return Api()
+
+
+M1, M2 = {"model_id": "m1", "name": "M1"}, {"model_id": "m2", "name": "M2"}
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("name, models", [
+    ("Gateway", [M1, {"model_id": "m2", "is_custom": False}]),
+    ("Gateway", [M1, {"name": "No id"}]),
+    ("Gateway", [M1, dict(M1, name="Again")]),
+    ("   ", [M1]),
+], ids=["model-without-name", "model-without-id", "model-twice", "blank-name"])
+def test_a_provider_is_saved_with_all_its_models_or_not_at_all(llm_admin, name, models):
+    before = llm_admin.names()
+    refused = llm_admin.create(name, *models)
+    assert refused.status_code == 400, refused.text
+    assert llm_admin.names() == before
+    # The corrected form goes through: nothing half-saved holds the name.
+    assert llm_admin.create("Gateway", M1, M2).status_code == 200
+
+
+@pytest.mark.e2e
+def test_renaming_a_provider_is_saved(llm_admin):
+    first, second = (llm_admin.create(n, M1).json()["id"] for n in ("First", "Second"))
+
+    renamed = llm_admin("PUT", f"/providers/{first}", json={"name": "Renamed"})
+    assert renamed.status_code == 200 and renamed.json()["name"] == "Renamed"
+    assert "Renamed" in llm_admin.names() and "First" not in llm_admin.names()
+
+    assert llm_admin("PUT", f"/providers/{first}", json={"name": "Second"}).status_code == 409
+    assert llm_admin("PUT", f"/providers/{first}", json={"name": " "}).status_code == 400
+    assert "Renamed" in llm_admin.names()
+
+    # A deleted provider does not keep its name.
+    assert llm_admin("DELETE", f"/providers/{second}").status_code == 200
+    assert llm_admin("PUT", f"/providers/{first}", json={"name": "Second"}).status_code == 200
+
+
+@pytest.mark.e2e
+def test_the_fallback_order_drops_models_that_are_gone(llm_admin):
+    models = [dict(M1), dict(M2), {"model_id": "m3", "name": "M3"}]
+    llm_admin.create("Gateway", *models)
+    ids = {m["model_id"]: m["id"] for m in llm_admin("GET", "/models").json()}
+    order = [ids["m1"], ids["m2"], ids["m3"]]
+
+    def saved():
+        return [m["name"] for m in llm_admin("GET", "/fallback_order").json()["order"]]
+
+    assert llm_admin("POST", "/fallback_order", json={"model_ids": order}).status_code == 200
+    assert saved() == ["M1", "M2", "M3"]
+
+    assert llm_admin("DELETE", f"/models/{ids['m2']}").status_code == 200
+    assert llm_admin("POST", f"/models/{ids['m3']}/toggle", params={"enabled": False}).status_code == 200
+    assert saved() == ["M1"]
+    # A settings page opened before still sends the old list.
+    assert llm_admin("POST", "/fallback_order", json={"model_ids": order}).status_code == 200
+    assert saved() == ["M1"]
+    assert llm_admin("POST", "/fallback_order", json={"model_ids": ["unknown"]}).status_code == 400

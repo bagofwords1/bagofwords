@@ -220,6 +220,36 @@ def _prepare_decision_model(provider_type: str, model) -> None:
         model.is_small_default = False
 
 
+# A model a run could be served by: it and its provider exist and are on.
+# For queries that join LLMProvider.
+_LIVE_MODEL = (
+    LLMModel.deleted_at.is_(None), LLMModel.is_enabled.is_(True),
+    LLMProvider.deleted_at.is_(None), LLMProvider.is_enabled.is_(True),
+)
+
+
+def _required_provider_name(name) -> str:
+    name = (name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Provider name is required.")
+    return name
+
+
+def _check_new_models(models: list[dict] | None) -> None:
+    """Refuse a create payload the models table would refuse. A custom model
+    may omit its name (_create_models uses the model_id)."""
+    seen = set()
+    for m in models or []:
+        model_id = str(m.get("model_id") or "").strip()
+        if not model_id:
+            raise HTTPException(status_code=400, detail="Every model needs a model_id.")
+        if not m.get("is_custom") and not str(m.get("name") or "").strip():
+            raise HTTPException(status_code=400, detail=f"Model '{model_id}' needs a name.")
+        if model_id in seen:
+            raise HTTPException(status_code=400, detail=f"Model '{model_id}' is listed more than once.")
+        seen.add(model_id)
+
+
 class LLMService:
     def __init__(self):
         pass
@@ -267,7 +297,7 @@ class LLMService:
         # objects get expired, and touching their attributes would trigger a lazy
         # (sync) DB load outside the greenlet context -> MissingGreenlet.
         org_id = organization.id
-        provider_name = provider_data.name
+        provider_name = provider_data.name = _required_provider_name(provider_data.name)
         logger.info("Creating LLM provider: name=%s, type=%s, org_id=%s, user_id=%s", provider_name, provider_data.provider_type, org_id, current_user.id)
 
         models = provider_data.models
@@ -278,6 +308,7 @@ class LLMService:
 
         # Reject decision models on providers with no decision API before
         # anything is persisted.
+        _check_new_models(models)
         for m in models or []:
             _prepare_model_kind(provider_data.provider_type, m)
             if "config" in m:
@@ -295,12 +326,13 @@ class LLMService:
             from app.services.litellm_sync_service import litellm_sync_service
             models = await litellm_sync_service.prepare_new_provider(provider, models)
 
-        # Persist the provider first so duplicate name errors are caught cleanly here
+        # Flush the provider first so duplicate name errors are caught cleanly
+        # here. _create_models commits provider and models together: a refused
+        # model leaves no half-created provider holding the name.
         await self._release_deleted_provider_name(db, org_id, provider_name)
         db.add(provider)
         try:
-            await db.commit()
-            await db.refresh(provider)
+            await db.flush()
         except IntegrityError:
             await db.rollback()
             logger.warning("Duplicate LLM provider name: name=%s, org_id=%s", provider_name, org_id)
@@ -309,10 +341,11 @@ class LLMService:
                 detail=f"A provider named '{provider_name}' already exists in this organization. Please choose a different name."
             )
 
-        logger.info("LLM provider created: id=%s, name=%s, type=%s, org_id=%s", provider.id, provider.name, provider.provider_type, organization.id)
-
-        # Now create/update models for this provider (commits internally)
+        # Now create the models for this provider (commits internally)
         await self._create_models(db, organization, provider, current_user, models)
+        await db.refresh(provider)
+
+        logger.info("LLM provider created: id=%s, name=%s, type=%s, org_id=%s", provider.id, provider.name, provider.provider_type, organization.id)
 
         # Telemetry: LLM provider created
         try:
@@ -362,7 +395,9 @@ class LLMService:
         and turn its existing models on or off (a model they turn on starts
         restricted), but not add models or change pricing — see
         ``_update_models``."""
-        logger.info("Updating LLM provider: provider_id=%s, org_id=%s, user_id=%s", provider_id, organization.id, current_user.id)
+        # Captured up front: a rollback expires the ORM objects (see create_provider).
+        org_id = organization.id
+        logger.info("Updating LLM provider: provider_id=%s, org_id=%s, user_id=%s", provider_id, org_id, current_user.id)
         provider = await db.execute(
             select(LLMProvider).filter(
                 LLMProvider.id == provider_id,
@@ -382,6 +417,9 @@ class LLMService:
         del provider_data.models
 
         credentials = update_data.pop('credentials', None)
+        new_name = provider.name
+        if update_data.get("name") is not None:
+            new_name = _required_provider_name(update_data["name"])
 
         await self._update_models(db, organization, provider, current_user, models, as_manager=as_manager)
 
@@ -441,18 +479,19 @@ class LLMService:
             from app.services.litellm_sync_service import disable_auto_sync
             auto_sync_disabled = disable_auto_sync(provider)
 
-        if update_data.get("name"):
-            await self._release_deleted_provider_name(db, organization.id, update_data["name"])
+        if new_name != provider.name:
+            await self._release_deleted_provider_name(db, org_id, new_name)
+            provider.name = new_name
         db.add(provider)
         try:
             await db.commit()
             await db.refresh(provider)
         except IntegrityError:
             await db.rollback()
-            logger.warning("Duplicate LLM provider name on update: name=%s, org_id=%s", update_data.get('name', provider.name), organization.id)
+            logger.warning("Duplicate LLM provider name on update: name=%s, org_id=%s", new_name, org_id)
             raise HTTPException(
                 status_code=409,
-                detail=f"A provider with the name '{update_data.get('name', provider.name)}' already exists in this organization."
+                detail=f"A provider with the name '{new_name}' already exists in this organization."
             )
 
         logger.info("LLM provider updated: id=%s, name=%s, type=%s, org_id=%s", provider.id, provider.name, provider.provider_type, organization.id)
@@ -2670,9 +2709,9 @@ class LLMService:
     ):
         """The org's LLM fallback state: toggle value + ordered model summaries.
 
-        Entries whose model has since been disabled/deleted are kept in the
-        stored order (so re-enabling restores them) but flagged inactive so the
-        UI can badge them.
+        Only models a run could fall back to are listed: a deleted or disabled
+        model (or one whose provider is) has no row left in the UI to take it
+        out of the order.
         """
         settings = await organization.get_settings(db)
         from app.ai.llm.fallback import get_fallback_order as _read_order
@@ -2685,6 +2724,7 @@ class LLMService:
                 select(LLMModel).join(LLMProvider).filter(
                     LLMModel.id.in_(order),
                     LLMModel.organization_id == organization.id,
+                    *_LIVE_MODEL,
                 )
             )
             by_id = {str(m.id): m for m in result.unique().scalars().all()}
@@ -2698,7 +2738,7 @@ class LLMService:
                     "model_id": m.model_id,
                     "provider_type": getattr(m.provider, "provider_type", None),
                     "provider_name": getattr(m.provider, "name", None),
-                    "is_active": bool(m.is_enabled and m.deleted_at is None and m.provider and m.provider.is_enabled),
+                    "is_active": True,
                 })
         return {"enabled": enabled, "order": models}
 
@@ -2711,7 +2751,8 @@ class LLMService:
     ):
         """Persist the org's ordered LLM fallback list (settings key
         ``llm_fallback_order``). Validates every id against the org's models;
-        dedupes preserving order; caps the length."""
+        dedupes preserving order; drops the ones deleted or disabled since the
+        client loaded the list; caps the length."""
         from app.ai.llm.fallback import MAX_FALLBACK_CHAIN
 
         seen: set[str] = set()
@@ -2726,16 +2767,16 @@ class LLMService:
 
         if ids:
             result = await db.execute(
-                select(LLMModel.id).join(LLMProvider).filter(
+                select(LLMModel.id, and_(*_LIVE_MODEL)).join(LLMProvider).filter(
                     LLMModel.id.in_(ids),
                     LLMModel.organization_id == organization.id,
-                    LLMModel.deleted_at == None,  # noqa: E711
                 )
             )
-            known = {str(r[0]) for r in result.all()}
+            known = {str(mid): bool(live) for mid, live in result.all()}
             missing = [i for i in ids if i not in known]
             if missing:
                 raise HTTPException(status_code=400, detail=f"Unknown model id(s) in fallback order: {', '.join(missing)}")
+            ids = [i for i in ids if known[i]]
             image_ids = (await db.execute(
                 select(LLMModel.id).filter(LLMModel.id.in_(ids), LLMModel.supports_image_generation == True)  # noqa: E712
             )).scalars().all()
