@@ -734,7 +734,7 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
     failed) so far, skipped there.
 
     `record_usage(step, queries, data_source_ids)`, when given (Publish),
-    is handed the statements each executed step ran, before `after_step`
+    is handed the statements each executed step ran (maybe none), before `after_step`
     writes it, so the tables it read are recorded in the same commit.
 
     `only_steps`, when given, runs just those steps (still in dependency
@@ -847,7 +847,7 @@ async def run_release_copies(db, release: ArtifactRelease, run_user: User, organ
                                                         param_specs=specs, captured_queries=queries)
                 if history is not None:
                     classify_step(release, step, history, lookup)
-                if queries:
+                if record_usage is not None:
                     await record_usage(step, queries, [str(ds.id) for ds in sources])
         except Exception as e:
             await db.rollback()
