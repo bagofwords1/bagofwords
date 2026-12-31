@@ -13,12 +13,13 @@ from typing import AsyncGenerator, AsyncIterator, Optional
 import boto3
 from botocore import UNSIGNED
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from app.ai.llm.clients.base import LLMClient
 from app.core.aws_session import cached_aws_session
 from app.ai.llm.reasoning import (
     claude_off_params, _effort_to_thinking_config, capability_model as _capability_model, clamp_effort,
-    client_mode, efforts_for_client, merge_raw_params, raw_params_for, selected_effort,
+    client_mode, deep_effort_max_tokens, efforts_for_client, merge_raw_params, raw_params_for, selected_effort,
 )
 from app.ai.llm.image_utils import normalize_image_input
 from app.ai.llm.types import (
@@ -120,16 +121,25 @@ _MIME_TO_FORMAT = {
 }
 
 
-_DEFAULT_BEDROCK_MAX_TOKENS = 8192
+# Output limit for streaming calls. Always sent: without one, Bedrock stops some
+# models very early (measured live: Nova Pro at 2,000 tokens, Nova 2 Lite at
+# 1,000), although the API reference says the default is the model's maximum.
+_STREAM_MAX_TOKENS = 32768
+# Accepted by every Bedrock text model tried. Used when a model refuses the
+# limit above, and for one-shot calls: those return nothing until the whole
+# reply is done, so a long one could outlive the socket read timeout.
+_SAFE_MAX_TOKENS = 8192
+# Models that refused _STREAM_MAX_TOKENS, so later calls skip the failed try.
+_SMALL_OUTPUT_MODELS: set[str] = set()
 
 
-def _bedrock_max_tokens() -> int:
-    """Output-token budget for Bedrock requests (BOW_BEDROCK_MAX_TOKENS)."""
+def _bedrock_max_tokens() -> Optional[int]:
+    """Admin's output-token limit (BOW_BEDROCK_MAX_TOKENS), None when unset or invalid."""
     try:
-        value = int(os.environ.get("BOW_BEDROCK_MAX_TOKENS", "") or _DEFAULT_BEDROCK_MAX_TOKENS)
+        value = int(os.environ.get("BOW_BEDROCK_MAX_TOKENS", "").strip())
     except ValueError:
-        return _DEFAULT_BEDROCK_MAX_TOKENS
-    return value if value > 0 else _DEFAULT_BEDROCK_MAX_TOKENS
+        return None
+    return value if value > 0 else None
 
 
 # Bedrock's Converse API caches at explicit `cachePoint` blocks inserted into
@@ -363,7 +373,7 @@ class BedrockClient(LLMClient):
         _kwargs: dict = {
             "modelId": model_id,
             "messages": [{"role": "user", "content": self._build_content(prompt, images)}],
-            "inferenceConfig": {"maxTokens": _bedrock_max_tokens()},
+            "inferenceConfig": {"maxTokens": _bedrock_max_tokens() or _SAFE_MAX_TOKENS},
         }
         if system:
             _kwargs["system"] = [{"text": system}]
@@ -578,14 +588,16 @@ class BedrockClient(LLMClient):
         request_kwargs: dict = {
             "modelId": model_id,
             "messages": bedrock_messages,
-            # Bedrock's default maxTokens when unspecified is the model
-            # provider's default — typically far below what codegen and
-            # data-generation calls need, which surfaced as generated code
-            # truncated mid-string. Pin an explicit budget instead. 8192 is
-            # accepted across the current Bedrock model families; override
-            # per-deployment when a model supports more.
-            "inferenceConfig": {"maxTokens": _bedrock_max_tokens()},
         }
+        admin_limit = _bedrock_max_tokens()
+        # Thinking, text and tool arguments share the limit, so the deepest
+        # efforts get more room, as on the direct Anthropic client.
+        limit = admin_limit or deep_effort_max_tokens(
+            selected_effort(thinking), getattr(self, "max_output_tokens", None)
+        ) or _STREAM_MAX_TOKENS
+        if admin_limit is None and model_id in _SMALL_OUTPUT_MODELS:
+            limit = _SAFE_MAX_TOKENS
+        request_kwargs["inferenceConfig"] = {"maxTokens": limit}
         _cache_on = _bedrock_cache_enabled(model_id)
         if system:
             request_kwargs["system"] = [{"text": system}]
@@ -614,7 +626,25 @@ class BedrockClient(LLMClient):
 
         def _sync_stream():
             try:
-                response = self.client.converse_stream(**request_kwargs)
+                try:
+                    response = self.client.converse_stream(**request_kwargs)
+                except ClientError as exc:
+                    # Our own limit can be above what this model (or what is
+                    # left of its context window) allows. Bedrock says so
+                    # before generating anything; try once with the safe one.
+                    # An admin's limit is never changed.
+                    if (
+                        admin_limit is not None
+                        or limit <= _SAFE_MAX_TOKENS
+                        or exc.response["Error"].get("Code") != "ValidationException"
+                        or "token" not in str(exc).lower()
+                    ):
+                        raise
+                    request_kwargs["inferenceConfig"] = {"maxTokens": _SAFE_MAX_TOKENS}
+                    self._apply_reasoning(model_id, request_kwargs, thinking)
+                    response = self.client.converse_stream(**request_kwargs)
+                    if "exceeds the model limit" in str(exc):
+                        _SMALL_OUTPUT_MODELS.add(model_id)
                 for event in response["stream"]:
                     loop.call_soon_threadsafe(event_queue.put_nowait, event)
             finally:

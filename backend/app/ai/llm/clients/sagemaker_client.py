@@ -42,6 +42,9 @@ def compact_tool_schema(schema):
     return result
 
 
+_STOP_REASON_MAP = {"stop": "end_turn", "tool_calls": "tool_use", "length": "max_tokens"}
+
+
 class SageMakerClient(LLMClient):
     def __init__(self, provider):
         super().__init__()
@@ -108,7 +111,7 @@ class SageMakerClient(LLMClient):
         usage = result.get("usage") or {}
         return choice["message"], LLMUsage(
             prompt_tokens=usage.get("prompt_tokens", 0), completion_tokens=usage.get("completion_tokens", 0)
-        )
+        ), choice.get("finish_reason")
 
     @staticmethod
     def _messages(prompt, system, images):
@@ -117,15 +120,17 @@ class SageMakerClient(LLMClient):
         return ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
 
     def inference(self, model_id, prompt, images=None, system=None, thinking=None):
-        message, usage = self._call(model_id, self._messages(prompt, system, images))
+        message, usage, _ = self._call(model_id, self._messages(prompt, system, images))
         self._set_last_usage(usage)
         return LLMResponse(text=message.get("content") or "", usage=usage)
 
     async def inference_stream(self, model_id, prompt, images=None, *, max_output_tokens=None, thinking=None):
-        message, usage = await asyncio.to_thread(
+        message, usage, finish_reason = await asyncio.to_thread(
             self._call, model_id, self._messages(prompt, None, images), None, max_output_tokens
         )
         self._set_last_usage(usage)
+        if max_output_tokens is not None and finish_reason == "length":
+            raise ValueError("Model output limit reached")
         yield message.get("content") or ""
 
     async def inference_stream_v2(
@@ -134,7 +139,7 @@ class SageMakerClient(LLMClient):
         if images:
             raise ValueError("This adapter accepts text only")
         turns = ([{"role": "system", "content": system}] if system else []) + OpenAi._translate_messages(messages)
-        message, usage = await asyncio.to_thread(self._call, model_id, turns, tools)
+        message, usage, finish_reason = await asyncio.to_thread(self._call, model_id, turns, tools)
         self._set_last_usage(usage)
         if message.get("content"):
             yield TextDeltaEvent(text=message["content"])
@@ -144,8 +149,19 @@ class SageMakerClient(LLMClient):
             fn = call["function"]
             args = fn["arguments"]
             yield ToolUseStartEvent(id=ident, name=fn["name"])
-            yield ToolUseCompleteEvent(
-                id=ident, name=fn["name"], input=json.loads(args) if isinstance(args, str) else args
-            )
+            try:
+                parsed = json.loads(args) if isinstance(args, str) else args
+            except json.JSONDecodeError:
+                if finish_reason != "length":
+                    raise
+                # Cut off mid-arguments: leave the call unfinished, so the
+                # planner reports the output limit instead of running it.
+                continue
+            yield ToolUseCompleteEvent(id=ident, name=fn["name"], input=parsed)
         yield UsageEvent(input_tokens=usage.prompt_tokens, output_tokens=usage.completion_tokens)
-        yield MessageStopEvent(stop_reason="tool_use" if calls else "end_turn")
+        # Some servers report "stop" (or nothing) alongside tool calls.
+        if calls and finish_reason in (None, "stop"):
+            stop_reason = "tool_use"
+        else:
+            stop_reason = _STOP_REASON_MAP.get(finish_reason, "other") if finish_reason else "end_turn"
+        yield MessageStopEvent(stop_reason=stop_reason, raw_stop_reason=finish_reason)
