@@ -127,6 +127,7 @@ def start_over(w: Watch) -> None:
     w.match_streak = w.failure_streak = 0
     w.tripped_at = w.last_notified_at = None
     w.error_code = w.error_message = None
+    w.pending_event = w.pending_since = None
     w.revision = (w.revision or 0) + 1
     w.claimed_until = None
 

@@ -35,6 +35,10 @@ TICK_BATCH = 200
 # for longer than PROMPT_DEAD_MINUTES went down with its worker.
 PROMPT_BEAT_SECONDS = 60
 PROMPT_DEAD_MINUTES = 10
+# An event nobody acted on for this long was left by a worker that died.
+PENDING_MINUTES = 2
+# The owner knows about the trip; its prompt is still to be started.
+PENDING_PROMPT = "prompt"
 
 _queued: set = set()
 # The trips whose prompt this process is running or about to.
@@ -76,6 +80,11 @@ async def scheduled_watch_tick() -> None:
     """Every minute: start the checks that are due. Returns without waiting,
     so one slow query does not hold up the next minute's checks."""
     from app.core.fire_and_forget import spawn
+    try:
+        # First, so that a new check does not replace what was left to tell.
+        await recover_events()
+    except Exception:
+        logger.exception("watches: recovering events failed")
     try:
         for watch_id in await due_watches():
             if watch_id not in _queued:
@@ -210,6 +219,8 @@ async def check_watch(watch_id: str, *, manual: bool = False) -> bool:
             values["last_value"] = outcome.value
         if event == watch_rules.EVENT_TRIPPED:
             values.update(trip_check_id=str(check.id), prompt_started_at=None, prompt_report_id=None)
+        if event is not None:
+            values.update(pending_event=event, pending_since=now)
         # Still ours: SQLite has no row locks, so the claim decides.
         if not await _set(db, Watch.id == str(watch_id), Watch.revision == revision,
                           Watch.claimed_until == claimed, Watch.deleted_at.is_(None), **values):
@@ -218,7 +229,7 @@ async def check_watch(watch_id: str, *, manual: bool = False) -> bool:
         await db.commit()
 
     if event is not None:
-        await _act(watch_id, event)
+        await _act(watch_id, event, now)
     return True
 
 
@@ -233,19 +244,50 @@ async def _still_shared(db, w: Watch, user: User) -> None:
 
 # ── acting on it ─────────────────────────────────────────────────────────
 
-async def _act(watch_id: str, event: str) -> None:
+async def _act(watch_id: str, event: str, since: datetime) -> None:
+    """Tell the owner, then start the prompt. The pending event moves on after
+    each step, so a step cut off is done again and a finished one is not."""
     from app.core.fire_and_forget import spawn
     try:
         async with _sessions() as db:
             w = await _load(db, watch_id)
-            runs = event == watch_rules.EVENT_TRIPPED and w.action == ACTION_PROMPT and w.auto_run
-            if event != watch_rules.EVENT_NORMAL or w.notify_on_normal:
-                await watch_alerts.send(db, w, event, running=runs)
             trip = w.trip_check_id
+            runs = event in (watch_rules.EVENT_TRIPPED, PENDING_PROMPT) and w.action == ACTION_PROMPT and w.auto_run
+            if event != PENDING_PROMPT:
+                if event != watch_rules.EVENT_NORMAL or w.notify_on_normal:
+                    await watch_alerts.send(db, w, event, running=runs)
+                await _settle(db, watch_id, event, since, PENDING_PROMPT if runs else None)
         if runs and await claim_prompt(watch_id, trip):
             spawn(run_prompt(watch_id, trip))
+        if runs or event == PENDING_PROMPT:
+            async with _sessions() as db:
+                await _settle(db, watch_id, PENDING_PROMPT, since, None)
     except Exception:
         logger.exception("watch %s: acting on '%s' failed", watch_id, event)
+
+
+async def _settle(db, watch_id: str, event: str, since: datetime, left: Optional[str]) -> None:
+    await _set(db, Watch.id == str(watch_id), Watch.pending_event == event, Watch.pending_since == since,
+               pending_event=left, pending_since=since if left else None)
+    await db.commit()
+
+
+async def recover_events(now: Optional[datetime] = None) -> None:
+    """Act on what a check found when its worker died before it could."""
+    now = now or datetime.utcnow()
+    async with _sessions() as db:
+        with org_scope_system():
+            left = (await db.execute(select(Watch.id, Watch.pending_event, Watch.pending_since).where(
+                Watch.pending_since < now - timedelta(minutes=PENDING_MINUTES), Watch.deleted_at.is_(None),
+            ).order_by(Watch.pending_since).limit(TICK_BATCH))).all()
+        ours = []
+        for watch_id, event, since in left:
+            if await _set(db, Watch.id == watch_id, Watch.pending_event == event, Watch.pending_since == since,
+                          pending_since=now):
+                ours.append((str(watch_id), event))
+            await db.commit()
+    for watch_id, event in ours:
+        await _act(watch_id, event, now)
 
 
 async def claim_prompt(watch_id: str, trip_check_id: Optional[str]) -> bool:

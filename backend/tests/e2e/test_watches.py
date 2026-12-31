@@ -426,6 +426,54 @@ def test_a_prompt_lost_in_a_restart_runs_again(world, agent_runs, monkeypatch):
     assert "watch_run_done" in [n["type"] for n in world.inbox()]
 
 
+@pytest.mark.parametrize("lost,action", [("_act", "notify"), ("_act", "prompt"), ("claim_prompt", "prompt")])
+def test_a_trip_is_told_when_its_worker_died_before_telling(world, agent_runs, monkeypatch, lost, action):
+    """The check is saved, then the worker dies: the owner still hears about
+    that trip once, and its prompt runs once."""
+    from app.services import watch_runner
+
+    async def dies(*a, **kw):
+        raise RuntimeError("the worker died")
+    watch = world.create(**({"action": "prompt", "prompt": {"content": "Find out why"}} if action == "prompt" else {}))
+    world.total(40)
+    with monkeypatch.context() as m:
+        m.setattr(watch_runner, lost, dies)
+        _make_due(watch["id"])
+        _tick()
+    trip = world.call("get", f"/watches/{watch['id']}").json()["trip_check_id"]
+    assert trip and agent_runs == []
+    _tick()
+    assert agent_runs == []  # another worker may still be on it
+    _watch_row(watch["id"], pending_since=datetime.utcnow() - timedelta(minutes=5))
+    world.total(30)  # still past the limit, so no new trip
+    for _ in range(3):
+        _make_due(watch["id"])
+        _tick()
+    told = [n for n in world.inbox() if n["type"] == "watch_tripped"]
+    assert [n["subject"]["trip_check_id"] for n in told] == [trip]
+    assert told[0]["subject"]["value"]["items"][0]["value"] == 40
+    assert len(agent_runs) == (1 if action == "prompt" else 0)
+    assert _watch_row(watch["id"]).pending_event is None
+
+
+def test_back_to_normal_is_told_when_its_worker_died_before_telling(world, monkeypatch):
+    from app.services import watch_runner
+
+    async def dies(*a, **kw):
+        raise RuntimeError("the worker died")
+    watch = world.create()
+    _trip(world, watch["id"])
+    world.total(500)
+    with monkeypatch.context() as m:
+        m.setattr(watch_runner, "_act", dies)
+        _make_due(watch["id"])
+        _tick()
+    _watch_row(watch["id"], pending_since=datetime.utcnow() - timedelta(minutes=5))
+    for _ in range(2):
+        _tick()
+    assert [n["type"] for n in world.inbox()].count("watch_normal") == 1
+
+
 def test_a_prompt_cut_off_midway_is_reported_not_repeated(world, agent_runs):
     from sqlalchemy import delete, update
 

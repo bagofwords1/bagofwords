@@ -97,7 +97,9 @@ async def send(db: AsyncSession, w: Watch, event: str, *, running: bool = False)
     org = await db.get(Organization, str(w.organization_id))
     user = await db.get(User, str(w.user_id))
     locale = await _locale(db, org)
-    check = await _last_check(db, w)
+    # A trip told late is still told with its own values.
+    check = (await db.get(WatchCheck, str(w.trip_check_id)) if event == EVENT_TRIPPED and w.trip_check_id
+             else None) or await _last_check(db, w)
     value = await masked(check.value if check is not None else None, org.id)
     problem = event == EVENT_PROBLEM
     key = "no_data" if problem and w.status == STATUS_NO_DATA else event

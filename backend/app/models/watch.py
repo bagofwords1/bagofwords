@@ -116,6 +116,9 @@ class Watch(WatchDefinition, BaseSchema):
     trip_check_id = Column(String(36), nullable=True)
     prompt_started_at = Column(DateTime, nullable=True)
     prompt_report_id = Column(String(36), nullable=True)
+    # What the last check found and is still to be acted on (migration watches02).
+    pending_event = Column(String(16), nullable=True)
+    pending_since = Column(DateTime, nullable=True)
 
 
 class WatchCheck(BaseSchema):
