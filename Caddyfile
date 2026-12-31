@@ -9,6 +9,10 @@
 #
 # For local testing without SSL, use: localhost instead of {$DOMAIN}
 #
+# Post-quantum: Caddy 2.10+ negotiates the hybrid key exchange X25519MLKEM768
+# with browsers that offer it, with no configuration. Keep the image at 2.10 or
+# later and do not pin `curves` to classical groups. docs/post-quantum-encryption.md
+#
 # =============================================================================
 
 {$DOMAIN:localhost} {

@@ -27,21 +27,20 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
-from cryptography.fernet import Fernet
+from app.core.crypto import AtRestCipher, at_rest_cipher
 from sqlalchemy import (
     JSON, Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, String, Text, text,
 )
 from sqlalchemy.types import TypeDecorator
 
 from app.models.base import BaseSchema
-from app.settings.config import settings
 
 
 # ── Always-on encrypted column types ─────────────────────────────────────
 
 
-def _fernet() -> Fernet:
-    return Fernet(settings.bow_config.encryption_key)
+def _fernet() -> AtRestCipher:
+    return at_rest_cipher()
 
 
 class SecretText(TypeDecorator):

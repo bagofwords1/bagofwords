@@ -2,8 +2,7 @@ from app.data_sources.client_parameters import merge_client_credentials, filter_
 from sqlalchemy import Column, String, Boolean, JSON, DateTime, Text, Integer, ForeignKey, UniqueConstraint, true
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
-from cryptography.fernet import Fernet
-from app.settings.config import settings
+from app.core.crypto import at_rest_cipher
 import json
 
 # Per-connection runtime query limits stored in `config` but read by the
@@ -277,14 +276,14 @@ class Connection(BaseSchema):
 
     def encrypt_credentials(self, credentials: dict):
         """Encrypt credentials before storing."""
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         self.credentials = fernet.encrypt(json.dumps(credentials).encode()).decode()
 
     def decrypt_credentials(self) -> dict:
         """Decrypt stored credentials."""
         if not self.credentials:
             return {}
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         return json.loads(fernet.decrypt(self.credentials.encode()).decode())
 
 

@@ -582,9 +582,8 @@ def _connection_config(connection: Connection) -> dict:
 
 
 def _tcss_fernet():
-    from cryptography.fernet import Fernet
-    key = settings.bow_config.encryption_key
-    return Fernet(key.encode() if isinstance(key, str) else key)
+    from app.core.crypto import at_rest_cipher
+    return at_rest_cipher()
 
 
 def _tcss_confirm_code(nonce: str) -> str:

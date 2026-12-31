@@ -30,7 +30,7 @@ if args.config:
 # at import, and the shared httpx context is cached on first use. Loading
 # settings here imports nothing that builds a context.
 from app.settings.config import settings
-from app.core.tls import configure_process_tls
+from app.core.tls import configure_process_tls, log_pq_key_exchange_status
 configure_process_tls(strict_x509=settings.bow_config.security.tls_strict_x509)
 
 import app.core.mime_types  # noqa: F401  Office types, on every machine
@@ -144,6 +144,8 @@ from app.ee.license import get_license_info, has_feature
 
 # Initialize logging
 loggers = setup_logging()
+# After logging is set up, so the line reaches the configured handlers.
+log_pq_key_exchange_status()
 # Settings → System logs (only when turned on): buffers log records once the
 # app has started.
 if settings.bow_config.system_logs.enabled:

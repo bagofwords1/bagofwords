@@ -1,8 +1,7 @@
 from sqlalchemy import Column, String, ForeignKey, Boolean, JSON, Text
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
-from cryptography.fernet import Fernet
-from app.settings.config import settings
+from app.core.crypto import at_rest_cipher
 import json
 
 
@@ -28,14 +27,14 @@ class ExternalPlatform(BaseSchema):
     
     def encrypt_credentials(self, credentials: dict):
         """Encrypt sensitive credentials before storing"""
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         self.credentials = fernet.encrypt(json.dumps(credentials).encode()).decode()
     
     def decrypt_credentials(self) -> dict:
         """Decrypt stored credentials"""
         if not self.credentials:
             return {}
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         return json.loads(fernet.decrypt(self.credentials.encode()).decode())
     
     def __repr__(self):

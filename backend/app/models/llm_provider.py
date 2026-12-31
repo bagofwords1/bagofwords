@@ -2,8 +2,7 @@ from sqlalchemy import Column, String, JSON, ForeignKey, Boolean, Text, UniqueCo
 from sqlalchemy.orm import relationship
 from app.models.base import BaseSchema
 import json
-from cryptography.fernet import Fernet
-from app.settings.config import settings
+from app.core.crypto import at_rest_cipher
 from app.schemas.llm_schema import AnthropicCredentials, OpenAICredentials, GoogleCredentials, BowCredentials, AzureCredentials, CustomCredentials, LiteLLMCredentials, BedrockCredentials, VertexCredentials, TypeSafeCredentials
 from app.utils.llm_provider_types import OPENAI_COMPATIBLE_PROVIDER_TYPES
 
@@ -120,12 +119,12 @@ class LLMProvider(BaseSchema):
 
 
     def encrypt_credentials(self, api_key: str, api_secret: str):
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         self.api_key = fernet.encrypt(json.dumps(api_key).encode()).decode()
         self.api_secret = fernet.encrypt(json.dumps(api_secret).encode()).decode()
 
     def decrypt_credentials(self) -> dict:
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         return json.loads(fernet.decrypt(self.api_key.encode()).decode()), json.loads(fernet.decrypt(self.api_secret.encode()).decode())
 
     def encrypt_extra_secrets(self, secrets: dict):
@@ -134,12 +133,12 @@ class LLMProvider(BaseSchema):
         if not clean:
             self.extra_secrets = None
             return
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         self.extra_secrets = fernet.encrypt(json.dumps(clean).encode()).decode()
 
     def decrypt_extra_secrets(self) -> dict:
         if not self.extra_secrets:
             return {}
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         value = json.loads(fernet.decrypt(self.extra_secrets.encode()).decode())
         return value if isinstance(value, dict) else {}

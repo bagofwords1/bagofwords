@@ -32,6 +32,11 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python \
 RUN uv python install ${PYTHON_VERSION} && \
     uv venv --python ${PYTHON_VERSION} /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
+# Outbound TLS (LLM providers, data sources) gets post-quantum key exchange
+# from the OpenSSL this interpreter links: 3.5+ offers X25519MLKEM768 by
+# default (app/core/tls.py). Fail the build, not silently downgrade, if a
+# future interpreter build ships an older one.
+RUN python -c "import ssl; assert ssl.OPENSSL_VERSION.startswith('OpenSSL ') and ssl.OPENSSL_VERSION_INFO[:2] >= (3, 5), ssl.OPENSSL_VERSION"
 
 # Install locked main deps into the venv; dev group excluded from image.
 # The kerberos extra (python-gssapi) enables per-user constrained delegation
