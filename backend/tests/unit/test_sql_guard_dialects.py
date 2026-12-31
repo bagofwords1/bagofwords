@@ -1092,13 +1092,20 @@ def test_an_entry_is_found_by_identity_where_another_entry_is_written_alike():
     ("clickhouse", "SELECT 1 FROM orders WHERE 42 IN (" + ", ".join(f"t{k}" for k in range(20000)) + ")"),
 ])
 def test_the_tables_read_of_20000_names_take_linear_time(dialect, sql):
+    import gc
     import time
 
     statement = parse_guard_sql(sql, dialect)[0]
-    # CPU time of this process, so other workers (-n 8) do not count.
-    started = time.process_time()
-    refs = tables_read(statement, dialect)
-    assert time.process_time() - started < 1.0
+    # CPU time of this thread, with collection off: other workers, threads left
+    # by earlier tests and a full collection of the worker's heap do not count.
+    gc.disable()
+    try:
+        started = time.thread_time()
+        refs = tables_read(statement, dialect)
+        took = time.thread_time() - started
+    finally:
+        gc.enable()
+    assert took < 1.0
     names = [ref for ref in refs if ref != ("orders",)]
     assert len(names) == 20000 and names[:2] == [("t0",), ("t1",)] and names[-1] == ("t19999",)
 
