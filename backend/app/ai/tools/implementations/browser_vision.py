@@ -85,14 +85,25 @@ class BrowserVisionTool(Tool):
 
         out = BrowserOutput(success=True, session_id=s.session_id, url=cur_url, title=title,
                             screenshot_file_id=file_id)
-        b64 = base64.b64encode(png).decode("ascii")
+        observation = {
+            "summary": f"Screenshot of {cur_url}", "success": True,
+            "url": cur_url, "title": title, "screenshot_file_id": file_id,
+        }
+        if getattr(runtime_ctx.get("model"), "supports_vision", False):
+            # Fed to the model as an image block; stripped from the serialized
+            # observation by the agent after extraction.
+            observation["images"] = [{
+                "data": base64.b64encode(png).decode("ascii"),
+                "media_type": "image/png", "source_type": "base64",
+            }]
+        else:
+            # An image sent to a model without vision fails the next planner call.
+            saved = "was saved as a report file the user can see" if file_id else "could not be saved"
+            observation["summary"] += (
+                f". The screenshot {saved}, and you cannot see it: the current model does not "
+                "support images. Use browser_extract to read the page."
+            )
         yield ToolEndEvent(type="tool.end", payload={
             "output": out.model_dump(),
-            "observation": {
-                "summary": f"Screenshot of {cur_url}", "success": True,
-                "url": cur_url, "title": title, "screenshot_file_id": file_id,
-                # Fed to vision-capable models as an image block; stripped from the
-                # serialized observation by the agent after extraction.
-                "images": [{"data": b64, "media_type": "image/png", "source_type": "base64"}],
-            },
+            "observation": observation,
         })
