@@ -555,11 +555,14 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
     schedule_first_runs(str(organization.id), str(user.id), list(ctx.entity_map.values()))
     if ctx.promoted_build_id:
         # What promote_build does after a user build reaches main; started only
-        # now, since it reads in its own session.
+        # now, since it reads in its own session. Not for the clone: its copied
+        # evals would run, and could take it out of Training, before anyone
+        # looked at it. Its self-learning starts with the next change.
         try:
             from app.services.agent_reliability_service import AgentReliabilityService
             AgentReliabilityService().schedule_for_build(organization_id=str(organization.id),
-                                                         build_id=ctx.promoted_build_id)
+                                                         build_id=ctx.promoted_build_id,
+                                                         skip_data_source_id=ctx.clone_id)
         except Exception:
             logger.warning("clone: reliability scheduling failed", exc_info=True)
     if ctx.pending_build_ids:
