@@ -78,7 +78,7 @@ class EditWatchTool(Tool):
                     return
                 patch: Dict[str, Any] = {"is_active": data.action == "resume"}
             else:
-                patch = data.model_dump(exclude_unset=True, exclude={"watch_id", "action", "prompt"})
+                patch = data.model_dump(exclude_none=True, exclude_unset=True, exclude={"watch_id", "action", "prompt"})
                 if data.prompt is not None:
                     patch.update({"action": "prompt", "prompt": {"content": data.prompt}} if data.prompt.strip()
                                  else {"action": "notify", "prompt": None})

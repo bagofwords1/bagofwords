@@ -1,5 +1,6 @@
 """Watches: a query checked on a schedule against a rule. See app/services/watch_service.py."""
 import asyncio
+from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +13,7 @@ from app.errors import AppError, ErrorCode
 from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.watch_schema import (
-    WatchCreate, WatchDuplicate, WatchPreviewRequest, WatchSharing, WatchTurnOn, WatchUpdate,
+    WatchCreate, WatchDuplicate, WatchPreviewRequest, WatchRunPrompt, WatchSharing, WatchTurnOn, WatchUpdate,
 )
 from app.services import watch_runner
 from app.services.shared_watch_service import shared_watch_service
@@ -141,7 +142,7 @@ async def check_watch_now(watch_id: str, current_user: User = Depends(current_us
 
 @router.post("/{watch_id}/run-prompt")
 @requires_permission('create_reports')
-async def run_watch_prompt(watch_id: str, request: Request, current_user: User = Depends(current_user),
+async def run_watch_prompt(watch_id: str, request: Request, body: Optional[WatchRunPrompt] = None, current_user: User = Depends(current_user),
                            db: AsyncSession = Depends(get_async_db),
                            organization: Organization = Depends(get_current_organization)):
     """Start the prompt of the latest trip, once, as the caller. Returns the
@@ -153,6 +154,8 @@ async def run_watch_prompt(watch_id: str, request: Request, current_user: User =
     if w.action != ACTION_PROMPT or not w.trip_check_id:
         raise AppError.bad_request(ErrorCode.WATCH_NOT_TRIPPED, "This watch has not tripped")
     wid, trip = str(w.id), str(w.trip_check_id)
+    if body is not None and body.trip_check_id and body.trip_check_id != trip:
+        raise AppError(ErrorCode.WATCH_TRIP_OVER, "This watch has tripped again since", status_code=409)
     await db.commit()
     if not await watch_runner.claim_prompt(wid, trip):
         raise AppError(ErrorCode.WATCH_PROMPT_STARTED, "The prompt already ran for this trip", status_code=409)

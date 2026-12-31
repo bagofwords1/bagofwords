@@ -118,7 +118,7 @@ import WatchStatus from '~/components/watches/WatchStatus.vue'
 import WatchToggle from '~/components/watches/WatchToggle.vue'
 import { headlineValue, ruleText, valueText } from '~/utils/watches'
 
-const props = defineProps<{ watch: any; runOnOpen?: boolean }>()
+const props = defineProps<{ watch: any; runTrip?: string }>()
 const emit = defineEmits<{ (e: 'back'): void; (e: 'removed'): void; (e: 'duplicated', watch: any): void }>()
 
 const { settings, act, request, replace, openForm } = useWatches()
@@ -181,7 +181,7 @@ async function remove() {
 onMounted(async () => {
   await loadChecks()
   // "Run the prompt" in an email or chat message lands here.
-  if (props.runOnOpen && props.watch.can_run_prompt) runner.value?.run()
+  if (props.runTrip && props.runTrip === props.watch.trip_check_id && props.watch.can_run_prompt) runner.value?.run()
   // Opening it is seeing what the owner changed.
   if (isCopy.value && props.watch.shared.updated) patch({ seen: true })
 })

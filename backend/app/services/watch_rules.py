@@ -80,8 +80,13 @@ def column_type(series: pd.Series) -> str:
     return "text"
 
 
-def inspect_columns(df: pd.DataFrame) -> List[Dict[str, str]]:
-    return [{"name": str(c), "type": column_type(df.iloc[:, i])} for i, c in enumerate(df.columns)]
+def inspect_columns(df: pd.DataFrame) -> List[Dict[str, Any]]:
+    """Name and type; `empty` when no value tells the type, so it is a guess."""
+    out = []
+    for i, c in enumerate(df.columns):
+        series = df.iloc[:, i]
+        out.append({"name": str(c), "type": column_type(series), "empty": all(_empty(v) for v in series.tolist())})
+    return out
 
 
 def default_rows(columns: List[Dict[str, str]]) -> str:

@@ -8540,6 +8540,7 @@
     "watch.admin_shares": "Solo un administrador puede compartir una vigilancia.",
     "watch.not_tripped": "La regla de esta vigilancia no se ha cumplido, así que no hay nada que ejecutar.",
     "watch.prompt_started": "El prompt ya se ejecutó para esta activación.",
+    "watch.trip_over": "Se ha vuelto a activar desde entonces. Abre la vigilancia para ejecutar el prompt de la última activación.",
     "watch.busy": "Se está comprobando ahora mismo. Inténtalo de nuevo en un momento."
   },
   "email": {
@@ -13685,6 +13686,13 @@
     "addCondition": "Añadir condición",
     "removeCondition": "Quitar condición",
     "column": "Columna",
+    "columnType": "Tipo de columna",
+    "type": {
+      "number": "Número",
+      "text": "Texto",
+      "date": "Fecha",
+      "bool": "Sí/no"
+    },
     "condition": "Condición",
     "value": "Valor",
     "op": {

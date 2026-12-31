@@ -6814,6 +6814,7 @@
     "watch.admin_shares": "Nur ein Administrator kann eine Überwachung teilen.",
     "watch.not_tripped": "Diese Überwachung hat nicht ausgelöst, daher gibt es nichts auszuführen.",
     "watch.prompt_started": "Der Prompt wurde für diese Auslösung bereits ausgeführt.",
+    "watch.trip_over": "Sie hat seitdem erneut ausgelöst. Öffnen Sie die Überwachung, um den Prompt für die letzte Auslösung auszuführen.",
     "watch.busy": "Die Überwachung wird gerade geprüft. Versuchen Sie es gleich noch einmal."
   },
   "email": {
@@ -11536,6 +11537,13 @@
     "addCondition": "Bedingung hinzufügen",
     "removeCondition": "Bedingung entfernen",
     "column": "Spalte",
+    "columnType": "Spaltentyp",
+    "type": {
+      "number": "Zahl",
+      "text": "Text",
+      "date": "Datum",
+      "bool": "Ja/Nein"
+    },
     "condition": "Bedingung",
     "value": "Wert",
     "op": {

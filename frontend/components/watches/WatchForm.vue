@@ -57,6 +57,10 @@
                   <select :value="c.column" class="watch-select max-w-[11rem]" :aria-label="$t('watches.column')" data-testid="watch-column" @change="setColumn(i, ($event.target as HTMLSelectElement).value)">
                     <option v-for="col in columnsFor(c)" :key="col.name" :value="col.name">{{ col.name }}</option>
                   </select>
+                  <!-- No values yet, so nothing tells the type: the person does -->
+                  <select v-if="isEmptyColumn(c)" :value="c.type" class="watch-select" :aria-label="$t('watches.columnType')" data-testid="watch-type" @change="setType(i, ($event.target as HTMLSelectElement).value)">
+                    <option v-for="(_, k) in WATCH_OPERATORS" :key="k" :value="k">{{ $t(`watches.type.${k}`) }}</option>
+                  </select>
                   <select v-model="c.op" class="watch-select" :aria-label="$t('watches.condition')" data-testid="watch-op" @change="onOp(c)">
                     <option v-for="op in WATCH_OPERATORS[c.type]" :key="op" :value="op">{{ $t(`watches.op.${op}`) }}</option>
                   </select>
@@ -103,9 +107,12 @@
                     <option value="*">{{ $t('watches.everyDay') }}</option>
                     <option value="1-5">{{ $t('watches.weekdays') }}</option>
                     <option value="set">{{ $t('watches.setDays') }}</option>
+                    <option v-if="otherCron" value="keep">{{ scheduleText({ cron_schedule: otherCron }) }}</option>
                   </select>
-                  {{ $t('watches.at') }}
-                  <input v-model="time" type="time" required class="watch-input nums" data-testid="watch-time" />
+                  <template v-if="dayMode !== 'keep'">
+                    {{ $t('watches.at') }}
+                    <input v-model="time" type="time" required class="watch-input nums" data-testid="watch-time" />
+                  </template>
                 </template>
                 <template v-else>
                   {{ $t('watches.every') }}
@@ -198,13 +205,14 @@
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import Spinner from '~/components/Spinner.vue'
 import WatchToggle from '~/components/watches/WatchToggle.vue'
-import { WATCH_OPERATORS, headlineValue, valueText, type WatchCondition, type WatchRule } from '~/utils/watches'
+import { WATCH_OPERATORS, dailySchedule, headlineValue, valueText, type WatchCondition, type WatchRule } from '~/utils/watches'
 
 const DAY_KEYS = ['daySun', 'dayMon', 'dayTue', 'dayWed', 'dayThu', 'dayFri', 'daySat']
 
 const { form, settings, ensure, request, replace } = useWatches()
 const { getErrorMessage } = useErrorMessage()
 const toChatNow = useWatchChat()
+const scheduleText = useWatchSchedule()
 const toast = useToast()
 const { t } = useI18n()
 
@@ -220,7 +228,7 @@ const title = ref('')
 const preview = ref<any>(null)
 const previewing = ref(false)
 const refusal = ref('')
-const columns = computed<{ name: string; type: any }[]>(() => preview.value?.columns || [])
+const columns = computed<{ name: string; type: any; empty?: boolean }[]>(() => preview.value?.columns || [])
 const result = computed(() => (complete.value ? preview.value?.result : null))
 const latest = computed(() => {
   const v = result.value?.value
@@ -237,6 +245,8 @@ watch(allNumbers, (v) => { if (!v && (rows.value === 'sum' || rows.value === 'av
 
 const schedule = ref<'daily' | 'interval'>('daily')
 const dayMode = ref('*')
+// A schedule set in chat that these controls can't show ("the 1st of the month"): kept as it is.
+const otherCron = ref('')
 const days = ref<number[]>([1])
 const time = ref('08:00')
 const every = ref(60)
@@ -280,10 +290,11 @@ function reset() {
     everyUnit.value = w.interval_minutes % 60 === 0 ? 'hours' : 'minutes'
     every.value = everyUnit.value === 'hours' ? w.interval_minutes / 60 : w.interval_minutes
   } else { every.value = 60; everyUnit.value = 'minutes' }
-  const [m, h, , , dow] = String(w?.cron_schedule || '0 8 * * *').split(' ')
-  time.value = `${h.padStart(2, '0')}:${m.padStart(2, '0')}`
-  dayMode.value = dow === '*' || dow === '1-5' ? dow : 'set'
-  days.value = dayMode.value === 'set' ? dow.split(',').map(Number) : [1]
+  const daily = dailySchedule(w?.cron_schedule || '0 8 * * *')
+  otherCron.value = daily ? '' : w.cron_schedule
+  time.value = daily?.time || '08:00'
+  dayMode.value = daily?.dayMode || 'keep'
+  days.value = daily?.days || [1]
   promptMounted.value = false
   action.value = w?.action || 'notify'
   agentObjects.value = []
@@ -372,6 +383,10 @@ function addCondition() {
   const c = defaultWatchCondition(columns.value)
   if (c) conditions.value.push(c as WatchCondition)
 }
+const isEmptyColumn = (c: WatchCondition) => !!columns.value.find((x) => x.name === c.column)?.empty
+function setType(i: number, type: string) {
+  conditions.value[i] = defaultWatchCondition([{ name: conditions.value[i].column, type }]) as WatchCondition
+}
 function setColumn(i: number, name: string) {
   const col = columns.value.find((c) => c.name === name)
   if (!col) return
@@ -420,7 +435,7 @@ async function save() {
   const [h, m] = time.value.split(':').map(Number)
   const when = schedule.value === 'interval'
     ? { interval_minutes: intervalMinutes.value }
-    : { cron_schedule: `${m} ${h} * * ${dayMode.value === 'set' ? days.value.join(',') : dayMode.value}` }
+    : { cron_schedule: dayMode.value === 'keep' ? otherCron.value : `${m} ${h} * * ${dayMode.value === 'set' ? days.value.join(',') : dayMode.value}` }
   const body: any = {
     title: title.value.trim(), trip_after: tripAfter.value || 1, notify_on_normal: notifyNormal.value,
     remind_every_hours: remind.value ? remindHours.value || 24 : null, ...when, ...act,

@@ -18,7 +18,7 @@ const reportId = computed(() => started.value || props.watch.prompt_report_id ||
 
 async function run() {
   busy.value = true
-  const res = await act<{ report_id: string }>(`/watches/${props.watch.id}/run-prompt`, 'POST', {})
+  const res = await act<{ report_id: string }>(`/watches/${props.watch.id}/run-prompt`, 'POST', { trip_check_id: props.watch.trip_check_id })
   busy.value = false
   if (!res) return
   started.value = res.report_id

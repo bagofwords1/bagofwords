@@ -130,6 +130,10 @@ class WatchUpdate(_WatchFields):
     seen: Optional[bool] = None
 
 
+class WatchRunPrompt(BaseModel):
+    trip_check_id: Optional[str] = None  # the trip it was offered for; none = the latest
+
+
 class WatchSharing(BaseModel):
     visibility: Literal["private", "shared", "internal"]
     user_ids: List[str] = Field(default_factory=list)

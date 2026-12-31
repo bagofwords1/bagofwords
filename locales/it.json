@@ -6814,6 +6814,7 @@
     "watch.admin_shares": "Solo un amministratore può condividere un monitoraggio.",
     "watch.not_tripped": "Questo monitoraggio non è scattato, quindi non c'è nulla da eseguire.",
     "watch.prompt_started": "Il prompt è già stato eseguito per questa occasione.",
+    "watch.trip_over": "È scattato di nuovo da allora. Apri il monitoraggio per eseguire il prompt dell'ultima occasione.",
     "watch.busy": "Controllo in corso. Riprova tra un attimo."
   },
   "email": {
@@ -11536,6 +11537,13 @@
     "addCondition": "Aggiungi condizione",
     "removeCondition": "Rimuovi condizione",
     "column": "Colonna",
+    "columnType": "Tipo di colonna",
+    "type": {
+      "number": "Numero",
+      "text": "Testo",
+      "date": "Data",
+      "bool": "Sì/no"
+    },
     "condition": "Condizione",
     "value": "Valore",
     "op": {

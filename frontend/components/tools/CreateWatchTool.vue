@@ -69,7 +69,7 @@ const label = computed(() => {
 })
 
 async function load() {
-  if (!ok.value || props.readonly || watch.value) return
+  if (!ok.value || props.readonly || state.value || watch.value) return
   ensure()
   try { watch.value = await request<any>(`/watches/${rj.value.watch_id}`) } catch { state.value = 'gone' }
 }

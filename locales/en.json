@@ -8615,6 +8615,7 @@
     "watch.admin_shares": "Only an admin can share a watch.",
     "watch.not_tripped": "This watch hasn't tripped, so there is nothing to run.",
     "watch.prompt_started": "The prompt already ran for this trip.",
+    "watch.trip_over": "It has tripped again since then. Open the watch to run the prompt for the latest time.",
     "watch.busy": "It is being checked right now. Try again in a moment."
   },
   "email": {
@@ -13703,6 +13704,13 @@
     "addCondition": "Add condition",
     "removeCondition": "Remove condition",
     "column": "Column",
+    "columnType": "Column type",
+    "type": {
+      "number": "Number",
+      "text": "Text",
+      "date": "Date",
+      "bool": "Yes/no"
+    },
     "condition": "Condition",
     "value": "Value",
     "op": {

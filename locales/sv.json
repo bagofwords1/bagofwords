@@ -6814,6 +6814,7 @@
     "watch.admin_shares": "Bara en administratör kan dela en bevakning.",
     "watch.not_tripped": "Bevakningen har inte löst ut, så det finns inget att köra.",
     "watch.prompt_started": "Prompten har redan körts för den här utlösningen.",
+    "watch.trip_over": "Den har löst ut igen sedan dess. Öppna bevakningen för att köra prompten för den senaste utlösningen.",
     "watch.busy": "Den kontrolleras just nu. Försök igen om en stund."
   },
   "email": {
@@ -11536,6 +11537,13 @@
     "addCondition": "Lägg till villkor",
     "removeCondition": "Ta bort villkor",
     "column": "Kolumn",
+    "columnType": "Kolumntyp",
+    "type": {
+      "number": "Tal",
+      "text": "Text",
+      "date": "Datum",
+      "bool": "Ja/nej"
+    },
     "condition": "Villkor",
     "value": "Värde",
     "op": {

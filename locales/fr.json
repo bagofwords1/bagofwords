@@ -6814,6 +6814,7 @@
     "watch.admin_shares": "Seul un administrateur peut partager une surveillance.",
     "watch.not_tripped": "Cette surveillance ne s'est pas déclenchée, il n'y a donc rien à lancer.",
     "watch.prompt_started": "Le prompt a déjà été lancé pour ce déclenchement.",
+    "watch.trip_over": "Elle s'est de nouveau déclenchée depuis. Ouvrez la surveillance pour lancer le prompt du dernier déclenchement.",
     "watch.busy": "Vérification en cours. Réessayez dans un instant."
   },
   "email": {
@@ -11536,6 +11537,13 @@
     "addCondition": "Ajouter une condition",
     "removeCondition": "Retirer la condition",
     "column": "Colonne",
+    "columnType": "Type de colonne",
+    "type": {
+      "number": "Nombre",
+      "text": "Texte",
+      "date": "Date",
+      "bool": "Oui/non"
+    },
     "condition": "Condition",
     "value": "Valeur",
     "op": {

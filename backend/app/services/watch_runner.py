@@ -18,6 +18,7 @@ from typing import List, Optional
 from sqlalchemy import delete, or_, select, update
 
 from app.core.org_scope_guard import org_scope_system
+from app.models.completion import Completion
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.watch import ACTION_PROMPT, Watch, WatchCheck
@@ -30,8 +31,14 @@ PARALLEL_PROMPTS = 4
 # Longer than any query may run: a claim only outlives it when a worker died.
 CLAIM_MINUTES = 75
 TICK_BATCH = 200
+# A prompt run, waiting or running, says it is alive this often; one silent
+# for longer than PROMPT_DEAD_MINUTES went down with its worker.
+PROMPT_BEAT_SECONDS = 60
+PROMPT_DEAD_MINUTES = 10
 
 _queued: set = set()
+# The trips whose prompt this process is running or about to.
+_prompts: set = set()
 _gates: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 
 
@@ -76,6 +83,10 @@ async def scheduled_watch_tick() -> None:
                 spawn(_queued_check(watch_id))
     except Exception:
         logger.exception("watches: tick failed")
+    try:
+        await recover_prompts()
+    except Exception:
+        logger.exception("watches: recovering prompts failed")
 
 
 async def _queued_check(watch_id: str) -> None:
@@ -249,7 +260,74 @@ async def claim_prompt(watch_id: str, trip_check_id: Optional[str]) -> bool:
         return done
 
 
+async def _beat(watch_id: str, trip_check_id: str) -> None:
+    while True:
+        await asyncio.sleep(PROMPT_BEAT_SECONDS)
+        try:
+            async with _sessions() as db:
+                await _set(db, Watch.id == str(watch_id), Watch.trip_check_id == str(trip_check_id),
+                           Watch.prompt_started_at.is_not(None), prompt_started_at=datetime.utcnow())
+                await db.commit()
+        except Exception:
+            logger.warning("watch %s: prompt heartbeat failed", watch_id, exc_info=True)
+
+
+async def recover_prompts(now: Optional[datetime] = None) -> None:
+    """Prompts whose worker died. One that had no session yet runs again; one
+    that was under way is not repeated: its owner is told that it stopped."""
+    from app.core.fire_and_forget import spawn
+    from app.services.automation_alerts import RunOutcome, run_outcome
+
+    now = now or datetime.utcnow()
+    dead = (Watch.prompt_started_at < now - timedelta(minutes=PROMPT_DEAD_MINUTES), Watch.deleted_at.is_(None))
+    async with _sessions() as db:
+        with org_scope_system():
+            waiting = (await db.execute(select(Watch.id, Watch.trip_check_id, Watch.prompt_started_at, Watch.is_active)
+                                        .where(*dead, Watch.prompt_report_id.is_(None)).limit(TICK_BATCH))).all()
+            # The event that opens a session stays in progress until its turn ends.
+            stopped = (await db.execute(
+                select(Watch.id, Watch.trip_check_id, Watch.prompt_report_id, Completion.id)
+                .join(Completion, Completion.report_id == Watch.prompt_report_id)
+                .where(*dead, Completion.message_type == "watch_event", Completion.status == "in_progress")
+                .limit(TICK_BATCH))).all()
+        for watch_id, trip, since, active in waiting:
+            if trip in _prompts:
+                continue
+            # A paused watch only gives the run back, to be started by hand.
+            ours = await _set(db, Watch.id == watch_id, Watch.trip_check_id == trip, Watch.prompt_started_at == since,
+                              prompt_started_at=now if active else None)
+            await db.commit()
+            if ours and active:
+                spawn(run_prompt(str(watch_id), str(trip)))
+        for watch_id, trip, report_id, event_id in stopped:
+            if trip in _prompts:
+                continue
+            ended = await db.execute(update(Completion).where(
+                Completion.id == event_id, Completion.status == "in_progress").values(status="error"))
+            await db.commit()
+            if ended.rowcount != 1:
+                continue
+            outcome = await run_outcome(db, str(report_id))
+            answered = (await db.execute(select(Completion.id).where(
+                Completion.report_id == str(report_id), Completion.role == "system",
+                Completion.status == "success").limit(1))).first()
+            if outcome.ok and answered is None:
+                outcome = RunOutcome(ok=False, error_code="unknown", error_message="The server restarted while the prompt was running.")
+            await watch_alerts.prompt_finished(db, await _load(db, watch_id), str(trip), str(report_id), outcome)
+
+
 async def run_prompt(watch_id: str, trip_check_id: str, *, report_ready: Optional[asyncio.Future] = None) -> None:
+    """Run the prompt of a claimed trip, and keep the claim alive meanwhile."""
+    _prompts.add(str(trip_check_id))
+    beat = asyncio.create_task(_beat(watch_id, trip_check_id))
+    try:
+        await _run_prompt(watch_id, trip_check_id, report_ready)
+    finally:
+        beat.cancel()
+        _prompts.discard(str(trip_check_id))
+
+
+async def _run_prompt(watch_id: str, trip_check_id: str, report_ready: Optional[asyncio.Future]) -> None:
     """Run the watch's prompt in a new session, as its owner: their agents,
     their access, their quota. The session is theirs alone.
 
@@ -280,7 +358,12 @@ async def run_prompt(watch_id: str, trip_check_id: str, *, report_ready: Optiona
             except Exception as e:
                 logger.exception("watch %s: prompt failed", watch_id)
                 await db.rollback()
-                outcome = RunOutcome(ok=False, error_code="unknown", error_message=str(e)[:1000])
+                outcome = RunOutcome(ok=False, error_code="unknown", error_message=str(getattr(e, "detail", None) or e)[:1000])
+                if report is None:
+                    # Nothing ran: the owner may try again from the watch.
+                    await _set(db, Watch.id == str(watch_id), Watch.trip_check_id == str(trip_check_id),
+                               Watch.prompt_report_id.is_(None), prompt_started_at=None)
+                    await db.commit()
                 if report_ready is not None and not report_ready.done():
                     report_ready.set_exception(e)
             w = await _load(db, watch_id, populate_existing=True)
@@ -304,13 +387,16 @@ async def _new_session(db, w: Watch, user: User, org: Organization):
         folders = [f for f in w.agent_folder_ids if rights.has_resource_permission("folder", f, "view")]
     if (w.agent_ids or w.agent_folder_ids) and not agents and not folders:
         raise RuntimeError("You no longer have access to any agent this prompt uses.")
+    await db.refresh(org, ["settings"])
     created = await ReportService().create_report(
         db=db, current_user=user, organization=org,
-        report_data=ReportCreate(title=w.title, files=[], data_sources=agents, agent_folder_ids=folders))
+        report_data=ReportCreate(
+            title=w.title, files=[], data_sources=agents, agent_folder_ids=folders,
+            # Training is checked there, against what the owner may do now.
+            mode="training" if (w.prompt or {}).get("mode") == "training" else "chat"))
     report = (await db.execute(select(Report).where(
         Report.id == str(created.id), Report.organization_id == str(org.id)))).scalar_one()
     report.watch_id = str(w.id)
-    report.mode = (w.prompt or {}).get("mode") or "chat"
     await db.commit()
     return report
 

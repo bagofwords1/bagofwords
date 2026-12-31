@@ -190,7 +190,7 @@ def test_trips_once_then_tells_when_back_to_normal(world):
 
 def test_preview_types_the_columns_and_answers_the_rule(world):
     r = world.call("post", "/watches/preview", json={"step_id": world.step_id, "rule": RULE}).json()
-    assert r["columns"] == [{"name": "total", "type": "number"}]
+    assert r["columns"] == [{"name": "total", "type": "number", "empty": False}]
     assert (r["result"]["matched"], r["error"], r["fixed_dates"]) == (False, None, [])
 
 
@@ -235,6 +235,8 @@ def test_a_result_that_cannot_change_by_itself_is_refused(world, code, error):
     ({}, "watch.schedule_invalid"),
     ({"interval_minutes": 60, "cron_schedule": "0 8 * * *"}, "watch.schedule_invalid"),
     ({"cron_schedule": "* * * * *"}, "watch.schedule_invalid"),
+    ({"cron_schedule": "0 8 * * weekdays"}, "watch.schedule_invalid"),
+    ({"cron_schedule": "0 8 31 2 *"}, "watch.schedule_invalid"),
 ])
 def test_schedule_limits(world, schedule, error):
     r = world.call("post", "/watches", json={"step_id": world.step_id, "title": "x", "rule": RULE, **schedule})
@@ -350,6 +352,118 @@ def test_a_prompt_runs_once_per_trip_as_the_owner(world, agent_runs):
     plain = world.call("post", "/reports", json={"title": "Mine", "data_sources": []}).json()
     assert "watch_id" not in world.call("get", f"/reports/{plain['id']}").json()
     assert world.call("post", f"/watches/{watch['id']}/run-prompt").status_code == 409
+
+
+def _trip(world, watch_id, total=40):
+    """Back to normal, then a new trip."""
+    for value in (500, total):
+        world.total(value)
+        _make_due(watch_id)
+        _tick()
+    return world.call("get", f"/watches/{watch_id}").json()["trip_check_id"]
+
+
+def _watch_row(watch_id, **values):
+    """The stored watch, after setting `values`."""
+    from app.dependencies import async_session_maker
+    from app.models.watch import Watch
+
+    async def go():
+        async with async_session_maker() as db:
+            w = await db.get(Watch, watch_id)
+            for k, v in values.items():
+                setattr(w, k, v)
+            await db.commit()
+            await db.refresh(w)
+            return w
+    return _run(go())
+
+
+def test_a_prompt_offered_for_an_earlier_trip_does_not_run_the_latest(world, agent_runs):
+    watch = world.create(action="prompt", prompt={"content": "Find out why"}, auto_run=False)
+    first, second = _trip(world, watch["id"], 40), _trip(world, watch["id"], 30)
+    offers = {n["subject"]["trip_check_id"]: n["subject"]["run"] for n in world.inbox() if n["type"] == "watch_tripped"}
+    assert offers == {first: None, second: "offer"}
+    r = world.call("post", f"/watches/{watch['id']}/run-prompt", json={"trip_check_id": first})
+    assert (r.status_code, r.json()["error_code"]) == (409, "watch.trip_over")
+    assert agent_runs == []
+    assert world.call("post", f"/watches/{watch['id']}/run-prompt", json={"trip_check_id": second}).status_code == 200
+
+
+def test_a_watch_cannot_start_training_its_owner_may_not(world, agent_runs):
+    shared = world.share(world.create()["id"], user_ids=[world.member_id])["shared"]["id"]
+    copy = world.call("post", f"/watches/shared/{shared}/turn-on", world.member, json={}).json()
+    watch = world.call("post", f"/watches/{copy['id']}/duplicate", world.member, json={}).json()
+    r = world.call("patch", f"/watches/{watch['id']}", world.member, json={
+        "is_active": True, "auto_run": True, "action": "prompt", "agent_ids": [world.ds_id],
+        "prompt": {"content": "Find out why", "mode": "training"}})
+    assert r.status_code == 200, r.json()
+    world.total(40)
+    _make_due(watch["id"])
+    _tick()
+    assert agent_runs == []
+    assert "automation_failed" in [n["type"] for n in world.inbox(world.member)]
+    # Nothing ran, so it may be tried again.
+    after = world.call("get", f"/watches/{watch['id']}", world.member).json()
+    assert (after["prompt_report_id"], after["can_run_prompt"]) == (None, True)
+
+
+def test_a_prompt_lost_in_a_restart_runs_again(world, agent_runs, monkeypatch):
+    from app.services import watch_runner
+
+    async def dies(*a, **kw):
+        pass
+    watch = world.create(action="prompt", prompt={"content": "Find out why"})
+    with monkeypatch.context() as m:
+        m.setattr(watch_runner, "run_prompt", dies)
+        _trip(world, watch["id"])
+    _tick()
+    assert agent_runs == []  # it may still be waiting its turn elsewhere
+    _watch_row(watch["id"], prompt_started_at=datetime.utcnow() - timedelta(hours=1))
+    for _ in range(2):
+        _tick()
+    assert len(agent_runs) == 1
+    assert "watch_run_done" in [n["type"] for n in world.inbox()]
+
+
+def test_a_prompt_cut_off_midway_is_reported_not_repeated(world, agent_runs):
+    from sqlalchemy import delete, update
+
+    from app.dependencies import async_session_maker
+    from app.models.completion import Completion
+    watch = world.create(action="prompt", prompt={"content": "Find out why"})
+    _trip(world, watch["id"])
+    report_id = agent_runs[0]["report_id"]
+
+    async def cut_off():
+        async with async_session_maker() as db:
+            await db.execute(delete(Completion).where(Completion.report_id == report_id, Completion.role == "system"))
+            await db.execute(update(Completion).where(Completion.report_id == report_id).values(status="in_progress"))
+            await db.commit()
+    _run(cut_off())
+    _watch_row(watch["id"], prompt_started_at=datetime.utcnow() - timedelta(hours=1))
+    for _ in range(2):
+        _tick()
+    assert len(agent_runs) == 1
+    assert [n["type"] for n in world.inbox()].count("automation_failed") == 1
+    row = next(n for n in world.inbox() if n["type"] == "watch_tripped")
+    assert (row["subject"]["run"], row["subject"]["report_id"]) == ("failed", report_id)
+
+
+def test_a_new_outage_is_told_after_the_last_one_was_cleared(world):
+    def outage():
+        _watch_row(watch["id"], failure_streak=2)
+        _make_due(watch["id"])
+        _tick()
+        return [n for n in world.inbox() if n["subject"].get("event") == "problem"]
+
+    watch = world.create()
+    world.total(None)
+    first = outage()
+    assert len(first) == 1
+    assert world.call("post", f"/notifications/{first[0]['id']}/dismiss").status_code == 200
+    second = outage()
+    assert len(second) == 1 and second[0]["id"] != first[0]["id"]
 
 
 def test_a_shared_watch_checks_as_each_person_and_runs_no_prompt_for_them(world, agent_runs):
@@ -554,6 +668,32 @@ def test_the_agent_is_sent_back_for_fixed_dates_and_wrong_columns(world):
     out = _use_tool(CreateWatchTool, world, world.admin_id, title="x", rule=RULE, interval_minutes=60)
     assert not out["success"] and out["fixed_dates"] == ["2026-01-01", "2026-02-01"]
     assert world.call("get", "/watches").json()["watches"] == []
+
+
+def test_the_agent_may_set_a_rule_on_a_column_that_is_empty_today(world):
+    from app.ai.tools.implementations.create_watch import CreateWatchTool
+    world.step_id = world.step("SELECT amount AS late FROM orders WHERE 1 = 0")
+    rule = {"conditions": [{"column": "late", "type": "number", "op": "gt", "value": 2}]}
+    out = _use_tool(CreateWatchTool, world, world.admin_id, title="Late", rule=rule, interval_minutes=60)
+    assert out["success"], out
+
+
+def test_the_agents_proposal_carries_the_figure_without_the_rows(world):
+    from app.ai.tools.implementations.create_watch import CreateWatchTool
+    out = _use_tool(CreateWatchTool, world, world.admin_id, title="Any", rule={"has_rows": True}, interval_minutes=60)
+    assert out["value"]["matched_rows"] == 1 and "rows" not in out["value"]
+
+
+def test_fields_the_agent_leaves_null_stay_as_they_are(world):
+    from app.ai.tools.implementations.edit_watch import EditWatchTool
+    watch = world.create(remind_every_hours=6)
+    out = _use_tool(EditWatchTool, world, world.admin_id, watch_id=watch["id"], title="Renamed",
+                    cron_schedule=None, interval_minutes=None, remind_every_hours=None)
+    assert out["success"], out
+    after = world.call("get", f"/watches/{watch['id']}").json()
+    assert (after["title"], after["interval_minutes"], after["remind_every_hours"]) == ("Renamed", 60, 6)
+    _use_tool(EditWatchTool, world, world.admin_id, watch_id=watch["id"], remind_every_hours=0)
+    assert world.call("get", f"/watches/{watch['id']}").json()["remind_every_hours"] is None
 
 
 def test_the_agent_changes_only_its_users_own_watches(world):

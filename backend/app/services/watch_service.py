@@ -97,6 +97,8 @@ def next_check(w: Any, tz: str, now: Optional[datetime] = None) -> datetime:
         zone = ZoneInfo("UTC")
     trigger = CronTrigger(**_parse_cron_expression(w.cron_schedule), timezone=zone)
     at = trigger.get_next_fire_time(None, now.replace(tzinfo=timezone.utc) + timedelta(seconds=1))
+    if at is None:
+        raise ValueError(f"'{w.cron_schedule}' never comes")
     return at.astimezone(timezone.utc).replace(tzinfo=None)
 
 
@@ -111,8 +113,11 @@ def check_schedule(cron: Optional[str], interval: Optional[int], minimum: int) -
         return None, int(interval)
     from app.services.shared_scheduled_task_service import validate_cron
     try:
-        return validate_cron(cron), None
-    except HTTPException as e:
+        cron = validate_cron(cron)
+        # Names it does not know, or a day that never comes, fail here.
+        next_check(SimpleNamespace(interval_minutes=None, cron_schedule=cron), "UTC")
+        return cron, None
+    except (HTTPException, ValueError) as e:
         raise AppError.bad_request(ErrorCode.WATCH_SCHEDULE_INVALID, "Choose a daily time or an interval") from e
 
 

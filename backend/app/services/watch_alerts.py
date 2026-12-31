@@ -25,7 +25,8 @@ SEVERITY = {EVENT_TRIPPED: "warning", EVENT_REMINDER: "warning", EVENT_NORMAL: "
 
 
 def link_to(w: Watch, *, run: bool = False) -> str:
-    return f"/automations?tab=watches&watch={w.id}" + ("&run=1" if run else "")
+    """`run` starts the prompt on opening, for this trip only: an old link does nothing."""
+    return f"/automations?tab=watches&watch={w.id}" + (f"&run={w.trip_check_id}" if run else "")
 
 
 def _absolute(link: str) -> str:
@@ -76,6 +77,19 @@ def _subject(w: Watch, event: str, value: Optional[dict], **extra: Any) -> dict:
             "trip_check_id": w.trip_check_id, "i18n": {"name": w.title}, **extra}
 
 
+async def _withdraw_offers(db: AsyncSession, w: Watch) -> None:
+    """Only the latest trip's prompt can be started: earlier rows stop offering it."""
+    rows = (await db.execute(select(Notification).where(
+        Notification.organization_id == str(w.organization_id), Notification.user_id == str(w.user_id),
+        Notification.source == SOURCE_WATCH, Notification.group_key.like(f"watch:{w.id}:%"),
+        Notification.group_key != f"watch:{w.id}:{w.trip_check_id}",
+        Notification.deleted_at.is_(None)))).scalars().all()
+    for row in rows:
+        if (row.subject_json or {}).get("run") == "offer":
+            row.subject_json = {**row.subject_json, "run": None}
+    await db.commit()
+
+
 async def send(db: AsyncSession, w: Watch, event: str, *, running: bool = False) -> None:
     from app.services.inbox_service import inbox_service
     from app.services.watch_service import masked
@@ -99,10 +113,14 @@ async def send(db: AsyncSession, w: Watch, event: str, *, running: bool = False)
     if event == EVENT_REMINDER and w.prompt_report_id:
         subject.update(run="done", report_id=str(w.prompt_report_id))
     try:
+        if event == EVENT_TRIPPED:
+            await _withdraw_offers(db, w)
         await inbox_service.notify_users(
             db, organization_id=str(org.id), user_ids=[str(user.id)], source=SOURCE_WATCH, type=f"watch_{key}",
             title=title, body=detail, severity=SEVERITY[event], link=link_to(w), subject=subject,
             source_id=str(check.id) if check is not None else None, group_key=f"watch:{w.id}:{episode}",
+            # Told once per outage: a cleared row is an earlier one.
+            resurface_after_hours=0 if problem else None,
         )
     except Exception:
         logger.warning("watch %s: inbox notification failed", w.id, exc_info=True)

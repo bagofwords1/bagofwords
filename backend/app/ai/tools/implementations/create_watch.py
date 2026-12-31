@@ -127,7 +127,9 @@ class CreateWatchTool(Tool):
                               + (f" The result's columns: {columns}." if columns else ""))
                 return
             types = {c["name"]: c["type"] for c in seen["columns"]}
-            wrong = [c for c in data.rule.conditions if types.get(c.column) != c.type]
+            # A column without values yet has no type to disagree with.
+            untyped = {c["name"] for c in seen["columns"] if c["empty"]}
+            wrong = [c for c in data.rule.conditions if c.column not in untyped and types.get(c.column) != c.type]
             if wrong:
                 yield refused(f"Not created: '{wrong[0].column}' is a {types.get(wrong[0].column)} column. "
                               f"The result's columns: {columns}.")
@@ -154,9 +156,11 @@ class CreateWatchTool(Tool):
             now = "" if getattr(cfg, "value", cfg) is False else (
                 f" Now: {value_text('en', result.get('value'))}"
                 + (", which already matches the rule." if result.get("matched") else "."))
+            # The card shows the figure; the rows behind it have no reader here.
+            value = {k: v for k, v in (result.get("value") or {}).items() if k != "rows"} or None
             yield finished(
                 CreateWatchOutput(
-                    success=True, watch_id=str(w.id), title=w.title, rule=w.rule, value=result.get("value"),
+                    success=True, watch_id=str(w.id), title=w.title, rule=w.rule, value=value,
                     matched=result.get("matched"), cron_schedule=w.cron_schedule, interval_minutes=w.interval_minutes,
                     action=w.action, prompt=data.prompt, trip_after=w.trip_after, notify_on_normal=w.notify_on_normal,
                     remind_every_hours=w.remind_every_hours, fixed_dates=seen["fixed_dates"]),

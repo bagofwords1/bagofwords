@@ -4,7 +4,7 @@
     <div v-else-if="failed" class="py-12 text-center text-xs text-ink-muted">
       {{ $t('watches.loadFailed') }} <button type="button" class="text-blue-600 underline dark:text-blue-400" @click="reload">{{ $t('notifications.tryAgain') }}</button>
     </div>
-    <WatchDetails v-else-if="current" :key="current.id" :watch="current" :run-on-open="route.query.run === '1'" @back="select(null)" @removed="onRemoved" @duplicated="onDuplicated" />
+    <WatchDetails v-else-if="current" :key="current.id" :watch="current" :run-trip="runTrip" @back="select(null)" @removed="onRemoved" @duplicated="onDuplicated" />
 
     <template v-else>
       <p v-if="missing" class="mb-3 rounded-md bg-surface-muted px-3 py-2 text-xs text-ink-2" data-testid="watch-gone">{{ $t('watches.gone') }}</p>
@@ -113,6 +113,9 @@ const busyId = ref('')
 
 const selectedId = computed(() => (typeof route.query.watch === 'string' ? route.query.watch : ''))
 const current = computed(() => watches.value.find((w) => w.id === selectedId.value) || null)
+// "Run the prompt" in an email or chat message names its trip. Read once: a
+// reload or a bookmark of the page starts nothing.
+const runTrip = ref(typeof route.query.run === 'string' ? route.query.run : '')
 const missing = computed(() => !!selectedId.value && !current.value)
 const matches = (x: any) => !search.value.trim() || x.title.toLowerCase().includes(search.value.trim().toLowerCase())
 const shown = computed(() => (scope.value === 'mine' ? watches.value : others.value).filter(matches))
@@ -123,6 +126,7 @@ async function reload() {
   loaded.value = true
 }
 function select(id: string | null) {
+  runTrip.value = ''
   const { watch: _w, run: _r, ...rest } = route.query
   router.push({ query: { ...rest, tab: 'watches', ...(id ? { watch: id } : {}) } })
 }
@@ -159,7 +163,11 @@ async function onDuplicated(w: any) { await reload(); select(w.id) }
 
 // Checks happen on the server: a page left open keeps up.
 let timer: ReturnType<typeof setInterval> | null = null
-onMounted(() => { reload(); timer = setInterval(() => { if (!document.hidden) reload() }, 60000) })
+onMounted(() => {
+  if (runTrip.value) router.replace({ query: { ...route.query, run: undefined } })
+  reload()
+  timer = setInterval(() => { if (!document.hidden) reload() }, 60000)
+})
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 </script>
 

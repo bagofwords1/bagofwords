@@ -33,6 +33,8 @@ def test_column_types_come_from_the_values():
                        "x": pd.array([1, None], dtype="object"), "empty": [None, None]})
     assert {c["name"]: c["type"] for c in inspect_columns(df)} == {
         "n": "text", "d": "date", "b": "bool", "x": "number", "empty": "text"}
+    # Without a value the type is only a guess.
+    assert [c["name"] for c in inspect_columns(df) if c["empty"]] == ["empty"]
 
 
 @pytest.mark.parametrize("op,value,expected", [

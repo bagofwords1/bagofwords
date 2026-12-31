@@ -56,6 +56,18 @@ export function headlineValue(rule: WatchRule, value: WatchValue | null | undefi
   return first ? watchCell(first.value, t) : ''
 }
 
+/** A daily cron as the form's controls show it; null when they can't
+ *  ("the 1st of the month", "MON-FRI"), so that saving never rewrites it. */
+export function dailySchedule(cron: string): { time: string; dayMode: '*' | '1-5' | 'set'; days: number[] } | null {
+  const m = cron.trim().match(/^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6](?:,[0-6])*)$/)
+  if (!m) return null
+  const dayMode = m[3] === '*' || m[3] === '1-5' ? m[3] : 'set'
+  return {
+    time: `${m[2].padStart(2, '0')}:${m[1].padStart(2, '0')}`, dayMode,
+    days: dayMode === 'set' ? m[3].split(',').map(Number) : [1],
+  }
+}
+
 export const WATCH_STATUS_CLASS: Record<string, string> = {
   tripped: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
   normal: 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300',
