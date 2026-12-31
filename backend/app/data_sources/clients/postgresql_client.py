@@ -8,6 +8,7 @@ import logging
 import pandas as pd
 import sqlalchemy
 
+from app.data_sources.clients._connect_timeout import connect_error, postgres_connect_args
 from app.data_sources.clients._exact_sql import read_sql_exact
 from app.data_sources.clients._pg_session import prepare_pg_session, verify_pg_session_after
 from app.data_sources.engine_pool import get_engine
@@ -163,7 +164,8 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
         try:
             conn = connect_with_legacy_decoding(
                 self._sa_url,
-                lambda url: get_engine(url, connect_args={"sslmode": self.sslmode}).connect(),
+                lambda url: get_engine(url, connect_args={
+                    "sslmode": self.sslmode, **postgres_connect_args(url)}).connect(),
             )
             if read_only:
                 # Before the first statement: it applies from the BEGIN.
@@ -191,7 +193,7 @@ class PostgresqlClient(ProtectedSql, DataSourceClient):
         except Exception as e:
             if conn is not None:
                 conn.close()
-            raise RuntimeError(f"{e}")
+            raise RuntimeError(connect_error(e, self.host, self.port))
         # The yield is deliberately OUTSIDE the try/except above. With it
         # inside, this contextmanager caught whatever the *caller* raised in
         # its `with client.connect()` body and re-raised it as a bare
