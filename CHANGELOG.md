@@ -1,5 +1,9 @@
 # Release Notes
 
+## Version 0.0.670 (December 31, 2026)
+- Added XPLG (XpoLog) as a read-only data source for logs, monitors, saved searches and dashboards (beta)
+- Added SolarWinds Platform (Orion) as a read-only data source for nodes, alerts, events, metrics and changes (beta)
+
 ## Version 0.0.669 (December 30, 2026)
 - Added SAP Business One as a read-only data source, with a shared account or each member's own sign-in (#2375)
 - Added secrets: passwords and API keys the agent can use in the browser, web requests, connector tools and code without seeing the value (#2386) — Profile → Secrets for your own

@@ -174,6 +174,8 @@ const iconPath = computed(() => {
         hive: 'hive.svg',
         azure_cost: 'azure_cost.svg',
         vcenter: 'vcenter.svg',
+        solarwinds: 'solarwinds.svg',
+        xplg: 'xplg.svg',
         // Code connections reuse the provider brand assets.
         github_repo: 'github.svg',
         gitlab_repo: 'gitlab.svg',

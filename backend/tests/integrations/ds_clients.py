@@ -82,6 +82,16 @@ DATA_SOURCES = [
     # integrations.json at a live instance — `tools/zabbix/docker-compose.yaml`
     # + `seed_zabbix.py` stand one up locally with an API token.
     "zabbix",
+    # Remote mode: XPLG ships a container (`tools/xplg/docker-compose.yaml`), but
+    # its logs are loaded through the console, so point integrations.json at a
+    # running one —
+    #   {"xplg": {"enabled": true, "url": "http://localhost:30303"}}
+    "xplg",
+    # Remote mode: SolarWinds is a licensed Windows install, so integrations.json
+    # points at either a real server or `tools/solarwinds/mock_swis.py` —
+    #   {"solarwinds": {"enabled": true, "host": "localhost", "verify_ssl": false,
+    #                   "username": "svc_bow", "password": "SwisMock!1"}}
+    "solarwinds",
     # Remote mode: no real AppDynamics controller can run in CI (licensed
     # binaries, GBs of RAM), so integrations.json points at either a live
     # controller or the doc-shaped simulator:

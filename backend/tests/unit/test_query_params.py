@@ -2854,7 +2854,7 @@ _EXPECTED_LITERAL_RULES = {
     "PostHogClient": "doubled", "PostgresqlClient": "standard", "PostgresqlMultiClient": "standard",
     "PowerBIClient": "standard",
     "PowerBIReportServerClient": "standard", "PrestoClient": "standard", "PriorityErpClient": "standard",
-    "PrometheusClient": None, "LokiClient": None, "TempoClient": None, "QVDClient": "standard", "QlikSenseClient": "standard",
+    "PrometheusClient": None, "LokiClient": None, "XplgClient": None, "SolarWindsClient": "standard", "TempoClient": None, "QVDClient": "standard", "QlikSenseClient": "standard",
     "QlikSenseOnPremClient": "standard", "S3Client": "standard", "SageIntacctClient": "standard", "SalesforceClient": "backslash",
     "SapBusinessOneClient": "standard",
     "SapBwXmlaClient": "standard", "SapDatasphereClient": "standard", "SapHanaClient": "standard",

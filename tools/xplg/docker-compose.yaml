@@ -1,0 +1,33 @@
+# A real XPLG 8 server on one machine, to try the XPLG connector against.
+#
+#   python3 generate_incident_logs.py ./logs     # the shop's logs, with an incident
+#   docker compose up -d                         # first start takes a few minutes
+#
+# Then, in the console at http://localhost:30303: add the files under /samples as
+# logs (Add Log Data, local folder) with this pattern, so events have columns:
+#
+#   {date:Date,yyyy-MM-dd HH:mm:ss,SSS} [{priority:Level,,DEBUG;INFO;WARN;ERROR;FATAL}] [{text:Host}] [{text:Service}] [trace={text:Trace}] {string:Message}
+#
+# A new pattern re-indexes in the background: a log looks empty for about a minute.
+# Security is off until it is enabled in the console, so any login works before that.
+#
+# The image expects a cluster; without the variables below it waits for peers forever.
+services:
+  xplg:
+    image: xplghub/xplg:8.2.0-Main
+    environment:
+      TZ: UTC
+      EXTRA_JAVA_OPTS: -Dxplg-inception-env-profile=dev
+      IGNITE_INIT_NODE: "true"
+      IGNITE_ADVERTISE_ADDR: 127.0.0.1
+      IGNITE_DISCOVERY_SEEDS: 127.0.0.1:13344
+      IGNITE_MIN_CLUSTER_SIZE: "1"
+      IGNITE_SYSTEM_NODE_COUNT: "1"
+      XPLG_HAZELCAST_MEMBERS: 127.0.0.1:11473
+      HAZELCAST_SEED_MEMBER: 127.0.0.1:11473
+      JAVA_INITIAL_RAM_PERCENTAGE: "20.0"
+      JAVA_MAX_RAM_PERCENTAGE: "45.0"
+    volumes:
+      - ./logs:/samples:ro
+    ports:
+      - "127.0.0.1:30303:30303"

@@ -687,6 +687,7 @@ _DISPATCH_REFUSAL_TESTS = {
     "AzureDataExplorerClient": ("test_non_sql_client_rules.py", "test_adx_refuses_management_commands"),
     "AwsCostClient": ("test_non_sql_client_rules.py", "test_aws_cost_refuses_operations_outside_reads"),
     "ZabbixClient": ("test_zabbix_client.py", "test_non_read_method_refused"),
+    "SolarWindsClient": ("test_solarwinds_client.py", "test_statements_other_than_select_are_refused_before_any_request"),
     "XmlaClient": ("test_sap_bw_xmla_client.py", "test_non_read_statement_refused"),
     "AnalysisServicesClient": ("test_non_sql_client_rules.py", "test_xmla_refuses_statements_outside_the_read_verbs"),
     "PowerBIClient": ("test_powerbi_client.py", "test_non_guid_id_refused_in_execute_query"),
