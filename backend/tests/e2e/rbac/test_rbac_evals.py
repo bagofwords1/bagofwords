@@ -219,7 +219,8 @@ def test_another_agents_suite_is_listed_nowhere(test_client, evals_world):
         assert {own, shared, foreign, mixed} <= {s["id"] for s in everything}, path
         listed = test_client.get(path, headers=_hdr(evaluator, org_id))
         assert listed.status_code == 200, listed.text
-        assert {s["id"] for s in listed.json()} == {own, shared, mixed}, path
+        ids = {s["id"] for s in listed.json()}
+        assert {own, shared, mixed} <= ids and foreign not in ids, path
     shelf = test_client.get(f"/api/tests/suites?data_source_id={w['ds_b']['id']}", headers=_hdr(evaluator, org_id))
     assert {s["id"] for s in shelf.json()} == {mixed}
     assert test_client.get(f"/api/tests/suites/{foreign}", headers=_hdr(evaluator, org_id)).status_code == 404

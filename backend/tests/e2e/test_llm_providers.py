@@ -243,7 +243,14 @@ def test_renaming_a_provider_is_saved(llm_admin):
 
 
 @pytest.mark.e2e
-def test_the_fallback_order_drops_models_that_are_gone(llm_admin):
+def test_the_fallback_order_drops_models_that_are_gone(llm_admin, monkeypatch):
+    from app.ee import license as ee_license
+
+    monkeypatch.setattr(ee_license, "_cached_license", ee_license.LicenseInfo(
+        licensed=True, tier="enterprise", org_name="llm-provider-tests",
+        features=["llm_fallback"], license_id="test-llm-providers",
+    ))
+    monkeypatch.setattr(ee_license, "_cache_initialized", True)
     models = [dict(M1), dict(M2), {"model_id": "m3", "name": "M3"}]
     llm_admin.create("Gateway", *models)
     ids = {m["model_id"]: m["id"] for m in llm_admin("GET", "/models").json()}

@@ -7,7 +7,6 @@ and a retry started a second run.
 """
 import asyncio
 import json
-import time
 
 import pytest
 from fastapi import HTTPException
@@ -151,16 +150,20 @@ def _add_case(test_client, ctx, name, *, rules=(), content="q", **prompt):
     return r.json()["id"]
 
 
-def _finished(test_client, ctx, run_id):
-    """The run and its results by case id, once it left ``in_progress``."""
-    deadline = time.monotonic() + 60
-    while time.monotonic() < deadline:
-        run = test_client.get(f"/api/tests/runs/{run_id}", headers=ctx["headers"]).json()
-        if run["status"] != "in_progress":
-            results = test_client.get(f"/api/tests/runs/{run_id}/results", headers=ctx["headers"]).json()
-            return run, {r["case_id"]: r for r in results}
-        time.sleep(0.2)
-    pytest.fail(f"run {run_id} never finished")
+def _run_to_the_end(test_client, ctx, *case_ids):
+    """The settled run and its results by case id. Streams the run: that keeps
+    one request open while the cases execute, and test_client cancels anything
+    a finished request left running."""
+    run = test_client.post("/api/tests/runs", json={"case_ids": list(case_ids), "trigger_reason": "manual"},
+                           headers=ctx["headers"])
+    assert run.status_code == 200, run.text
+    url = f"/api/tests/runs/{run.json()['id']}"
+    with test_client.stream("POST", f"{url}/stream", headers={**ctx["headers"], "Accept": "text/event-stream"}) as resp:
+        assert resp.status_code == 200
+        for _ in resp.iter_lines():
+            pass
+    results = test_client.get(f"{url}/results", headers=ctx["headers"]).json()
+    return test_client.get(url, headers=ctx["headers"]).json(), {r["case_id"]: r for r in results}
 
 
 @pytest.fixture
@@ -240,9 +243,7 @@ def test_a_provider_failure_is_an_error_and_never_a_pass(test_client, org_with_m
     ctx = org_with_main_build
     failing = _add_case(test_client, ctx, "Refused", content="FAIL")
 
-    started = _start(test_client, ctx, ctx["case"]["id"], failing)
-    assert started.status_code == 200, started.text
-    run, results = _finished(test_client, ctx, started.json()["id"])
+    run, results = _run_to_the_end(test_client, ctx, ctx["case"]["id"], failing)
 
     assert results[ctx["case"]["id"]]["status"] == "pass"
     assert results[failing]["status"] == "error"
@@ -261,9 +262,7 @@ def test_a_judge_that_cannot_answer_is_an_error_not_a_failure(test_client, org_w
     broken = _add_case(test_client, ctx, "Judge down", rules=[{"type": "judge", "prompt": "BROKEN"}])
     rejected = _add_case(test_client, ctx, "Judge says no", rules=[{"type": "judge", "prompt": "NO"}])
 
-    started = _start(test_client, ctx, broken, rejected)
-    assert started.status_code == 200, started.text
-    run, results = _finished(test_client, ctx, started.json()["id"])
+    run, results = _run_to_the_end(test_client, ctx, broken, rejected)
 
     assert {broken: results[broken]["status"], rejected: results[rejected]["status"]} == {
         broken: "error", rejected: "fail"}
