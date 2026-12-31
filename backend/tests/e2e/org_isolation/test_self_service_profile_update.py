@@ -96,3 +96,11 @@ def test_password_cannot_be_set_when_sign_in_is_sso_only(test_client, account):
     assert renamed.status_code == 200, renamed.text
     assert login(test_client, account["email"], new_password).status_code == 400
     assert login(test_client, account["email"], PASSWORD).status_code == 200
+
+
+@pytest.mark.parametrize("name", [None, "", "   "])
+def test_display_name_cannot_be_cleared(test_client, account, name):
+    before = whoami(test_client, account["token"])["name"]
+    resp = _patch_me(test_client, account, {"name": name})
+    assert resp.status_code == 422, resp.text
+    assert whoami(test_client, account["token"])["name"] == before

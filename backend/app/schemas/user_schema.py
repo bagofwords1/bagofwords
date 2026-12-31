@@ -37,6 +37,15 @@ class UserUpdate(schemas.BaseUserUpdate):
     # Allow users to edit their display name from the profile modal. fastapi-users
     # applies this through the standard PATCH /users/me self-update flow.
     name: Optional[str] = Field(None, min_length=1, max_length=50)
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, v):
+        # Leave it out to keep the name; an account always has one.
+        if v is None or not v.strip():
+            raise ValueError("name must not be empty")
+        return v.strip()
+
     #password: Optional[str] = Field(None, min_length=6)
     # Optional with `password` on PATCH /users/me; checked when sent (see
     # UserManager.update). Never persisted on the User row.
