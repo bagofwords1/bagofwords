@@ -29,6 +29,12 @@ STEP_PREVIEW_ROWS = 5
 UI_STEP_PREVIEW_ROWS = 20
 UI_TOOL_PREVIEW_ROWS = 20
 UI_FILE_PREVIEW_CHARS = 4_000
+# What a file read showed the model, kept beside the UI excerpt so a later turn
+# replays the same text. Never sent to the browser (see for_ui). The transcript
+# decays old results when the window fills, so this needs no budget of its own;
+# the bound only covers a tool that did not limit what it showed.
+SHOWN_TO_MODEL_FIELD = "shown_to_model"
+_SHOWN_TO_MODEL_MAX_CHARS = 100_000
 GENERIC_TOOL_CONTEXT_BUDGET_BYTES = 16_384
 GENERIC_TOOL_CONTEXT_MAX_STRING_CHARS = 2_000
 GENERIC_TOOL_CONTEXT_MAX_LIST_ITEMS = 20
@@ -218,8 +224,33 @@ def _generic_tool_projection(
     return projected
 
 
+def for_ui(summary: dict[str, Any]) -> dict[str, Any]:
+    """The projection a report page is served: without the model's own copy."""
+    return {key: value for key, value in summary.items() if key != SHOWN_TO_MODEL_FIELD}
+
+
+def _file_read_for_replay(summary: dict[str, Any]) -> dict[str, Any]:
+    """A file read's projection with the text the model saw in place of the UI
+    excerpt; where only the excerpt was kept, one that says it was cut."""
+    field = next((f for f in ("text", "csv") if isinstance(summary.get(f), str)), None)
+    if field is None:
+        return summary
+    body = for_ui(summary)
+    shown = summary.get(SHOWN_TO_MODEL_FIELD)
+    if isinstance(shown, str):
+        body[field] = shown
+    elif len(body[field]) >= UI_FILE_PREVIEW_CHARS:
+        body[field] += (
+            f"\n[PARTIAL: only the first {UI_FILE_PREVIEW_CHARS:,} characters of this read were kept from the "
+            "earlier turn; repeat the same call to see the rest before relying on it]"
+        )
+    return body
+
+
 def tool_context_for_replay(summary: Any) -> Any:
     """Return the model-visible body from a persisted context projection."""
+    if isinstance(summary, dict) and "file_id" in summary and "content_type" in summary:
+        return _file_read_for_replay(summary)
     if (
         isinstance(summary, dict)
         and summary.get(TOOL_CONTEXT_KIND_FIELD) == TOOL_CONTEXT_OBSERVATION_KIND
@@ -538,9 +569,8 @@ def build_tool_context_summary(
         return projection
 
     if name in {"read_file", "read_email", "read_note", "read_chat_thread"}:
-        # ReadFileTool already renders at most 4,000 characters. Persist that
-        # exact visible excerpt plus the scalar badges/identifiers, never the
-        # complete historical file body or binary material.
+        # An excerpt for the card, the text the model was shown for replay,
+        # and the scalar badges/identifiers; never binary material.
         projection = {"version": CONTEXT_SUMMARY_VERSION}
         for field in (
             "success",
@@ -554,6 +584,8 @@ def build_tool_context_summary(
             "col_count",
             "truncated",
             "byte_count",
+            "total_chars",
+            "unit",
             "garbled",
             "session_file_id",
             "windowed",
@@ -580,6 +612,9 @@ def build_tool_context_summary(
             value = result_json.get(field)
             if isinstance(value, str):
                 projection[field] = value[:UI_FILE_PREVIEW_CHARS]
+        shown = observation.get("details") if isinstance(observation, dict) else None
+        if isinstance(shown, str) and ("text" in projection or "csv" in projection):
+            projection[SHOWN_TO_MODEL_FIELD] = shown[:_SHOWN_TO_MODEL_MAX_CHARS]
         return projection
 
     # Ordinary tools replay what the model actually saw. Keep it in a tagged

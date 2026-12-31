@@ -19,6 +19,7 @@ from app.ai.persisted_summary import (
     CONTEXT_SUMMARY_VERSION,
     SUMMARIZED_TOOL_NAMES,
     build_tool_context_summary,
+    for_ui,
 )
 from app.models.step import Step
 from app.models.tool_execution import ToolExecution
@@ -177,7 +178,7 @@ async def hydrate_tool_results_for_ui(
             continue
         summary = getattr(execution, "context_summary_json", None)
         if execution.tool_name in PROJECTED_TOOL_NAMES and _summary_has_ui_fields(summary):
-            attributes.set_committed_value(execution, "result_json", dict(summary))
+            attributes.set_committed_value(execution, "result_json", for_ui(summary))
         elif execution.tool_name in PROJECTED_TOOL_NAMES:
             projected_ids[execution.tool_name].append(execution_id)
         else:

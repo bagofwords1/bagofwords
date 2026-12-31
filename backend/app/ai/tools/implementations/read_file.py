@@ -28,6 +28,7 @@ from app.data_sources.clients._email_text import (
 from app.data_sources.clients._file_source_common import DocumentText, GlobScopeError, payload_name
 
 from . import _file_cache
+from ._read_budget import end_at_line, fit_read
 from ._file_tool_common import (
     EmailAttachmentClient,
     SessionFileClient,
@@ -66,11 +67,10 @@ def _looks_like_session_file_id(file_id: str) -> bool:
 # rationally concludes the read returned nothing (then re-reads in a loop).
 # Past observations are compacted to "N chars" by ObservationContextBuilder,
 # so only the latest read pays this context cost in full.
-# Same as the windowed budget: at 4,000 the model read a large catalogue in
-# a few small pieces and guessed the rest instead of paging or grepping.
-_OBS_DETAILS_MAX_CHARS = 8000
-# Windowed reads: tell the model how to page losslessly (pass length <= this).
-_OBS_WINDOW_DETAILS_MAX_CHARS = 8000
+# How much of a read is shown is _read_budget.fit_read; a table's inline rows
+# keep a small cap, because they are for inspection (analysis goes through
+# create_data with the session file).
+_TABULAR_DETAILS_MAX_CHARS = 8000
 
 # Default page for a windowed read when the model omits `length`. The same
 # figure as DEFAULT_WINDOW_BYTES in network_dir_client / s3_client (1 MiB), so
@@ -249,44 +249,85 @@ def _grep_hint(file_id: str | None, connection_id: str | None) -> str:
     )
 
 
+def _next_offset(output: Dict[str, Any], shown: str, byte_windows: bool) -> int:
+    """Where a windowed read continues after ``shown``, in the window's unit.
+
+    Extracted text pages in characters. Text files on sources with native
+    windows page in raw bytes, so the offset is the bytes of ``shown``. Where
+    the bytes behind it are not known (a parsed JSON or table, undecodable
+    bytes) this is a position that repeats some text, never one that skips it.
+    """
+    if not byte_windows:
+        return len(shown)
+    if output.get("content_type") != "text":
+        return 0
+    return len(shown) if "\ufffd" in shown else len(shown.encode("utf-8", "replace"))
+
+
 def _content_details(
     output: Dict[str, Any],
     *,
-    max_chars: int,
+    runtime_ctx: Dict[str, Any] | None = None,
+    max_chars: int | None = None,
     file_id: str | None = None,
     connection_id: str | None = None,
+    byte_windows: bool = False,
 ) -> str:
     """Bounded, model-facing excerpt of a read's content with an honest
-    trailer: what's shown, where the full content lives, how to get the rest."""
+    trailer: how to continue first, then what else can be done."""
     body = output.get("text") if output.get("text") is not None else output.get("csv")
     if not isinstance(body, str) or not body:
         return ""
-    shown = body[:max_chars]
-    if len(body) <= max_chars and not output.get("truncated"):
+    tabular = output.get("content_type") == "tabular"
+    cap = _TABULAR_DETAILS_MAX_CHARS if tabular else None
+    shown = fit_read(body, runtime_ctx, max_chars=min(filter(None, (cap, max_chars)), default=None))
+    partial = len(shown) < len(body) or bool(output.get("truncated"))
+    if not partial:
         return shown
-    bits = [
-        f"PARTIAL: showing first {len(shown):,} of {len(body):,} chars retrieved — "
-        "do not treat this as the whole file"
-    ]
-    if output.get("truncated"):
-        bits.append("the retrieved content itself was truncated at max_chars/max_rows")
+    shown = end_at_line(shown, more=True)
+    if tabular:
+        size = f"{len(shown):,} chars of a table with {output.get('row_count') or 'more'} rows"
+    else:
+        total = max(int(output.get("total_chars") or 0), len(body))
+        size = f"{len(shown):,} of {total:,} chars"
+    # Name the id to page with: with only session_file_id in sight, the model
+    # paged with THAT id plus the connection_id (a provider 404). A file in
+    # this conversation's <files> block has no connection_id to repeat.
+    same = "the same file_id and connection_id" if connection_id else "the same file_id (no connection_id)"
     sfid = output.get("session_file_id")
+    offset = _next_offset(output, shown, byte_windows)
+    if output.get("pages_shown"):
+        # Offsets count from the start of the document, not of these pages.
+        how = f"call this tool again with {same} and a page_range of fewer pages"
+    else:
+        how = (
+            f"call this tool again with {same} and offset={offset}"
+            + (" (not the session_file_id)" if sfid else "") + ", then follow next_cursor until eof"
+        )
+    bits = [f"PARTIAL: showing the first {size}. To read the rest, {how}, before answering from the whole file"]
     if sfid:
         bits.append(f"full file is attached as session_file_id={sfid} (use inspect_data to analyze it)")
     if output.get("text") is not None:
         bits.append(_grep_hint(file_id, connection_id))
-    # Name the id to page with. The line above advertises session_file_id,
-    # and in the feedback loop the model paged with THAT id plus the
-    # connection_id — a provider 404 — before correcting itself. A file in
-    # this conversation's <files> block has no connection_id to repeat.
-    same = "the same file_id and connection_id" if connection_id else "the same file_id (no connection_id)"
-    bits.append(
-        f"to read it ALL, page with windowed reads: re-issue THIS read with "
-        f"{same} plus offset={len(shown)}, length<=8000"
-        + (" (not the session_file_id)" if sfid else "")
-        + " — do NOT re-run the same read"
-    )
     return shown + "\n[" + "; ".join(bits) + "]"
+
+
+def _fit_window(window: Dict[str, Any], runtime_ctx: Dict[str, Any] | None) -> Dict[str, Any]:
+    """Shorten a text window to what the model can be shown, moving its cursor
+    with it, so ``next_cursor`` is always the end of what was seen."""
+    content = window.get("content")
+    if window.get("encoding", "text") != "text" or not isinstance(content, str):
+        return window
+    shown = fit_read(content, runtime_ctx)
+    if len(shown) == len(content):
+        return window
+    shown = end_at_line(shown, more=True)
+    length = len(shown) if window.get("unit") == "chars" else len(shown.encode("utf-8"))
+    return {
+        **window, "content": shown, "length": length,
+        "next_cursor": int(window.get("offset") or 0) + length, "eof": False,
+        "not_shown_until": window.get("next_cursor") or window.get("total_size"),
+    }
 
 
 def _build_preview(output: Dict[str, Any], *, preview_file_id: Optional[str],
@@ -386,7 +427,7 @@ class ReadFileTool(Tool):
                 "returned as CSV plus a `session_file_id` you can pass to "
                 "inspect_data / create_data / read_excel_as_csv exactly like an "
                 "uploaded file. Text/JSON content (and a CSV head) is shown to you "
-                "directly in the result, up to a bounded excerpt — trust it; the "
+                "directly in the result, up to what fits your context — trust it; the "
                 "same read will return the same content, so never re-issue an "
                 "identical read. The inline rows are for INSPECTION — checking "
                 "shape, column names, and example values. Do NOT compute over "
@@ -394,13 +435,14 @@ class ReadFileTool(Tool):
                 "goes through create_data with this result's `session_file_id`, "
                 "even when the file looks small enough to tally by eye. Counting "
                 "rows in your head is where wrong answers come from. "
-                "A whole-file read shows you at most a bounded excerpt, so for a "
-                "long file page through it with offset/length — this works on "
+                "A file too long to show whole ends with a PARTIAL note: unless "
+                "the part you need is already there, keep reading from the offset "
+                "it gives until `eof` before you answer — this works on "
                 "EVERY connection and on conversation attachments (`unit` says "
                 "whether the offsets are bytes or characters; pass `next_cursor` "
-                "as the next offset until `eof`, with length<=8000 to see each "
-                "window in full). For one specific PDF page, page_range is more "
-                "precise. Binary files with no text return their size only. "
+                "as the next offset; leave `length` out to get as much as fits). "
+                "For one specific PDF page, page_range is more precise. "
+                "Binary files with no text return their size only. "
                 "Email files (.eml, .msg) read as headers + body + an "
                 "'Attachments' list; each attachment is a sub-file with its own "
                 "file_id of the form `<email file id>#att:<index>:<filename>` — "
@@ -576,6 +618,7 @@ class ReadFileTool(Tool):
                     )
                     return
                 window = _char_window(text, data.offset, data.length)
+            window = _fit_window(window, runtime_ctx)
             unit = window.get("unit") or "bytes"
             enc = window.get("encoding", "text")
             output = {
@@ -608,18 +651,18 @@ class ReadFileTool(Tool):
             # Ship the window text itself — paging through a file is useless
             # to the model if only the cursor arithmetic arrives.
             if enc == "text" and allow_llm_see_data(runtime_ctx):
-                body = window.get("content") or ""
-                shown = body[:_OBS_WINDOW_DETAILS_MAX_CHARS]
-                details = shown
-                if len(body) > len(shown):
+                details = window.get("content") or ""
+                if not window.get("eof"):
+                    # A model that asked for a larger window steps by the
+                    # length it asked for, and skips what was left out here.
+                    left_out = window.get("not_shown_until")
+                    gap = (
+                        f"this window was SHORTENED: {unit} {window.get('next_cursor')}–{left_out} "
+                        "were NOT shown, and a read starting later than that skips them; "
+                    ) if left_out else ""
                     details += (
-                        f"\n[window content clipped to {len(shown):,} of {len(body):,} chars — "
-                        f"re-read from offset={window.get('offset')} with "
-                        f"length<={_OBS_WINDOW_DETAILS_MAX_CHARS} to page without loss]"
-                    )
-                elif not window.get("eof"):
-                    details += (
-                        f"\n[continue from offset={window.get('next_cursor')}; "
+                        f"\n[PARTIAL: {gap}continue from offset={window.get('next_cursor')} "
+                        f"(the file ends at {window.get('total_size')} {unit}); "
                         f"{_grep_hint(data.file_id, data.connection_id)}]"
                     )
                 observation["details"] = details
@@ -840,6 +883,7 @@ class ReadFileTool(Tool):
                     data, runtime_ctx, rendered=rendered, session_file_id=session_file_id,
                     image_pngs=cached.get("image_bytes") or [], pages_total=cached.get("pages_total"),
                     cached=True, preview_file_id=preview_file_id,
+                    byte_windows=getattr(client, "native_byte_windows", None) is True,
                 )
                 yield ToolEndEvent(type="tool.end", payload={"output": output, "observation": observation})
                 return
@@ -1059,6 +1103,7 @@ class ReadFileTool(Tool):
         output, observation = await self._finalize(
             data, runtime_ctx, rendered=rendered, session_file_id=session_file_id,
             image_pngs=image_pngs, pages_total=pages_total, cached=False,
+            byte_windows=getattr(client, "native_byte_windows", None) is True,
             source_name=(
                 note_path
                 or (getattr(client, "display_name", None) if session_file is not None else None)
@@ -1177,7 +1222,8 @@ class ReadFileTool(Tool):
     async def _finalize(self, data, runtime_ctx, *, rendered, session_file_id,
                         image_pngs, pages_total, cached, source_name=None,
                         attach_images=True, summary_note=None,
-                        source_is_image=False, preview_file_id=None):
+                        source_is_image=False, preview_file_id=None,
+                        byte_windows=False):
         """Assemble the tool output + observation from a rendered payload and any
         page images. Shared by the fresh-read and cache-hit paths so both emit an
         identical shape. Materializes page images as session files (unless the
@@ -1301,8 +1347,10 @@ class ReadFileTool(Tool):
         # the summary line above and re-reads the file forever.
         if ct in ("text", "json", "tabular") and allow_llm_see_data(runtime_ctx):
             details = _content_details(
-                output, max_chars=_OBS_DETAILS_MAX_CHARS,
+                output, runtime_ctx=runtime_ctx, max_chars=data.max_chars,
                 file_id=data.file_id, connection_id=data.connection_id,
+                # A document is paged as its extracted text even there.
+                byte_windows=byte_windows and _doc_ext(output.get("file_name") or "") not in DOC_EXTS,
             )
             if output.get("garbled"):
                 details = (

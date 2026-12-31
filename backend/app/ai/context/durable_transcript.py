@@ -74,9 +74,9 @@ def _result_content(
         body = tool_context_for_replay(body)
         if not isinstance(body, dict):
             raw_projection = getattr(tool_execution, "result_json", None)
-            body = build_tool_context_summary(
+            body = tool_context_for_replay(build_tool_context_summary(
                 getattr(tool_execution, "tool_name", None), raw_projection
-            )
+            ))
         if not isinstance(body, dict):
             body = {}
         if getattr(tool_execution, "result_summary", None) and "summary" not in body:
