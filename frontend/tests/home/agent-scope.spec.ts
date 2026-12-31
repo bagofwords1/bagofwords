@@ -67,8 +67,13 @@ test('picking one agent from Auto pins exactly that agent', async ({ page }) => 
     .toHaveAttribute('data-selected', 'true');
 
   // ...and Auto is one click back, not N.
+  // The scope is saved for the user every spec signs in as. Wait for the save:
+  // closing the page before it goes out leaves the agent pinned for all of them.
+  const savedAsAuto = page.waitForResponse((r) => r.request().method() === 'PUT'
+    && new URL(r.url()).pathname === '/api/users/me/default_agents'
+    && r.request().postDataJSON().data_source_ids.length === 0, { timeout: 30000 });
   await page.getByTestId('agent-scope-auto').click();
-  await page.waitForTimeout(1000);
+  expect((await savedAsAuto).ok()).toBeTruthy();
   await openScopePanel(page);
   await expect(page.getByTestId('agent-scope-auto')).toHaveAttribute('data-selected', 'true');
   await expect(page.locator('[data-testid="agent-scope-option"][data-selected="true"]')).toHaveCount(0);
