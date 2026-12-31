@@ -737,6 +737,7 @@
       <input v-text-dir
         v-model="projectDialogName"
         type="text"
+        maxlength="120"
         :placeholder="$t('projects.namePlaceholder')"
         class="mt-3 w-full h-9 px-3 text-sm bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 dark:text-gray-100 rounded-md outline-none focus:border-gray-400"
         @keyup.enter="submitProjectDialog"
@@ -1372,7 +1373,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
         projectDialogOpen.value = false
       }
     } catch (e: any) {
-      reportToast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+      reportToast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
       projectDialogBusy.value = false
     }
@@ -1414,7 +1415,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       fetchRecentReports()
       if (route.path.startsWith(`/projects/${p.id}`)) router.push('/')
     } catch (e: any) {
-      reportToast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+      reportToast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
       projectDeleteBusy.value = false
     }
@@ -1445,7 +1446,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       const patched = applyProjectLocally(r.id, projectId ? projects.value.find((p: any) => p.id === projectId) : null)
       if (!patched) fetchRecentReports() // row not in the sidebar list yet
     } catch (e: any) {
-      reportToast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+      reportToast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
       moveBusy.value = false
     }
@@ -1504,7 +1505,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       reportToast.add({ title: t('projects.movedTo', { name: project.name }), color: 'green' })
     } catch (err: any) {
       if (row && previous) { row.project_id = previous.id; row.project = previous.project }
-      reportToast.add({ title: t('common.error'), description: String(err?.data?.detail || err?.message || ''), color: 'red' })
+      reportToast.add({ title: t('common.error'), description: getErrorMessage(err, err?.message), color: 'red' })
     }
   }
 
@@ -1647,7 +1648,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       r.title = title
       renameOpen.value = false
     } catch (e: any) {
-      reportToast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+      reportToast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
       renaming.value = false
     }
@@ -1662,7 +1663,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       await fetchRecentReports() // server orders starred-first
     } catch (e: any) {
       report.is_starred = !next // revert
-      reportToast.add({ title: t('reports.toasts.starFailed'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+      reportToast.add({ title: t('reports.toasts.starFailed'), description: getErrorMessage(e, e?.message), color: 'red' })
     }
   }
 
@@ -1687,7 +1688,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
       deleteOpen.value = false
       if (route.path === `/reports/${r.id}`) router.push('/')
     } catch (e: any) {
-      reportToast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+      reportToast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
       deleting.value = false
     }
@@ -1722,6 +1723,7 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   const userImageUrl = computed<string | null>(() => (currentUser.value as any)?.image_url || null)
 
   const { t, locale } = useI18n()
+  const { getErrorMessage } = useErrorMessage()
 
   // ── The member's own quota, on the version row ──────────────────────────
   // Read straight off the session summary the composable already exposes, so

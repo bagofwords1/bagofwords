@@ -1583,7 +1583,7 @@ interface ChatMessage {
 
 const { t, locale: i18nLocale } = useI18n({ useScope: 'global' })
 const toast = useToast()
-const { getErrorMessage: getRewindErrorMessage } = useErrorMessage()
+const { getErrorMessage } = useErrorMessage()
 const RTL_LOCALES = new Set(['he', 'ar', 'fa', 'ur'])
 const isRtl = computed(() => RTL_LOCALES.has(i18nLocale.value))
 const route = useRoute()
@@ -2544,7 +2544,7 @@ const forkThisReport = async () => {
 		const forked = resp.data?.value as any
 		if (forked?.id) await navigateTo(`/reports/${forked.id}`)
 	} catch (e: any) {
-		toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+		toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
 	} finally {
 		isForking.value = false
 	}
@@ -6475,7 +6475,7 @@ async function onQueuePrompt(data: { text: string, mentions: any[]; mode?: strin
 		})
 		if (queueError.value) {
 			const limited = (queueError.value as any)?.data?.error_code === 'prompt.rate_limited'
-			toast.add({ title: limited ? t('errors.promptRateLimitedTitle') : t('errors.generic'), description: getRewindErrorMessage(queueError.value), color: limited ? 'amber' : 'red' })
+			toast.add({ title: limited ? t('errors.promptRateLimitedTitle') : t('errors.generic'), description: getErrorMessage(queueError.value), color: limited ? 'amber' : 'red' })
 			return
 		}
 		const created = (resp.value as any)?.completions?.[0]
@@ -6652,7 +6652,7 @@ async function confirmRewind() {
 			body: { completion_id: target.id },
 		})
 		if (error.value) {
-			toast.add({ title: t('reportView.rewindFailed'), description: getRewindErrorMessage(error.value, t('errors.generic')), color: 'red' })
+			toast.add({ title: t('reportView.rewindFailed'), description: getErrorMessage(error.value, t('errors.generic')), color: 'red' })
 			return
 		}
 		const result = data.value as any
@@ -6671,7 +6671,7 @@ async function confirmRewind() {
 		promptBoxRef.value?.refreshContextEstimate?.(true)
 	} catch (e) {
 		console.error('Failed to rewind:', e)
-		toast.add({ title: t('reportView.rewindFailed'), description: getRewindErrorMessage(e, t('errors.generic')), color: 'red' })
+		toast.add({ title: t('reportView.rewindFailed'), description: getErrorMessage(e, t('errors.generic')), color: 'red' })
 	} finally {
 		rewinding.value = false
 		if (!showRewindConfirm.value) rewindTarget.value = null
@@ -6895,7 +6895,7 @@ async function startStreaming(requestBody: any, sysId: string) {
 			let body: any = {}
 			try { body = await res.json() } catch { /* not JSON */ }
 			if (!ownsStream()) return
-			showPromptRefused(ensureSys(), getRewindErrorMessage({ data: body }, t('errors.promptRateLimitedGeneric')))
+			showPromptRefused(ensureSys(), getErrorMessage({ data: body }, t('errors.promptRateLimitedGeneric')))
 			return
 		}
 		if (!res?.ok || !res?.body) throw new Error(`Stream HTTP error: ${res?.status}`)

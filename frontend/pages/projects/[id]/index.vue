@@ -366,7 +366,7 @@
                     <div class="space-y-4">
                         <div>
                             <label class="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">{{ $t('projects.settings.name') }}</label>
-                            <input v-text-dir v-model="editName" type="text" :disabled="!project.can_manage"
+                            <input v-text-dir v-model="editName" type="text" maxlength="120" :disabled="!project.can_manage"
                                 class="w-full h-9 px-3 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 dark:text-gray-100 rounded-md outline-none focus:border-gray-400 disabled:opacity-60" />
                         </div>
                         <div>
@@ -460,6 +460,7 @@ import DataSourceIcon from '~/components/DataSourceIcon.vue'
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 const { fetchActivity, sortByActivity } = useReportActivity()
 // Schedules read as prose ("Daily at 7:00 AM"), not as a raw cron expression.
 const { getCronLabel } = useCronLabel()
@@ -602,7 +603,7 @@ const addMember = async (userId: string) => {
         memberPickerOpen.value = false
         await fetchProject({ silent: true })
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         shareBusy.value = false
     }
@@ -616,7 +617,7 @@ const removeMember = async (userId: string) => {
         projectMembers.value = resp.data?.value || []
         await fetchProject({ silent: true })
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         shareBusy.value = false
     }
@@ -653,7 +654,7 @@ const saveAgentIds = async (ids: string[]) => {
         if (resp?.error?.value) throw resp.error.value
         if (resp.data?.value) project.value = resp.data.value
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         savingAgents.value = false
     }
@@ -700,7 +701,7 @@ const uploadFilesToProject = async (files: File[]) => {
         const current = (project.value?.files || []).map((f: any) => f.id)
         await saveFileIds([...current, ...newIds])
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         uploadingFiles.value = false
     }
@@ -718,7 +719,7 @@ const removeFile = async (id: string) => {
     try {
         await saveFileIds((project.value?.files || []).map((f: any) => f.id).filter((x: string) => x !== id))
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     }
 }
 
@@ -734,7 +735,7 @@ const saveInstructions = async () => {
         await updateProject(projectId.value, { instructions: instructionsDraft.value } as any)
         await fetchProject({ silent: true })
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         savingInstructions.value = false
     }
@@ -802,7 +803,7 @@ const confirmRemoveFromProject = async () => {
         // Counts (header, automations) may shift when a report leaves.
         await Promise.all([fetchProject({ silent: true }), fetchAutomations()])
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         removing.value = false
     }
@@ -836,7 +837,7 @@ const saveSettings = async () => {
         await fetchProject({ silent: true })
         toast.add({ title: t('projects.settings.saved'), color: 'green' })
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         savingSettings.value = false
     }
@@ -850,7 +851,7 @@ const doDelete = async () => {
         confirmDeleteOpen.value = false
         await router.push('/')
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         deleting.value = false
     }

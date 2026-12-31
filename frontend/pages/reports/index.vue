@@ -506,6 +506,7 @@ import Spinner from '@/components/Spinner.vue'
 const creatingReport = ref(false)
 
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 const { data: currentUser } = useAuth()
 const toast = useToast()
 const { fetchActivity, sortByActivity } = useReportActivity()
@@ -889,7 +890,7 @@ async function toggleStar(report: any) {
         console.error('Error toggling star', error)
         toast.add({
             title: t('reports.toasts.starFailed'),
-            description: String(error?.data?.detail || error?.message || ''),
+            description: getErrorMessage(error, error?.message),
             color: 'red',
         })
     }
