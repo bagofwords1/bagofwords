@@ -180,3 +180,25 @@ def test_startup_makes_scheduled_jobs_match_their_rows(
 
     assert f"scheduled_prompt_{gone}" not in _job_ids()
     assert f"scheduled_prompt_{lost}" in _job_ids()
+
+
+@pytest.mark.e2e
+def test_startup_survives_a_job_store_that_cannot_be_read(
+    test_client, owner, create_report, create_scheduled_prompt, monkeypatch,
+):
+    from sqlalchemy.exc import OperationalError
+    from app.core.scheduler import drop_job, scheduler
+    from app.services.scheduled_prompt_service import scheduled_prompt_service
+
+    report_id = create_report(title="Tasks", user_token=owner["token"], org_id=owner["org_id"], data_sources=[])["id"]
+    job = "scheduled_prompt_" + create_scheduled_prompt(
+        report_id, user_token=owner["token"], org_id=owner["org_id"])["id"]
+    drop_job(job)
+
+    def unreadable(*_a, **_k):
+        raise OperationalError("SELECT", {}, Exception("connection lost"))
+
+    with monkeypatch.context() as m:
+        m.setattr(scheduler, "get_jobs", unreadable)
+        asyncio.run(scheduled_prompt_service.register_all_jobs())
+    assert job in _job_ids()

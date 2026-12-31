@@ -910,7 +910,11 @@ class ScheduledPromptService:
         prompts = await self._scheduled_rows()
         for sp in prompts:
             await write_jobs_async(self._write_job, self._job_id(sp.id), sp)
-        await self._drop_orphan_jobs({self._job_id(sp.id) for sp in prompts})
+        try:
+            await self._drop_orphan_jobs({self._job_id(sp.id) for sp in prompts})
+        except Exception:
+            # Never keeps the server from starting: an orphan stops at its next fire.
+            logger.exception("Could not check for scheduled prompt jobs without a task")
         logger.info(f"Registered {len(prompts)} scheduled prompt jobs on startup")
 
     async def reconcile_jobs(self) -> None:
