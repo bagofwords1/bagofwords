@@ -10324,8 +10324,8 @@
      "status": 404
     },
     "viz_refs/q_deleted#default_step": {
-     "body": "#000c215168c60cb7",
-     "status": 200
+     "body": "#08170aae73223de4",
+     "status": 404
     },
     "viz_refs/q_live": {
      "body": "#2d413344b86fd664",
@@ -10403,8 +10403,8 @@
    "thumbnails": {},
    "viz_detail": {
     "viz_refs/q_deleted/viz": {
-     "body": "#d6b169783a653d84",
-     "status": 200
+     "body": "#7a0fe9babb84b5e9",
+     "status": 404
     },
     "viz_refs/q_live/viz": {
      "body": "#3ef81a15c5d67c22",

@@ -1,7 +1,4 @@
 {
- "000c215168c60cb7": {
-  "step": null
- },
  "00418483bed70137": [
   {
    "default_step_id": "<legacy_grown/q_sales/step>",
@@ -73914,21 +73911,6 @@
     "y": 0
    }
   ]
- },
- "d6b169783a653d84": {
-  "id": "<viz_refs/q_deleted/viz>",
-  "query_id": "<viz_refs/q_deleted>",
-  "report_id": "<viz_refs>",
-  "status": "success",
-  "title": "גרף שנמחק",
-  "view": {
-   "encoding": null,
-   "legacy": null,
-   "options": null,
-   "type": "bar_chart",
-   "version": "v2",
-   "view": null
-  }
  },
  "d6b272ac8536f932": [
   {
