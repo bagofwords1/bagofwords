@@ -1,4 +1,4 @@
-from pydantic import BaseModel, StrictBool, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 from typing import List, Optional, Literal
 from .widget_schema import WidgetSchema
 from app.schemas.user_schema import UserSchema
@@ -236,7 +236,8 @@ class ReportSchema(ReportBase):
     # Scheduled-run provenance: set when spawned by a scheduled prompt with
     # report-per-run routing (powers the 🕐 origin indicator).
     scheduled_prompt_id: Optional[str] = None
-    watch_id: Optional[str] = None
+    # Set only on a session a watch started, and left out of every other report.
+    watch_id: Optional[str] = Field(default=None, exclude_if=lambda v: v is None)
     # Fork lineage
     forked_from_id: Optional[str] = None
     forked_from_artifact_id: Optional[str] = None  # a fork from /d (phase 8)

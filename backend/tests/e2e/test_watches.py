@@ -344,6 +344,11 @@ def test_a_prompt_runs_once_per_trip_as_the_owner(world, agent_runs):
     assert "watch_run_done" in [n["type"] for n in world.inbox()]
     after = world.call("get", f"/watches/{watch['id']}").json()
     assert after["prompt_report_id"] == agent_runs[0]["report_id"]
+    # The session says which watch started it; other sessions leave the field out.
+    session = world.call("get", f"/reports/{after['prompt_report_id']}").json()
+    assert session["watch_id"] == after["id"]
+    plain = world.call("post", "/reports", json={"title": "Mine", "data_sources": []}).json()
+    assert "watch_id" not in world.call("get", f"/reports/{plain['id']}").json()
     assert world.call("post", f"/watches/{watch['id']}/run-prompt").status_code == 409
 
 
