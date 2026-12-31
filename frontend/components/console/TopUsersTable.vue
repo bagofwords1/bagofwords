@@ -11,7 +11,7 @@
                     <span class="text-gray-600 dark:text-gray-400">Loading users...</span>
                 </div>
             </div>
-            <div v-else class="overflow-hidden">
+            <div v-else class="overflow-x-auto">
                 <table class="min-w-full">
                     <thead class="bg-gray-50 dark:bg-gray-800">
                         <tr>
