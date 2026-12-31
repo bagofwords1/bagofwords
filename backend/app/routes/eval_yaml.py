@@ -12,13 +12,12 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import current_user
+from app.core.eval_scope import eval_agent_scope, hidden_suite_ids, holds_any_eval_authority
 from app.core.permission_resolver import FULL_ADMIN, resolve_permissions
 from app.dependencies import get_async_db, get_current_organization
-from app.models.eval import TestSuite
 from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.agent_manifest_schema import (
@@ -123,16 +122,12 @@ async def apply_eval(
         )
     suite_name = raw.get("name") if isinstance(raw, dict) else None
     existed_before = False
-    if suite_name:
-        q = await db.execute(
-            select(TestSuite).where(
-                TestSuite.organization_id == str(organization.id),
-                TestSuite.name == suite_name,
-            )
-        )
-        existed_before = q.scalar_one_or_none() is not None
 
     try:
+        if isinstance(suite_name, str):
+            existed_before = await suite_service.find_suite_by_name(
+                db, str(organization.id), suite_name
+            ) is not None
         result = await suite_service.import_yaml(
             db, str(organization.id), current_user, yaml_text, strategy=strategy,
         )
@@ -142,7 +137,7 @@ async def apply_eval(
             errors=[
                 ApplyError(
                     loc=[],
-                    code=ApplyErrorCode.SCHEMA_INVALID,
+                    code=ApplyErrorCode.DUPLICATE_ENTRY if e.status_code == 409 else ApplyErrorCode.SCHEMA_INVALID,
                     message=str(e.detail),
                 )
             ],
@@ -184,13 +179,7 @@ async def export_eval_yaml(
     if await _require_manage_evals(db, organization, current_user) is not None:
         raise HTTPException(status_code=403, detail="You do not have permission to manage evals.")
     # Look up suite by name within org → delegate to existing export_yaml
-    q = await db.execute(
-        select(TestSuite).where(
-            TestSuite.organization_id == str(organization.id),
-            TestSuite.name == name,
-        )
-    )
-    suite = q.scalar_one_or_none()
+    suite = await suite_service.find_suite_by_name(db, str(organization.id), name)
     if suite is None:
         raise HTTPException(status_code=404, detail=f"Eval '{name}' not found")
     return await suite_service.export_yaml(
@@ -204,8 +193,13 @@ async def list_evals(
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
 ) -> List[Dict[str, Any]]:
+    # Same bar and same narrowing as GET /tests/suites.
+    unscoped, agent_ids = await eval_agent_scope(db, str(current_user.id), str(organization.id))
+    if not holds_any_eval_authority(unscoped, agent_ids):
+        raise HTTPException(status_code=403, detail="You do not have permission to manage evals.")
     suites = await suite_service.list_suites(
-        db, str(organization.id), current_user, page=1, limit=1000
+        db, str(organization.id), current_user, page=1, limit=1000,
+        exclude_ids=await hidden_suite_ids(db, str(organization.id), unscoped, agent_ids),
     )
     return [
         {"id": str(s.id), "name": s.name, "description": s.description}
