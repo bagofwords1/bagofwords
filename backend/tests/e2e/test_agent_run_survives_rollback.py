@@ -239,12 +239,44 @@ def test_a_database_failure_is_not_shown_verbatim(test_client, provider, trainin
 
 
 @pytest.mark.parametrize("training_report", ["attached"], indirect=True)
-def test_an_answer_cut_midway_says_what_the_provider_reported(test_client, provider, training_report):
+def test_an_answer_cut_midway_ends_with_the_reason(test_client, provider, training_report, monkeypatch):
+    """The transcript is rebuilt in the background. One that is still being
+    written when the turn fails must not replace the reason."""
+    import asyncio
+
+    from app.project_manager import ProjectManager
+
+    commit, save_message = ProjectManager._commit_with_timeout, ProjectManager.update_message
+    reason_saved, rebuilt = asyncio.Event(), asyncio.Event()
+
+    async def wait(event):
+        try:
+            await asyncio.wait_for(event.wait(), timeout=0.3)
+        except asyncio.TimeoutError:
+            pass
+
+    async def commit_after_the_reason(self, db, label="commit"):
+        if label == "rebuild_completion_from_blocks":
+            await wait(reason_saved)  # runs out when the turn waits for the rebuild, as it should
+        await commit(self, db, label)
+        if label == "rebuild_completion_from_blocks":
+            rebuilt.set()
+
+    async def save_then_let_the_rebuild_land(self, *args, **kwargs):
+        saved = await save_message(self, *args, **kwargs)
+        rebuilt.clear()
+        reason_saved.set()
+        await wait(rebuilt)
+        return saved
+
+    monkeypatch.setattr(ProjectManager, "_commit_with_timeout", commit_after_the_reason)
+    monkeypatch.setattr(ProjectManager, "update_message", save_then_let_the_rebuild_land)
     headers, report_id = training_report
     url = f"/api/reports/{report_id}/completions"
-    provider.script = [("fail", "the upstream connection was dropped", "Here is half an ans")] * 6
+    provider.script = [("cut", "Here is half an ans")] * 6
     test_client.post(url, headers=headers, params={"background": False},
                      json={"prompt": {"content": "Hello", "mode": "training"}})
     turn = [c for c in test_client.get(url, headers=headers).json()["completions"] if c["role"] == "system"][-1]
     assert turn["status"] == "error"
-    assert "the upstream connection was dropped" in turn["completion"]["content"], json.dumps(turn, default=str)[:3000]
+    content = turn["completion"]["content"]
+    assert content and "half an ans" not in content, json.dumps(turn, default=str)[:3000]

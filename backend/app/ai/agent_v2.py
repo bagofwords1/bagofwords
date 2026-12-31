@@ -7923,6 +7923,13 @@ class AgentV2:
         except Exception as exc:
             logger.error("[agent.bg_write] drain failed: %r", exc, exc_info=True)
 
+    async def _finish_rebuilds_before_error(self):
+        """Call before saving a turn's final error: a transcript rebuild still
+        in flight would put its older copy back over it. A queued follow-up is
+        dropped, since a failed turn's content is the error."""
+        self._rebuild_pending = False
+        await self._drain_bg_writes()
+
     def _request_rebuild_transcript(self):
         """Coalesced rebuild_completion_from_blocks scheduler.
 
@@ -10289,9 +10296,7 @@ class AgentV2:
                                                 _final_msg = f"{_summary}: {_pmsg}"
                                             else:
                                                 _final_msg = _summary or _pmsg or err_msg or "Planner failed"
-                                            # A transcript rebuild still in flight would put
-                                            # its older copy back over the error.
-                                            await self._drain_bg_writes()
+                                            await self._finish_rebuilds_before_error()
                                             await self.project_manager.update_completion_status(
                                                 self.db, self.system_completion, 'error'
                                             )
@@ -10647,9 +10652,7 @@ class AgentV2:
                                     )
                                     if self.system_completion:
                                         try:
-                                            # A transcript rebuild still in flight would put
-                                            # its older copy back over the error.
-                                            await self._drain_bg_writes()
+                                            await self._finish_rebuilds_before_error()
                                             await self.project_manager.update_completion_status(
                                                 self.db, self.system_completion, 'error'
                                             )

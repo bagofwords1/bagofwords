@@ -219,13 +219,17 @@ def test_a_run_whose_start_fails_halfway_ends_as_an_error(test_client, org_with_
 
     ctx = org_with_main_build
     second = _add_case(test_client, ctx, "Second")
-    create, calls = CompletionService.create_completion, []
+    create, first_agent = CompletionService.create_completion, set()
 
     async def fails_on_the_second(self, *args, **kwargs):
-        calls.append(1)
-        if len(calls) == 2:
+        if first_agent:
+            # Let it end here: test_client would cancel it in the middle of a query.
+            await asyncio.wait(first_agent, timeout=30)
             raise HTTPException(status_code=409, detail="The agent went away")
-        return await create(self, *args, **kwargs)
+        before = asyncio.all_tasks()
+        created = await create(self, *args, **kwargs)
+        first_agent.update(asyncio.all_tasks() - before)
+        return created
 
     monkeypatch.setattr(CompletionService, "create_completion", fails_on_the_second)
     refused = _start(test_client, ctx, ctx["case"]["id"], second)
