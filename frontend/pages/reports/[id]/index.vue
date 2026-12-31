@@ -1096,42 +1096,7 @@
 		</template>
 		<template #right-header>
 			<div class="flex items-center gap-1">
-				<button
-					@click="rightPanelView = 'summary'"
-					class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
-					:class="rightPanelView === 'summary'
-						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
-						: 'text-ink-muted hover:text-ink-2'"
-				>
-					<Icon name="heroicons:queue-list" class="w-3.5 h-3.5" />
-					{{ $t('reportView.tabSummary') }}
-				</button>
-				<button
-					@click="rightPanelView = 'artifact'"
-					class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
-					:class="rightPanelView === 'artifact'
-						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
-						: 'text-ink-muted hover:text-ink-2'"
-				>
-					<Icon name="heroicons:chart-bar-square" class="w-3.5 h-3.5" />
-					{{ $t('reportView.tabDashboard') }}
-				</button>
-				<button
-					@click="rightPanelView = 'agent'"
-					class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
-					:class="rightPanelView === 'agent'
-						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
-						: 'text-ink-muted hover:text-ink-2'"
-				>
-					<DataSourceIcon
-						v-if="currentAgents.length === 1"
-						:type="currentAgents[0].type || currentAgents[0].connections?.[0]?.type"
-						:icon-token="currentAgents[0].icon_token" :icon="currentAgents[0].icon"
-						class="h-3.5 flex-shrink-0"
-					/>
-					<Icon v-else name="heroicons:cog-6-tooth" class="w-3.5 h-3.5" />
-					{{ currentAgents.length > 1 ? $t('reportView.tabAgents') : (currentAgents[0]?.name || $t('reportView.tabAgent')) }}
-				</button>
+				<ReportPanelTabs :view="rightPanelView" :agents="currentAgents" @update:view="rightPanelView = $event" />
 				<!-- Only while a query result is open in the pane. Transient, with
 				     its own dismiss; closing returns to the view that was open. -->
 				<button
@@ -1433,6 +1398,7 @@ import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import ListRowsView from '~/components/lists/ListRowsView.vue'
 import SplitScreenLayout from '~/components/report/SplitScreenLayout.vue'
+import ReportPanelTabs from '~/components/report/ReportPanelTabs.vue'
 import ReportHeader from '~/components/report/ReportHeader.vue'
 import ReportAgentPanel from '~/components/report/ReportAgentPanel.vue'
 import ReportEmptyState from '~/components/report/ReportEmptyState.vue'

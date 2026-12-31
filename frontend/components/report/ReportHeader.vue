@@ -34,7 +34,7 @@
                 />
                 <span v-if="!report" class="col-start-1 row-start-1 h-8 truncate px-1 text-left text-sm font-semibold leading-8 text-ink">{{ t('reports.newReport') }}</span>
             </h1>
-            <div v-if="report" class="header-control-enter ms-auto flex items-center gap-2">
+            <div v-if="report || draftSidebar" class="header-control-enter ms-auto flex items-center gap-2">
                 <ShareModal v-if="report" :report="report" share-type="conversation" :title="$t('share.shareConversation')" />
                 <!-- Text size / width menu hidden for now; set v-if back to true to restore. -->
                 <ChatDisplayMenu v-if="false" />
@@ -86,6 +86,8 @@ const props = defineProps<{
     isStreaming: boolean,
     isMobile?: boolean,
     mobileView?: string,
+    // A draft (no report yet) whose page has a side panel to open.
+    draftSidebar?: boolean,
 }>()
 
 defineEmits(['toggleSplitScreen', 'stop', 'update:mobileView'])
