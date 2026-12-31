@@ -357,6 +357,13 @@ def test_monitors_that_fail_are_not_mistaken_for_none(xplg, status, unread):
     assert [d["datasetName"] for d in source.index_stats().get("unreadable_datasets", [])] == unread
 
 
+def test_every_note_is_also_in_the_metadata_that_the_catalog_keeps(xplg):
+    _team_objects(xplg)
+    tables = client(xplg).get_schemas()
+    assert {t.metadata_json["xplg"]["kind"] for t in tables} >= {"catalog", "log", "monitor"}
+    assert all(t.description and t.metadata_json["xplg"]["description"] == t.description for t in tables)
+
+
 def test_every_catalog_table_can_be_read(xplg):
     _team_objects(xplg)
     xplg.routes.update({

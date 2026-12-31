@@ -855,8 +855,9 @@ class XplgClient(DataSourceClient):
         desc, columns, fks = _CATALOG[name]
         built = [TableColumn(name=c, dtype=t, description=d) for c, t, d in columns]
         by_name = {c.name: c for c in built}
+        text = f'{desc} Read with {{"table": "{name}"}}.'
         return Table(
-            name=name, description=f'{desc} Read with {{"table": "{name}"}}.', columns=built,
+            name=name, description=text, columns=built, metadata_json={"xplg": {"kind": "catalog", "description": text}},
             pks=[by_name["id"]] if "id" in by_name else [],
             fks=[ForeignKey(column=by_name[c], references_name=t,
                             references_column=TableColumn(name=rc, dtype="str")) for c, t, rc in fks])
@@ -890,14 +891,16 @@ class XplgClient(DataSourceClient):
             desc.append(f"Events matching `{log['filter_query']}` are filtered at collection.")
         if shared:
             desc.append("Another log has the same name, and `in log.` reads both: narrow by folder.")
-        return Table(name=f"{LOG_PREFIX}{log['path']}", description=" ".join(desc), columns=columns, pks=[], fks=[],
-                     metadata_json={"xplg": {"kind": "log", "name": log["name"], "path": log["path"],
-                                             "pattern": log["pattern"], "events_7d": volume}})
+        # The catalog keeps a table's metadata but not its description.
+        text = " ".join(desc)
+        return Table(name=f"{LOG_PREFIX}{log['path']}", description=text, columns=columns, pks=[], fks=[],
+                     metadata_json={"xplg": {"kind": "log", "description": text, "name": log["name"],
+                                             "path": log["path"], "pattern": log["pattern"], "events_7d": volume}})
 
     @staticmethod
     def _object_table(prefix: str, name: str, desc: str, meta: dict, columns: Optional[list] = None) -> Table:
         return Table(name=f"{prefix}{name}", description=desc, columns=columns or [], pks=[], fks=[],
-                     metadata_json={"xplg": meta})
+                     metadata_json={"xplg": {**meta, "description": desc}})
 
     def _monitor_tables(self) -> List[Table]:
         tables = []

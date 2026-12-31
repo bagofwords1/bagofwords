@@ -223,7 +223,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("infor_epm_client", "InforEpmClient", f"{_MDX}, infor_epm_client.py:466"),
     _refused("prometheus_client", "PrometheusClient", "PromQL with no declared renderer, prometheus_client.py:431"),
     _refused("solarwinds_client", "SolarWindsClient",
-             "SWQL with no declared renderer; the client binds its own @name through a JSON spec, solarwinds_client.py:305"),
+             "SWQL with no declared renderer; the client binds its own @name through a JSON spec, solarwinds_client.py:340"),
     _refused("xplg_client", "XplgClient", "XPLG search text with no declared renderer, xplg_client.py:507"),
     _refused("loki_client", "LokiClient", "LogQL with no declared renderer, loki_client.py:206"),
     _refused("tempo_client", "TempoClient", "TraceQL with no declared renderer, tempo_client.py:208"),
@@ -314,8 +314,8 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("aws_cost_client", "AwsCostClient", f"{_DISPATCH}: get_, list_ and describe_ operations only, aws_cost_client.py:159"),
     _exempt("zabbix_client", "ZabbixClient", f"{_DISPATCH}: <object>.get methods only, zabbix_client.py:362"),
     _exempt("solarwinds_client", "SolarWindsClient",
-            f"{_DISPATCH}: SELECT only, no credential property (solarwinds_client.py:313), and the only URL is the "
-            "SWIS Query endpoint, solarwinds_client.py:231"),
+            f"{_DISPATCH}: SELECT only, no credential property (solarwinds_client.py:352), and the only URL is the "
+            "SWIS Query endpoint, solarwinds_client.py:266"),
     _exempt("xmla_base", "XmlaClient", f"{_DISPATCH}: read verbs only, configured catalog only, xmla_base.py:477"),
     _exempt("analysis_services_client", "AnalysisServicesClient",
             f"{_DISPATCH}: read verbs only, configured catalog only, analysis_services_client.py:716"),

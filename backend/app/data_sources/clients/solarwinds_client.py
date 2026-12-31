@@ -25,12 +25,17 @@ custom properties, without a list of versions here:
 
 Entities left out stay queryable: the prompt tells the agent how to find any of
 them in `Metadata.Entity`.
+
+One table is this client's own: `timeline` merges events, alerts, the audit log
+and configuration diffs on one UTC clock.
 """
+import difflib
 import json
 import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
@@ -56,6 +61,9 @@ PROBE_WORKERS = 8
 PROPERTY_CHUNK = 40             # entities per Metadata.Property query
 DEFAULT_MAX_ENTITIES = 500
 MAX_ALERT_TABLES = 300
+MAX_TIMELINE_ROWS = 2000        # per source
+MAX_TIMELINE_CONFIGS = 25
+MAX_CONFIG_LINES = 60
 MAX_LINKS_SHOWN = 25
 MAX_CODES_SHOWN = 80
 MAX_VALUES_SHOWN = 12
@@ -149,6 +157,33 @@ _COMMON_STATUSES = frozenset({
     "Unknown", "Up", "Down", "Warning", "Shutdown", "Testing", "Unmanaged", "Unplugged",
     "Unreachable", "Critical", "Undefined", "Disabled", "External",
 })
+
+
+# Secrets inside a downloaded device configuration, whatever column carries it.
+_CONFIG_SECRET = re.compile(
+    r"(\b(?:password|passwd|secret|community|passphrase|pre-shared-key|key-string|md5|sha|"
+    r"(?:server-)?key(?=\s+\d+\s))\s+(?:(?:encrypted|hash|cipher|plaintext|\d+)\s+)*)(\S+)", re.IGNORECASE)
+_PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S)
+_TIMELINE_AGO = re.compile(r"-(\d+)\s*(m|h|d)", re.IGNORECASE)
+
+_TIMELINE_TABLE = Table(
+    name="timeline",
+    description=(
+        "START HERE for an outage or \"what changed\": events, alerts, the audit log (who did what) and the lines "
+        "each device configuration gained or lost, merged for ALL devices in UTC. Not SWQL: "
+        'execute_query({"timeline": {"start": "-6h"}}) or {"timeline": {"start": "2026-01-31T10:00:00Z", '
+        '"end": "2026-01-31T12:00:00Z"}}, times in UTC. Read all of it, from before the first symptom, '
+        "before testing any hypothesis."),
+    columns=[
+        TableColumn(name="TimeUtc", dtype="datetime"),
+        TableColumn(name="Source", dtype="str", description="event, alert, audit or config. "
+                    "'not readable' names a source this server or account does not offer."),
+        TableColumn(name="Device", dtype="str"), TableColumn(name="Who", dtype="str", description="Account, when known."),
+        TableColumn(name="What", dtype="str"),
+        TableColumn(name="Detail", dtype="str", description="Message, or the changed configuration lines (+ added, - removed)."),
+    ],
+    pks=[], fks=[], metadata_json={"solarwinds": {"kind": "timeline"}},
+)
 
 
 class SwisError(RuntimeError):
@@ -308,14 +343,83 @@ class SolarWindsClient(DataSourceClient):
         `query` is a SWQL string, or a JSON object (string or dict):
             {"swql": "SELECT TOP 10 Caption FROM Orion.Nodes WHERE Vendor = @v",
              "parameters": {"v": "Cisco"}, "limit": 1000}
+        or {"timeline": {"start": "-6h", "end": "2026-01-31T12:00:00Z"}}, see `_timeline`.
         """
+        window = _timeline_window(query)
+        if window:
+            return self._timeline(*window)
         swql, parameters, limit = self._parse_query(query)
         self._check(swql)
         rows = self._swql(swql, parameters)[:limit]
         # SWIS names no columns when nothing matched; "no rows" must not look like a broken query.
         frame = pd.DataFrame(rows) if rows else pd.DataFrame(columns=_selected_columns(swql))
         secrets = [c for c in frame.columns if _SECRET_PROPERTY.search(str(c))]
-        return _typed(frame.drop(columns=secrets))
+        return _without_config_secrets(_typed(frame.drop(columns=secrets)))
+
+    def _timeline(self, start: datetime, end: datetime) -> pd.DataFrame:
+        """Everything that happened in a window, on one UTC clock: events, alert
+        activity, the audit log, and what each downloaded device configuration
+        changed. SolarWinds keeps these apart, on two clocks, and joins them nowhere."""
+        clock = self._swql("SELECT TOP 1 GETDATE() AS LocalTime, GETUTCDATE() AS UtcTime FROM Orion.Engines")
+        offset = timedelta(hours=(_offset_hours(clock[0]) if clock else None) or 0)
+        utc = {"s": start.isoformat(), "e": end.isoformat()}
+        local = {"s": (start + offset).isoformat(), "e": (end + offset).isoformat()}
+        top = f"SELECT TOP {MAX_TIMELINE_ROWS}"
+        rows: List[tuple] = []
+
+        def events():
+            for r in self._swql(
+                    f"{top} e.EventTime, t.Name AS Kind, n.Caption, e.Message FROM Orion.Events e "
+                    "LEFT JOIN Orion.EventTypes t ON t.EventType = e.EventType "
+                    "LEFT JOIN Orion.Nodes n ON n.NodeID = e.NetworkNode "
+                    "WHERE e.EventTime >= @s AND e.EventTime <= @e ORDER BY e.EventTime DESC", local):
+                yield _naive(r.get("EventTime"), offset), "event", r.get("Caption"), None, r.get("Kind"), r.get("Message")
+
+        def alerts():
+            for r in self._swql(
+                    f"{top} h.TimeStamp, h.EventType, h.Message, h.AccountID, o.EntityCaption, o.RelatedNodeCaption, "
+                    "c.Name FROM Orion.AlertHistory h INNER JOIN Orion.AlertObjects o ON o.AlertObjectID = h.AlertObjectID "
+                    "LEFT JOIN Orion.AlertConfigurations c ON c.AlertID = o.AlertID "
+                    "WHERE h.TimeStamp >= @s AND h.TimeStamp <= @e ORDER BY h.TimeStamp DESC", utc):
+                action = {0: "triggered", 1: "reset", 2: "acknowledged"}.get(r.get("EventType"), f"event {r.get('EventType')}")
+                yield (_naive(r.get("TimeStamp")), "alert", r.get("RelatedNodeCaption") or r.get("EntityCaption"),
+                       r.get("AccountID"), f"Alert {action}: {r.get('Name')}", r.get("Message"))
+
+        def audit():
+            for r in self._swql(
+                    f"{top} a.TimeLoggedUtc, a.AccountID, a.AuditEventMessage, t.ActionTypeDisplayName AS Kind, n.Caption "
+                    "FROM Orion.AuditingEvents a LEFT JOIN Orion.AuditingActionTypes t ON t.ActionTypeID = a.ActionTypeID "
+                    "LEFT JOIN Orion.Nodes n ON n.NodeID = a.NetworkNode "
+                    "WHERE a.TimeLoggedUtc >= @s AND a.TimeLoggedUtc <= @e ORDER BY a.TimeLoggedUtc DESC", utc):
+                yield (_naive(r.get("TimeLoggedUtc")), "audit", r.get("Caption"), r.get("AccountID"), r.get("Kind"),
+                       r.get("AuditEventMessage"))
+
+        def configs():
+            for r in self._swql(
+                    f"SELECT TOP {MAX_TIMELINE_CONFIGS} c.NodeID, c.ConfigType, c.DownloadTime, c.Config, n.NodeCaption "
+                    "FROM NCM.ConfigArchive c INNER JOIN NCM.Nodes n ON n.NodeID = c.NodeID "
+                    "WHERE c.DownloadTime >= @s AND c.DownloadTime <= @e AND c.IsBinary = FALSE "
+                    "ORDER BY c.DownloadTime DESC", local):
+                before = self._swql(
+                    "SELECT TOP 1 c.Config FROM NCM.ConfigArchive c WHERE c.NodeID = @n AND c.ConfigType = @t "
+                    "AND c.DownloadTime < @d ORDER BY c.DownloadTime DESC",
+                    {"n": r.get("NodeID"), "t": r.get("ConfigType"), "d": r.get("DownloadTime")})
+                change = _config_change(before[0].get("Config"), r.get("Config")) if before else "No earlier copy to compare."
+                yield (_naive(r.get("DownloadTime"), offset), "config", r.get("NodeCaption"), None,
+                       f"{r.get('ConfigType')} configuration downloaded", change or "Same as the copy before it.")
+
+        for source in (events, alerts, audit, configs):
+            try:
+                found = list(source())
+            except SwisError as e:
+                # A module that is not installed, or no right to it: said in the result, not hidden.
+                if e.status not in (400, 403):
+                    raise
+                found = [(None, "not readable", None, None, source.__name__, str(e)[:300])]
+            rows += found
+        frame = pd.DataFrame(rows, columns=["TimeUtc", "Source", "Device", "Who", "What", "Detail"])
+        frame["TimeUtc"] = pd.to_datetime(frame["TimeUtc"])
+        return frame.sort_values("TimeUtc", kind="stable").reset_index(drop=True)
 
     @staticmethod
     def _parse_query(query) -> Tuple[str, Optional[dict], int]:
@@ -378,7 +482,7 @@ class SolarWindsClient(DataSourceClient):
         notes = self._live_notes(entities, properties)
         tables = [self._entity_table(name, entities, properties.get(name, []), links.get(name, []), notes)
                   for name in chosen if properties.get(name)]
-        return tables + self._alert_tables(entities)
+        return [_described(t) for t in (_TIMELINE_TABLE, *tables, *self._alert_tables(entities))]
 
     def unindexed_table_prefixes(self) -> List[str]:
         """Kinds of object the last crawl could not read: a refresh keeps the
@@ -390,10 +494,12 @@ class SolarWindsClient(DataSourceClient):
         return {"unreadable_datasets": unreadable, "unreadable_dataset_count": len(unreadable)} if unreadable else {}
 
     def get_schema(self, table_name: str) -> Table:
+        if table_name == _TIMELINE_TABLE.name:
+            return _described(_TIMELINE_TABLE)
         if table_name.startswith(ALERT_PREFIX):
             for table in self._alert_tables({"Orion.AlertConfigurations": {}}):
                 if table.name == table_name:
-                    return table
+                    return _described(table)
             raise ValueError(f"SolarWinds has no enabled alert '{table_name.removeprefix(ALERT_PREFIX)}'.")
         if not re.fullmatch(r"[\w.]+", table_name or ""):
             raise ValueError(f"'{table_name}' is not a SolarWinds entity name.")
@@ -404,7 +510,8 @@ class SolarWindsClient(DataSourceClient):
             raise ValueError(f"Unknown SolarWinds entity '{table_name}'.")
         links = self._relationships([table_name], properties)
         notes = self._live_notes({table_name: entities.get(table_name, {})}, properties)
-        return self._entity_table(table_name, entities, properties[table_name], links.get(table_name, []), notes)
+        return _described(
+            self._entity_table(table_name, entities, properties[table_name], links.get(table_name, []), notes))
 
     def _metadata_columns(self) -> Dict[str, Set[str]]:
         """Which optional metadata this server has: older versions lack summaries."""
@@ -710,6 +817,8 @@ class SolarWindsClient(DataSourceClient):
         SELECT Name, Type, Summary FROM Metadata.Property WHERE EntityName = '...' AND IsNavigable = FALSE.
 
         ROOT CAUSE ANALYSIS
+        Begin with df = client.execute_query({"timeline": {"start": "-6h"}}): events, alerts, who changed
+        what, and configuration diffs of all devices, already in UTC. Then:
         1. Scope: active alerts with their object, and nodes, interfaces, volumes and applications whose
            Status is not 1.
         2. Order: ALL Orion.Events and Orion.AlertHistory around the onset, oldest first, not only those
@@ -776,6 +885,80 @@ def _offset_hours(row: dict) -> Optional[float]:
     if pd.isna(local) or pd.isna(utc):
         return None
     return round((local - utc).total_seconds() / 900) / 4
+
+
+def _described(table: Table) -> Table:
+    """The catalog keeps a table's metadata but not its description."""
+    own = {**(table.metadata_json or {}).get("solarwinds", {}), "description": table.description}
+    return table.model_copy(update={"metadata_json": {"solarwinds": own}})
+
+
+def _naive(value: Any, offset: timedelta = timedelta(0)) -> Optional[pd.Timestamp]:
+    """A SWIS time as UTC without a zone; `offset` is the server's, for its local times."""
+    stamp = pd.to_datetime(str(value or "").rstrip("Z")[:23] or None, errors="coerce")
+    return None if pd.isna(stamp) else stamp - offset
+
+
+def _timeline_window(query: Any) -> Optional[Tuple[datetime, datetime]]:
+    """The UTC window of a {"timeline": ...} query, None for any other query."""
+    if isinstance(query, str) and query.lstrip().startswith("{"):
+        try:
+            query = json.loads(query)
+        except json.JSONDecodeError:
+            return None
+    if not isinstance(query, dict) or "timeline" not in query:
+        return None
+    spec = query["timeline"]
+    spec = {"start": spec} if isinstance(spec, str) else spec
+    if len(query) > 1 or not isinstance(spec, dict) or not spec.get("start") or set(spec) - {"start", "end"}:
+        raise ValueError('A timeline takes {"timeline": {"start": "-6h", "end": "2026-01-31T12:00:00Z"}}, "end" optional.')
+    now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+    def moment(value: Any) -> datetime:
+        ago = _TIMELINE_AGO.fullmatch(str(value).strip())
+        if ago:
+            unit = {"m": "minutes", "h": "hours", "d": "days"}[ago.group(2).lower()]
+            return now - timedelta(**{unit: int(ago.group(1))})
+        try:
+            return pd.to_datetime(value, utc=True).tz_localize(None).to_pydatetime()
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError(f"Could not read the time {value!r}. Use UTC such as 2026-01-31T10:00:00Z, or -6h.") from None
+
+    start, end = moment(spec["start"]), moment(spec["end"]) if spec.get("end") else now
+    if start >= end:
+        raise ValueError(f"The timeline start ({start}) must be before its end ({end}).")
+    return start, end
+
+
+def _redact_config(text: str) -> str:
+    return _CONFIG_SECRET.sub(r"\1[removed]", _PRIVATE_KEY.sub("[private key removed]", text))
+
+
+def _without_config_secrets(frame: pd.DataFrame) -> pd.DataFrame:
+    """Device configurations are multi-line text; anything else is left alone."""
+    for column in frame.columns:
+        if frame[column].dtype == object:
+            frame[column] = frame[column].map(
+                lambda v: _redact_config(v) if isinstance(v, str) and "\n" in v else v)
+    return frame
+
+
+def _config_change(before: Any, after: Any) -> str:
+    """Added and removed lines with the section each belongs to, secrets out."""
+    # Compared before redaction, so a changed password still shows as a change.
+    old, new = str(before or "").splitlines(), str(after or "").splitlines()
+    lines, section = [], ""
+    for line in difflib.unified_diff(old, new, lineterm="", n=len(old) + len(new)):
+        if line.startswith(("---", "+++", "@@")):
+            continue
+        mark, text = line[:1], line[1:]
+        if text and not text[0].isspace():
+            section = text
+        if mark in "+-":
+            head = f" [{section}]" if section and section != text else ""
+            lines.append(_redact_config(f"{mark} {text.strip()}") + _redact_config(head))
+    more = f"\n(+{len(lines) - MAX_CONFIG_LINES} more changed lines)" if len(lines) > MAX_CONFIG_LINES else ""
+    return "\n".join(lines[:MAX_CONFIG_LINES]) + more
 
 
 def _selected_columns(swql: str) -> List[str]:

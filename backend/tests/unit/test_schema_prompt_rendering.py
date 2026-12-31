@@ -127,3 +127,13 @@ class TestNoRegressionForPlainTables:
             assert "public.orders" in out, path
             assert "<fk " not in out, f"{path}: invented a relationship"
             assert "hidden=" not in out, f"{path}: invented a hidden flag"
+
+
+@pytest.mark.parametrize("path", ["primary", "fallback"])
+@pytest.mark.parametrize("ns", ["solarwinds", "xplg"])
+def test_what_a_monitoring_table_is_for_survives_the_catalog(ns, path):
+    """The catalog does not store `Table.description`, so these carry it in metadata."""
+    table = PromptTable(name="timeline", description=None, columns=[], pks=[], fks=[], is_active=True,
+                        metadata_json={ns: {"kind": "log", "description": "what it is for", "pattern": "bulk"}})
+    text = _both_renderings(table)[path]
+    assert "what it is for" in text and "bulk" not in text

@@ -15,7 +15,9 @@ import pytest
 
 from app.ai.code_execution.sql_guard import ReadOnlyViolation
 from app.data_sources.clients import solarwinds_client
-from app.data_sources.clients.solarwinds_client import SolarWindsClient
+from app.data_sources.clients.solarwinds_client import (
+    SolarWindsClient, SwisError, _config_change, _without_config_secrets,
+)
 
 _MOCK = Path(__file__).resolve().parents[3] / "tools" / "solarwinds" / "mock_swis.py"
 
@@ -294,3 +296,48 @@ def test_the_incident_can_be_traced_to_its_cause(swis):
     t0 = swis.swis.t0
     assert t0 - timedelta(minutes=5) < change["At"].iloc[-1].to_pydatetime() < t0
     assert isinstance(t0, datetime)
+
+
+def test_the_timeline_puts_cause_change_and_author_on_one_utc_clock(swis):
+    df = client(swis).execute_query({"timeline": {"start": "-3h"}})
+    assert df["TimeUtc"].is_monotonic_increasing and "not readable" not in set(df["Source"])
+    change = df[df["Detail"].str.contains("std-port-template", na=False)].iloc[0]
+    diff = df[df["Detail"].str.contains("duplex half", na=False)].iloc[0]
+    down = df[(df["Source"] == "event") & df["Detail"].str.contains("has stopped responding")].iloc[0]
+    alert = df[(df["Source"] == "alert") & df["Detail"].str.contains("Node is down")].iloc[0]
+    assert (change["Who"], change["Device"], diff["Device"]) == ("ACME\\jlee", "dc1-core-sw01", "dc1-core-sw01")
+    assert "interface TenGigabitEthernet1/0/49" in diff["Detail"]
+    # Events are kept in server time and alerts in UTC; the same failure has to land at the same minute.
+    assert down["TimeUtc"].floor("min") == alert["TimeUtc"].floor("min") and change["TimeUtc"] < down["TimeUtc"]
+
+
+def test_a_timeline_says_which_source_it_could_not_read(swis, monkeypatch):
+    source = client(swis)
+    ask = source._swql
+    monkeypatch.setattr(source, "_swql", lambda q, *a, **k: (_ for _ in ()).throw(SwisError("no NCM", status=400))
+                        if "NCM." in q else ask(q, *a, **k))
+    df = source.execute_query('{"timeline": "-3h"}')
+    assert df[df["Source"] == "not readable"]["What"].tolist() == ["configs"] and len(df) > 5
+
+
+@pytest.mark.parametrize("spec", [{}, {"start": "yesterday-ish"}, {"start": "-1h", "end": "-2h"}, {"from": "-1h"}])
+def test_a_timeline_window_that_makes_no_sense_is_refused(swis, spec):
+    with pytest.raises(ValueError):
+        client(swis).execute_query({"timeline": spec})
+    assert not swis.queries
+
+
+def test_secrets_inside_a_device_configuration_are_removed():
+    before = "hostname a\nsnmp-server community OLDCOMM RO\n"
+    after = ("hostname a\nsnmp-server community NEWCOMM RO\nenable secret 5 $1$HASHED\nusername bob password 7 0822455D\n"
+             "tacacs-server host 10.0.0.1\n key 7 121A0C04\n")
+    change = _config_change(before, after)
+    assert not re.search("OLDCOMM|NEWCOMM|HASHED|0822455D|121A0C04", change)
+    assert change.count("community [removed] RO") == 2 and "host 10.0.0.1" in change
+    whole = _without_config_secrets(pd.DataFrame({"Text": [after, "one line about password resets"]}))["Text"]
+    assert "NEWCOMM" not in whole[0] and whole[1] == "one line about password resets"
+
+
+def test_every_note_is_also_in_the_metadata_that_the_catalog_keeps(tables):
+    assert "timeline" in tables and "alert::Node is down" in tables
+    assert all(t.metadata_json["solarwinds"]["description"] == t.description for t in tables.values())
