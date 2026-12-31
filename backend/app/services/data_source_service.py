@@ -1200,7 +1200,9 @@ class DataSourceService:
         try:
             tps = tool_provider_types()
             conns_for_tools = connections_to_link or ([new_connection] if new_connection is not None else [])
-            tool_conn_ids = [str(c.id) for c in conns_for_tools if getattr(c, "type", None) in tps]
+            # Built-in connectors with tools defined in code (Outlook, Freshdesk) get their rows here too.
+            from app.data_sources.clients.connector_actions import NATIVE_ACTION_TYPES
+            tool_conn_ids = [str(c.id) for c in conns_for_tools if getattr(c, "type", None) in tps | NATIVE_ACTION_TYPES]
             if tool_conn_ids:
                 await db.commit()
                 from app.services.connection_service import ConnectionService
@@ -1208,7 +1210,10 @@ class DataSourceService:
                 for conn_id in tool_conn_ids:
                     try:
                         c = await db.get(Connection, conn_id, populate_existing=True)
-                        await _csvc.refresh_tools(db, c, current_user)
+                        if c.type in tps:
+                            await _csvc.refresh_tools(db, c, current_user)
+                        else:
+                            await _csvc.sync_native_actions(db, c)
                     except Exception as _te:
                         await db.rollback()
                         logger.warning(f"create_data_source: tool discovery failed for connection {conn_id}: {_te}")

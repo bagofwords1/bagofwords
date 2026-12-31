@@ -803,6 +803,16 @@ Do not use when:
             )
             return
 
+        # An action that changes something in a person's name needs that person's
+        # own credentials. Checked before the approval card, so nobody is asked
+        # to approve a call that is then refused; the client checks again.
+        if (tool_record.metadata_json or {}).get("own_credentials_only"):
+            refusal = await self._own_credentials_refusal(db, connection, user)
+            if refusal:
+                yield ToolEndEvent(type="tool.end", payload=self._failure_payload(
+                    data.tool_name, refusal, None, outcome="refused", extra_output=connection_info))
+                return
+
         # Enforce the effective tool policy (user pref > agent overlay > default).
         # deny blocks, ask pauses the run for user approval, auto delegates the
         # decision to a small-model judge. A tool missing from the catalog was
@@ -1245,6 +1255,21 @@ Do not use when:
                 },
             },
         )
+
+    @staticmethod
+    async def _own_credentials_refusal(db, connection, user) -> Optional[str]:
+        """Why this person cannot run an action that needs their own credentials; None when they can."""
+        from fastapi import HTTPException
+        from app.schemas.data_source_registry import resolve_client_class
+        from app.services.connection_service import ConnectionService
+        service = ConnectionService()
+        try:
+            await service.resolve_credentials(db, connection, user)
+            if service.last_credential_identity == "user":
+                return None
+        except HTTPException:
+            pass            # "User credentials required": the refusal below says what to do
+        return resolve_client_class(connection.type).own_credentials_message
 
     async def _enforce_policy(
         self, db, connection, tool_record, data, runtime_ctx: Dict[str, Any], report
@@ -2152,11 +2177,13 @@ Do not use when:
         """
         err = error or "Unknown error"
         summary = f"Tool '{tool_name}' failed: {err}"
-        if outcome == "execution_timed_out":
+        if outcome in ("execution_timed_out", "execution_unknown"):
+            advice = ("" if outcome == "execution_unknown" else
+                      " Check remote state before retrying; do not assume the process stopped.")
             return {
                 "output": {**(extra_output or {}), "success": False, "error_message": err,
                            "outcome": outcome, "execution_state": "unknown"},
-                "observation": {"summary": summary + " Check remote state before retrying; do not assume the process stopped.",
+                "observation": {"summary": summary + advice,
                                 "success": False, "outcome": outcome},
             }
         from app.services.mcp_cooldown import retry_after

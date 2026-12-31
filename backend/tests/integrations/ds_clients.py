@@ -187,6 +187,10 @@ DATA_SOURCES = [
     # against a live account configured in integrations.json (skips otherwise):
     #   {"monday": {"enabled": true, "api_token": "..."}}
     "monday",
+    # Remote mode: Freshdesk has no self-hostable server. Point integrations.json at a
+    # live account, or run tools/freshdesk/mock_server.py with BOW_FRESHDESK_BASE_URL:
+    #   {"freshdesk": {"enabled": true, "subdomain": "acme", "api_key": "..."}}
+    "freshdesk",
     # Remote mode: Configuration Manager needs Windows Server + SQL + AD, so no
     # container exists. Point integrations.json at a real lab (e.g. Microsoft's
     # "Configuration Manager current branch" Azure quickstart template) or the

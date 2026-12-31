@@ -390,6 +390,8 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "capabilities", "get_schemas", "list_files", "list_mail_folders", "list_messages", "read_file",
                    "read_raw_bytes", "resolve_mail_folder", "search_files", "search_messages", "test_connection",
                    # Write actions (ConnectorActionsMixin): connection tools run through call_tool.
+                   # The two names on whose credentials it holds are read there only, and only refuse.
+                   "own_credentials_message", "credential_identity",
                    "_mid", "acall_tool", "action_by_name", "action_create_draft", "action_flag_email",
                    "action_move_email", "action_send_email", "action_tools", "actions", "call_tool",
                    "granted_scopes", "missing_scopes_message",
@@ -422,6 +424,8 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "list_messages", "read_file", "read_raw_bytes", "resolve_conversation", "search_files",
                    "search_messages", "test_connection",
                    # Write actions (ConnectorActionsMixin): connection tools run through call_tool.
+                   # The two names on whose credentials it holds are read there only, and only refuse.
+                   "own_credentials_message", "credential_identity",
                    "_post_allowed", "acall_tool", "action_by_name", "action_post_message",
                    "action_send_chat_message", "action_tools", "actions", "call_tool", "granted_scopes",
                    "missing_scopes_message",
@@ -461,6 +465,8 @@ _INHERITS_EXEMPTION: dict[tuple[str, str], tuple[str, frozenset[str], str]] = {
                    "_error", "_get", "_group_id", "_headers", "_in_scope", "_issue_row", "_list_across", "_mr",
                    "_mr_diffs", "_mr_row", "_network_message", "_note_url", "_paginate", "_pid", "_project_ref",
                    "_project_row", "_scope_label", "_scoped_projects", "_search_row", "_send", "_write_call",
+                   # ConnectorActionsMixin data, read by call_tool only: whose credentials, and the refusal.
+                   "own_credentials_message", "credential_identity",
                    "acall_tool", "action_add_merge_request_line_comment", "action_approve_merge_request",
                    "action_by_name", "action_comment_on_issue", "action_comment_on_merge_request", "action_compare",
                    "action_create_issue", "action_create_merge_request", "action_get_commit", "action_get_issue",
@@ -654,6 +660,7 @@ _CITED_CALLS = {
     "BusinessObjectsClient": ("result_objects = _split_objects(select or query)",),
     "ConfluenceDcClient": ("def execute_query(",),
     "JiraDcClient": ('self._get("search"', "def execute_query("),
+    "FreshdeskClient": ("def execute_query(", "def _get("),
     "TeamcenterClient": ("OPS: dict[str, tuple[str, ...]] = {", "paths = list(OPS[op])", "def execute_query("),
     "SharepointOnpremListsClient": ("response = self._sessions.get().get(", "def execute_query("),
 }

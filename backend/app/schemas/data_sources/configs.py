@@ -4700,6 +4700,77 @@ class ConfluenceDcUserPassCredentials(BaseModel):
         return value.strip()
 
 
+# Freshdesk (cloud help desk: tables, plus tools that read and act on one ticket).
+FRESHDESK_TABLES = (
+    "tickets", "conversations", "contacts", "companies", "agents", "groups", "products", "time_entries",
+    "satisfaction_ratings", "survey_answers", "ticket_fields",
+)
+
+
+def freshdesk_subdomain(value) -> str:
+    """``acme`` from what was typed: ``acme``, ``acme.freshdesk.com`` or any address of that account."""
+    text = str(value or "").strip().lower()
+    host = re.sub(r"^https?://", "", text).split("/", 1)[0]
+    name = host.removesuffix(".freshdesk.com")
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", name):
+        raise ValueError("Enter the Freshdesk subdomain: acme for acme.freshdesk.com. "
+                         "A custom support address does not work with the Freshdesk API.")
+    return name
+
+
+class FreshdeskConfig(BaseModel):
+    subdomain: str = Field(
+        ...,
+        title="Subdomain",
+        description=("The first part of your Freshdesk address: acme for acme.freshdesk.com. Use this address even if "
+                     "your help desk also has a custom one."),
+        json_schema_extra={"ui:type": "string"},
+    )
+    tables: Optional[str] = Field(
+        None,
+        title="Tables",
+        description=("Optional comma-separated subset of tables to expose. Leave blank for all: "
+                     + ", ".join(FRESHDESK_TABLES) + "."),
+        json_schema_extra={"ui:type": "string"},
+    )
+    max_rows: int = Field(
+        5000, ge=1, le=30000, title="Max rows",
+        description="Upper bound on rows one query returns. A result cut off here says so.",
+        json_schema_extra={"ui:type": "number"},
+    )
+
+    @field_validator("subdomain")
+    @classmethod
+    def _subdomain(cls, value):
+        return freshdesk_subdomain(value)
+
+    @field_validator("tables")
+    @classmethod
+    def _tables(cls, value):
+        names = [t.strip().lower() for t in re.split(r"[,\s]+", value or "") if t.strip()]
+        unknown = [t for t in names if t not in FRESHDESK_TABLES]
+        if unknown:
+            raise ValueError(f"Unknown Freshdesk table(s): {', '.join(unknown)}.")
+        return ", ".join(names) or None
+
+
+class FreshdeskCredentials(BaseModel):
+    """An agent's Freshdesk API key: it reads and acts as that agent."""
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    api_key: str = Field(..., min_length=1, title="API key",
+        description="In Freshdesk: your profile picture > Profile settings > View API key. It reads and acts as you.",
+        json_schema_extra={"ui:type": "password"})
+
+    @field_validator("api_key")
+    @classmethod
+    def _plain_key(cls, value):
+        value = value.strip()
+        if not re.fullmatch(r"[!-9;-~]{8,200}", value):
+            raise ValueError("Enter the API key exactly as Freshdesk shows it.")
+        return value
+
+
 # Jira Data Center / Server (on-prem issue tracker: tables + issues as documents, read-only, live).
 JIRA_DC_TABLES = (
     "issues", "issue_changelog", "issue_comments", "worklogs", "issue_links", "attachments",

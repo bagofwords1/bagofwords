@@ -160,6 +160,7 @@ const iconPath = computed(() => {
         gmail_mail: 'gmail.png',
         outlook_mail: 'outlook_mail.svg',
         confluence_dc: 'confluence_dc.svg',
+        freshdesk: 'freshdesk.svg',
         intune: 'intune.png',
         elasticsearch: 'elasticsearch.svg',
         s3: 's3.svg',

@@ -1166,6 +1166,9 @@ class ConnectionService:
         # Tool providers (MCP/custom_api) stay synchronous — they're fast.
         # For user_required, the saved admin creds still drive the initial
         # catalog; runtime queries flow through per-user OBO tokens separately.
+        # Tools a connector defines in code exist from the start, so the agent has
+        # them before anyone opens the Tools tab. No network, no-op otherwise.
+        await self.sync_native_actions(db, connection)
         if type in self._TOOL_PROVIDER_TYPES:
             from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
             if auth_policy == "system_only" or type in NATIVE_TOOL_PROVIDER_TYPES:
@@ -2619,7 +2622,7 @@ class ConnectionService:
             variant is not None and "user" in (variant.scopes or [])
             and payload.auth_mode not in ("oauth", "kerberos", KERBEROS_SSO_MODE)
             and connection.type in ("sharepoint_onprem", "sharepoint_onprem_lists", "exchange_onprem", "documentum", "kms_lighthouse",
-                                    "confluence_dc", "jira_dc", "teamcenter")
+                                    "confluence_dc", "jira_dc", "teamcenter", "freshdesk")
         )
         if connection.auth_policy != "user_required" or not manual:
             raise AppError.bad_request(ErrorCode.VALIDATION, "This connection does not accept manual user credentials")
@@ -2635,8 +2638,8 @@ class ConnectionService:
         if connection.type == "kms_lighthouse":
             # Raises when KMS refuses the login, before anything is stored.
             checked = await self._check_kms_member_login(connection, payload.auth_mode, credentials)
-        elif connection.type in ("confluence_dc", "jira_dc", "teamcenter"):
-            # Raises when Confluence / Jira / Teamcenter refuses the token or login, before anything is stored.
+        elif connection.type in ("confluence_dc", "jira_dc", "teamcenter", "freshdesk"):
+            # Raises when Confluence / Jira / Teamcenter / Freshdesk refuses the token or login, before anything is stored.
             checked = await self._check_confluence_member_login(connection, payload.auth_mode, credentials)
         row = await get_user_conn_cred_row(db, connection, user)
         if row is None:
@@ -2646,7 +2649,7 @@ class ConnectionService:
         row.last_used_at = None
         row.encrypt_credentials(credentials)
         result = {"success": True, "auth_mode": payload.auth_mode}
-        if connection.type in ("kms_lighthouse", "confluence_dc", "jira_dc", "teamcenter"):
+        if connection.type in ("kms_lighthouse", "confluence_dc", "jira_dc", "teamcenter", "freshdesk"):
             # The identity belongs to this login only: a new login drops the old one.
             metadata = {k: v for k, v in (row.metadata_json or {}).items() if k != "verified_identity"}
             identity = checked.get("identity") if checked else None
@@ -2733,6 +2736,9 @@ class ConnectionService:
             if connection.type == "teamcenter":
                 raise AppError(ErrorCode.CONNECTION_TEAMCENTER_LOGIN_REJECTED,
                                outcome.get("message") or "Teamcenter did not accept this login.", status_code=422)
+            if connection.type == "freshdesk":
+                raise AppError(ErrorCode.CONNECTION_FRESHDESK_KEY_REJECTED,
+                               outcome.get("message") or "Freshdesk did not accept this API key.", status_code=422)
             if refused == "captcha":
                 code = ErrorCode.CONNECTION_JIRA_LOGIN_CAPTCHA if jira else ErrorCode.CONNECTION_CONFLUENCE_LOGIN_CAPTCHA
             else:
@@ -3892,6 +3898,10 @@ class ConnectionService:
             # Only the privileged draft-preview service supplies this server-resolved tuple.
             client._policy_audit_scope = (str(connection.id), str(connection.organization_id), str(current_user.id))
             client.bind_company_reader(*policy_preview)
+        from app.data_sources.clients.connector_actions import ConnectorActionsMixin
+        if isinstance(client, ConnectorActionsMixin):
+            # Actions that act as a person refuse the connection's shared credentials.
+            client.credential_identity = getattr(self, "last_credential_identity", "system")
         if connection.type in ("network_dir", "postgresql_multi"):
             client._bow_connection_id = str(connection.id)
         if connection.type in ("remote_ssh", "remote_smb"):

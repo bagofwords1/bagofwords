@@ -8358,6 +8358,7 @@
     "connection.jira_login_rejected": "Jira no aceptó este token de acceso personal o inicio de sesión, así que no se guardó. Revísalo o crea un token nuevo en Jira, en Perfil > Tokens de acceso personal.",
     "connection.jira_login_captcha": "Jira exige un CAPTCHA para esta cuenta tras inicios de sesión fallidos, así que no se guardó. Inicia sesión una vez en Jira desde el navegador para resolverlo, o usa un token de acceso personal.",
     "connection.teamcenter_login_rejected": "Teamcenter no aceptó este ID de usuario y contraseña, así que no se guardaron. Revísalos, incluido el grupo o rol si tu sitio lo requiere.",
+    "connection.freshdesk_key_rejected": "Freshdesk no aceptó esta clave de API, así que no se guardó. Cópiala de nuevo desde la configuración del perfil en Freshdesk.",
     "access_request.disabled": "Las solicitudes de acceso están desactivadas para esta organización.",
     "access_request.not_allowed": "Este panel no necesita una solicitud de acceso.",
     "access_request.already_has_access": "Ya tienes acceso a este panel.",
@@ -12305,6 +12306,7 @@
   "connectionTools": {
     "tab": "Herramientas",
     "intro": "Elige qué pueden hacer los agentes en este sistema. Los agentes y usuarios pueden hacer una herramienta más estricta, nunca más permisiva que un ajuste bloqueado aquí.",
+    "ownKeyOnly": "Las herramientas que cambian algo solo se ejecutan con la clave propia de cada persona, nunca con la compartida. Para ello, exige la autenticación de usuario en esta conexión.",
     "empty": "Esta conexión aún no tiene herramientas.",
     "loadFailed": "No se pudieron cargar las herramientas.",
     "saveFailed": "No se pudo guardar el cambio.",
