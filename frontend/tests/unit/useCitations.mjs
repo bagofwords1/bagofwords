@@ -334,6 +334,29 @@ console.log('useCitations: all assertions passed')
   console.log('useCitations (sandbox files): all assertions passed')
 }
 
+// --- browser screenshots ---------------------------------------------------------
+{
+  const png = uuid(3).replace(/^3+/, 'abcd1234')
+  const shot = (result, status = 'success') => ({
+    id: 'shot1',
+    tool_execution: { tool_name: 'browser_vision', status, arguments_json: { title: 'Showing the page' }, result_json: result },
+  })
+  const ok = shot({ success: true, screenshot_file_id: png, title: 'Daily News', url: 'https://news.example.com/home' })
+  const ss = collectSources([ok], describeDataOutput)
+  assert.deepEqual(ss.map((s) => [s.file.name, s.file.kind, s.file.fileId]), [['Daily News', 'image', png]])
+  // Shown in the answer, or cited by a chip; a picture has no page to cite.
+  assert.match(citeText('Here it is.\n\n{{show:abcd1234}}', ss, [], { figures: true }).markdown, /<bow-file-figure source="shot1" number="1"><\/bow-file-figure>/)
+  assert.match(citeText('It rained. {{cite:abcd1234 page="2"}}', ss).markdown, /\[1\]\(#cite-shot1 "Daily News"\)/)
+  // An untitled page is named by its host.
+  assert.equal(collectSources([shot({ screenshot_file_id: png, title: '', url: 'https://news.example.com/home' })], describeDataOutput)[0].file.name, 'news.example.com')
+  // Nothing captured, nothing to cite.
+  assert.equal(collectSources([shot({ success: false, error_message: 'x' }), shot({ screenshot_file_id: png }, 'error')], describeDataOutput).length, 0)
+  // Reading the same picture later does not make it a second source.
+  const read = { id: 'rd', tool_execution: { tool_name: 'read_file', status: 'success', arguments_json: { file_id: png }, result_json: { file_name: 'browser-screenshot.png', preview: { kind: 'image', file_id: png } } } }
+  assert.equal(collectSources([ok, read], describeDataOutput).length, 1)
+  console.log('useCitations (browser screenshots): all assertions passed')
+}
+
 // Requesting the document itself is distinct from using it as evidence.
 {
   const { requestedFilePreviews } = await import('../../composables/useCitations.ts')

@@ -41,7 +41,8 @@ so and use `web_fetch` instead; do not retry.
    `stale_ref` error means: call `browser_snapshot`, take the new ref, act
    again. Never reuse a ref from an older snapshot.
 5. **`browser_vision`** only when the layout itself is the question (a
-   chart, "why does this look wrong", something the text tree cannot show).
+   chart, "why does this look wrong", something the text tree cannot show),
+   or when the user asks to see the page.
    It costs an image; text and snapshots do not.
 
 Keep snapshots small: the default (`full=false`, ~8k chars) shows interactive
@@ -57,7 +58,9 @@ you need is missing.
   them with `inspect_data` or `read_excel_as_csv`, and build tracked data from
   them with `create_data` like any uploaded file.
 - A `browser_vision` screenshot is a report file too: its `screenshot_file_id`
-  can be embedded in an artifact.
+  can be embedded in an artifact. The user does not see a screenshot by
+  itself. When they asked to see the page, show it in your answer the way the
+  tool result says; otherwise leave it out.
 
 ## 4. When the page says no
 

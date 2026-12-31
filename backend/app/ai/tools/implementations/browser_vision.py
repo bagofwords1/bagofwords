@@ -9,7 +9,7 @@ from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import ToolEvent, ToolStartEvent, ToolProgressEvent, ToolEndEvent
 from app.ai.tools.schemas.browser import BrowserVisionInput, BrowserOutput
-from app.ai.tools.implementations._browser_common import mask_secrets_style, save_bytes, session_manager
+from app.ai.tools.implementations._browser_common import mask_secrets_style, save_bytes, screenshot_answer_hint, session_manager
 
 
 class BrowserVisionTool(Tool):
@@ -23,7 +23,8 @@ class BrowserVisionTool(Tool):
                 "wrong') — for reading text prefer browser_extract, and for "
                 "interacting prefer browser_snapshot, both of which are cheaper. The "
                 "screenshot is saved as a report file (a file_id you can embed in a "
-                "dashboard via create_artifact) and shown to you as an image. "
+                "dashboard via create_artifact) and shown to you as an image. The user does not see it unless your "
+                "answer shows it: the result says how. "
                 "Secret-shaped fields are masked."
             ),
             category="both",
@@ -89,7 +90,7 @@ class BrowserVisionTool(Tool):
         yield ToolEndEvent(type="tool.end", payload={
             "output": out.model_dump(),
             "observation": {
-                "summary": f"Screenshot of {cur_url}", "success": True,
+                "summary": f"Screenshot of {cur_url}{screenshot_answer_hint(file_id, runtime_ctx)}", "success": True,
                 "url": cur_url, "title": title, "screenshot_file_id": file_id,
                 # Fed to vision-capable models as an image block; stripped from the
                 # serialized observation by the agent after extraction.

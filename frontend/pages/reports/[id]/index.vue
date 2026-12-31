@@ -1934,7 +1934,7 @@ function runFoldDuration(m: ChatMessage): string {
 // any data result (isDataResultCall) loaded in this conversation, so a follow-up can cite
 // an earlier turn's table — and any file the agent read (read_file), cited
 // with the page a finding is on and opened in the file panel at that page,
-// and each file a sandbox run saved (run_in_sandbox).
+// each file a sandbox run saved (run_in_sandbox), and each browser screenshot.
 // ---------------------------------------------------------------------------
 // Memoized per block and per message: a streamed token re-runs the rewrite
 // for the one message it lands in, and no result is re-described.
