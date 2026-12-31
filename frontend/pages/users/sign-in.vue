@@ -10,6 +10,10 @@
 
       <p v-if="error_message"
          class="mt-5 text-sm text-red-500 text-center whitespace-pre-line">{{ error_message }}</p>
+      <!-- Sent here by plugins/00.session-guard while a page was open -->
+      <p v-else-if="route.query.session === 'ended'" class="mt-5 text-sm text-ink-2 text-center" role="status">
+        {{ $t('auth.sessionEnded') }}
+      </p>
 
       <div v-if="showSso" class="mt-7">
         <AuthProviderButtons
