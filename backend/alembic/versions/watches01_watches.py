@@ -135,9 +135,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_reports_watch_id", table_name="reports")
-    with op.batch_alter_table("reports") as batch_op:
-        batch_op.drop_column("watch_id")
-    op.drop_table("watch_checks")
-    op.drop_table("watches")
-    op.drop_table("shared_watches")
+    inspector = sa.inspect(op.get_bind())
+    if "watch_id" in {c["name"] for c in inspector.get_columns("reports")}:
+        op.drop_index("ix_reports_watch_id", table_name="reports")
+        op.drop_column("reports", "watch_id")
+    for table in ("watch_checks", "watches", "shared_watches"):
+        if inspector.has_table(table):
+            op.drop_table(table)
