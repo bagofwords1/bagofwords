@@ -359,8 +359,9 @@ class ReadDocumentInput(ReadFileInput):
     show_in_answer: bool = Field(
         default=False,
         description=(
-            "In web chat, set true when the user asks to see or open this PDF "
-            "or image itself. Only select the requested file. Leave false for "
+            "In web chat, set true when the user asks to see or open this PDF, "
+            "image or CAD file (STEP shows as a 3D model, SOLIDWORKS as its "
+            "saved picture) itself. Only select the requested file. Leave false for "
             "search candidates, summaries, comparisons and background reading."
         ),
     )
@@ -379,11 +380,11 @@ class ReadFilePreview(BaseModel):
     at the page in question — not the PNG the model saw.
     """
 
-    kind: Literal["pdf", "image", "table", "text", "none"] = Field(
+    kind: Literal["pdf", "image", "model", "table", "text", "none"] = Field(
         default="none",
         description=(
             "How to render: 'pdf' in a document viewer, 'image' as a picture / "
-            "page gallery, 'table' from the returned csv, 'text' as plain text, "
+            "page gallery, 'model' as a rotatable 3D model, 'table' from the returned csv, 'text' as plain text, "
             "'none' when there is nothing to show."
         ),
     )

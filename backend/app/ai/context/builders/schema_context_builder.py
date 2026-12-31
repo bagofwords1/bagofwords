@@ -1621,7 +1621,7 @@ class SchemaContextBuilder:
     # Their tables stay in the schema (unlike _FILE_SOURCE_TYPES, whose catalog
     # rows ARE files); they only add a document descriptor so the planner knows
     # the documents exist and how to reach them.
-    _HYBRID_DOCUMENT_TYPES = {"teamcenter", "qvd"}
+    _HYBRID_DOCUMENT_TYPES = {"teamcenter", "solidworks_pdm", "qvd"}
 
     def _hybrid_document_scopes(self, conns):
         import json as _json

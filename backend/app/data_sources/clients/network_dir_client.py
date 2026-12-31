@@ -42,6 +42,7 @@ from app.data_sources.clients._document_text import (
     extract_pdf_pages_text,
 )
 from app.data_sources.clients._bi_file_text import MAX_QVF_BYTES as MAX_BI_SOURCE_BYTES, is_bi_ext
+from app.data_sources.clients._cad_file import is_cad_ext
 from app.data_sources.clients._file_source_common import (
     EXCEL_EXTS,
     read_excel_sheet,
@@ -811,10 +812,11 @@ class NetworkDirClient(DataSourceClient):
                 raise FileChanged()
             from app.data_sources.clients._streaming_grep import ScanStopped
             cap = min(self.max_file_bytes or 20_000_000, 20_000_000)
-            # A BI app file's size is mostly its data; the outline is small
+            # A BI app or CAD file's size is mostly data / geometry; the outline is small
             # and its extraction bounded on its own, so only the
             # connection's file cap applies to the source.
-            source_cap = (self.max_file_bytes or MAX_BI_SOURCE_BYTES) if is_bi_ext(_ext(path.name)) else cap
+            source_cap = (self.max_file_bytes or MAX_BI_SOURCE_BYTES) if (
+                is_bi_ext(_ext(path.name)) or is_cad_ext(_ext(path.name))) else cap
             if os.fstat(stream.fileno()).st_size > source_cap:
                 raise ScanStopped("too_large")
             data = self._file_text(path, max_chars=cap).encode("utf-8")
@@ -987,11 +989,12 @@ class NetworkDirClient(DataSourceClient):
         scope = self.root_path or "(unconfigured)"
         mode = "read/write" if self.writable else "read-only"
         sql = (
-            " Use execute_query with DuckDB SELECT or DESCRIBE for indexed captures, QVDs and Windows event logs. "
+            " Use execute_query with DuckDB SELECT or DESCRIBE for indexed captures, QVDs, Windows event logs and CAD files. "
             "Query indexed_files for file_id, table_name, status and reason. "
             "Report pending, failed, or truncated coverage when reporting totals. Discover fields with duckdb_columns() filtered by table_name and column_name. "
             "packets contains frames from ready captures; quote dotted protocol fields and UNNEST repeated values. "
-            "events contains the records of ready .evtx logs (time_created in UTC; event_data is JSON)."
+            "events contains the records of ready .evtx logs (time_created in UTC; event_data is JSON). "
+            "cad_files has one row per SOLIDWORKS / STEP file: part number, revision, material, properties (JSON) and components."
         ) if self.index_file_tables else ""
         return f"Network directory {scope} ({mode}).{sql}"
 
@@ -1070,6 +1073,7 @@ class NetworkDirClient(DataSourceClient):
             return []
         files = self.list_files(recursive=self.recursive)
         schemas_by_table = {}
+        cad_artifacts = []
         current_versions = set()
         self.pending_file_conversions = False
         reporter = make_reporter(progress_callback)
@@ -1088,7 +1092,10 @@ class NetworkDirClient(DataSourceClient):
                 f"File '{f['name']}' (type: {f.get('mime_type') or _ext(f['name']) or 'unknown'})."
             )
             fulltext = self.index_mode == INDEX_FULLTEXT and section_sink is not None
-            if self.index_file_tables and _ext(name) in derived.EXTENSIONS:
+            has_table = self.index_file_tables and _ext(name) in derived.EXTENSIONS
+            # A CAD file is both: a row of cad_files, and text to search.
+            table_only = has_table and not is_cad_ext(_ext(name))
+            if has_table:
                 try:
                     source = derived.Source.resolve(self, name)
                     if not getattr(self, "defer_file_conversion", False):
@@ -1101,7 +1108,7 @@ class NetworkDirClient(DataSourceClient):
                                 cache_version=source.artifact.stem)
                     current_versions.add(source.artifact.stem)
                     schemas = schemas_by_table.setdefault(source.table_name, [])
-                    if fulltext:
+                    if fulltext and table_only:
                         version = f"{f.get('size')}:{f.get('modified_at')}"
                         if not section_sink.is_current(name, version):
                             section_sink.write(name, name, version,
@@ -1110,10 +1117,14 @@ class NetworkDirClient(DataSourceClient):
                     if status == "ready":
                         schema = source.schema()
                         schemas.append(schema)
+                        if source.table_name == "cad_files":
+                            cad_artifacts.append(source.artifact)
                 except IndexingCancelled:
                     raise
                 except (OSError, ValueError) as exc:
                     meta.update(status="failed", reason=str(exc))
+            if table_only:
+                pass
             elif fulltext:
                 meta["index_version"] = 2
                 version = f"{f.get('size')}:{f.get('modified_at')}"
@@ -1201,6 +1212,8 @@ class NetworkDirClient(DataSourceClient):
             reporter.tick(f["id"])
         if not self._last_walk_truncated:
             derived.forget_versions(cache_owner, prior_catalog, current_versions)
+        if cad_artifacts:
+            derived._cad_parquet.store_joined(cad_artifacts)
         if schemas_by_table:
             by_name = {t.name: t for t in tables}
             for relation in derived.catalog_relations(schemas_by_table):

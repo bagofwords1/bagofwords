@@ -6288,7 +6288,7 @@
       "search_file": "Cerca nei file",
       "system_status": "Controlla lo stato del sistema"
     },
-    "networkDirIndexDescription": "La modalità in tempo reale legge i file su richiesta. L’elenco dei file conserva nomi, dimensioni e date. Le modalità Parole chiave e Testo completo salvano anche i dati PCAP, QVD e dei registri eventi di Windows (EVTX) decodificati per le query SQL. Il testo completo indicizza i documenti per la ricerca. L’aggiornamento elabora i file modificati.",
+    "networkDirIndexDescription": "La modalità in tempo reale legge i file su richiesta. L’elenco dei file conserva nomi, dimensioni e date. Le modalità Parole chiave e Testo completo salvano anche i dati PCAP, CAD, QVD e dei registri eventi di Windows (EVTX) decodificati per le query SQL. Il testo completo indicizza i documenti per la ricerca. L’aggiornamento elabora i file modificati.",
     "sshSetup": {
       "title": "Verifica identità del server",
       "hint": "Confronta l’impronta con quella fornita dall’amministratore o da registri SSH attendibili. Recuperare una chiave non la verifica.",
@@ -6655,6 +6655,7 @@
     "connection.jira_login_rejected": "Jira non ha accettato questo token di accesso personale o queste credenziali, quindi non è stato salvato. Controllalo oppure crea un nuovo token in Jira in Profilo > Token di accesso personali.",
     "connection.jira_login_captcha": "Jira richiede un CAPTCHA per questo account dopo accessi non riusciti, quindi non è stato salvato. Accedi una volta a Jira dal browser per sbloccarlo, oppure usa un token di accesso personale.",
     "connection.teamcenter_login_rejected": "Teamcenter non ha accettato questo ID utente e questa password, quindi non sono stati salvati. Controllali, inclusi gruppo o ruolo se il tuo sito li richiede.",
+    "connection.solidworks_pdm_login_rejected": "SOLIDWORKS PDM non ha accettato questo nome utente e questa password, quindi non sono stati salvati. Controllali e riprova.",
     "access_request.disabled": "Le richieste di accesso sono disattivate per questa organizzazione.",
     "access_request.not_allowed": "Questa dashboard non richiede una richiesta di accesso.",
     "access_request.already_has_access": "Hai già accesso a questa dashboard.",
@@ -8887,7 +8888,10 @@
     "zoom": "Zoom",
     "zoomIn": "Ingrandisci",
     "zoomOut": "Riduci",
-    "zoomReset": "Adatta alla larghezza"
+    "zoomReset": "Adatta alla larghezza",
+    "modelFailed": "Vista 3D non disponibile per questo file",
+    "modelLabel": "Modello 3D di {name}",
+    "modelReset": "Reimposta vista"
   },
   "skillCatalog": {
     "subtitle": "Guide curate che l’agente carica quando servono. Attiva quelle utili al tuo team.",

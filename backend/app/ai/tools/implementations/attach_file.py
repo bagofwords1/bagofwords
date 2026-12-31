@@ -12,6 +12,7 @@ so the attached file isn't a reparsed/serialized copy.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import uuid
@@ -257,7 +258,7 @@ class AttachFileTool(Tool):
 
         try:
             from app.services.file_preview import generate_file_preview
-            db_file.preview = generate_file_preview(db_file)
+            db_file.preview = await asyncio.to_thread(generate_file_preview, db_file)
             db.add(db_file)
             await db.commit()
         except Exception:

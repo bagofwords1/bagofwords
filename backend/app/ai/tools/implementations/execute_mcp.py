@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from typing import AsyncIterator, Dict, Any, Optional, Type
@@ -227,7 +228,7 @@ async def save_text_artifact(runtime_ctx: dict, filename: str, text: str, *, con
 
     try:
         from app.services.file_preview import generate_file_preview
-        file.preview = generate_file_preview(file)
+        file.preview = await asyncio.to_thread(generate_file_preview, file)
     except Exception:
         pass
 
@@ -2249,7 +2250,7 @@ Do not use when:
         # filename and has to guess the file's shape (and its reader).
         try:
             from app.services.file_preview import generate_file_preview
-            file.preview = generate_file_preview(file)
+            file.preview = await asyncio.to_thread(generate_file_preview, file)
         except Exception:
             pass
 

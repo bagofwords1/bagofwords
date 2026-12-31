@@ -234,6 +234,7 @@ Use your own API keys, endpoints, and model deployments. Multiple providers and 
 | SharePoint | Files |
 | SharePoint Server (on-prem) | Files |
 | SharePoint Lists | Business app |
+| SOLIDWORKS PDM | Business app |
 | Google Drive | Files |
 | OpenText Documentum | Files |
 | KMS Lighthouse | Files |

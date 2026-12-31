@@ -655,6 +655,7 @@ _CITED_CALLS = {
     "ConfluenceDcClient": ("def execute_query(",),
     "JiraDcClient": ('self._get("search"', "def execute_query("),
     "TeamcenterClient": ("OPS: dict[str, tuple[str, ...]] = {", "paths = list(OPS[op])", "def execute_query("),
+    "SolidworksPdmClient": ("OPS: dict[str, tuple[str, str]] = {", "method, template = OPS[op]", "def execute_query("),
     "SharepointOnpremListsClient": ("response = self._sessions.get().get(", "def execute_query("),
 }
 

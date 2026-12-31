@@ -95,7 +95,7 @@
 					     phone's stand-in for the desktop file side panel. -->
 					<div v-else-if="mobileView === 'file' && panelFile" class="h-full min-h-0 flex flex-col overflow-hidden" data-testid="mobile-file-view">
 						<div class="flex items-center gap-2 px-3 py-2 border-b border-black/[0.08] text-xs font-medium text-ink-2">
-							<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
+							<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : panelFile.kind === 'model' ? 'heroicons:cube' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
 							<span class="truncate">{{ panelFile.name || $t('filePreview.document') }}</span>
 						</div>
 						<div class="flex-1 min-h-0 p-2 flex flex-col overflow-hidden">
@@ -1223,7 +1223,7 @@
 						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
 						: 'text-ink-muted hover:text-ink-2'"
 				>
-					<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
+					<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : panelFile.kind === 'model' ? 'heroicons:cube' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
 					<span class="truncate">{{ panelFile.name || $t('filePreview.document') }}</span>
 					<Icon
 						name="heroicons:x-mark"
@@ -1412,7 +1412,7 @@ import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, requestedFilePreviews, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, requestedFilePreviews, isViewableFileKind, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
@@ -2019,7 +2019,7 @@ function runSources(m: ChatMessage): SourceItem[] {
 // only a document or a picture has something to open there.
 function canOpenSource(source: CitationSource | null | undefined): boolean {
 	if (!source?.file) return true
-	return (source.file.kind === 'pdf' || source.file.kind === 'image') && !!source.file.fileId
+	return isViewableFileKind(source.file.kind) && !!source.file.fileId
 }
 // On a phone only files have somewhere to open (the full-screen file view);
 // data results still have no mobile surface, so they stay pinned previews.
@@ -3502,7 +3502,7 @@ const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 
 // user can come back; the tab's close button is what clears it.
 const panelFile = ref<{
 	fileId: string
-	kind: 'pdf' | 'image'
+	kind: 'pdf' | 'image' | 'model'
 	targetPage?: number | null
 	pagesTotal?: number | null
 	imageFileIds?: string[] | null

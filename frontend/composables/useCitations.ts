@@ -96,7 +96,7 @@ export function isFileReadCall(te: any): boolean {
 export interface FileSource {
   name: string
   /** `preview.kind`: only `pdf` and `image` have something to open or show. */
-  kind: 'pdf' | 'image' | 'table' | 'text' | 'none'
+  kind: 'pdf' | 'image' | 'model' | 'table' | 'text' | 'none'
   /** The file the viewer opens (the original bytes), when there is one. */
   fileId: string | null
   imageFileIds: string[] | null
@@ -197,7 +197,7 @@ function fileSourceOf(block: any): CitationSource | null {
   const rj = te.result_json || {}
   const preview = rj.preview || {}
   const name = String(rj.file_name || te.arguments_json?.file_id || '').split('/').pop() || ''
-  const kind = ['pdf', 'image', 'table', 'text'].includes(preview.kind) ? preview.kind : 'none'
+  const kind = ['pdf', 'image', 'model', 'table', 'text'].includes(preview.kind) ? preview.kind : 'none'
   return {
     key: String(block.id),
     ids,
@@ -215,6 +215,10 @@ function fileSourceOf(block: any): CitationSource | null {
   }
 }
 
+/** Kinds FilePreview can draw. */
+export const isViewableFileKind = (kind?: string | null): kind is 'pdf' | 'image' | 'model' =>
+  kind === 'pdf' || kind === 'image' || kind === 'model'
+
 /** Only explicit requests in this turn qualify. A citation chip still needs
     the preview, while a figure in the answer already displays the file. */
 export function requestedFilePreviews(blocks: any[], shownFileIds?: ReadonlySet<string>) {
@@ -225,7 +229,7 @@ export function requestedFilePreviews(blocks: any[], shownFileIds?: ReadonlySet<
     if (te?.arguments_json?.show_in_answer !== true || te.result_json?.success === false) continue
     const source = fileSourceOf(block)
     const file = source?.file
-    if (!source || !file?.fileId || (file.kind !== 'pdf' && file.kind !== 'image')) continue
+    if (!source || !file?.fileId || !isViewableFileKind(file.kind)) continue
     if (source.ids.some(id => seen.has(id))) continue
     for (const id of source.ids) seen.add(id)
     const { kind, fileId, name, imageFileIds, targetPage, pagesTotal } = file
@@ -379,7 +383,7 @@ export function citeText(
         const source = matchSource(showRaw, sources)
         if (!opts?.figures || !source || source.output.kind === 'number' || source.output.kind === 'none') return ''
         // A file is shown only where there is something to see: a document or a picture.
-        if (source.file && source.file.kind !== 'pdf' && source.file.kind !== 'image') return ''
+        if (source.file && !isViewableFileKind(source.file.kind)) return ''
         if (!numbering.includes(source)) numbering.push(source)
         if (!cited.includes(source)) cited.push(source)
         const key = source.key.replace(/[^0-9A-Za-z_-]/g, '')

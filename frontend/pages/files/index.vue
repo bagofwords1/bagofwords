@@ -222,14 +222,15 @@
                 </div>
                 <div class="flex-1 min-h-0 overflow-auto p-4">
                     <div v-if="previewLoading" class="py-12 text-center text-xs text-ink-muted">{{ $t('agentsPage.loading') }}</div>
-                    <img v-else-if="previewKindOf === 'image' && previewUrl" :src="previewUrl" :alt="previewing.filename" class="max-w-full mx-auto rounded-lg border border-line" />
+                    <img v-else-if="(previewKindOf === 'image' || previewKindOf === 'cad') && previewUrl" :src="previewUrl" :alt="previewing.filename" class="max-w-full mx-auto rounded-lg border border-line" />
                     <iframe v-else-if="previewKindOf === 'pdf' && previewUrl" :src="previewUrl" :title="previewing.filename" class="w-full h-[70vh] rounded-lg border border-line" />
+                    <div v-else-if="previewKindOf === 'model' && previewUrl" class="h-[70vh]"><LazyModelViewer :src="previewUrl" :name="previewing.filename" fill /></div>
                     <FileTablePreview v-else-if="previewKindOf === 'table' && previewText !== null" :csv="previewText" :max-rows="200" :max-cols="30" />
                     <pre v-else-if="previewText !== null" dir="auto" class="whitespace-pre-wrap break-words text-xs font-mono text-ink-2 bg-surface-subtle border border-line rounded-lg p-4">{{ previewText }}</pre>
                     <p v-if="previewTruncatedAt && previewText !== null" class="mt-1 text-2xs text-ink-muted" data-testid="file-preview-truncated">
                         {{ $t('agentsPage.fileBrowserPreviewTextTruncated', { n: previewTruncatedAt.toLocaleString() }) }}
                     </p>
-                    <div v-else class="py-12 text-center text-sm text-ink-muted" data-testid="file-preview-none">
+                    <div v-if="!previewLoading && !previewUrl && previewText === null" class="py-12 text-center text-sm text-ink-muted" data-testid="file-preview-none">
                         <UIcon :name="fileIcon(previewing)" class="w-9 h-9 mx-auto text-ink-subtle" />
                         <p class="mt-2">{{ previewTooLarge !== null ? $t('agentsPage.fileBrowserPreviewTooLarge', { size: formatBytes(previewTooLarge) }) : previewFailed ? $t('filePreview.unavailable') : $t('agentsPage.noInlinePreview') }}</p>
                         <UButton class="mt-3" color="gray" variant="solid" size="xs" icon="i-heroicons-arrow-down-tray" @click="downloadFile(previewing)">{{ $t('files.download') }}</UButton>
@@ -328,6 +329,7 @@ function fileIcon(f: any) {
     if (['csv', 'xlsx', 'xls', 'tsv'].includes(ext)) return 'i-heroicons-table-cells'
     if (ct.startsWith('image/')) return 'i-heroicons-photo'
     if (['json', 'xml', 'html', 'sql', 'py', 'js', 'yaml', 'yml'].includes(ext)) return 'i-heroicons-code-bracket'
+    if (['step', 'stp', 'sldprt', 'sldasm', 'slddrw'].includes(ext)) return 'i-heroicons-cube'
     if (ext === 'pdf') return 'i-heroicons-document-text'
     return 'i-heroicons-document'
 }
@@ -359,8 +361,8 @@ async function getFiles() {
     loaded.value = true
 }
 
-async function fetchBlob(file: any): Promise<Blob> {
-    const { data, error } = await useMyFetch<any>(`/api/files/${file.id}/content`, { method: 'GET', responseType: 'blob' as any })
+async function fetchBlob(file: any, view: 'content' | 'cad' = 'content'): Promise<Blob> {
+    const { data, error } = await useMyFetch<any>(`/api/files/${file.id}/${view}`, { method: 'GET', responseType: 'blob' as any })
     if (error.value || !data.value) throw error.value || new Error('empty')
     return data.value as Blob
 }
@@ -410,10 +412,12 @@ async function openPreview(file: any) {
     if (previewKindOf.value === 'none') return
     previewLoading.value = true
     try {
-        const blob = await fetchBlob(file)
+        // A CAD file is drawn from what the server makes of it, not its bytes.
+        const isCad = previewKindOf.value === 'model' || previewKindOf.value === 'cad'
+        const blob = await fetchBlob(file, isCad ? 'cad' : 'content')
         if (seq !== previewSeq) return  // another file was opened meanwhile
         // The list carries no size, so the cap can only be checked here.
-        if (blob.size > MAX_PREVIEW_BYTES) { previewTooLarge.value = blob.size; return }
+        if (!isCad && blob.size > MAX_PREVIEW_BYTES) { previewTooLarge.value = blob.size; return }
         if (previewKindOf.value === 'text' || previewKindOf.value === 'table') {
             const text = await blob.text()
             if (text.length > MAX_TEXT_CHARS) {

@@ -8038,7 +8038,7 @@
       "search_file": "Search within files",
       "system_status": "Inspect system status"
     },
-    "networkDirIndexDescription": "Live mode reads files on demand. File list stores names, sizes, and dates. Keywords and Full text also store decoded PCAP, QVD and Windows event log (EVTX) data for SQL queries. Full text indexes document contents for search. Refresh processes changed files.",
+    "networkDirIndexDescription": "Live mode reads files on demand. File list stores names, sizes, and dates. Keywords and Full text also store decoded PCAP, CAD, QVD and Windows event log (EVTX) data for SQL queries. Full text indexes document contents for search. Refresh processes changed files.",
     "sshSetup": {
       "title": "Verify server identity",
       "hint": "Compare the fingerprint with one provided by your server administrator or trusted SSH records. Fetching a key does not verify it.",
@@ -8433,6 +8433,7 @@
     "connection.jira_login_rejected": "Jira did not accept this personal access token or login, so it was not saved. Check it, or create a new token in Jira under Profile > Personal Access Tokens.",
     "connection.jira_login_captcha": "Jira requires a CAPTCHA for this account after failed logins, so it was not saved. Sign in to Jira once in a browser to clear it, or use a personal access token.",
     "connection.teamcenter_login_rejected": "Teamcenter did not accept this user ID and password, so they were not saved. Check them, including the group or role if your site requires one.",
+    "connection.solidworks_pdm_login_rejected": "SOLIDWORKS PDM did not accept this username and password, so they were not saved. Check them and try again.",
     "access_request.disabled": "Access requests are turned off for this organization.",
     "access_request.not_allowed": "This dashboard does not need an access request.",
     "access_request.already_has_access": "You already have access to this dashboard.",
@@ -10647,7 +10648,10 @@
     "zoom": "Zoom",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Fit to width"
+    "zoomReset": "Fit to width",
+    "modelFailed": "3D view unavailable for this file",
+    "modelLabel": "3D model of {name}",
+    "modelReset": "Reset view"
   },
   "entityForm": {
     "title": "Title",

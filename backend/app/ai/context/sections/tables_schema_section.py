@@ -1142,6 +1142,35 @@ class TablesSchemaContext(ContextSection):
                 if fs.connection_id:
                     attrs["id"] = fs.connection_id
                 return xml_tag("connection", "\n".join(inner), attrs)
+            if fs.type == "solidworks_pdm":
+                # Hybrid like Teamcenter: files, data cards, BOMs and history are this
+                # source's tables; the files themselves are read live.
+                inner = [x for x in inner if not x.startswith(("<index ", "<scope>"))]
+                inner.append(xml_tag(
+                    "auth",
+                    "read live as " + ("each signed-in user's own SOLIDWORKS PDM user"
+                                       if fs.per_user else "this connection's SOLIDWORKS PDM user")
+                    + "; PDM permissions decide what is seen. Nothing is indexed."
+                ))
+                inner.append(xml_tag(
+                    "holds",
+                    "the vault's SOLIDWORKS models and drawings, STEP files, PDF, Office and text files. "
+                    "Data card values (part number, description, material), BOMs, where-used, history and "
+                    "workflow states are in this source's tables: query those with create_data. Read a file "
+                    "for what is inside it: its properties, configurations, components, size, or a picture."
+                ))
+                inner.append(xml_tag(
+                    "usage",
+                    "search_files with a file name or part number · list_files with folder_id='/<folder>' lists "
+                    "one folder (recursive=true adds its subfolders) · read_file to read or show one (the files "
+                    "table's file_id works too). Cite the file's name."
+                ))
+                if fs.note:
+                    inner.append(xml_tag("note", xml_escape(fs.note)))
+                attrs = {"name": fs.name, "type": fs.type, "kind": "documents"}
+                if fs.connection_id:
+                    attrs["id"] = fs.connection_id
+                return xml_tag("connection", "\n".join(inner), attrs)
             if fs.type in ("outlook_mail", "gmail_mail"):
                 inner = [x for x in inner if not x.startswith("<index ")]  # live: no catalog
                 # Mail vocabulary: a mailbox backs only search_email /

@@ -106,12 +106,13 @@ export function fileIcon(ct?: string | null, name?: string | null): string {
   const n = name || ''
   if (/^image\//.test(c) || /\.(png|jpe?g|gif|webp|svg)$/i.test(n)) return 'i-heroicons-photo'
   if (c === 'application/pdf' || /\.pdf$/i.test(n)) return 'i-heroicons-document'
+  if (/\.(step|stp|sldprt|sldasm|slddrw)$/i.test(n)) return 'i-heroicons-cube'
   if (/csv|excel|spreadsheet/.test(c) || /\.(csv|tsv|xlsx?)$/i.test(n)) return 'i-heroicons-table-cells'
   if (/^text\/|json/.test(c) || TEXT_EXT.test(n)) return 'i-heroicons-document-text'
   return 'i-heroicons-paper-clip'
 }
 
-export type PreviewKind = 'pdf' | 'office' | 'image' | 'table' | 'text' | 'html' | 'none'
+export type PreviewKind = 'pdf' | 'office' | 'image' | 'model' | 'cad' | 'table' | 'text' | 'html' | 'none'
 
 // Decided by extension, not the source's mime: providers are inconsistent (or
 // silent) about mime, and the browser renders each kind from a blob it types
@@ -123,6 +124,10 @@ const PREVIEW_BY_EXT: Record<string, PreviewKind> = {
   docx: 'office', doc: 'office', pptx: 'office', ppt: 'office', odt: 'office', odp: 'office', rtf: 'office',
   // No TIFF: browsers can't draw it.
   png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', svg: 'image',
+  // Drawn from what the server makes of the file: a 3D model, or the picture
+  // SOLIDWORKS saves in it.
+  step: 'model', stp: 'model',
+  sldprt: 'cad', sldasm: 'cad', slddrw: 'cad',
   csv: 'table', tsv: 'table', xlsx: 'table', xls: 'table', xlsm: 'table',
   txt: 'text', md: 'text', markdown: 'text', json: 'text', jsonl: 'text', ndjson: 'text', log: 'text',
   xml: 'text', yaml: 'text', yml: 'text', sql: 'text', ini: 'text', toml: 'text',

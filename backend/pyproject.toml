@@ -169,6 +169,9 @@ dependencies = [
     "pyiceberg[glue,pyarrow]>=0.10,<0.12",
     "ibm-db>=3.3.0,<3.4 ; platform_machine != 'aarch64'",
     "mapepire-python>=2.0.0,<2.1",
+    # No Linux ARM wheel or source: STEP files read as text there, without the 3D view.
+    "cascadio>=0.0.16,<0.1 ; platform_machine != 'aarch64'",
+    "olefile>=0.47,<0.48",
 ]
 
 [project.optional-dependencies]
