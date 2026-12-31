@@ -428,8 +428,8 @@ class LLMService:
         if update_data.get("name") is not None:
             new_name = _required_provider_name(update_data["name"])
         if new_name != provider.name:
-            # Checked before the models: they are committed on their own, and a
-            # refused save must not keep them.
+            # Refuse a taken name before any model is written. The commit below
+            # still catches a name taken meanwhile, and rolls the models back.
             taken = await db.scalar(select(LLMProvider.id).where(
                 LLMProvider.organization_id == org_id,
                 LLMProvider.id != provider.id,
