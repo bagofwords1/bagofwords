@@ -17,6 +17,9 @@ class AgentCloneIn(BaseModel):
     # Never linked: a saved query on two agents is visible only to people who
     # can use both.
     queries: Literal["copy", "none"] = "copy"
+    # copy: the new agent gets its own copies of the evals, testing it.
+    # Never linked: one eval on two agents runs against both together.
+    evals: Literal["copy", "none"] = "copy"
     # same: the source's members and groups, with their permissions.
     # only_me: the person cloning only (it can be shared later).
     access: Literal["same", "only_me"] = "only_me"
@@ -50,5 +53,5 @@ class CloneComponent(BaseModel):
 class AgentCloneOut(BaseModel):
     data_source: DataSourceSchema
     # Per component (tables, tool_policies, prompts, files, access, folder,
-    # queries, instructions): what was carried over and what was left out, and why.
+    # queries, evals, instructions): what was carried over and what was left out, and why.
     summary: Dict[str, CloneComponent]

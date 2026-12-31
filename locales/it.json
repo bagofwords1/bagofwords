@@ -10091,6 +10091,7 @@
     "parts": {
       "instructions": "Istruzioni",
       "queries": "Query salvate",
+      "evals": "Valutazioni",
       "access": "Accesso"
     },
     "choices": {
@@ -10110,12 +10111,16 @@
         "copy": "Copie proprie delle query pubblicate",
         "none": "Il nuovo agente non avrà query salvate"
       },
+      "evals": {
+        "copy": "Copie proprie, bozze incluse, senza le esecuzioni passate",
+        "none": "Il nuovo agente non avrà valutazioni proprie"
+      },
       "access": {
         "same": "Stesse persone e permessi",
         "only_me": "Solo tu, finché non lo condividi"
       }
     },
-    "footnote": "Valutazioni, liste, conversazioni e dashboard non vengono clonate. Il nuovo agente parte in addestramento (in sviluppo se lo è questo).",
+    "footnote": "Liste, conversazioni e dashboard non vengono clonate. Il nuovo agente parte in addestramento (in sviluppo se lo è questo).",
     "submit": "Clona",
     "cloning": "Clonazione…",
     "nameTaken": "Esiste già un agente con questo nome.",
@@ -10124,6 +10129,7 @@
     "linkPending": "Queste istruzioni hanno modifiche in attesa di approvazione, quindi non possono ancora essere condivise. Approva o rifiuta prima quelle modifiche, oppure copia le istruzioni.",
     "queriesSkipped": "Non copiate perché usano anche agenti in cui non puoi creare query: {names}",
     "queriesToCheck": "Copiate, ma il codice potrebbe usare ancora {agent}. Controllale: {names}",
+    "evalsSkipped": "Valutazioni non copiate perché testano anche agenti di cui non puoi gestire le valutazioni: {count}.",
     "notInFolder": "Non gestisci la cartella di {name}, quindi il nuovo agente è stato creato al livello principale.",
     "pendingHidden": "Non copiate perché non puoi vederle: {count} istruzioni in attesa di approvazione.",
     "pendingNotShared": "Non condivise perché non ancora approvate: {count} istruzioni.",

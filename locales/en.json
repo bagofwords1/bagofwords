@@ -12143,6 +12143,7 @@
     "parts": {
       "instructions": "Instructions",
       "queries": "Saved queries",
+      "evals": "Evals",
       "access": "Access"
     },
     "choices": {
@@ -12162,12 +12163,16 @@
         "copy": "Its own copies of the published queries",
         "none": "The new agent has no saved queries"
       },
+      "evals": {
+        "copy": "Its own copies, drafts included. Past runs aren't copied",
+        "none": "The new agent has no evals of its own"
+      },
       "access": {
         "same": "Same people and permissions",
         "only_me": "Only you, until you share it"
       }
     },
-    "footnote": "Evals, lists, conversations and dashboards aren't cloned. The new agent starts in Training (in development if this one is).",
+    "footnote": "Lists, conversations and dashboards aren't cloned. The new agent starts in Training (in development if this one is).",
     "submit": "Clone",
     "cloning": "Cloning…",
     "nameTaken": "An agent with this name already exists.",
@@ -12176,6 +12181,7 @@
     "linkPending": "These instructions have changes waiting for approval, so they can't be shared yet. Approve or reject those changes first, or copy the instructions instead.",
     "queriesSkipped": "Not copied, because they also use agents where you can't create queries: {names}",
     "queriesToCheck": "Copied, but the code may still use {agent}. Check it: {names}",
+    "evalsSkipped": "Evals not copied, because they also test agents where you can't manage evals: {count}.",
     "notInFolder": "You don't manage the folder of {name}, so the new agent was created at the top level.",
     "pendingHidden": "Not copied because you can't view them: {count} instructions waiting for approval.",
     "pendingNotShared": "Not shared because they aren't approved yet: {count} instructions.",
