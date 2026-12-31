@@ -24,6 +24,16 @@
 		<NuxtLink to="/reports" class="mt-4 text-sm text-blue-500 hover:underline">{{ $t('reportView.backToReports') }}</NuxtLink>
 	</div>
 
+	<!-- Deleted: nothing here can be written to any more, so no composer and no
+	     Share. A new fork retired because none of its queries could run says
+	     that instead (ForkPreparing below). -->
+	<div v-else-if="reportDeleted && !retiredFork" class="h-app w-full flex flex-col items-center justify-center px-6 text-center text-ink-muted" data-testid="report-deleted">
+		<UIcon name="i-heroicons-trash" class="w-8 h-8" />
+		<h1 class="mt-3 text-sm font-medium text-ink">{{ $t('reportView.reportDeletedTitle') }}</h1>
+		<p class="mt-1 text-sm max-w-md">{{ $t('reportView.reportDeletedBody') }}</p>
+		<UButton to="/reports" color="gray" variant="ghost" class="mt-4">{{ $t('reportView.backToReports') }}</UButton>
+	</div>
+
 	<SplitScreenLayout v-else
 		:isSplitScreen="isSplitScreen && !isMobile"
 		:leftPanelWidth="leftPanelWidth"
@@ -976,7 +986,7 @@
 			</div>
 		</div>
 		<!-- Read-only bar for project collaborators: view + fork, no composer -->
-		<div v-if="report && !isReportOwner" class="shrink-0 bg-white dark:bg-gray-900">
+		<div v-if="report && !isReportOwner && !reportDeleted" class="shrink-0 bg-white dark:bg-gray-900">
 			<div :class="['mx-auto w-full pb-4', isExcel ? 'px-0' : 'px-0 max-w-none sm:px-4 sm:max-w-chat']">
 				<div class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 dark:border-gray-800 px-4 py-3" data-testid="readonly-bar">
 					<div class="flex items-center gap-2 min-w-0 text-sm text-gray-500 dark:text-gray-400">
@@ -997,7 +1007,7 @@
 			</div>
 		</div>
 		<!-- Prompt box (in normal flow at the bottom of the left column) -->
-		<div v-else class="shrink-0 bg-white dark:bg-gray-900">
+		<div v-else-if="!reportDeleted" class="shrink-0 bg-white dark:bg-gray-900">
 			<div :class="['mx-auto w-full', isExcel ? 'px-0' : 'px-0 max-w-none sm:px-4 sm:max-w-chat']">
 				<!-- An older version is open in the editor: the next edit builds
 				     on it (collab01). Said only then, with the way back. -->
@@ -3392,6 +3402,10 @@ const forkMayHydrate = computed(() => {
     if (!Number.isFinite(created)) return true  // unparseable: ask, don't guess
     return Date.now() - created < FORK_HYDRATION_WINDOW_MS
 })
+
+const reportDeleted = computed(() => report.value?.status === 'archived')
+// A fork whose queries could not run is retired by the server; its page says so.
+const retiredFork = computed(() => isFork.value && (forkMayHydrate.value || forkNothingRan.value))
 
 // Non-forks never wait; a fresh fork waits until its status is known and
 // settled. A fork none of whose queries ran stays on its explanation whatever
