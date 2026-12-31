@@ -294,6 +294,8 @@ class _FakeVertica:
                 return [[kwargs["user"] + "@" + kwargs["host"], Decimal("1.50")]]
 
         class _Conn:
+            socket = None
+
             def cursor(self):
                 return _Cursor()
 
