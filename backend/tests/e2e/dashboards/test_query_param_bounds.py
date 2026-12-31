@@ -48,9 +48,9 @@ def _sample_ids(corpus_rows, corpus):
 
 
 @pytest.mark.e2e
-def test_extreme_numbers_and_dates_never_cause_a_server_error(test_client, corpus, corpus_rows):
-    ids = _sample_ids(corpus_rows, corpus)
-    headers = as_(corpus, "owner")
+def test_extreme_numbers_and_dates_never_cause_a_server_error(test_client, migrated_corpus, corpus_rows):
+    ids = _sample_ids(corpus_rows, migrated_corpus)
+    headers = as_(migrated_corpus, "owner")
     failures, called = [], 0
     for path, method, operation, param, shapes in _params(test_client.app.openapi()):
         if method != "get" or param["in"] != "query":
@@ -91,16 +91,16 @@ def test_every_paging_parameter_declares_its_range(test_client):
 
 
 @pytest.mark.e2e
-def test_a_shared_conversation_refuses_a_cursor_that_is_not_one_of_its_messages(test_client, corpus, corpus_rows):
-    ids = _sample_ids(corpus_rows, corpus)
+def test_a_shared_conversation_refuses_a_cursor_that_is_not_one_of_its_messages(test_client, migrated_corpus, corpus_rows):
+    ids = _sample_ids(corpus_rows, migrated_corpus)
     assert test_client.get(f"/api/c/{ids['token']}").status_code == 200
     refused = test_client.get(f"/api/c/{ids['token']}", params={"before": "garbage"})
     assert refused.status_code == 400, refused.text
 
 
 @pytest.mark.e2e
-def test_a_conversation_cursor_may_carry_a_time_zone(test_client, corpus, corpus_rows):
-    ids = _sample_ids(corpus_rows, corpus)
-    r = test_client.get(f"/api/reports/{ids['report_id']}/completions", headers=as_(corpus, "owner"),
+def test_a_conversation_cursor_may_carry_a_time_zone(test_client, migrated_corpus, corpus_rows):
+    ids = _sample_ids(corpus_rows, migrated_corpus)
+    r = test_client.get(f"/api/reports/{ids['report_id']}/completions", headers=as_(migrated_corpus, "owner"),
                         params={"before": "2024-01-01T00:00:00Z"})
     assert r.status_code == 200, r.text

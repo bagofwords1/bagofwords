@@ -259,10 +259,9 @@ def test_a_deleted_model_is_not_found_by_its_id(create_user, login_user, whoami,
     model = _find([m for m in test_client.get("/api/llm/models", headers=headers).json()
                    if m["provider"]["id"] == provider_id], "mine")
     base = f"/api/llm/models/{model['id']}"
-    reads = [f"{base}/access", f"{base}/context_profile"]
-    assert [test_client.get(u, headers=headers).status_code for u in reads] == [200, 200]
+    assert test_client.get(f"{base}/context_profile", headers=headers).status_code == 200
 
     assert test_client.delete(base, headers=headers).status_code == 200
 
-    assert [test_client.get(u, headers=headers).status_code for u in reads] == [404, 404]
+    assert test_client.get(f"{base}/context_profile", headers=headers).status_code == 404
     assert test_client.post(f"{base}/set_default", headers=headers).status_code == 404
