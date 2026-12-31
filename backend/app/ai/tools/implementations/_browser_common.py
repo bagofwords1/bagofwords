@@ -186,7 +186,8 @@ def _canonical(s: str) -> str:
     scheme = (p.scheme or "").lower()
     host = (p.hostname or "").lower()
     port = f":{p.port}" if p.port else ""
-    path = p.path or ""
+    # Browsers request "/" for a bare HTTP(S) origin. Match patterns the same way.
+    path = p.path or ("/" if scheme in ("http", "https") else "")
     query = f"?{p.query}" if p.query else ""
     return f"{scheme}://{host}{port}{path}{query}"
 
