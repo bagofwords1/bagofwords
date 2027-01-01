@@ -14232,5 +14232,129 @@
     "stepConnection": "Verbindung",
     "stepKnowledge": "Daten und Werkzeuge",
     "stepContext": "Anweisungen"
+  },
+  "agentBuilder": {
+    "name": "Name des Agenten",
+    "eyebrow": "Neuer Agent",
+    "eyebrowOnboarding": "Dein erster Agent",
+    "close": "Schließen",
+    "namePlaceholder": "Gib deinem Agenten einen Namen",
+    "untitled": "Unbenannter Agent",
+    "nameTaken": "Ein Agent mit diesem Namen existiert bereits.",
+    "nameRequired": "Gib ihm einen Namen, um ihn zu erstellen.",
+    "create": "Agent erstellen",
+    "created": "{name} ist bereit",
+    "token": {
+      "tools": "{n} Tool | {n} Tools",
+      "files": "Dateien"
+    },
+    "sub": {
+      "learning": "Die KI lernt aus deinen Daten. Du kannst weiterarbeiten."
+    },
+    "status": {
+      "uploads": "{n} hochgeladene Datei | {n} hochgeladene Dateien",
+      "instructions": "{n} Anweisung | {n} Anweisungen",
+      "noInstructions": "noch keine Anweisungen"
+    },
+    "next": "Weiter",
+    "tables": {
+      "indexing": "Der Katalog wird gelesen. Tabellen erscheinen hier, sobald sie gefunden werden."
+    },
+    "uploads": {
+      "title": "Hochgeladene Dateien"
+    },
+    "discard": {
+      "title": "Diesen Agenten verwerfen?",
+      "body": "Er wurde noch nicht erstellt. Die hier hinzugefügten Tabellen, Tools, Dateien und Anweisungen werden entfernt.",
+      "keep": "Weiter bearbeiten",
+      "confirm": "Verwerfen"
+    },
+    "connections": {
+      "search": "{n} Verbindungen durchsuchen",
+      "all": "Alle",
+      "databases": "Datenbanken",
+      "tools": "Tools",
+      "files": "Dateien",
+      "empty": "Keine Verbindung passt.",
+      "showMore": "{n} weitere anzeigen",
+      "noneTitle": "Noch nichts verbunden",
+      "noneBody": "Verbinde eine Datenbank, einen MCP-Server, eine API oder eine Dateiquelle, damit dieser Agent etwas zum Arbeiten hat. Oder erstelle ihn nur mit Anweisungen.",
+      "noneNoPermission": "Bitte einen Admin, Daten zu verbinden oder dir das Erstellen von Agenten auf einer Verbindung zu erlauben. Du kannst trotzdem einen Agenten aus Anweisungen und Dateien erstellen.",
+      "connectNew": "Etwas Neues verbinden",
+      "upload": "Dateien hochladen"
+    },
+    "instructions": {
+      "title": "Anweisungen",
+      "subtitle": "Was {name} über deine Daten wissen sollte.",
+      "add": "Anweisung hinzufügen",
+      "learn": "Mit KI lernen",
+      "learning": "Lernt…",
+      "suggested": "Vorgeschlagen",
+      "emptyTitle": "Noch keine Anweisungen",
+      "emptyBody": "Schreibe eigene oder lass die KI aus dem lernen, was du hinzugefügt hast. Sie läuft, wenn du den Button drückst, und schlägt Anweisungen vor, die du annehmen oder entfernen kannst.",
+      "emptyBodyNoData": "Schreibe, was dieser Agent wissen sollte: Definitionen, Regeln, was zu vermeiden ist.",
+      "learnNeedsData": "Füge zuerst Daten oder Tools hinzu, damit es etwas zu lernen gibt.",
+      "learnFailed": "Die KI konnte diesmal keine Anweisungen schreiben. Prüfe die Modelleinstellungen und versuche es erneut.",
+      "learnDone": "Die KI hat Anweisungen vorgeschlagen. Prüfe sie, bevor sie verwendet werden.",
+      "learningTitle": "Die KI lernt aus deinen Daten",
+      "learningBody": "Sie liest deine Auswahl und schreibt Anweisungen. Sie erscheinen hier als Vorschläge, die du annehmen oder entfernen kannst.",
+      "learningNoWait": "Nichts wartet darauf. Arbeite weiter oder erstelle den Agenten jetzt.",
+      "suggestedBanner": "Von der KI vorgeschlagen. Nimm sie an, damit {name} sie befolgt.",
+      "approve": "Annehmen",
+      "remove": "Entfernen",
+      "edit": "Bearbeiten",
+      "delete": "Löschen",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "deleteConfirm": "Diese Anweisung löschen?",
+      "saveFailed": "Die Anweisung konnte nicht gespeichert werden.",
+      "git": "Verbinde ein Git-Repository, um dbt-Modelle, Markdown-Dokumente und andere Ressourcen zu laden.",
+      "statusDraft": "Entwurf",
+      "statusPublished": "Veröffentlicht",
+      "aiBadge": "KI",
+      "selectHint": "Wähle eine Anweisung aus, um sie zu lesen.",
+      "inlinePlaceholder": "Schreibe eine Regel, eine Definition oder was zu vermeiden ist…",
+      "inlineHint": "Weiter speichert es. Oder lass die KI aus dem lernen, was du hinzugefügt hast.",
+      "fullEditor": "Vollständigen Editor öffnen"
+    },
+    "errors": {
+      "create": "Der Agent konnte nicht erstellt werden.",
+      "link": "{name} konnte nicht hinzugefügt werden.",
+      "unlink": "{name} konnte nicht entfernt werden.",
+      "publish": "Der Agent konnte nicht erstellt werden. Deine Arbeit ist noch da.",
+      "discard": "Der Agent konnte nicht verworfen werden.",
+      "rename": "Der Agent konnte nicht umbenannt werden.",
+      "invite": "Der Agent wurde erstellt, aber einige Personen konnten nicht hinzugefügt werden. Füge sie in seinen Einstellungen hinzu."
+    },
+    "back": "Zurück",
+    "done": "Fertig",
+    "selected": "Nichts ausgewählt | {n} ausgewählt | {n} ausgewählt",
+    "action": {
+      "review": "Prüfen",
+      "edit": "Bearbeiten",
+      "tables": "Tabellen auswählen"
+    },
+    "detail": {
+      "tables": "{n} von {total} Tabellen",
+      "tools": "{n} von {total} Tools",
+      "noTables": "Noch keine Tabellen gewählt"
+    },
+    "progress": "{n} von {total}",
+    "ask": {
+      "pick": "Womit soll er arbeiten?",
+      "tables": "Welche Tabellen?",
+      "tools": "Welche Tools?",
+      "files": "Welche Dateien?",
+      "instructions": "Was soll er wissen?",
+      "instructionsHint": "Definitionen und Regeln, denen der Agent folgt.",
+      "summary": "Bereit zum Erstellen.",
+      "noTables": "Er kann noch keine Tabellen aus {names} lesen."
+    },
+    "share": {
+      "title": "Wer ihn nutzen kann",
+      "search": "Personen oder Gruppen hinzufügen",
+      "remove": "{name} entfernen",
+      "searchPeople": "Personen hinzufügen"
+    }
   }
 }

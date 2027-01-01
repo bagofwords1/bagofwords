@@ -865,6 +865,7 @@ class DataSourceService:
         use_llm_sync = data_source_dict.pop("use_llm_sync", False)
         channel_availability = data_source_dict.pop("channel_availability", None)
         kind = data_source_dict.pop("kind", None)
+        publish_status = data_source_dict.pop("publish_status", None)
         member_user_ids = await self._org_member_user_ids(
             db, organization, data_source_dict.pop("member_user_ids", [])
         )
@@ -1045,6 +1046,8 @@ class DataSourceService:
             "owner_user_id": current_user.id,
             "kind": kind,
         }
+        if publish_status:
+            ds_create_dict["publish_status"] = publish_status
         
         # Create the data source instance
         new_data_source = DataSource(**ds_create_dict, folder_id=data_source.folder_id)
@@ -5013,6 +5016,9 @@ class DataSourceService:
                 DataSourceTable.connection_table_id.notin_(_file_ct_subq),
             ))
 
+        scoped_total = None
+        scoped_selected_count = None
+
         # Get total_tables count first (no filters - for display purposes)
         total_tables_result = await db.execute(
             _active(_excl(_scope(select(func.count(DataSourceTable.id)).where(DataSourceTable.datasource_id == data_source_id))))
@@ -5106,6 +5112,18 @@ class DataSourceService:
             )
             base_query = base_query.where(_conn_pred)
             count_query = count_query.where(_conn_pred)
+            # The same two numbers as `total_tables` / `selected_count`, but for
+            # the filtered connections only and untouched by search, schema or
+            # selection filters. A view that shows one connection of several
+            # (one line per connection) needs "N of M" for that connection;
+            # the agent-wide pair would repeat the same total on every line.
+            _scoped_base = _excl(_scope(select(func.count(DataSourceTable.id)).where(
+                DataSourceTable.datasource_id == data_source_id
+            ))).where(_conn_pred)
+            scoped_total = (await db.execute(_active(_scoped_base))).scalar() or 0
+            scoped_selected_count = (await db.execute(
+                _scoped_base.where(DataSourceTable.is_active == True)
+            )).scalar() or 0
 
         # Apply search filter
         if search and search.strip():
@@ -5380,6 +5398,8 @@ class DataSourceService:
             connections=distinct_connections,
             selected_count=selected_count,
             total_tables=total_tables,
+            scoped_selected_count=scoped_selected_count,
+            scoped_total=scoped_total,
             has_more=page < total_pages,
         )
 

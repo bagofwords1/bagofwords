@@ -61,14 +61,10 @@ const active = ref<'tables' | 'files' | 'tools'>('files')
 const tablesRef = ref<any>(null)
 const saving = ref(false)
 
-const shapeOf = (c: any) => registryByType.value[c.type]?.data_shape
-  || (['mcp', 'custom_api', 'remote_ssh', 'remote_smb'].includes(c.type) ? 'tools' : undefined)
-const tableConns = computed(() => connections.value.filter((c: any) =>
-  c.has_file_tables || ['tables', 'objects'].includes(shapeOf(c))
-))
-// Built-in connectors with actions keep their Files or Tables tab and also get Tools.
-const ACTION_TYPES = ['outlook_mail', 'teams_messages', 'exchange_onprem', 'freshdesk']
-const toolConns = computed(() => connections.value.filter((c: any) => shapeOf(c) === 'tools' || ACTION_TYPES.includes(c.type)))
+// Which connection feeds which tab is decided in one place, shared with the
+// agent builder (composables/useConnectionCapabilities).
+const tableConns = computed(() => connections.value.filter((c: any) => connectionHasTables(c, registryByType.value)))
+const toolConns = computed(() => connections.value.filter((c: any) => connectionHasTools(c, registryByType.value)))
 const tableConnectionIds = computed(() => tableConns.value.map((c: any) => String(c.id)).join(','))
 
 const tabs = computed(() => {

@@ -14236,5 +14236,129 @@
     "stepConnection": "Conexión",
     "stepKnowledge": "Datos y herramientas",
     "stepContext": "Instrucciones"
+  },
+  "agentBuilder": {
+    "name": "Nombre del agente",
+    "eyebrow": "Nuevo agente",
+    "eyebrowOnboarding": "Tu primer agente",
+    "close": "Cerrar",
+    "namePlaceholder": "Ponle nombre a tu agente",
+    "untitled": "Agente sin título",
+    "nameTaken": "Ya existe un agente con este nombre.",
+    "nameRequired": "Ponle un nombre para crearlo.",
+    "create": "Crear agente",
+    "created": "{name} está listo",
+    "token": {
+      "tools": "{n} herramienta | {n} herramientas",
+      "files": "archivos"
+    },
+    "sub": {
+      "learning": "La IA está aprendiendo de tus datos. Puedes seguir trabajando."
+    },
+    "status": {
+      "uploads": "{n} archivo subido | {n} archivos subidos",
+      "instructions": "{n} instrucción | {n} instrucciones",
+      "noInstructions": "sin instrucciones todavía"
+    },
+    "next": "Siguiente",
+    "tables": {
+      "indexing": "Leyendo el catálogo. Las tablas aparecen aquí a medida que se encuentran."
+    },
+    "uploads": {
+      "title": "Archivos subidos"
+    },
+    "discard": {
+      "title": "¿Descartar este agente?",
+      "body": "Todavía no se ha creado. Se eliminarán las tablas, herramientas, archivos e instrucciones que añadiste aquí.",
+      "keep": "Seguir editando",
+      "confirm": "Descartar"
+    },
+    "connections": {
+      "search": "Buscar en {n} conexiones",
+      "all": "Todas",
+      "databases": "Bases de datos",
+      "tools": "Herramientas",
+      "files": "Archivos",
+      "empty": "Ninguna conexión coincide.",
+      "showMore": "Mostrar {n} más",
+      "noneTitle": "Aún no hay nada conectado",
+      "noneBody": "Conecta una base de datos, un servidor MCP, una API o una fuente de archivos para darle a este agente algo con lo que trabajar. O créalo solo con instrucciones.",
+      "noneNoPermission": "Pide a un administrador que conecte datos o que te permita crear agentes sobre una conexión. Aun así puedes crear un agente con instrucciones y archivos.",
+      "connectNew": "Conectar algo nuevo",
+      "upload": "Subir archivos"
+    },
+    "instructions": {
+      "title": "Instrucciones",
+      "subtitle": "Lo que {name} debe saber sobre tus datos.",
+      "add": "Añadir instrucción",
+      "learn": "Aprender con IA",
+      "learning": "Aprendiendo…",
+      "suggested": "Sugeridas",
+      "emptyTitle": "Aún no hay instrucciones",
+      "emptyBody": "Escribe las tuyas o deja que la IA aprenda de lo que añadiste. Se ejecuta cuando pulsas el botón y sugiere instrucciones para que las apruebes o las quites.",
+      "emptyBodyNoData": "Escribe lo que este agente debe saber: definiciones, reglas, qué evitar.",
+      "learnNeedsData": "Añade primero datos o herramientas, para que haya algo de lo que aprender.",
+      "learnFailed": "La IA no pudo escribir instrucciones esta vez. Revisa la configuración del modelo e inténtalo de nuevo.",
+      "learnDone": "La IA sugirió instrucciones. Revísalas antes de que se usen.",
+      "learningTitle": "La IA está aprendiendo de tus datos",
+      "learningBody": "Lee lo que seleccionaste y escribe instrucciones. Aparecen aquí como sugerencias para que las apruebes o las quites.",
+      "learningNoWait": "Nada espera por esto. Sigue trabajando o crea el agente ahora.",
+      "suggestedBanner": "Sugerida por la IA. Apruébala para que {name} la siga.",
+      "approve": "Aprobar",
+      "remove": "Quitar",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "deleteConfirm": "¿Eliminar esta instrucción?",
+      "saveFailed": "No se pudo guardar la instrucción.",
+      "git": "Conecta un repositorio Git para cargar modelos dbt, documentos markdown y otros recursos.",
+      "statusDraft": "Borrador",
+      "statusPublished": "Publicada",
+      "aiBadge": "IA",
+      "selectHint": "Selecciona una instrucción para leerla.",
+      "inlinePlaceholder": "Escribe una regla, una definición o qué evitar…",
+      "inlineHint": "Siguiente lo guarda. O deja que la IA aprenda de lo que añadiste.",
+      "fullEditor": "Abrir el editor completo"
+    },
+    "errors": {
+      "create": "No se pudo crear el agente.",
+      "link": "No se pudo añadir {name}.",
+      "unlink": "No se pudo quitar {name}.",
+      "publish": "No se pudo crear el agente. Tu trabajo sigue aquí.",
+      "discard": "No se pudo descartar el agente.",
+      "rename": "No se pudo cambiar el nombre del agente.",
+      "invite": "El agente se creó, pero no se pudo añadir a algunas personas. Añádelas desde su Configuración."
+    },
+    "back": "Atrás",
+    "done": "Listo",
+    "selected": "Nada seleccionado | {n} seleccionada | {n} seleccionadas",
+    "action": {
+      "review": "Revisar",
+      "edit": "Editar",
+      "tables": "Elegir tablas"
+    },
+    "detail": {
+      "tables": "{n} de {total} tablas",
+      "tools": "{n} de {total} herramientas",
+      "noTables": "Aún no hay tablas elegidas"
+    },
+    "progress": "{n} de {total}",
+    "ask": {
+      "pick": "¿Con qué debe trabajar?",
+      "tables": "¿Qué tablas?",
+      "tools": "¿Qué herramientas?",
+      "files": "¿Qué archivos?",
+      "instructions": "¿Qué debe saber?",
+      "instructionsHint": "Definiciones y reglas que sigue el agente.",
+      "summary": "Listo para crear.",
+      "noTables": "Todavía no podrá leer ninguna tabla de {names}."
+    },
+    "share": {
+      "title": "Quién puede usarlo",
+      "search": "Añadir personas o grupos",
+      "remove": "Quitar a {name}",
+      "searchPeople": "Añadir personas"
+    }
   }
 }

@@ -14232,5 +14232,129 @@
     "stepConnection": "Anslutning",
     "stepKnowledge": "Data och verktyg",
     "stepContext": "Instruktioner"
+  },
+  "agentBuilder": {
+    "name": "Agentens namn",
+    "eyebrow": "Ny agent",
+    "eyebrowOnboarding": "Din första agent",
+    "close": "Stäng",
+    "namePlaceholder": "Ge din agent ett namn",
+    "untitled": "Namnlös agent",
+    "nameTaken": "Det finns redan en agent med det här namnet.",
+    "nameRequired": "Ge den ett namn för att skapa den.",
+    "create": "Skapa agent",
+    "created": "{name} är klar",
+    "token": {
+      "tools": "{n} verktyg | {n} verktyg",
+      "files": "filer"
+    },
+    "sub": {
+      "learning": "AI lär sig av din data. Du kan fortsätta arbeta."
+    },
+    "status": {
+      "uploads": "{n} uppladdad fil | {n} uppladdade filer",
+      "instructions": "{n} instruktion | {n} instruktioner",
+      "noInstructions": "inga instruktioner ännu"
+    },
+    "next": "Nästa",
+    "tables": {
+      "indexing": "Läser katalogen. Tabeller visas här allt eftersom de hittas."
+    },
+    "uploads": {
+      "title": "Uppladdade filer"
+    },
+    "discard": {
+      "title": "Kasta den här agenten?",
+      "body": "Den har inte skapats ännu. Tabellerna, verktygen, filerna och instruktionerna du lade till här tas bort.",
+      "keep": "Fortsätt redigera",
+      "confirm": "Kasta"
+    },
+    "connections": {
+      "search": "Sök bland {n} anslutningar",
+      "all": "Alla",
+      "databases": "Databaser",
+      "tools": "Verktyg",
+      "files": "Filer",
+      "empty": "Ingen anslutning matchar.",
+      "showMore": "Visa {n} till",
+      "noneTitle": "Inget anslutet ännu",
+      "noneBody": "Anslut en databas, en MCP-server, ett API eller en filkälla för att ge agenten något att arbeta med. Eller skapa den med enbart instruktioner.",
+      "noneNoPermission": "Be en administratör att ansluta data eller låta dig bygga agenter på en anslutning. Du kan ändå skapa en agent från instruktioner och filer.",
+      "connectNew": "Anslut något nytt",
+      "upload": "Ladda upp filer"
+    },
+    "instructions": {
+      "title": "Instruktioner",
+      "subtitle": "Vad {name} bör veta om din data.",
+      "add": "Lägg till instruktion",
+      "learn": "Lär med AI",
+      "learning": "Lär sig…",
+      "suggested": "Föreslagna",
+      "emptyTitle": "Inga instruktioner ännu",
+      "emptyBody": "Skriv egna eller låt AI lära sig av det du lagt till. Den körs när du trycker på knappen och föreslår instruktioner som du kan godkänna eller ta bort.",
+      "emptyBodyNoData": "Skriv vad den här agenten bör veta: definitioner, regler, vad som ska undvikas.",
+      "learnNeedsData": "Lägg till data eller verktyg först, så att det finns något att lära sig av.",
+      "learnFailed": "AI kunde inte skriva instruktioner den här gången. Kontrollera modellinställningarna och försök igen.",
+      "learnDone": "AI föreslog instruktioner. Granska dem innan de används.",
+      "learningTitle": "AI lär sig av din data",
+      "learningBody": "Den läser det du valt och skriver instruktioner. De visas här som förslag som du kan godkänna eller ta bort.",
+      "learningNoWait": "Inget väntar på detta. Fortsätt arbeta eller skapa agenten nu.",
+      "suggestedBanner": "Föreslagen av AI. Godkänn den så att {name} följer den.",
+      "approve": "Godkänn",
+      "remove": "Ta bort",
+      "edit": "Redigera",
+      "delete": "Radera",
+      "save": "Spara",
+      "cancel": "Avbryt",
+      "deleteConfirm": "Radera den här instruktionen?",
+      "saveFailed": "Det gick inte att spara instruktionen.",
+      "git": "Anslut ett Git-repo för att läsa in dbt-modeller, markdown-dokument och andra resurser.",
+      "statusDraft": "Utkast",
+      "statusPublished": "Publicerad",
+      "aiBadge": "AI",
+      "selectHint": "Välj en instruktion för att läsa den.",
+      "inlinePlaceholder": "Skriv en regel, en definition eller vad som ska undvikas…",
+      "inlineHint": "Nästa sparar den. Eller låt AI lära sig av det du lagt till.",
+      "fullEditor": "Öppna den fullständiga redigeraren"
+    },
+    "errors": {
+      "create": "Det gick inte att skapa agenten.",
+      "link": "Det gick inte att lägga till {name}.",
+      "unlink": "Det gick inte att ta bort {name}.",
+      "publish": "Det gick inte att skapa agenten. Ditt arbete finns kvar.",
+      "discard": "Det gick inte att kasta agenten.",
+      "rename": "Det gick inte att byta namn på agenten.",
+      "invite": "Agenten skapades, men vissa personer kunde inte läggas till. Lägg till dem från dess Inställningar."
+    },
+    "back": "Tillbaka",
+    "done": "Klar",
+    "selected": "Inget valt | {n} vald | {n} valda",
+    "action": {
+      "review": "Granska",
+      "edit": "Redigera",
+      "tables": "Välj tabeller"
+    },
+    "detail": {
+      "tables": "{n} av {total} tabeller",
+      "tools": "{n} av {total} verktyg",
+      "noTables": "Inga tabeller valda ännu"
+    },
+    "progress": "{n} av {total}",
+    "ask": {
+      "pick": "Vad ska den arbeta med?",
+      "tables": "Vilka tabeller?",
+      "tools": "Vilka verktyg?",
+      "files": "Vilka filer?",
+      "instructions": "Vad ska den veta?",
+      "instructionsHint": "Definitioner och regler som agenten följer.",
+      "summary": "Redo att skapas.",
+      "noTables": "Den kan ännu inte läsa några tabeller från {names}."
+    },
+    "share": {
+      "title": "Vem som kan använda den",
+      "search": "Lägg till personer eller grupper",
+      "remove": "Ta bort {name}",
+      "searchPeople": "Lägg till personer"
+    }
   }
 }

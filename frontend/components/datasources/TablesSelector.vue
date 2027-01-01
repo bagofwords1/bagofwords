@@ -885,6 +885,8 @@ type PaginatedResponse = {
   connections: ConnectionInfo[];
   selected_count: number;
   total_tables: number;
+  scoped_selected_count?: number | null;
+  scoped_total?: number | null;
   has_more: boolean;
 }
 
@@ -908,6 +910,8 @@ const props = withDefaults(defineProps<{
   showStats?: boolean;
   pageSize?: number;
   skipRefreshOnSave?: boolean;
+  // The host saves on the user's behalf (between steps): no "saved" toast.
+  quietSave?: boolean;
   // Restrict the grid to a single connection's tables (comma-separated
   // connection IDs also accepted). Used by the per-connection CatalogSelector
   // so a mixed agent shows each SQL connection's tables in its own section.
@@ -930,14 +934,17 @@ const props = withDefaults(defineProps<{
   showStats: false,
   pageSize: 100,
   skipRefreshOnSave: false,
+  quietSave: false,
   connectionFilter: '',
 })
 
-const emit = defineEmits<{ (e: 'saved', tables: Table[]): void; (e: 'catalog-changed'): void; (e: 'error', err: any): void; (e: 'fullscreen-change', expanded: boolean): void }>()
+const emit = defineEmits<{ (e: 'saved', tables: Table[]): void; (e: 'catalog-changed'): void; (e: 'error', err: any): void; (e: 'fullscreen-change', expanded: boolean): void; (e: 'selection-change', counts: { selected: number; total: number; dirty: boolean }): void }>()
 
 // Let a parent composite (CatalogSelector) drive save across several
 // per-connection grids with one button. onSave is a hoisted declaration below.
-defineExpose({ save: () => onSave() })
+// exitFullscreen: a host that keeps the selector in place (fullscreenInPlace)
+// owns Escape and uses this to leave the expanded view first.
+defineExpose({ save: () => onSave(), exitFullscreen: () => { if (fullscreen.value) toggleFullscreen() } })
 
 const { t, te } = useI18n()
 const fullscreen = ref(false)
@@ -1446,6 +1453,9 @@ const catalogMatches = computed(() => catalog.value.filter(table => inView(table
 const canvasActiveIds = computed(() => new Set(catalog.value.filter(table => isTableActive(tableKey(table))).map(tableId)))
 const canvasMatchIds = computed(() => new Set(catalogMatches.value.map(tableId)))
 const draftSelectedCount = computed(() => catalogLoaded.value ? canvasActiveIds.value.size : selectedCount.value + [...currentActiveState.value].reduce((n, [key, value]) => n + Number(value) - Number(originalActiveState.value.get(key)), 0))
+// A host that shows the count elsewhere (the agent builder's sentence) follows
+// the draft as it changes, not only the saved state.
+watch([draftSelectedCount, totalTables], ([selected, total]) => emit('selection-change', { selected, total, dirty: selected !== selectedCount.value }))
 
 // Per-table column visibility draft, keyed like the activation draft. Values
 // are sorted lowercase-insensitive name lists so equality is a string compare.
@@ -1865,11 +1875,15 @@ async function fetchTables() {
           tables.value = paginatedData.tables
           totalMatching.value = paginatedData.total
           totalPages.value = paginatedData.total_pages
-          selectedCount.value = paginatedData.selected_count
-          // When scoped to one connection, "of N" / "N active" should reflect
-          // that connection's own total, not the whole data source.
-          totalTables.value = (props.connectionFilter || '').trim()
-            ? paginatedData.total
+          // When scoped to one connection (the prop), "N of M active" is that
+          // connection's own pair, not the whole data source's: the server
+          // sends both, untouched by search or the selection filter.
+          const scoped = !!(props.connectionFilter || '').trim()
+          selectedCount.value = scoped && paginatedData.scoped_selected_count != null
+            ? paginatedData.scoped_selected_count
+            : paginatedData.selected_count
+          totalTables.value = scoped
+            ? (paginatedData.scoped_total ?? paginatedData.total)
             : paginatedData.total_tables
           
           // Update available schemas (only on first load or refresh)
@@ -2018,11 +2032,13 @@ async function onSave() {
       await fetchTables()
     }
 
-    toast.add({
-      title: 'Tables updated',
-      description: 'Table selection saved successfully',
-      color: 'green'
-    })
+    if (!props.quietSave) {
+      toast.add({
+        title: 'Tables updated',
+        description: 'Table selection saved successfully',
+        color: 'green'
+      })
+    }
     emit('saved', tables.value)
     return true
   } catch (e: any) {
