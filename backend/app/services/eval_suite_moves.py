@@ -10,8 +10,9 @@ authority check below is the route's ``_require_case_authority``.
 
 Suites are homes, not scopes (see ``TestSuite.data_source_id``): moving a case
 never changes which agents it targets, so authority stays a property of the
-case, not of the destination shelf. What the destination adds is only the
-folder rule enforced inside ``update_case``.
+case. The destination adds its own rules, enforced inside ``update_case``: a
+folder's suite keeps its cases, and a suite under an agent takes
+``manage_evals`` on that agent.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from sqlalchemy import func, select
 
 from app.core.eval_scope import can_edit_case, eval_agent_scope
 from app.core.permission_resolver import resolve_permissions
+from app.errors import AppError, reason_text
 from app.models.eval import TestCase, TestSuite
 
 
@@ -151,12 +153,12 @@ async def move_case(db, organization, user, case: TestCase, target: TestSuite) -
         await TestCaseService().update_case(
             db, str(organization.id), user, case_id, None, None, None, None, suite_id=str(target.id),
         )
-    except HTTPException as e:
+    except (HTTPException, AppError) as e:
         # No rollback: update_case refuses before it writes anything, and a
         # rollback would expire every object the calling agent run holds.
         return MoveOutcome(
             case_id=case_id, ok=False, case_name=case.name,
-            reason=_HTTP_REASONS.get(e.status_code, "refused"), message=str(e.detail),
+            reason=_HTTP_REASONS.get(e.status_code, "refused"), message=reason_text(e),
         )
     return MoveOutcome(case_id=case_id, ok=True, changed=True, case_name=case.name)
 

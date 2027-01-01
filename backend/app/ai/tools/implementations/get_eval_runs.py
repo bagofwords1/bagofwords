@@ -25,11 +25,8 @@ from app.ai.tools.schemas.get_eval_run import (
     GetEvalRunsInput,
     GetEvalRunsOutput,
 )
-from app.core.permission_resolver import resolve_permissions
-from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_view_case,
-)
-from app.models.eval import TestCase, TestResult, TestRun, TestSuite
+from app.core.eval_scope import eval_authority
+from app.models.eval import TestResult, TestRun
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +47,7 @@ def run_counts(run: TestRun, results) -> Dict[str, int]:
             "passed": int(summary.get("passed") or 0),
             "failed": int(summary.get("failed") or 0),
             "errors": int(summary.get("errors") or 0),
+            "stopped": int(summary.get("stopped") or 0),
             "finished": int(summary.get("total") or 0),
         }
     statuses = [getattr(r, "status", "") for r in results]
@@ -59,6 +57,7 @@ def run_counts(run: TestRun, results) -> Dict[str, int]:
         "passed": sum(1 for s in statuses if s == "pass"),
         "failed": sum(1 for s in statuses if s == "fail"),
         "errors": sum(1 for s in statuses if s == "error"),
+        "stopped": sum(1 for s in statuses if s == "stopped"),
         "finished": sum(1 for s in statuses if s in terminal),
     }
 
@@ -129,69 +128,28 @@ class GetEvalRunsTool(Tool):
             return
 
         try:
-            await resolve_permissions(db, str(user.id), str(organization.id))
-            # Admission only: org-level OR a grant on at least one agent, the
-            # same test the routes apply. Testing has_org_permission alone
-            # denied every per-agent eval manager — while the tool catalog,
-            # which does resolve per-agent grants, still offered them the tool.
-            # An agent owner in training mode was handed a tool that could only
-            # fail. What they may then see is decided per case below.
-            _unscoped, _agent_ids = await eval_agent_scope(
-                db, str(user.id), str(organization.id)
-            )
-            if not holds_any_eval_authority(_unscoped, _agent_ids):
+            # Admission: a grant on any agent, folder or the organization. What
+            # the caller may then see or change is decided per case.
+            authority = await eval_authority(db, str(user.id), str(organization.id))
+            if not authority.any:
                 yield ToolErrorEvent(
                     type="tool.error",
                     payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
                 )
                 return
 
-            # Org-scope via the result → case → suite chain.
-            stmt = (
-                select(TestRun)
-                .join(TestResult, TestResult.run_id == TestRun.id)
-                .join(TestCase, TestCase.id == TestResult.case_id)
-                .join(TestSuite, TestSuite.id == TestCase.suite_id)
-                .where(TestSuite.organization_id == str(organization.id))
-            )
-            if data.status != "all":
-                stmt = stmt.where(TestRun.status == data.status)
-            # Distinct over id + created_at, never the entity — TestRun has a
-            # ``json`` column and Postgres cannot compare those for an
-            # entity-level DISTINCT. created_at is selected because Postgres
-            # also demands that every ORDER BY expression appear in a DISTINCT
-            # select list; it is functionally determined by the id, so the pair
-            # is still one row per run.
-            id_stmt = (
-                stmt.with_only_columns(TestRun.id, TestRun.created_at, maintain_column_froms=True)
-                .order_by(TestRun.created_at.desc())
-                .distinct()
-                .limit(data.limit)
-            )
-            run_ids = [row.id for row in (await db.execute(id_stmt)).all()]
-            runs = list((await db.execute(
-                select(TestRun)
-                .where(TestRun.id.in_(run_ids))
-                .order_by(TestRun.created_at.desc())
-            )).scalars().all()) if run_ids else []
+            from app.routes.test import run_reader
+            from app.services.test_run_service import TestRunService
 
+            runs = await TestRunService().list_runs(
+                db, str(organization.id), user, status=None if data.status == "all" else data.status,
+                limit=data.limit, may_read=await run_reader(db, user, organization),
+            )
             items = []
             for run in runs:
                 results = (
                     await db.execute(select(TestResult).where(TestResult.run_id == str(run.id)))
                 ).scalars().all()
-                if not _unscoped:
-                    # A run is readable when it executed at least one case this
-                    # caller may read — the same union the routes apply.
-                    _cases = (await db.execute(
-                        select(TestCase).where(
-                            TestCase.id.in_([str(r.case_id) for r in results] or [""])
-                        )
-                    )).scalars().all()
-                    if not _cases or not all(
-                        can_view_case(c, _unscoped, _agent_ids) for c in _cases
-                    ):
-                        continue
                 counts = run_counts(run, results)
                 items.append(
                     EvalRunSummary(

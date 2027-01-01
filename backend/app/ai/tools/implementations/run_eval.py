@@ -29,7 +29,7 @@ import logging
 import time
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
@@ -52,17 +52,18 @@ from app.ai.tools.schemas.run_eval import (
     RunEvalCaseResult,
     RunEvalInput,
     RunEvalOutput,
+    RunEvalSkipped,
 )
 from app.ai.tools.eval_result_view import derive_failure_reason
-from app.core.permission_resolver import resolve_permissions
-from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_edit_case,
-)
+from app.core.eval_scope import eval_authority
+from app.errors import reason_text
 from app.models.completion import Completion
+from app.models.tool_execution import ToolExecution
 from app.models.eval import (
     TEST_CASE_STATUS_ACTIVE,
     TestCase,
     TestResult,
+    TestSuite,
 )
 
 logger = logging.getLogger(__name__)
@@ -183,17 +184,10 @@ class RunEvalTool(Tool):
             return
 
         try:
-            await resolve_permissions(db, str(user.id), str(organization.id))
-            # Admission only: org-level OR a grant on at least one agent, the
-            # same test the routes apply. Testing has_org_permission alone
-            # denied every per-agent eval manager — while the tool catalog,
-            # which does resolve per-agent grants, still offered them the tool.
-            # An agent owner in training mode was handed a tool that could only
-            # fail. What they may then see is decided per case below.
-            _unscoped, _agent_ids = await eval_agent_scope(
-                db, str(user.id), str(organization.id)
-            )
-            if not holds_any_eval_authority(_unscoped, _agent_ids):
+            # Admission: a grant on any agent, folder or the organization. What
+            # the caller may then see or change is decided per case.
+            authority = await eval_authority(db, str(user.id), str(organization.id))
+            if not authority.any:
                 yield ToolErrorEvent(
                     type="tool.error",
                     payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
@@ -207,30 +201,23 @@ class RunEvalTool(Tool):
 
             target_case_ids: list[str] = []
             target_cases_meta: dict[str, str] = {}  # id -> name
+            of_suite = ""  # names the suite in every answer, so parallel suite runs aren't mixed up
+            not_runnable = 0  # asked for, but missing or not the caller's to run
 
             if data.case_ids:
                 ids = [str(c) for c in data.case_ids]
                 stmt = (
-                    select(TestCase)
+                    select(TestCase, TestSuite.owner_folder_id)
+                    .join(TestSuite, TestSuite.id == TestCase.suite_id)
+                    .where(TestSuite.organization_id == str(organization.id))
                     .where(TestCase.id.in_(ids))
                     .where(TestCase.deleted_at.is_(None))
                 )
-                rows = (await db.execute(stmt)).scalars().all()
-                # Org-scope check via the suite chain.
-                from app.models.eval import TestSuite
-
-                for c in rows:
-                    suite_stmt = (
-                        select(TestSuite.id)
-                        .where(TestSuite.id == str(c.suite_id))
-                        .where(TestSuite.organization_id == str(organization.id))
-                    )
-                    if (await db.execute(suite_stmt)).first() is None:
-                        continue
-                    # Executing a case is write-shaped: it needs authority over
-                    # EVERY agent the case targets, and an agent-less case runs
-                    # against all of them, so it stays org-level.
-                    if not can_edit_case(c, _unscoped, _agent_ids):
+                rows = (await db.execute(stmt)).all()
+                not_runnable = len(set(ids)) - len(rows)
+                for c, owner_folder_id in rows:
+                    if not authority.may_use(c, owner_folder_id):
+                        not_runnable += 1
                         continue
                     target_case_ids.append(str(c.id))
                     target_cases_meta[str(c.id)] = c.name
@@ -238,8 +225,6 @@ class RunEvalTool(Tool):
                 # suite_id path — only active cases (drafts are inert in
                 # default suite-level runs; if a user wants to run a draft
                 # they pass it via case_ids explicitly).
-                from app.models.eval import TestSuite
-
                 suite_stmt = (
                     select(TestSuite)
                     .where(TestSuite.id == str(data.suite_id))
@@ -260,9 +245,11 @@ class RunEvalTool(Tool):
                         },
                     )
                     return
+                of_suite = f"Suite '{suite.name}': "
                 cases = await run_service._get_cases(db, str(suite.id), status=TEST_CASE_STATUS_ACTIVE)
                 for c in cases:
-                    if not can_edit_case(c, _unscoped, _agent_ids):
+                    if not authority.may_use(c, suite.owner_folder_id):
+                        not_runnable += 1
                         continue
                     target_case_ids.append(str(c.id))
                     target_cases_meta[str(c.id)] = c.name
@@ -274,14 +261,16 @@ class RunEvalTool(Tool):
                         "output": RunEvalOutput(
                             success=False,
                             rejected_reason="no_cases",
-                            message="No runnable cases found for the given inputs.",
+                            message=of_suite + (
+                                f"None of the {not_runnable} eval(s) exist or are yours to run."
+                                if not_runnable else
+                                "This suite has no active evals. Drafts run only when named in case_ids."
+                            ),
                         ).model_dump(),
                         "observation": {"summary": "run_eval rejected: no runnable cases", "artifacts": []},
                     },
                 )
                 return
-
-            total = len(target_case_ids)
 
             # --- Pin the candidate build so evals test the *staged* hunks ---
             # Resolution order, most-specific first:
@@ -316,16 +305,17 @@ class RunEvalTool(Tool):
                     origin_user_id=str(user.id),
                     wake_on_finish=bool(detach_immediately and report is not None),
                     scope_folder_ids=await load_report_folders(db, report) if report is not None else [],
+                    skip_unrunnable=True,
                 )
             except Exception as create_err:
-                detail = getattr(create_err, "detail", None) or str(create_err)
+                detail = reason_text(create_err)
                 yield ToolEndEvent(
                     type="tool.end",
                     payload={
                         "output": RunEvalOutput(
                             success=False,
                             rejected_reason="run_not_started",
-                            message=str(detail),
+                            message=of_suite + str(detail),
                         ).model_dump(),
                         "observation": {"summary": f"run_eval rejected: {detail}", "artifacts": []},
                     },
@@ -333,6 +323,16 @@ class RunEvalTool(Tool):
                 return
             run_id = str(run.id)
             deduped = bool(getattr(run, "deduped", False))
+            skipped = [RunEvalSkipped(**s) for s in getattr(run, "skipped_cases", None) or []]
+            skipped_ids = {s.case_id for s in skipped}
+            target_case_ids = [c for c in target_case_ids if c not in skipped_ids]
+            total = len(target_case_ids)
+            left_out = self._left_out_text(skipped, not_runnable)
+            await self._save_started(runtime_ctx.get("tool_call_id"), RunEvalOutput(
+                success=True, run_id=run_id, status="in_progress", total=total, deduped=deduped, skipped=skipped,
+                results=[RunEvalCaseResult(case_id=c, case_name=target_cases_meta.get(c, ""), status="in_progress")
+                         for c in target_case_ids],
+            ))
 
             yield ToolProgressEvent(
                 type="tool.progress",
@@ -355,6 +355,9 @@ class RunEvalTool(Tool):
                     target_cases_meta=target_cases_meta,
                     target_case_ids=target_case_ids,
                     deduped=deduped,
+                    skipped=skipped,
+                    left_out=left_out,
+                    of_suite=of_suite,
                 )
                 yield ToolEndEvent(
                     type="tool.end",
@@ -551,6 +554,9 @@ class RunEvalTool(Tool):
                     failed=failed_so_far,
                     errors=errors_so_far,
                     waited_s=data.wait_s,
+                    skipped=skipped,
+                    left_out=left_out,
+                    of_suite=of_suite,
                 )
                 yield ToolEndEvent(
                     type="tool.end",
@@ -596,6 +602,7 @@ class RunEvalTool(Tool):
                         ),
                     )
                 )
+            stopped = sum(1 for r in final_results if r.status == "stopped")
             passed = sum(1 for r in final_results if r.status == "pass")
             failed = sum(1 for r in final_results if r.status == "fail")
             errors = sum(1 for r in final_results if r.status == "error")
@@ -634,12 +641,14 @@ class RunEvalTool(Tool):
                 passed=passed,
                 failed=failed,
                 errors=errors,
+                stopped=stopped,
                 finished=finished,
                 results=final_results,
                 deduped=deduped,
-                message=(
+                skipped=skipped,
+                message=of_suite + (
                     f"Run {run_status}: {passed}/{total} passed, {failed} failed, {errors} errored"
-                    + (" (stopped)" if stopped_via_sigkill else "")
+                    + (f", {stopped} stopped" if stopped else "") + left_out
                 ),
             )
 
@@ -672,6 +681,31 @@ class RunEvalTool(Tool):
             )
 
     @staticmethod
+    def _left_out_text(skipped: list, not_runnable: int) -> str:
+        parts = [f"'{s.name}': {s.reason}" for s in skipped]
+        if not_runnable:
+            parts.append(f"{not_runnable} that don't exist or belong to agents the user can't run evals for")
+        return f". Left out (tell the user): {'; '.join(parts)}" if parts else ""
+
+    @staticmethod
+    async def _save_started(tool_execution_id, output: RunEvalOutput) -> None:
+        """Record the run on the tool call while it still executes, so a
+        conversation reloaded meanwhile shows its card, its progress and Stop."""
+        if not tool_execution_id:
+            return
+        from app.settings.database import create_async_session_factory
+
+        try:
+            async with create_async_session_factory()() as session:
+                await session.execute(
+                    update(ToolExecution)
+                    .where(ToolExecution.id == str(tool_execution_id), ToolExecution.completed_at.is_(None))
+                    .values(result_json=output.model_dump()))
+                await session.commit()
+        except Exception as e:
+            logger.warning(f"run_eval could not record run {output.run_id} on its tool call: {e}")
+
+    @staticmethod
     def _detached_output(
         *,
         run_id: str,
@@ -684,6 +718,9 @@ class RunEvalTool(Tool):
         failed: int = 0,
         errors: int = 0,
         waited_s: int = 0,
+        skipped: list = (),
+        left_out: str = "",
+        of_suite: str = "",
     ) -> RunEvalOutput:
         results = [
             RunEvalCaseResult(
@@ -707,9 +744,10 @@ class RunEvalTool(Tool):
             results=results,
             detached=True,
             deduped=deduped,
-            message=(
+            skipped=list(skipped),
+            message=of_suite + (
                 f"{prefix} {run_id} executing in background ({finished}/{total} cases done{waited}). "
                 f"A wake-up message will arrive in this conversation when it finishes — do not arm a "
-                f"wait for it. Check progress or results any time with get_eval_run(run_id=...)."
+                f"wait for it. Check progress or results any time with get_eval_run(run_id=...)" + (left_out or ".")
             ),
         )

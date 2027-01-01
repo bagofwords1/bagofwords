@@ -12,7 +12,11 @@ from app.models.eval import (
 )
 from app.models.llm_model import LLMModel
 from app.models.llm_provider import LLMProvider
-from app.core.eval_scope import agent_scope_clause
+from app.core.eval_scope import agent_scope_clause, can_use_suite, eval_agent_scope
+from app.errors import AppError, ErrorCode
+from app.services.eval_case_validation import (
+    require_known_agents, require_known_model, require_prompt, require_valid_rules, require_viewable_files,
+)
 from app.services.folder_knowledge import require_suite_placement_edit
 
 
@@ -33,11 +37,39 @@ class TestCaseService:
                 raise HTTPException(404, "Test suite not found")
         return suite
 
-    async def create_case(self, db: AsyncSession, organization_id: str, current_user, suite_id: str, name: str, prompt_json: dict, expectations_json, data_source_ids_json: Optional[list] = None) -> TestCase:
-        await self._get_suite(db, organization_id, current_user, suite_id)
-        await require_suite_placement_edit(db, organization_id, current_user, suite_id)
-        if not isinstance(prompt_json, dict) or not (prompt_json.get("content") or prompt_json.get("text")):
-            raise HTTPException(status_code=400, detail="prompt_json.content is required")
+    async def _require_suite_use(self, db: AsyncSession, organization_id: str, user, suite: TestSuite) -> None:
+        """Filing into a suite: the same rule for the API and the chat tools."""
+        await require_suite_placement_edit(db, organization_id, user, suite.id)
+        if not can_use_suite(suite, *await eval_agent_scope(db, str(user.id), str(organization_id))):
+            raise AppError.forbidden(
+                ErrorCode.TEST_SUITE_NOT_YOURS, "This suite belongs to an agent you can't manage evals for.")
+
+    async def _require_valid_prompt(self, db: AsyncSession, organization_id: str, user, prompt: dict, stored: Optional[dict] = None) -> None:
+        from app.models.organization import Organization
+        from app.services.test_run_service import prompt_file_ids
+
+        require_prompt(prompt)
+        stored = stored or {}
+        if prompt.get("model_id") != stored.get("model_id"):
+            await require_known_model(db, organization_id, prompt.get("model_id"))
+        added = [f for f in prompt_file_ids(prompt) if f not in prompt_file_ids(stored)]
+        if added:
+            await require_viewable_files(db, await db.get(Organization, str(organization_id)), user, added)
+
+    async def check_changes(self, db: AsyncSession, organization_id: str, user, case: TestCase, prompt_json, expectations_json) -> None:
+        """Refuse a prompt or rules the case couldn't run with."""
+        if prompt_json is not None:
+            await self._require_valid_prompt(db, organization_id, user, prompt_json, case.prompt_json)
+        if expectations_json is not None:
+            require_valid_rules(expectations_json, stored=case.expectations_json or {})
+
+    async def create_case(self, db: AsyncSession, organization_id: str, current_user, suite_id: str, name: str, prompt_json: dict, expectations_json, data_source_ids_json: Optional[list] = None, **columns) -> TestCase:
+        """``columns``: further columns a chat tool sets (status, tags, source)."""
+        suite = await self._get_suite(db, organization_id, current_user, suite_id)
+        await self._require_suite_use(db, organization_id, current_user, suite)
+        await self._require_valid_prompt(db, organization_id, current_user, prompt_json)
+        require_valid_rules(expectations_json)
+        await require_known_agents(db, organization_id, data_source_ids_json)
         # Coerce Pydantic models to plain dicts for JSON column storage
         if hasattr(expectations_json, "model_dump"):
             try:
@@ -46,10 +78,11 @@ class TestCaseService:
                 expectations_json = dict(expectations_json)
         tc = TestCase(
             suite_id=str(suite_id),
-            name=name,
+            name=(name or "").strip() or str(prompt_json.get("content") or prompt_json.get("text")).strip()[:60],
             prompt_json=prompt_json,
             expectations_json=expectations_json or {},
             data_source_ids_json=data_source_ids_json or [],
+            **columns,
         )
         db.add(tc)
         await db.commit()
@@ -93,7 +126,21 @@ class TestCaseService:
         except Exception:
             # Best-effort enrichment; ignore failures
             pass
+        case.prompt_files = await self.prompt_files(db, organization_id, case.prompt_json)
         return case
+
+    @staticmethod
+    async def prompt_files(db: AsyncSession, organization_id: str, prompt_json) -> List[dict]:
+        """The files attached to a case's prompt, in order, with their names."""
+        from app.models.file import File
+        from app.services.test_run_service import prompt_file_ids
+
+        ids = prompt_file_ids(prompt_json)
+        if not ids:
+            return []
+        names = dict((await db.execute(select(File.id, File.filename).where(
+            File.id.in_(ids), File.organization_id == str(organization_id)))).all())
+        return [{"id": i, "filename": names[i]} for i in ids if i in names]
 
     async def list_cases(self, db: AsyncSession, organization_id: str, current_user, suite_id: str) -> List[TestCase]:
         await self._get_suite(db, organization_id, current_user, suite_id)
@@ -108,6 +155,11 @@ class TestCaseService:
     async def update_case(self, db: AsyncSession, organization_id: str, current_user, case_id: str, name: Optional[str], prompt_json: Optional[dict], expectations_json, data_source_ids_json: Optional[list], suite_id: Optional[str] = None) -> TestCase:
         case = await self.get_case(db, organization_id, current_user, case_id)
         await require_suite_placement_edit(db, organization_id, current_user, case.suite_id)
+        # Every check before the first change: a refused save changes nothing.
+        await self.check_changes(db, organization_id, current_user, case, prompt_json, expectations_json)
+        if data_source_ids_json is not None:
+            await require_known_agents(
+                db, organization_id, [a for a in data_source_ids_json if a not in (case.data_source_ids_json or [])])
         if suite_id is not None and str(suite_id) != str(case.suite_id):
             # Resolve through the org-scoped lookup so a case cannot be filed
             # into another organization's suite.
@@ -123,13 +175,11 @@ class TestCaseService:
             source = await self._get_suite(db, organization_id, current_user, str(case.suite_id))
             if source.owner_folder_id or target.owner_folder_id:
                 raise HTTPException(409, "Folder routing cases retain their owning suite")
-            await require_suite_placement_edit(db, organization_id, current_user, target.id)
+            await self._require_suite_use(db, organization_id, current_user, target)
             case.suite_id = str(target.id)
-        if name is not None:
-            case.name = name
+        if name is not None and name.strip():
+            case.name = name.strip()
         if prompt_json is not None:
-            if not isinstance(prompt_json, dict) or not (prompt_json.get("content") or prompt_json.get("text")):
-                raise HTTPException(status_code=400, detail="prompt_json.content is required")
             case.prompt_json = prompt_json
         if expectations_json is not None:
             if hasattr(expectations_json, "model_dump"):
@@ -255,6 +305,7 @@ class TestCaseService:
         limit: int = 50,
         data_source_id: Optional[str] = None,
         scope: Optional[str] = None,
+        case_filter=None,
     ) -> List[TestCase]:
         """List cases across suites with optional filters. Joins through TestSuite to enforce org scope.
 
@@ -263,7 +314,8 @@ class TestCaseService:
 
         ``data_source_id`` / ``scope`` narrow to one agent BEFORE the limit is
         applied, so the page is that agent's newest cases rather than the org's
-        newest cases that happen to include it.
+        newest cases that happen to include it. ``case_filter`` (what the
+        caller may see) applies before the limit too, for the same reason.
         """
         # Ensure suites belong to org when filtering
         if suite_ids:
@@ -288,6 +340,13 @@ class TestCaseService:
         agent_clause = agent_scope_clause(TestCase.data_source_ids_json, data_source_id, scope)
         if agent_clause is not None:
             stmt = stmt.where(agent_clause)
-        stmt = stmt.order_by(TestCase.created_at.desc()).offset((page - 1) * limit).limit(limit)
-        res = await db.execute(stmt)
-        return res.scalars().all()
+        stmt = stmt.order_by(TestCase.created_at.desc(), TestCase.id)
+        if case_filter is None:
+            return (await db.scalars(stmt.offset((page - 1) * limit).limit(limit))).all()
+        # Whether a case is visible depends on all the agents it targets, which
+        # portable SQL can't compare, so choose the page over its scope columns.
+        rows = (await db.execute(stmt.with_only_columns(
+            TestCase.id, TestCase.data_source_ids_json, maintain_column_froms=True))).all()
+        ids = [row.id for row in case_filter(rows)][(page - 1) * limit:page * limit]
+        found = {c.id: c for c in await db.scalars(select(TestCase).where(TestCase.id.in_(ids)))} if ids else {}
+        return [found[i] for i in ids if i in found]

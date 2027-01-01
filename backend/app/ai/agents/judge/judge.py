@@ -76,10 +76,13 @@ class Judge:
         - The test case passed if the trace contains a valid response to the user's request.
         - The test case failed if the trace does not contain a valid response to the user's request.
 
-        Return a JSON object with the following fields:
+        Work out the answer before you decide: compare the trace with what the request and its
+        assertion ask for, then give the verdict that follows from that comparison.
+
+        Return a JSON object with the following fields, in this order:
         {{
-            "passed": boolean,
-            "reasoning": "Brief explanation of the pass/fail reason"
+            "reasoning": "What the trace shows for and against, in one to three sentences",
+            "passed": boolean, true only if your reasoning concludes the test case passed
         }}
         """
 
@@ -132,7 +135,10 @@ class Judge:
             except (json.JSONDecodeError, ValueError, TypeError):
                 continue
             if isinstance(result, dict) and "passed" in result:
-                return bool(result["passed"]), str(result.get("reasoning") or "")
+                passed = result["passed"]
+                if isinstance(passed, str):  # "false" is truthy
+                    passed = passed.strip().lower() == "true"
+                return bool(passed), str(result.get("reasoning") or "")
         import logging
         logging.getLogger(__name__).warning(
             "Judge verdict unparseable (len=%d): %.500s", len(text), text

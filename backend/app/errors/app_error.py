@@ -12,6 +12,11 @@ from typing import Any, Dict, Optional, Union
 from .codes import ErrorCode
 
 
+def reason_text(exc: BaseException) -> str:
+    """What a refusal says, whether it is an AppError or an HTTPException."""
+    return str(getattr(exc, "message", None) or getattr(exc, "detail", None) or exc)
+
+
 class AppError(Exception):
     """Raised by services/routes to signal a typed failure.
 

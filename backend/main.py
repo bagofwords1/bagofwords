@@ -936,14 +936,14 @@ async def startup_event():
             scheduler.add_job(
                 sweep_stale_eval_runs,
                 trigger="interval",
-                minutes=10,
+                minutes=2,
                 id="eval_run_stale_sweep",
                 replace_existing=True,
                 coalesce=True,
                 max_instances=1,
                 misfire_grace_time=600,
             )
-            logger.info("Scheduled job: eval_run_stale_sweep every 10 min")
+            logger.info("Scheduled job: eval_run_stale_sweep every 2 min")
         except Exception as e:
             logger.error(f"Failed to schedule eval run stale sweep: {e}")
 

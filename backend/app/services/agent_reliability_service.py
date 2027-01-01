@@ -34,7 +34,10 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, TYPE_CHECKING
 
+from fastapi import HTTPException
 from sqlalchemy import select
+
+from app.errors import AppError, reason_text
 
 from app.models.agent_automation_run import (
     AgentAutomationRun,
@@ -133,6 +136,9 @@ class AgentReliabilityService:
             select(TestCase)
             .join(TestSuite, TestSuite.id == TestCase.suite_id)
             .where(TestSuite.organization_id == str(organization_id))
+            # A folder's routing cases target no agent either, but they belong
+            # to the folder and only run there.
+            .where(TestSuite.owner_folder_id.is_(None))
             .where(TestCase.deleted_at.is_(None))
         )
         if suite_ids:
@@ -451,12 +457,21 @@ class AgentReliabilityService:
         passing: List[str] = []
         failing: List[str] = []
         passed = failed = errored = 0
+        skipped: List[Dict[str, str]] = []
+        refused: Optional[Exception] = None
 
         for cid in case_ids:
-            run = await trs.create_run(
-                db, organization, actor, case_ids=[str(cid)],
-                trigger_reason=f"automation:{trigger}", build_id=build_id,
-            )
+            try:
+                run = await trs.create_run(
+                    db, organization, actor, case_ids=[str(cid)],
+                    trigger_reason=f"automation:{trigger}", build_id=build_id,
+                )
+            except (AppError, HTTPException) as e:
+                # One case that can't start (its model or file is gone) must
+                # not end the loop, nor read as the agent's failure.
+                refused = refused or e
+                skipped.append({"case_id": str(cid), "reason": reason_text(e)})
+                continue
             run_ids.append(str(run.id))
 
             # Drive this single-case run to completion by draining the SSE body.
@@ -484,6 +499,8 @@ class AgentReliabilityService:
                     errored += 1
                     failing.append(str(r.case_id))
 
+        if refused is not None and not run_ids:
+            raise refused
         total = passed + failed + errored
         return {
             # Back-compat single id (first run) plus the full list.
@@ -494,7 +511,8 @@ class AgentReliabilityService:
             "errored": errored,
             "passing_case_ids": passing,
             "failing_case_ids": failing,
-            "summary": {"total": total, "passed": passed, "failed": failed, "errored": errored},
+            "summary": {"total": total, "passed": passed, "failed": failed, "errored": errored,
+                        **({"skipped": skipped} if skipped else {})},
         }
 
     async def _train_iteration(

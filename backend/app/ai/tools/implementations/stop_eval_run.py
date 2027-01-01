@@ -22,10 +22,8 @@ from app.ai.tools.schemas.events import (
     ToolErrorEvent,
 )
 from app.ai.tools.schemas.stop_eval_run import StopEvalRunInput, StopEvalRunOutput
-from app.core.permission_resolver import resolve_permissions
-from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_edit_case,
-)
+from app.core.eval_scope import eval_authority
+from app.errors import reason_text
 
 logger = logging.getLogger(__name__)
 
@@ -93,17 +91,10 @@ class StopEvalRunTool(Tool):
             return
 
         try:
-            await resolve_permissions(db, str(user.id), str(organization.id))
-            # Admission only: org-level OR a grant on at least one agent, the
-            # same test the routes apply. Testing has_org_permission alone
-            # denied every per-agent eval manager — while the tool catalog,
-            # which does resolve per-agent grants, still offered them the tool.
-            # An agent owner in training mode was handed a tool that could only
-            # fail. What they may then see is decided per case below.
-            _unscoped, _agent_ids = await eval_agent_scope(
-                db, str(user.id), str(organization.id)
-            )
-            if not holds_any_eval_authority(_unscoped, _agent_ids):
+            # Admission: a grant on any agent, folder or the organization. What
+            # the caller may then see or change is decided per case.
+            authority = await eval_authority(db, str(user.id), str(organization.id))
+            if not authority.any:
                 yield ToolErrorEvent(
                     type="tool.error",
                     payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
@@ -112,29 +103,22 @@ class StopEvalRunTool(Tool):
 
             from app.services.test_run_service import TestRunService
 
-            if not _unscoped:
-                # Stopping halts work on every case in the run, so it takes the
-                # same intersection starting one does.
-                from app.models.eval import TestCase as _TC, TestResult as _TR
-                _cids = (await db.execute(
-                    select(_TR.case_id).where(_TR.run_id == str(data.run_id))
-                )).scalars().all()
-                _cases = (await db.execute(
-                    select(_TC).where(_TC.id.in_([str(c) for c in _cids] or [""]))
-                )).scalars().all()
-                if not _cases or not all(
-                    can_edit_case(c, _unscoped, _agent_ids) for c in _cases
-                ):
-                    yield ToolErrorEvent(
-                        type="tool.error",
-                        payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
-                    )
-                    return
+            # Stopping takes what reading the run does: every case in it.
+            from app.models.eval import TestResult
+            from app.routes.test import run_reader
+            may_read = await run_reader(db, user, organization)
+            if not await may_read((await db.scalars(
+                    select(TestResult).where(TestResult.run_id == str(data.run_id)))).all()):
+                yield ToolErrorEvent(
+                    type="tool.error",
+                    payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
+                )
+                return
 
             try:
                 run = await TestRunService().stop_run(db, str(organization.id), user, str(data.run_id))
             except Exception as stop_err:
-                detail = getattr(stop_err, "detail", None) or str(stop_err)
+                detail = reason_text(stop_err)
                 output = StopEvalRunOutput(
                     success=False,
                     run_id=str(data.run_id),
@@ -159,6 +143,7 @@ class StopEvalRunTool(Tool):
                 passed=int(summary.get("passed") or 0),
                 failed=int(summary.get("failed") or 0),
                 errors=int(summary.get("errors") or 0),
+                stopped=int(summary.get("stopped") or 0),
                 message=f"Run {run.id} is now '{run.status}'.",
             )
             yield ToolEndEvent(

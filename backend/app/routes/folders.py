@@ -14,7 +14,7 @@ from app.ee.audit.service import audit_service
 from app.models.eval import TestSuite, TestCase
 from app.models.file import File
 from app.models.instruction import Instruction
-from app.schemas.test_suite_schema import TestCaseCreate
+from app.schemas.test_suite_schema import TestCaseCreate, TestCaseUpdate
 from app.services.folder_service import can_create_root, lock_tree
 from app.services.folder_knowledge import RESOURCES, require_capability, require_knowledge_authority
 from app.models.folder import Folder
@@ -1031,8 +1031,17 @@ async def run_folder_suite(
             )
         )
     )
-    run = await run_service.create_run(db, org, user, case_ids=cases, folder_id=folder_id)
-    return {"id": run.id, "status": run.status}
+    if not cases:
+        from app.errors import AppError, ErrorCode
+
+        drafts = await db.scalar(select(func.count(TestCase.id)).where(
+            TestCase.suite_id == suite_id, TestCase.status == "draft", TestCase.deleted_at.is_(None)))
+        raise AppError.bad_request(
+            ErrorCode.TEST_SUITE_NO_ACTIVE_CASES,
+            f"No active test cases in this suite ({drafts} drafts). Activate them to run the suite.", drafts=drafts)
+    run = await run_service.create_run(db, org, user, case_ids=cases, folder_id=folder_id, skip_unrunnable=True)
+    run_service.start_run(run, org, user)
+    return {"id": run.id, "status": run.status, "skipped_count": run.skipped_count, "skipped_cases": run.skipped_cases}
 
 
 @router.get("/{folder_id}/knowledge/evals/{suite_id}/cases")
@@ -1047,7 +1056,7 @@ async def folder_cases(
     cases = await db.scalars(
         select(TestCase)
         .where(TestCase.suite_id == suite_id, TestCase.deleted_at.is_(None))
-        .order_by(TestCase.name, TestCase.id)
+        .order_by(TestCase.created_at.desc(), TestCase.id)
     )
     return [
         {
@@ -1056,6 +1065,7 @@ async def folder_cases(
             "status": c.status,
             "prompt_json": c.prompt_json,
             "expectations_json": c.expectations_json,
+            "auto_generated": c.auto_generated,
         }
         for c in cases
     ]
@@ -1066,7 +1076,7 @@ async def edit_folder_case(
     folder_id: str,
     suite_id: str,
     case_id: str,
-    body: TestCaseCreate,
+    body: TestCaseUpdate,
     db: AsyncSession = Depends(get_async_db),
     user: User = Depends(current_user),
     org: Organization = Depends(get_current_organization),

@@ -1,9 +1,9 @@
 import json
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 import asyncio
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.eval import TestRun, TestResult, TestCase
@@ -49,6 +49,24 @@ from app.ai.agents.judge.judge import Judge
 JUDGE_UNAVAILABLE_MESSAGE = (
     "Judge unavailable — no LLM model is configured to run LLM-judge rules"
 )
+
+
+def tools_in_order(called: List[str], expected: List[str], *, mode: str, allow_extra: bool) -> bool:
+    """Whether the tools the agent called follow the expected order.
+
+    flexible: in this order, with other calls allowed in between.
+    strict: in this order, one right after the other.
+    exact: these calls and nothing else.
+    ``allow_extra=False`` also rejects tools the sequence doesn't name.
+    """
+    if mode == "exact":
+        return called == expected
+    if not allow_extra and set(called) - set(expected):
+        return False
+    if mode == "strict":
+        return any(called[i:i + len(expected)] == expected for i in range(len(called) - len(expected) + 1))
+    remaining = iter(called)
+    return all(tool in remaining for tool in expected)
 
 
 class TestEvaluationService:
@@ -508,6 +526,7 @@ class TestEvaluationService:
         report_id: str,
         case_prompt_text: str,
         judge: Optional[Judge] = None,
+        judge_for: Optional[Callable[[str], Awaitable[Optional[Judge]]]] = None,
         organization=None,
         current_user=None,
         run_duration_ms: Optional[int] = None,
@@ -520,6 +539,9 @@ class TestEvaluationService:
         ``agent_error`` (see that method): the agent gave no answer to grade, so
         no rule is evaluated and the case is an ``error`` — neither a pass nor
         evidence against the expectations.
+
+        ``judge`` is the default judge; ``judge_for`` returns the one a rule
+        names, or None when it can't be used.
         """
         rules = expectations.rules or []
         rule_results: List[RuleResult] = []
@@ -554,8 +576,28 @@ class TestEvaluationService:
             except Exception:
                 judge_trace_payload = None
 
-        async def run_judge(assertion: str) -> Tuple[Optional[bool], str]:
-            key = assertion.strip() or case_prompt_text or ""
+        # The model each judge prompt names, by rule position. Before judge rules
+        # had a model of their own it was a field rule next to the prompt.
+        legacy_judge_model: Dict[int, str] = {}
+        prompt_idx: Optional[int] = None
+        for idx, r in enumerate(rules):
+            if not isinstance(r, FieldRule) or r.target.category != "judge":
+                continue
+            if r.target.field != "model_id":
+                prompt_idx = idx
+            elif prompt_idx is not None:
+                legacy_judge_model.setdefault(prompt_idx, str(getattr(r.matcher, "value", "") or ""))
+
+        async def run_judge(assertion: str, model_ref: Optional[str] = None) -> Tuple[Optional[bool], str]:
+            chosen = await judge_for(model_ref) if model_ref and judge_for and judge is not None else judge
+            note = ""
+            if chosen is None:
+                chosen, note = judge, "The judge model chosen for this rule is not available, so the default judge answered. "
+            ok, reason = await ask_judge(chosen, assertion, model_ref if not note else None)
+            return ok, note + reason
+
+        async def ask_judge(judge: Optional[Judge], assertion: str, model_ref: Optional[str]) -> Tuple[Optional[bool], str]:
+            key = f"{model_ref or ''}|{assertion.strip() or case_prompt_text or ''}"
             if key in judge_cache:
                 return judge_cache[key]
             if judge is None or organization is None:
@@ -678,7 +720,7 @@ class TestEvaluationService:
             return f" [{', '.join(parts)}]" if parts else ""
 
         # Iterate rules 1:1 and build aligned results
-        for rule in rules if agent_error is None else []:
+        for rule_idx, rule in enumerate(rules) if agent_error is None else ():
             # LLM-as-judge rule (dedicated type). The legacy
             # FieldRule(category="judge") path still works and is handled
             # below; prefer this for new YAMLs.
@@ -687,7 +729,7 @@ class TestEvaluationService:
                     reason = JUDGE_UNAVAILABLE_MESSAGE
                     push_soft_skipped(reason, evidence=RuleEvidence(type="judge", reasoning=reason))
                     continue
-                push_judge(*await run_judge(rule.prompt or ""))
+                push_judge(*await run_judge(rule.prompt or "", rule.model))
                 continue
 
             # Phase presence — "did this harness actually run?"
@@ -737,9 +779,18 @@ class TestEvaluationService:
                 push(ok, msg, actual=count, evidence=ev)
                 continue
 
-            # Ordering ignored in v1
             if isinstance(rule, OrderingRule):
-                push_skipped("Ordering not evaluated in v1")
+                called = _filtered_tool_sequence(rule)
+                expected = [step.tool_or_bind for step in rule.sequence]
+                ok = tools_in_order(called, expected, mode=rule.mode, allow_extra=rule.allow_extra)
+                extra = "" if rule.allow_extra and rule.mode != "exact" else ", and no other tool"
+                push(
+                    ok,
+                    None if ok else (
+                        f"expected {' → '.join(expected)} ({rule.mode}{extra}), "
+                        f"called {' → '.join(called) or 'no tools'}{_scope_suffix(rule)}"),
+                    actual=called,
+                )
                 continue
 
             # Field-level rules
@@ -762,6 +813,11 @@ class TestEvaluationService:
                     continue
 
                 # judge.* (Boolean support via integrated judge run)
+                if cat == "judge" and field == "model_id":
+                    # Which model judges, not something to check. Kept as a
+                    # row because results line up with the rules by position.
+                    rule_results.append(RuleResult(ok=True, status="skipped"))
+                    continue
                 if cat == "judge":
                     assertion_text = ""
                     try:
@@ -772,7 +828,7 @@ class TestEvaluationService:
                         reason = JUDGE_UNAVAILABLE_MESSAGE
                         push_soft_skipped(reason, evidence=RuleEvidence(type="judge", reasoning=reason))
                         continue
-                    push_judge(*await run_judge(assertion_text or ""))
+                    push_judge(*await run_judge(assertion_text or "", legacy_judge_model.get(rule_idx)))
                     continue
 
                 # tool:create_data.*
@@ -951,7 +1007,8 @@ class TestEvaluationService:
             # Unknown rule type -> pass (alignment only)
             push_skipped("Unknown rule type (skipped)")
 
-        total = len(rules)
+        total = sum(1 for r in rules if not (
+            isinstance(r, FieldRule) and r.target.category == "judge" and r.target.field == "model_id"))
         if agent_error is not None:
             status = "error"
         elif failed:
@@ -1013,23 +1070,24 @@ class TestEvaluationService:
         result_json: TestResultJsonSchema,
         failure_reason: Optional[str] = None,
         agent_execution_id: Optional[str] = None,
-    ) -> None:
+    ) -> bool:
+        """Save a result's verdict, unless it already ended.
+
+        One conditional write: judging takes seconds, and a run stopped (or
+        timed out) meanwhile keeps that outcome. Returns whether it was saved.
         """
-        Persist status and result_json (and link execution).
-        """
-        result.status = status
-        try:
-            # Assign result_json to model if column exists
-            result.result_json = result_json.model_dump()
-        except Exception:
-            # Best-effort; ignore if column not present
-            pass
+        values: Dict[str, Any] = {"status": status, "result_json": result_json.model_dump()}
         if failure_reason is not None:
-            result.failure_reason = failure_reason
+            values["failure_reason"] = failure_reason
         if agent_execution_id is not None:
-            result.agent_execution_id = agent_execution_id
-        db.add(result)
+            values["agent_execution_id"] = agent_execution_id
+        saved = await db.execute(
+            update(TestResult)
+            .where(TestResult.id == result.id, TestResult.status.in_(("init", "in_progress")))
+            .values(**values).execution_options(synchronize_session=False))
         await db.commit()
+        await db.refresh(result)
+        return bool(saved.rowcount)
 
     # -------- Matcher helpers (Pydantic-based) --------
     def _apply_matcher(self, value: Any, matcher: Matcher) -> Tuple[bool, str]:

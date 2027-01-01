@@ -6,6 +6,7 @@ from datetime import datetime
 import yaml
 from fastapi import HTTPException
 
+from app.errors import AppError, ErrorCode
 from app.models.eval import TestSuite, TestCase, TestResult
 from app.models.data_source import DataSource
 from app.models.organization import Organization
@@ -20,8 +21,15 @@ from app.schemas.suite_yaml_schema import (
 from app.services.llm_service import LLMService
 
 
+def _suite_name(name: Optional[str]) -> str:
+    if not (name or "").strip():
+        raise AppError.bad_request(ErrorCode.TEST_SUITE_NAME_REQUIRED, "Give the suite a name.")
+    return name.strip()
+
+
 class TestSuiteService:
     async def create_suite(self, db: AsyncSession, organization_id: str, current_user, name: str, description: Optional[str], data_source_id: Optional[str] = None) -> TestSuite:
+        name = _suite_name(name)
         suite = TestSuite(
             organization_id=str(organization_id),
             name=name,
@@ -89,7 +97,7 @@ class TestSuiteService:
     async def update_suite(self, db: AsyncSession, organization_id: str, current_user, suite_id: str, name: Optional[str], description: Optional[str]) -> TestSuite:
         suite = await self.get_suite(db, organization_id, current_user, suite_id)
         if name is not None:
-            suite.name = name
+            suite.name = _suite_name(name)
         if description is not None:
             suite.description = description
         db.add(suite)
@@ -433,6 +441,11 @@ class TestSuiteService:
                 )
                 db.add(tc)
             else:
+                # What YAML can't carry (attachments and mentions are ids)
+                # stays as it is while the prompt does.
+                was = tc.prompt_json or {}
+                if was.get("content") == prompt_json.get("content"):
+                    prompt_json = {**prompt_json, **{k: was[k] for k in ("files", "mentions") if was.get(k)}}
                 tc.prompt_json = prompt_json
                 tc.expectations_json = expectations_json
                 tc.data_source_ids_json = case_ds_ids
@@ -634,6 +647,8 @@ class TestSuiteService:
         )
         if model_slug:
             out["model"] = model_slug
+        if prompt_json.get("reasoning_effort"):
+            out["reasoning_effort"] = prompt_json["reasoning_effort"]
         return out
 
 
