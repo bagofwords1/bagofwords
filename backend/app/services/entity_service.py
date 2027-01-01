@@ -420,8 +420,8 @@ class EntityService:
             from app.services.protected_entity_read import read
             resolved = await self._resolve_entity_params(db, entity, user, organization, {})
             return await read(db, entity, user, resolved), None
-        from app.services.entity_live import never_ran, runs_on_read
-        if user is None and never_ran(entity):
+        from app.services.entity_live import never_ran, rows_outdated, runs_on_read
+        if user is None and (never_ran(entity) or rows_outdated(entity)):
             return None, None  # no rows to show is not an empty result
         if runs_on_read(entity) and user is not None:
             # A live query is run for its reader (reused within its max
@@ -470,7 +470,9 @@ class EntityService:
         them while it runs) and ValueError when no data-source client can be
         built for the caller. A refusal and a typed error (a query timeout)
         keep their own error. Any other failure of the run, turning its result into rows
-        included, is AppError entity.run_failed (422) without its text; a
+        included, is AppError entity.run_failed (422) without its text (or
+        entity.value_format when a date or number the caller typed was not
+        accepted); a
         failed save of the slice is AppError generic (500).
         """
         from app.ai.code_execution.query_params import ParamError, params_fingerprint
@@ -480,6 +482,9 @@ class EntityService:
         # client resolves THIS runner's access) and its rows are never cached:
         # a cached slice would outlive a revoked grant.
         reads_bow = entity_reads_bow(entity)
+        from app.services.entity_dependencies import (
+            definition_fingerprint, stamp_fingerprint, stored_fingerprint,
+        )
         from app.services.identity_taint import entity_identity_scope
 
         if user is None:
@@ -505,6 +510,9 @@ class EntityService:
         # Stale once the entity OR any of its loadable upstreams refreshed
         # past the cached slice.
         _has_identity, upstream_refresh = await entity_identity_scope(db, entity)
+        # ...or once its definition was edited: whichever way that happened,
+        # the slice carries the definition it came from.
+        produced_by = definition_fingerprint(entity)
         refreshed_at = getattr(entity, "last_refreshed_at", None)
         if upstream_refresh is not None and (
             refreshed_at is None or upstream_refresh > refreshed_at
@@ -512,18 +520,23 @@ class EntityService:
             refreshed_at = upstream_refresh
         # A live query's slice is also stale past the query's max age
         # (app.services.entity_live): with none, every read runs.
-        from app.services.entity_live import is_fresh
+        # So is a slice for values the reader chose once it is old: unlike the
+        # stored rows, nobody else refreshes it.
+        from app.services.entity_live import is_fresh, is_live, values_result_is_fresh
         if (
             not force_refresh and not reads_bow
             and row is not None and row.status == "success"
+            and stored_fingerprint(row.data) == produced_by
             and (refreshed_at is None or row.last_run_at is None or row.last_run_at >= refreshed_at)
             and is_fresh(entity, row.last_run_at)
+            and (not request_values or is_live(entity) or values_result_is_fresh(row.last_run_at))
         ):
             return {"data": row.data or {}, "applied_params": resolved, "cached": True,
                     "ran_at": row.last_run_at}
 
         # Execute with the caller's credentials and identity binding, then
         # cache the slice.
+        started_at = datetime.utcnow()
         from app.ai.code_execution.code_execution import StreamingCodeExecutor
         from app.services.data_source_service import DataSourceService
         ds_service = DataSourceService()
@@ -600,13 +613,24 @@ class EntityService:
                                          f"Refused by access rules: {refused}", reason=refused) from None
             logger.warning("Entity %s: its saved code failed in a run with parameter values (%s): %s",
                            entity_id, getattr(e, "exc_type", None) or type(e).__name__, describe_for_log(e))
+            from app.services.value_format_error import refused_value
+            name = refused_value(e, request_values)
+            if name:
+                raise AppError(ErrorCode.ENTITY_VALUE_FORMAT_NAMED, f"The value of '{name}' has the wrong format. "
+                               "Check it: dates look like 2026-01-31.",
+                               status_code=422, params={"name": name}) from None
+            if name == "":
+                raise AppError(ErrorCode.ENTITY_VALUE_FORMAT, "A value has the wrong format. Check the dates "
+                               "(like 2026-01-31) and the numbers.", status_code=422) from None
             raise AppError(ErrorCode.ENTITY_RUN_FAILED, "The saved query failed to run.",
                            status_code=422) from None
         finally:
             await flush_usage(usage_context)
+        df = stamp_fingerprint(df, produced_by)
         if not reads_bow:
             await self._upsert_entity_user_result(db, entity, ids, resolved, df)
-        return {"data": df, "applied_params": resolved, "cached": False, "bow_source": run_access}
+        return {"data": df, "applied_params": resolved, "cached": False, "bow_source": run_access,
+                "ran_at": started_at}
 
 
     async def _org_data_sources(
@@ -1787,6 +1811,8 @@ class EntityService:
             db.expunge(entity)
             entity.data = result["data"]
             entity.applied_params = result["applied_params"]
+            # When these rows were produced, not when the shared ones were.
+            entity.last_refreshed_at = result.get("ran_at") or datetime.utcnow()
             entity.run_scope = "personal"
             return entity
 
@@ -1882,6 +1908,8 @@ class EntityService:
             # The run succeeded; from here on a failure is the app database's
             # (saving the result), answered by _result_not_saved.
             if not persist_data:
+                from app.services.entity_dependencies import definition_fingerprint, stamp_fingerprint
+                df = stamp_fingerprint(df, definition_fingerprint(entity, code_to_run))
                 # Transient run: the caller's own slice. Cache it per
                 # (entity, user, values) so load_entity and later reads reuse
                 # it, then detach the instance so the shared snapshot is
@@ -1893,8 +1921,9 @@ class EntityService:
                         db, entity, ids, resolved_params, df)
                 db.expunge(entity)
                 entity.data = df
-                # The values this result was produced with, not the snapshot's.
+                # The values and time of this result, not the snapshot's.
                 entity.applied_params = dict(resolved_params) if resolved_params else None
+                entity.last_refreshed_at = datetime.utcnow()
                 entity.run_scope = "personal"
                 return entity
             # Persist execution results. Monitoring rows are never stored as

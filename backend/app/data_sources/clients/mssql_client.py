@@ -104,6 +104,12 @@ _KILL_PERMISSION_HINT_AZURE = (
 _AZURE_SQL_DATABASE_EDITION = 5
 
 
+_CERTIFICATE_HINT = (
+    "BOW does not trust this server's certificate. Add the certificate authority that issued it to the "
+    "trust store of the machine BOW runs on, or turn on 'Trust Server Certificate' for this connection."
+)
+
+
 class MssqlQueryError(RuntimeError):
     """A SQL Server failure explained in words, instead of the driver's text.
 
@@ -260,7 +266,8 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
                  run_procedures: bool = False,
                  deadlock_priority_low: bool = True,
                  lock_timeout_seconds: Optional[int] = DEFAULT_LOCK_TIMEOUT_SECONDS,
-                 isolation_level: Optional[str] = "default"):
+                 isolation_level: Optional[str] = "default",
+                 trust_server_certificate: bool = False):
         self.host = host
         # BOW is a reader on somebody else's database. These are applied to
         # every new physical connection (see `session_setup_sql`).
@@ -289,6 +296,10 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
         if self.odbc_driver not in self.SUPPORTED_ODBC_DRIVERS:
             raise ValueError(f"Unsupported ODBC driver version: {self.odbc_driver}. Supported: {sorted(self.SUPPORTED_ODBC_DRIVERS)}")
         self.encrypt = encrypt
+        # Off unless an admin turns it on for this connection: accepts any
+        # certificate, so the traffic is encrypted but the server is not
+        # proven to be the right one.
+        self.trust_server_certificate = trust_server_certificate is True
         self.additional_params = additional_params or {}
         # Kerberos / Windows Integrated auth. The driver derives the target SPN
         # as MSSQLSvc/<host>:<port> — `host` must be the FQDN, not an IP.
@@ -342,7 +353,7 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
                 "APP=BagOfWords;"
             )
         params += (
-            "TrustServerCertificate=no;"
+            f"TrustServerCertificate={'yes' if self.trust_server_certificate else 'no'};"
             "LoginTimeout=30;"
             f"Encrypt={'yes' if self.encrypt else 'no'};"
         )
@@ -1017,9 +1028,12 @@ class MSSQLClient(ProtectedSql, DataSourceClient):
                 # The refusal can come while the session is still being set
                 # up, before the explicit check below gets to run.
                 return {"success": False, "message": self._snapshot_message()}
+            message = str(e)
+            if "certificate verify failed" in message.lower():
+                message = f"{_CERTIFICATE_HINT} {message}"
             return {
                 "success": False,
-                "message": str(e)
+                "message": message
             }
 
     def _snapshot_problem(self, conn) -> Optional[str]:

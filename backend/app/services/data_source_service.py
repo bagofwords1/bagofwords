@@ -1039,6 +1039,7 @@ class DataSourceService:
         # Create base data source dict (without connection-related fields)
         ds_create_dict = {
             "name": data_source_dict["name"],
+            "description": (data_source_dict.get("description") or "").strip() or None,
             "organization_id": organization.id,
             "is_public": is_public,
             "use_llm_sync": use_llm_sync,
@@ -1606,6 +1607,7 @@ class DataSourceService:
                     "source_type": pi.source_type or "user",
                     "load_mode": pi.load_mode or "always",
                     "title": pi.title,
+                    "current_version_id": str(pi.current_version_id) if pi.current_version_id else None,
                     "organization_id": str(pi.organization_id),
                     "references": refs,
                 }

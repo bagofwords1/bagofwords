@@ -53,14 +53,15 @@ def _member(client, create_user, login_user, env):
     return {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org)}
 
 
-def _ask(client, headers, llm, prompt, script):
-    """Auto report (no agents pinned) + one turn. Returns (report_id, planner prompts)."""
+def _ask(client, headers, llm, prompt, script, agents=()):
+    """A report on `agents` (none: Auto) + one turn. Returns (report_id, planner prompts)."""
     llm["planner"].clear()
     llm["base"] = None
     llm["script"] = script
-    r = client.post("/api/reports", headers=headers, json={"title": "signin", "files": [], "data_sources": []})
+    r = client.post("/api/reports", headers=headers, json={"title": "signin", "files": [], "data_sources": list(agents)})
     assert r.status_code == 200, r.text
     rid = r.json()["id"]
+    assert {d["id"] for d in r.json()["data_sources"]} == set(agents), "the picked agents stay picked"
     r = client.post(f"/api/reports/{rid}/completions", headers=headers, json={"prompt": {"content": prompt}})
     assert r.status_code == 200, r.text
     assert llm["planner"], "the run never reached the planner"
@@ -163,3 +164,27 @@ def test_request_agent_signin_rejects_agents_that_need_no_signin(test_client, en
     ])
     result = _tool_executions(test_client, env["headers"], rid, "request_agent_signin")[0][1].get("result_json") or {}
     assert result.get("success") is False and per_user["id"] in result.get("rejected_ids", [])
+
+
+@pytest.mark.parametrize("with_shared", [False, True])
+def test_picking_an_agent_before_signing_in_keeps_it_picked(
+        test_client, env, llm, sources, create_user, login_user, with_shared):
+    """A new conversation on an agent the member has not connected is on that
+    agent: the planner is told to ask for the sign-in and is offered no agent
+    the member did not pick."""
+    per_user, shared = sources
+    member = _member(test_client, create_user, login_user, env)
+    picked = [per_user["id"]] + ([shared["id"]] if with_shared else [])
+
+    rid, prompts = _ask(test_client, member, llm, "What were sales last quarter?", agents=picked, script=[
+        ("request_agent_signin", {"agent_ids": [per_user["id"]], "message": "Connect it."}),
+    ])
+
+    blocks = _signin_blocks(prompts[0])
+    assert len(blocks) == 1 and per_user["id"] in blocks[0]
+    outside = _BLOCK.sub("", prompts[0])
+    assert per_user["name"] not in outside, "no schema of an agent they cannot query"
+    assert (shared["name"] in outside) is with_shared
+    result = _tool_executions(test_client, member, rid, "request_agent_signin")[0][1].get("result_json") or {}
+    assert result.get("success") is True
+    assert [a["id"] for a in result.get("agents", [])] == [per_user["id"]]

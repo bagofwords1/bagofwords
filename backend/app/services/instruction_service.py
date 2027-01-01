@@ -1,6 +1,7 @@
 import asyncio
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import selectinload, lazyload
 from sqlalchemy import and_, or_
 from typing import List, Optional, Any, Dict
@@ -47,10 +48,11 @@ from app.ai.context.builders.instruction_context_builder import InstructionConte
 from app.core.main_build import resolve_main_build_id
 from app.core.telemetry import telemetry
 from app.ee.audit.service import audit_service
+from app.errors import AppError, ErrorCode
 from app.errors.redact import describe_for_log
 from app.models.completion import Completion
 from app.models.report import Report
-from sqlalchemy import select, func, literal
+from sqlalchemy import select, func, literal, update as sql_update
 import re
 from datetime import datetime, timedelta
 import logging
@@ -128,6 +130,10 @@ async def can_see_unassigned(db, current_user, organization) -> bool:
     from app.core.permission_resolver import resolve_permissions
     rights = await resolve_permissions(db, str(current_user.id), str(organization.id))
     return rights.has_org_permission("manage_instructions")
+
+
+class _NotPublished(Exception):
+    """Another save was in the way; the edit can be made again from the start."""
 
 
 class InstructionService:
@@ -689,6 +695,15 @@ class InstructionService:
             if await can_see_unassigned(db, current_user, organization):
                 visible_clauses.append(unassigned_targeted_clause())
             conditions.append(or_((~Instruction.data_sources.any() & (Instruction.scope_mode == "global")), *visible_clauses))
+            # Others' drafts and hidden rows: the list leaves them out for anyone
+            # who does not manage instructions.
+            conditions.append(or_(
+                self._get_own_instructions_condition(current_user.id),
+                self._get_others_instructions_condition(
+                    current_user.id, await self._get_user_permissions(db, current_user, organization),
+                    include_drafts=True, include_archived=True, include_hidden=False,
+                ),
+            ))
         return conditions
 
     async def _visible_pending_instruction_ids(self, db, organization, current_user, pending_ids: set) -> set:
@@ -861,21 +876,16 @@ class InstructionService:
         # not-live by definition. Adding the two counted it twice, so the
         # "All instructions" badge reported more instructions than the org has —
         # 220 against 139 real ones in the deployment that reported this.
-        # Unassigned rules (targeted, no agent/folder) sit in no group above;
-        # count them so the badge matches the build. Empty unless the caller may
-        # see them (the clause is in ``base`` only for org instruction managers).
-        unassigned_ids = set((await db.execute(
-            select(Instruction.id).where(and_(*base, unassigned_targeted_clause()))
-        )).scalars().all())
-        if current_user is not None and unassigned_ids:
-            # Same table-accessibility cut as the groups above, so the total never
-            # exceeds the rows the list returns.
-            unassigned_ids -= await self._table_inaccessible_instruction_ids(
-                db, list(unassigned_ids), str(current_user.id)
-            )
-        live_ids = (global_ids | skills_ids | unassigned_ids | set().union(*agent_sets.values())) \
-            if agent_sets else (global_ids | skills_ids | unassigned_ids)
-        total = len({str(i) for i in live_ids} | not_live_id_set)
+        # Taken from the base conditions, not from the groups above: rules given
+        # through a folder, and unassigned ones, sit in none of those groups.
+        live_ids = {str(i) for i in (await db.execute(
+            select(Instruction.id).where(and_(*base))
+        )).scalars().all()}
+        if current_user is not None and live_ids:
+            live_ids -= {str(i) for i in await self._table_inaccessible_instruction_ids(
+                db, list(live_ids), str(current_user.id)
+            )}
+        total = len(live_ids | pending_ids | not_live_id_set)
 
         return {
             "global": len(global_ids),
@@ -1227,19 +1237,145 @@ class InstructionService:
         current_user: User,
         target_folder_ids: Optional[List[str]] = None,
     ) -> Optional[InstructionSchema]:
-        """Update an instruction with proper permission and workflow handling"""
-        
-        # Get the instruction
+        """Update an instruction with proper permission and workflow handling.
+
+        The edit and its publication are one transaction. Nobody reads an edit
+        that is not live, or saves on top of it, and one that cannot be
+        published leaves nothing behind.
+        """
+        connection = await db.connection()
+        for attempt in range(2):  # one that lost to another save at the same moment goes once more
+            savepoint = await connection.begin_nested()
+            try:
+                # The services called here commit between steps. On a session of
+                # its own inside the savepoint, those commits end nothing.
+                async with AsyncSession(bind=connection, expire_on_commit=False,
+                                        join_transaction_mode="create_savepoint") as edit:
+                    build_id, published = await self._save_edit(
+                        edit, instruction_id, instruction_data, organization, current_user, target_folder_ids)
+                    await edit.commit()
+                await savepoint.commit()
+                break
+            except (_NotPublished, DBAPIError) as e:
+                await savepoint.rollback()
+                logger.warning("Could not save instruction %s (attempt %d): %s", instruction_id, attempt + 1,
+                               describe_for_log(e.__cause__ or e))
+                if attempt:
+                    await db.commit()  # nothing of the edit is left; let go of the locks
+                    raise AppError(
+                        ErrorCode.INSTRUCTION_STORE_BUSY,
+                        "Could not publish the change because the instruction store is busy with another update. "
+                        "Please save again.",
+                        status_code=503,
+                    )
+            except BaseException:
+                await savepoint.rollback()
+                raise
+        await db.commit()
+        if build_id:
+            await self._after_finalize(db, await self.build_service.get_build(db, build_id), current_user, published)
+
+        # Re-fetch instruction with proper eager loading to avoid lazy loading issues
+        fresh_instruction = await db.execute(
+            select(Instruction)
+            .options(
+                selectinload(Instruction.user),
+                selectinload(Instruction.data_sources).options(
+                    selectinload(DataSource.data_source_memberships),
+                    selectinload(DataSource.primary_instruction),
+                ),
+                selectinload(Instruction.reviewed_by),
+                selectinload(Instruction.references),
+                selectinload(Instruction.labels),
+            )
+            .where(Instruction.id == instruction_id)
+            # The edit was made on another session.
+            .execution_options(populate_existing=True)
+        )
+        instruction = fresh_instruction.scalar_one()
+
+        # Audit log
+        try:
+            await audit_service.log(
+                db=db,
+                organization_id=str(organization.id),
+                action="instruction.updated",
+                user_id=str(current_user.id),
+                resource_type="instruction",
+                resource_id=str(instruction.id),
+                details={"title": instruction.title, "category": instruction.category},
+            )
+        except Exception:
+            pass
+
+        return await self._instruction_to_schema_with_references(
+            db, instruction, organization=organization, current_user=current_user,
+        )
+
+    async def _take_turn(self, db: AsyncSession, org_id: str, instruction_id: str) -> None:
+        """Hold the instruction until the transaction ends, so that what is read
+        next cannot move before then.
+
+        Publishing needs the org's main build as well, and a publication that
+        holds it may be after this very row. So the main build comes first, and
+        the row is never waited for while holding it: a git sync takes the two
+        the other way round.
+        """
+        if db.get_bind().dialect.name != "postgresql":
+            # SQLite has one writer at a time; a write makes this the one.
+            await db.execute(
+                sql_update(Instruction).where(Instruction.id == instruction_id)
+                .values(updated_at=Instruction.updated_at).execution_options(synchronize_session=False)
+            )
+            return
+        row = select(Instruction.id).where(Instruction.id == instruction_id)
+        while True:
+            both = await db.begin_nested()
+            await self.build_service.lock_main(db, org_id)
+            try:
+                await db.execute(row.with_for_update(key_share=True, nowait=True))
+                await both.commit()
+                return
+            except DBAPIError as e:
+                await both.rollback()  # lets go of the main build too
+                if getattr(e.orig, "sqlstate", None) != "55P03":  # lock_not_available
+                    raise
+            wait = await db.begin_nested()
+            await db.execute(row.with_for_update(key_share=True))
+            await wait.rollback()
+
+    async def _save_edit(
+        self,
+        db: AsyncSession,
+        instruction_id: str,
+        instruction_data: InstructionUpdate,
+        organization: Organization,
+        current_user: User,
+        target_folder_ids: Optional[List[str]],
+    ) -> tuple:
+        """Write an edit, its version and its build, and publish it if the user
+        may. Returns the build it made, if any, and whether that is live.
+        Raises _NotPublished when another save was in the way."""
+        await self._take_turn(db, str(organization.id), instruction_id)
         instruction = await self._get_instruction_by_id(db, instruction_id, organization)
+        await db.refresh(instruction, ["labels", "references"])
         # Determine membership/permissions; non-members cannot update regardless of ownership
         user_permissions = await self._get_user_permissions(db, current_user, organization)
         if not user_permissions:
             raise HTTPException(status_code=403, detail="Permission denied: not an organization member")
-        
+
         # Determine what type of update this is and check permissions
         update_type = await self._determine_update_type(
             db, instruction, instruction_data, current_user, organization, user_permissions
         )
+
+        if instruction_data.base_version_id and instruction_data.base_version_id != instruction.current_version_id:
+            # Someone saved it after this editor opened it: writing now would
+            # quietly put the older text back over theirs.
+            raise AppError.conflict(
+                ErrorCode.INSTRUCTION_CHANGED,
+                "This instruction was changed by someone else since you opened it.",
+            )
 
         # Handle the update based on type
         if update_type == "admin_edit":
@@ -1307,10 +1443,11 @@ class InstructionService:
         if getattr(instruction_data, "label_ids", None) is not None:
             await self._update_label_associations(db, instruction, instruction_data.label_ids)
 
-        await db.commit()
-        
+        await db.flush()
+
         # === Build System Integration ===
         # Create new version if content has changed
+        build_id, published = None, False
         try:
             # Re-fetch instruction with relationships for version creation
             fresh_for_version = await db.execute(
@@ -1320,7 +1457,9 @@ class InstructionService:
                     selectinload(Instruction.labels),
                     selectinload(Instruction.references),
                 )
-                .where(Instruction.id == instruction.id)
+                .where(Instruction.id == instruction_id)
+                # The row may have been read before this edit's turn came.
+                .execution_options(populate_existing=True)
             )
             instruction_with_rels = fresh_for_version.scalar_one()
             
@@ -1328,12 +1467,13 @@ class InstructionService:
             if await self.version_service.has_content_changed(db, instruction_with_rels):
                 # Create new version
                 version = await self.version_service.create_version(
-                    db, instruction_with_rels, user_id=current_user.id
+                    db, instruction_with_rels, user_id=current_user.id, commit=False
                 )
-                
+
                 # Update instruction's current version
                 instruction_with_rels.current_version_id = version.id
-                
+                await db.flush()
+
                 # Check if we're targeting an existing build (editing within BuildExplorerModal)
                 target_build_id = getattr(instruction_data, 'target_build_id', None)
                 
@@ -1363,49 +1503,18 @@ class InstructionService:
                     
                     # Always auto-finalize to keep main build in sync
                     # All instructions (including draft/suggested) are in main for UI display
-                    await self._auto_finalize_build(db, build, current_user, user_permissions)
-                    
-                    logger.debug(f"Created version {version.id} for instruction {instruction.id}, added to build {build.id}")
-        except HTTPException:
+                    build_id = str(build.id)
+                    if not await self._auto_finalize_build(
+                            db, build, current_user, user_permissions, defer_followups=True):
+                        raise _NotPublished()
+                    published = bool(build.is_main)
+
+                    logger.debug(f"Created version {version.id} for instruction {instruction_id}, added to build {build_id}")
+        except (HTTPException, _NotPublished):
             raise
         except Exception as e:
-            logger.warning("Failed to create version for updated instruction %s: %s", instruction.id, describe_for_log(e))
-            # Don't fail the update if versioning fails
-        
-        # Re-fetch instruction with proper eager loading to avoid lazy loading issues
-        fresh_instruction = await db.execute(
-            select(Instruction)
-            .options(
-                selectinload(Instruction.user),
-                selectinload(Instruction.data_sources).options(
-                    selectinload(DataSource.data_source_memberships),
-                    selectinload(DataSource.primary_instruction),
-                ),
-                selectinload(Instruction.reviewed_by),
-                selectinload(Instruction.references),
-                selectinload(Instruction.labels),
-            )
-            .where(Instruction.id == instruction.id)
-        )
-        instruction = fresh_instruction.scalar_one()
-
-        # Audit log
-        try:
-            await audit_service.log(
-                db=db,
-                organization_id=str(organization.id),
-                action="instruction.updated",
-                user_id=str(current_user.id),
-                resource_type="instruction",
-                resource_id=str(instruction.id),
-                details={"title": instruction.title, "category": instruction.category},
-            )
-        except Exception:
-            pass
-
-        return await self._instruction_to_schema_with_references(
-            db, instruction, organization=organization, current_user=current_user,
-        )
+            raise _NotPublished() from e
+        return build_id, published
 
     async def revert_instruction_to_version(
         self,
@@ -1455,6 +1564,7 @@ class InstructionService:
             structured_data=target_version.structured_data,
             formatted_content=target_version.formatted_content,
             status=target_version.status or 'published',
+            kind=target_version.kind,
             load_mode=target_version.load_mode or 'always',
             references_json=target_version.references_json,
             data_source_ids=target_version.data_source_ids,
@@ -3942,7 +4052,7 @@ class InstructionService:
             data_sources = result.scalars().all()
             instruction.data_sources = data_sources
         
-        await db.commit()
+        await db.flush()
 
     async def _validate_labels(
         self,
@@ -4020,7 +4130,7 @@ class InstructionService:
             )
             instruction.labels = result.scalars().all()
 
-        await db.commit()
+        await db.flush()
 
     async def _get_instruction_for_user(
         self, 
@@ -5890,6 +6000,43 @@ class InstructionService:
         
         return InstructionSchema(**instruction_dict)
     
+    async def _after_finalize(self, db: AsyncSession, build, current_user: User, published: bool, promoted: bool = True) -> None:
+        """What a finalized build sets off. ``promoted``: also what promote_build
+        starts when it is not told to leave it to the caller."""
+        build_id = str(build.id)  # a failure below may expire ``build``
+        if published and promoted:
+            from app.services.agent_reliability_service import AgentReliabilityService
+            AgentReliabilityService().schedule_for_build(
+                organization_id=str(build.organization_id), build_id=build_id)
+
+        # Surface non-admin / AI suggestions in the admin Review feed (one
+        # item per changed instruction × attached agent). Never block.
+        if not published and getattr(build, "source", "user") in ("user", "ai"):
+            try:
+                from app.services.review_producers import emit_instruction_suggestions_for_build
+                await emit_instruction_suggestions_for_build(
+                    db, str(build.organization_id), build,
+                    why="A non-admin proposed this instruction change — review and accept or run an eval.",
+                )
+            except Exception as e:  # noqa: BLE001
+                logger.warning("review: failed to emit suggestion for build %s: %s", build_id, describe_for_log(e))
+
+        # Self Learning: a user manually proposing an instruction change is a
+        # suggestion-creation site — run each affected agent's policy. Scoped
+        # to source=='user' so AI/knowledge-harness builds (handled at the
+        # harness site) and report training-mode builds are NOT double- or
+        # wrongly-triggered here.
+        if getattr(build, "source", "user") == "user":
+            try:
+                from app.services.agent_reliability_service import AgentReliabilityService
+                AgentReliabilityService().schedule_for_suggestion(
+                    organization_id=str(build.organization_id),
+                    build_id=str(build.id),
+                    user_id=str(current_user.id) if current_user else None,
+                )
+            except Exception as e:  # noqa: BLE001
+                logger.warning("Self Learning schedule failed for build %s: %s", build_id, describe_for_log(e))
+
     async def _auto_finalize_build(
         self,
         db: AsyncSession,
@@ -5900,9 +6047,14 @@ class InstructionService:
         *,
         expected_main_build_id: Optional[str] = None,
         enforce_expected_main: bool = False,
+        defer_followups: bool = False,
     ) -> bool:
         """
         Auto-finalize a build based on user permissions.
+
+        ``defer_followups``: the caller runs ``_after_finalize`` itself, once
+        its own transaction is committed. What follows works in the background,
+        on sessions that cannot see the build before that.
 
         - Admins: approve only (makes build ready, but doesn't auto-promote)
         - Non-admins: submit for approval only (admin must review)
@@ -5947,7 +6099,7 @@ class InstructionService:
                         db,
                         build.id,
                         user_id=current_user.id,
-                        trigger_reliability=trigger_reliability,
+                        trigger_reliability=trigger_reliability and not defer_followups,
                         expected_main_build_id=expected_main_build_id,
                         enforce_expected_main=enforce_expected_main,
                     )
@@ -5961,33 +6113,8 @@ class InstructionService:
             # Single commit for all deferred audit logs from submit/approve/promote
             await db.commit()
 
-            # Surface non-admin / AI suggestions in the admin Review feed (one
-            # item per changed instruction × attached agent). Never block.
-            if not can_publish and getattr(build, "source", "user") in ("user", "ai"):
-                try:
-                    from app.services.review_producers import emit_instruction_suggestions_for_build
-                    await emit_instruction_suggestions_for_build(
-                        db, str(build.organization_id), build,
-                        why="A non-admin proposed this instruction change — review and accept or run an eval.",
-                    )
-                except Exception as e:  # noqa: BLE001
-                    logger.warning("review: failed to emit suggestion for build %s: %s", build_id, describe_for_log(e))
-
-            # Self Learning: a user manually proposing an instruction change is a
-            # suggestion-creation site — run each affected agent's policy. Scoped
-            # to source=='user' so AI/knowledge-harness builds (handled at the
-            # harness site) and report training-mode builds are NOT double- or
-            # wrongly-triggered here.
-            if getattr(build, "source", "user") == "user":
-                try:
-                    from app.services.agent_reliability_service import AgentReliabilityService
-                    AgentReliabilityService().schedule_for_suggestion(
-                        organization_id=str(build.organization_id),
-                        build_id=str(build.id),
-                        user_id=str(current_user.id) if current_user else None,
-                    )
-                except Exception as e:  # noqa: BLE001
-                    logger.warning("Self Learning schedule failed for build %s: %s", build_id, describe_for_log(e))
+            if not defer_followups:
+                await self._after_finalize(db, build, current_user, can_publish, promoted=False)
             return True
         except Exception as e:
             # A DB error's text carries bound parameters (the instruction text).

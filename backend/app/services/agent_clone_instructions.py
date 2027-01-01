@@ -35,6 +35,7 @@ from typing import Dict, List, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy import and_, case, func, insert, or_, select, update
+from sqlalchemy.exc import DBAPIError
 
 from app.core.main_build import main_build_select
 from app.models.build_content import BuildContent
@@ -51,7 +52,7 @@ Item = Tuple[Instruction, InstructionVersion]
 async def _main_build_id(db, org_id: str, *, lock: bool = False):
     q = main_build_select(org_id)
     if lock:
-        q = q.with_for_update()
+        q = q.with_for_update(key_share=True)  # as BuildService.lock_main
     return (await db.execute(q.limit(1))).scalar_one_or_none()
 
 
@@ -211,7 +212,7 @@ def _version_row(instruction_id: str, number: int, v: InstructionVersion, *, use
         "label_ids": label_ids, "category_ids": v.category_ids,
     }
     return InstructionVersion(
-        instruction_id=instruction_id, version_number=number, created_by_user_id=user_id,
+        instruction_id=instruction_id, version_number=number, kind=v.kind, created_by_user_id=user_id,
         content_hash=InstructionVersionService().compute_content_hash(data), **data,
     )
 
@@ -220,7 +221,7 @@ def _row_sync(v: InstructionVersion) -> dict:
     """The row fields promote_build syncs from a newly live version, so the
     row and its current version agree (loaders that read the row see the same
     text the agent context reads from the version)."""
-    values = {"text": v.text, "title": v.title, "description": v.description, "load_mode": v.load_mode,
+    values = {"text": v.text, "title": v.title, "description": v.description, "kind": v.kind, "load_mode": v.load_mode,
               "applicable_modes": v.applicable_modes, "applicable_channels": v.applicable_channels}
     values = {k: val for k, val in values.items()
               if val is not None or k in ("description", "applicable_modes", "applicable_channels")}
@@ -486,6 +487,11 @@ async def _copy_new_pending(ctx, pending, versions) -> None:
     versions.update(await _copy_rows(ctx, rows, chains, await _row_labels(ctx.db, list(chains))))
 
 
+def _changed_while_cloning() -> HTTPException:
+    return HTTPException(status_code=409, detail={"code": "instructions_changed",
+                                                  "message": "Instructions changed while cloning. Try again."})
+
+
 async def _publish_live(ctx, items: List[Item], pending, main_id, versions, decided) -> str:
     """Copy or link the live instructions in one build and make it main.
     Fills ``versions`` (source version id -> its copy); returns the build id.
@@ -518,6 +524,16 @@ async def _publish_live(ctx, items: List[Item], pending, main_id, versions, deci
         ids = [str(i.id) for i, _ in items]
         agents = await _agents_by_instruction(db, ids)
         folders = await _folders_by_instruction(db, ids)
+        # These instructions get a new version: hold them, so that an edit at the
+        # same moment does not take the same number. Not waiting for one, since
+        # the main build is held here (InstructionService._take_turn says why).
+        try:
+            await db.execute(select(Instruction.id).where(Instruction.id.in_(ids)).order_by(Instruction.id)
+                             .with_for_update(key_share=True, nowait=True))
+        except DBAPIError as e:
+            if getattr(e.orig, "sqlstate", None) != "55P03":  # lock_not_available
+                raise
+            raise _changed_while_cloning() from e
         last = {str(k): n for k, n in (await db.execute(
             select(InstructionVersion.instruction_id, func.max(InstructionVersion.version_number))
             .where(InstructionVersion.instruction_id.in_(ids))
@@ -573,7 +589,6 @@ async def _publish_live(ctx, items: List[Item], pending, main_id, versions, deci
     try:
         await bs._claim_main(db, org_id, str(build.id), expected_main_build_id=main_id, enforce_expected_main=True)
     except MainBuildChangedError:
-        raise HTTPException(status_code=409, detail={"code": "instructions_changed",
-                                                      "message": "Instructions changed while cloning. Try again."})
+        raise _changed_while_cloning()
     ctx.promoted_build_id = str(build.id)
     return str(build.id)

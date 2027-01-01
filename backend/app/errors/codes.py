@@ -16,6 +16,8 @@ class ErrorCode(str, Enum):
     APPLICATION_MANAGEMENT_FORBIDDEN = "APPLICATION_MANAGEMENT_FORBIDDEN"
     INSTRUCTION_APPLICATIONS_INVALID = "INSTRUCTION_APPLICATIONS_INVALID"
     INSTRUCTION_CHANNELS_INVALID = "INSTRUCTION_CHANNELS_INVALID"
+    INSTRUCTION_CHANGED = "instruction.changed"
+    INSTRUCTION_STORE_BUSY = "instruction.store_busy"
     SAML_UNAVAILABLE = "saml_unavailable"
     SAML_LOGIN_FAILED = "saml_login_failed"
     ARTIFACT_RESOURCE_VALIDATION = "ARTIFACT_RESOURCE_VALIDATION"
@@ -141,6 +143,9 @@ class ErrorCode(str, Enum):
     REVIEW_ITEM_NOT_FOUND = "review_item.not_found"
     ENTITY_NOT_FOUND = "entity.not_found"
     ENTITY_RUN_FAILED = "entity.run_failed"
+    # The same, when a date or number the reader typed was not accepted.
+    ENTITY_VALUE_FORMAT = "entity.value_format"
+    ENTITY_VALUE_FORMAT_NAMED = "entity.value_format_named"
     ENTITY_MONITORING_RUN_REFUSED = "entity.monitoring_run_refused"
     ENTITY_ACCESS_RULE_REFUSED = "entity.access_rule_refused"
     ARTIFACT_NOT_FOUND = "artifact.not_found"
@@ -173,6 +178,9 @@ class ErrorCode(str, Enum):
     DASHBOARD_RELEASE_NOT_KEPT = "dashboard.release_not_kept"
     DASHBOARD_TRANSFER_NOT_EDITOR = "dashboard.transfer_not_editor"
     DASHBOARD_PUBLIC_OWNER_ONLY = "dashboard.public_owner_only"
+    # An agent folder that still holds something, deleted without saying what
+    # should happen to it.
+    AGENT_FOLDER_NOT_EMPTY = "folder.not_empty"
     # Dashboard folders (dashfold01)
     FOLDER_NOT_FOUND = "dashboard_folder.not_found"
     FOLDER_NAME_TAKEN = "dashboard_folder.name_taken"

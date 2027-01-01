@@ -146,10 +146,13 @@ async def resolve_child_scope(db, *, organization, user, report, scope_agents, a
     or folder paths as the roster shows them (``folder_path``), clipped at
     folders the user cannot see exactly like the Knowledge Explorer.
 
-    Returns ``{"agent_ids", "agents", "folders", "notes", "refused"}``:
-    ``agent_ids`` is the child's hard agent scope (None = the parent's whole
-    scope), ``folders`` ``[{"id", "path"}]`` its folder knowledge (empty = the
-    report's), ``refused`` a reason when nothing valid is left to start with.
+    Returns ``{"agent_ids", "agents", "folders", "knowledge_folders", "notes",
+    "refused"}``: ``agent_ids`` is the child's hard agent scope (None = the
+    parent's whole scope), ``folders`` ``[{"id", "path"}]`` the folders it was
+    narrowed to, ``knowledge_folders`` the folders whose rules it follows
+    (empty = the report's): its own, and always the ones the user picked for
+    the conversation. ``refused``: a reason when nothing valid is left to
+    start with.
     """
     from app.services.data_source_kind import is_connector
 
@@ -166,7 +169,7 @@ async def resolve_child_scope(db, *, organization, user, report, scope_agents, a
 
     notes: List[str] = []
     out = {"agent_ids": None, "agents": _brief(sorted(agent_pool, key=lambda i: getattr(agent_pool[i], "name", ""))),
-           "folders": [], "notes": notes, "refused": None}
+           "folders": [], "knowledge_folders": [], "notes": notes, "refused": None}
     if not agent_ids and not folders:
         return out
 
@@ -234,6 +237,7 @@ async def resolve_child_scope(db, *, organization, user, report, scope_agents, a
                 notes.append(f"agents outside the given folders ignored: {', '.join(getattr(by_id[k], 'name', k) for k in outside)}")
         else:
             chosen = in_folders
+        knowledge = resolved + report_folders
         if not [k for k in chosen if k in agent_pool]:
             out["refused"] = (
                 "the given folders hold no agent this conversation can use: "
@@ -243,9 +247,10 @@ async def resolve_child_scope(db, *, organization, user, report, scope_agents, a
 
     elif chosen:
         # Narrowed by agent only: the child follows the rules of the folders
-        # its agents live in (folder rules load per folder, not per agent).
-        # Only folders this user can see, and on a folder-scoped report only
-        # folders inside its scope. Shown as knowledge, not as the scope.
+        # its agents live in (folder rules load per folder, not per agent) and
+        # of the folders the user picked for this conversation. Only folders
+        # this user can see, and on a folder-scoped report only folders inside
+        # its scope. Shown as knowledge, not as the scope.
         from app.services.folder_service import (
             folder_path, load_report_folders, queryable_folder_tree, visible_branch,
         )
@@ -253,9 +258,10 @@ async def resolve_child_scope(db, *, organization, user, report, scope_agents, a
             getattr(agent_pool[k], "folder_id", None) for k in chosen if k in agent_pool
         ))
         homes = [h for h in homes if h]
+        report_folders = [f for f in (await load_report_folders(db, report) if report is not None else []) if f]
+        tree = await queryable_folder_tree(db, organization, user) if homes or report_folders else {}
+        knowledge = report_folders
         if homes:
-            tree = await queryable_folder_tree(db, organization, user)
-            report_folders = [f for f in (await load_report_folders(db, report) if report is not None else []) if f]
             allowed = None
             if report_folders:
                 allowed = set()
@@ -264,11 +270,11 @@ async def resolve_child_scope(db, *, organization, user, report, scope_agents, a
                         allowed |= await visible_branch(db, organization.id, getattr(user, "id", None), rf)
                     except Exception:
                         continue
-            out["knowledge_folders"] = [
-                {"id": h, "path": folder_path(tree, h)} for h in homes
-                if h in tree and (allowed is None or h in allowed)
-            ]
+            knowledge = [h for h in homes if allowed is None or h in allowed] + report_folders
 
+    out["knowledge_folders"] = [
+        {"id": fid, "path": folder_path(tree, fid)} for fid in dict.fromkeys(knowledge) if fid in tree
+    ]
     out["agent_ids"] = chosen
     out["agents"] = _brief(chosen)
     return out
@@ -375,7 +381,7 @@ class SubAgentService:
             goal=data.goal.strip(),
             context=(data.context or "").strip() or None,
             agent_ids_json=agent_ids,
-            folder_ids_json=[f["id"] for f in (folders or scope.get("knowledge_folders") or [])] or None,
+            folder_ids_json=[f["id"] for f in scope["knowledge_folders"]] or None,
             model_id=str(model_row.id) if model_row is not None else None,
             model_name=(getattr(model_row, "name", None) or getattr(model_row, "model_id", None)) if model_row is not None else None,
             max_steps=max_steps,

@@ -49,6 +49,16 @@ class MentionContextBuilder:
 
         rows: List[Mention] = res.scalars().all()
 
+        # An id stored with the message is not proof this run's user may open
+        # the object, and access can change after the message was sent. Tables
+        # have a stricter check of their own (_resolve_table_mention).
+        from app.services.mention_access import CHECKED_TYPES, TABLE, mention_key, mention_reader, usable_mention_ids
+        checked = [mention_key(m) for m in rows if m.type.value in CHECKED_TYPES - {TABLE}]
+        if checked:
+            reader = await mention_reader(self.db, self.head_completion, self.report, self.user)
+            refused = set(checked) - await usable_mention_ids(self.db, self.organization, reader, checked)
+            rows = [m for m in rows if mention_key(m) not in refused]
+
         for m in rows:
             try:
                 if m.type == MentionType.FILE:

@@ -2,6 +2,7 @@
 Message Context Builder - Ports proven logic from agent._build_messages_context()
 """
 import json
+import logging
 from app.ai.context.artifact_digest import ARTIFACT_DIGEST_TOOLS, digest_artifact
 from app.ai.context.hidden_data import hide_data_for_replay
 from app.ai.context.tool_time import tool_time_suffix
@@ -41,6 +42,8 @@ from app.ai.persisted_summary import (
     tool_context_for_replay,
 )
 
+
+logger = logging.getLogger(__name__)
 
 _COMPACTION_OBSERVATION_MAX_CHARS_PER_TOOL = 3_000
 _COMPACTION_OBSERVATION_MAX_CHARS_TOTAL = 24_000
@@ -1072,6 +1075,8 @@ class MessageContextBuilder:
         self.db = db
         self.report = report
         self.organization = organization
+        # Who reads this history (None: the report's owner).
+        self.user = user
         self.organization_settings = organization.settings if organization else None
         # ContextHub keeps one builder for the lifetime of an agent run. Tool
         # executions are immutable once terminal, so retain their already-
@@ -1104,6 +1109,25 @@ class MessageContextBuilder:
         # Scheduled runs replay earlier runs' tool results as digests (summary
         # + ids) instead of full payloads; see build_durable_transcript.
         self.durable_digest_prior_results = False
+        # (type, id) of a mentioned object -> whether this reader may open it.
+        # The history is rebuilt on every planner iteration; one check per run.
+        self._mention_usable: Dict[tuple, bool] = {}
+
+    async def _usable_mentions(self, mentions) -> set:
+        """The ``(type, id)`` pairs of mentioned objects this reader may open
+        (app.services.mention_access). Empty when that cannot be told."""
+        from app.services.mention_access import mention_key, mention_reader, usable_mention_ids
+        wanted = {mention_key(m) for m in mentions if m.object_id}
+        new = wanted - set(self._mention_usable)
+        if new:
+            try:
+                reader = await mention_reader(self.db, None, self.report, self.user)
+                usable = await usable_mention_ids(self.db, self.organization, reader, new)
+            except Exception:
+                logger.warning("mentions in the history could not be checked", exc_info=True)
+                return set()
+            self._mention_usable.update({key: key in usable for key in new})
+        return {key for key in wanted if self._mention_usable.get(key)}
 
     def get_durable_transcript(self):
         """Return the native tool turns from the latest live-window build."""
@@ -2374,6 +2398,12 @@ class MessageContextBuilder:
                         ent_ids.add(str(m.object_id))
                 except Exception:
                     continue
+            # Only objects this reader may open are described from their row;
+            # any other mention renders as its own text.
+            usable = await self._usable_mentions(all_mentions)
+            ds_ids = {i for i in ds_ids if (MentionType.DATA_SOURCE.value, i) in usable}
+            tbl_ids = {i for i in tbl_ids if (MentionType.TABLE.value, i) in usable}
+            ent_ids = {i for i in ent_ids if (MentionType.ENTITY.value, i) in usable}
 
         # Batch-load referenced objects by type (up to 4 queries)
         file_map: Dict[str, Any] = {}

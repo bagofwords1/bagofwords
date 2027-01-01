@@ -109,8 +109,23 @@ async def _full_trace(db, organization, user, execution_id, *, sql_blocks: bool 
         return AgentExecutionTraceResponse(agent_execution=meta, completion_blocks=blocks)
     trace = await console_service.get_agent_execution_trace(db, organization, execution_id)
     trace.agents = (await diagnosis_service.agents_for_runs(db, [execution_id])).get(str(execution_id), [])
-    primary, folders = (await db.execute(select(AgentExecution.starting_folder_id, AgentExecution.starting_folder_ids)
-        .where(AgentExecution.id == execution_id))).one()
+    primary, folders, focus_start, focus_end = (await db.execute(select(
+        AgentExecution.starting_folder_id, AgentExecution.starting_folder_ids,
+        AgentExecution.focus_start_ids, AgentExecution.focus_end_ids,
+    ).where(AgentExecution.id == execution_id))).one()
+    if focus_start or focus_end:
+        # Agents deleted since are named too: the run was on them.
+        focused = dict((await db.execute(select(DataSource.id, DataSource.name).where(
+            DataSource.id.in_({*(focus_start or []), *(focus_end or [])}),
+            DataSource.organization_id == organization.id))).all())
+    else:
+        focused = {}
+    trace.focus_start, trace.focus_end = (
+        None if ids is None else [focused[i] for i in ids if i in focused] for ids in (focus_start, focus_end))
+    trace.used_agents = list(await db.scalars(select(DataSource.name).join(folder_execution_agents,
+        folder_execution_agents.c.agent_id == DataSource.id).where(
+            folder_execution_agents.c.execution_id == execution_id,
+            DataSource.organization_id == organization.id, DataSource.deleted_at.is_(None)).order_by(DataSource.name)))
     if primary:
         rights = await resolve_permissions(db, user.id, organization.id)
         visible = [fid for fid in folders or [primary] if rights.has_resource_permission("folder", fid, "view")]
@@ -118,10 +133,6 @@ async def _full_trace(db, organization, user, execution_id, *, sql_blocks: bool 
             Folder.organization_id == organization.id, Folder.deleted_at.is_(None)))).all())
         trace.folder_names = [names[fid] for fid in visible if fid in names]
         trace.folder_name = names.get(primary)
-        trace.used_agents = list(await db.scalars(select(DataSource.name).join(folder_execution_agents,
-            folder_execution_agents.c.agent_id == DataSource.id).where(
-                folder_execution_agents.c.execution_id == execution_id,
-                DataSource.organization_id == organization.id, DataSource.deleted_at.is_(None)).order_by(DataSource.name)))
     return trace
 
 

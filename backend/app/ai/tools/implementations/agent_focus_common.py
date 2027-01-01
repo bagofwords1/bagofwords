@@ -518,6 +518,7 @@ async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
     if folder_ids:
         from app.models.report import ReportAdditionalFolder
         from app.services.folder_service import load_report_folders, require_report_folder, validate_scope_folders
+        from sqlalchemy.orm import make_transient_to_detached
         from sqlalchemy.orm.attributes import set_committed_value
         for fid in await load_report_folders(db, report):
             await require_report_folder(db, organization, user, fid, report.mode)
@@ -526,7 +527,14 @@ async def prepare_run_agents(db, organization: Any, user: Any, report: Any,
             from app.services.report_service import ReportService
             await ReportService()._assert_can_enter_training_mode(db, user, organization, agent_ids or [], folder_ids)
         set_committed_value(report, "agent_folder_id", folder_ids[0])
-        set_committed_value(report, "additional_folders", [ReportAdditionalFolder(folder_id=fid) for fid in folder_ids[1:]])
+        # For this run only: known to the session as stored rows, so that saving
+        # the report (its focus) does not also insert them.
+        rows = []
+        for fid in folder_ids[1:]:
+            row = ReportAdditionalFolder(report_id=str(report.id), folder_id=fid)
+            make_transient_to_detached(row)
+            rows.append(await db.merge(row, load=False))
+        set_committed_value(report, "additional_folders", rows)
         wanted = set(agent_ids or [])
         pins = [ds for ds in await accessible_agents(db, organization, user) if ds.id in wanted] if wanted else []
         set_committed_value(report, "data_sources", pins)

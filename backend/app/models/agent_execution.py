@@ -15,6 +15,11 @@ class AgentExecution(BaseSchema):
 
     starting_folder_id = Column(String(36), nullable=True)
     starting_folder_ids = Column(JSON, nullable=True)
+    # The agents the run was focused on (their schema is in its context) when
+    # it started and when it ended. The report keeps only the latest focus.
+    # [] = no focus; NULL = not recorded (a run from before these columns).
+    focus_start_ids = Column(JSON(none_as_null=True), nullable=True)
+    focus_end_ids = Column(JSON(none_as_null=True), nullable=True)
 
     # Status and timing
     status = Column(String, nullable=False, default='in_progress')

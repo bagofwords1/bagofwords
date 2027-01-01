@@ -750,7 +750,8 @@ async function runWithParams() {
     }
     // All defaults → a plain Run (shared refresh when the caller may).
     if (!Object.keys(params).length) { await refreshEntity(); return }
-    const { data, error } = await useMyFetch(`/api/entities/${id.value}/run`, { method: 'POST', body: { params } })
+    // Run was clicked: execute, never show an earlier result for these values.
+    const { data, error } = await useMyFetch(`/api/entities/${id.value}/run`, { method: 'POST', body: { params, force_refresh: true } })
     if (error.value) throw error.value
     applyDetail(data.value as any)
     lastRunScope.value = (data.value as any)?.run_scope || 'personal'

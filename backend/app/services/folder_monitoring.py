@@ -12,8 +12,10 @@ from app.models.data_source import DataSource  # noqa: F401 - kept: without it t
 
 async def record_used_agents(db, execution_id, agents, outcomes, resolved_file_agents):
     from app.ai.llm.header_injection import agent_ids_from_tool_input, agent_ids_from_tool_output
+    from app.services.step_outcome import saved_query_agent_ids
 
     ids = set(resolved_file_agents or ())
+    from_saved_queries = set()
     connections = set()
     for outcome in outcomes:
         observation = outcome.get("observation") or {}
@@ -40,6 +42,7 @@ async def record_used_agents(db, execution_id, agents, outcomes, resolved_file_a
             connections.add(args["connection_id"])
         ids.update(agent_ids_from_tool_input(tool, args))
         ids.update(agent_ids_from_tool_output(tool, output))
+        from_saved_queries.update(saved_query_agent_ids(output))
     allowed = {str(a.id) for a in agents}
     if connections:
         from app.models.domain_connection import domain_connection as links
@@ -57,6 +60,12 @@ async def record_used_agents(db, execution_id, agents, outcomes, resolved_file_a
             if len(candidates) == 1:
                 ids.update(candidates)
     ids.intersection_update(allowed)
+    # A saved query may belong to an agent the run was not given (one the user
+    # can open, mentioned or found by name). Its rows are in the run all the
+    # same, so that agent also joins the run's exposure.
+    if from_saved_queries - allowed:
+        await record_exposed_agents(db, execution_id, from_saved_queries - allowed)
+    ids |= from_saved_queries
     if ids:
         insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
         await db.execute(

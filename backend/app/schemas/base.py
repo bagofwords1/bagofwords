@@ -11,6 +11,37 @@ from typing import Annotated, Optional
 from pydantic import AfterValidator, BaseModel, ConfigDict, PlainSerializer
 
 
+def _not_blank(value: str) -> str:
+    if not value.strip():
+        raise ValueError("must not be empty")
+    return value
+
+
+# Text a write must actually contain. Kept as sent, not trimmed.
+NonBlankStr = Annotated[str, AfterValidator(_not_blank)]
+
+
+def checked_update(model, sent: dict, stored):
+    """``model(**sent)``, where a value that ``model`` refuses may still be sent
+    back as it is ``stored``: an editor sends the whole row, and a row saved
+    before its values were checked must stay editable. Such a value is left
+    out, which leaves it unchanged. 422 for any other refused value."""
+    from fastapi.exceptions import RequestValidationError
+    from pydantic import ValidationError
+
+    try:
+        return model(**sent)
+    except ValidationError as e:
+        errors = e.errors(include_context=False, include_url=False)
+    resent = {name for name, value in sent.items() if value == getattr(stored, name, None)}
+    refused = [{**error, "loc": ("body", *error["loc"])} for error in errors
+               if not error["loc"] or error["loc"][0] not in resent]
+    if refused:
+        raise RequestValidationError(refused)
+    invalid = {error["loc"][0] for error in errors}
+    return model(**{name: value for name, value in sent.items() if name not in invalid})
+
+
 def serialize_datetime_utc(value: datetime | None) -> str | None:
     """
     Serialize datetime to ISO format with UTC timezone indicator.

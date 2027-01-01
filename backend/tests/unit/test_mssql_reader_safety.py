@@ -617,3 +617,11 @@ def test_pre_save_connection_test_shows_the_kill_warning(fake_server, can_kill):
     assert result["success"] is True, result
     assert ("ALTER ANY CONNECTION" in result["message"]) is (not can_kill)
     assert bool(result.get("warnings")) is (not can_kill)
+
+
+def test_connection_test_says_what_to_do_about_an_untrusted_certificate(fake_server):
+    fake_server.answers["SELECT 1"] = sqlite3.OperationalError(
+        "[08001] SSL Provider: [error:0A000086:SSL routines::certificate verify failed:self-signed certificate]")
+    result = _client().test_connection()
+    assert result["success"] is False
+    assert "Trust Server Certificate" in result["message"] and "self-signed certificate" in result["message"]

@@ -2040,6 +2040,12 @@ class MssqlConfig(SQLConfig):
         description="Encrypt the connection. Disable for SQL Server 2008 without TLS support",
         json_schema_extra={"ui:type": "boolean", "ui:order": 1}
     )
+    trust_server_certificate: bool = Field(
+        False,
+        title="Trust Server Certificate",
+        description="Accept the server's certificate without checking it, for a self-signed one. The connection is still encrypted, but someone on the network could pose as the server. Safer: add your certificate authority to the trust store of the machine BOW runs on, and leave this off.",
+        json_schema_extra={"ui:type": "boolean", "ui:order": 1, "ui:showWhen": {"encrypt": True}}
+    )
     additional_params: Optional[dict] = Field(
         default_factory=dict,
         title="Additional Connection Parameters",

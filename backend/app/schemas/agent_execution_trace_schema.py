@@ -54,7 +54,12 @@ class RunAgentSchema(BaseModel):
 class AgentExecutionTraceResponse(BaseModel):
     folder_name: Optional[str] = None
     folder_names: List[str] = []
+    # Agents the run really worked with, by name (calls that succeeded).
     used_agents: List[str] = []
+    # Agents it was focused on when it started and when it ended, by name.
+    # [] = no focus; None = not recorded (an older run).
+    focus_start: Optional[List[str]] = None
+    focus_end: Optional[List[str]] = None
     # The run's agents by the diagnosis rule: the report's pinned agents for an
     # ordinary run, the agents a folder run actually used.
     agents: List[RunAgentSchema] = []

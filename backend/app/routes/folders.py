@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File as Upload, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from app.core.auth import current_user, forbid_service_account_principal
 from app.core.permission_resolver import resolve_permissions
 from app.dependencies import get_async_db, get_current_organization
 from app.ee.audit.service import audit_service
+from app.errors import AppError, ErrorCode
 from app.models.eval import TestSuite, TestCase
 from app.models.file import File
 from app.models.instruction import Instruction
@@ -687,18 +688,25 @@ async def delete_folder(
     from app.services.folder_service import require_folder_manager
 
     folder = await require_folder_manager(db, org.id, user.id, folder_id)
-    for model, links, key, _ in RESOURCES.values():
-        if await db.scalar(select(key).join(model, model.id == key).where(
-                links.c.folder_id == folder_id, model.deleted_at.is_(None)).limit(1)):
-            raise HTTPException(409, "Folder is in use")
-    for model in (Instruction, File, TestSuite):
-        if await db.scalar(select(model.id).where(model.owner_folder_id == folder_id, model.deleted_at.is_(None)).limit(1)):
-            raise HTTPException(409, "Folder owns knowledge")
-    if (
-        await db.scalar(select(Folder.id).where(Folder.parent_id == folder_id).limit(1))
-        or await db.scalar(select(DataSource.id).where(DataSource.folder_id == folder_id).limit(1))
-    ):
-        raise HTTPException(409, "Folder is in use")
+    async def count(stmt):
+        return await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+    holds = {
+        "folders": await count(select(Folder.id).where(Folder.parent_id == folder_id)),
+        "agents": await count(select(DataSource.id).where(DataSource.folder_id == folder_id)),
+        # Shared with the folder, or owned by it.
+        **{kind: await count(select(model.id).where(model.deleted_at.is_(None), or_(
+            model.owner_folder_id == folder_id, model.id.in_(select(key).where(links.c.folder_id == folder_id)))))
+           for kind, (model, links, key, _) in RESOURCES.items()},
+    }
+    if any(holds.values()):
+        raise AppError.conflict(
+            ErrorCode.AGENT_FOLDER_NOT_EMPTY,
+            "This folder is not empty. It holds: {folders} subfolders, {agents} agents, {instructions} instructions, "
+            "{files} files, {evals} test suites. Move them out, or delete the folder with mode=keep (moves them to "
+            "the folder in destination_id) or mode=contents (deletes them too).".format(**holds),
+            **holds,
+        )
     await db.execute(
         delete(ResourceGrant).where(
             ResourceGrant.resource_type == "folder",
@@ -717,7 +725,7 @@ async def delete_folder(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(409, "Folder is in use")
+        raise HTTPException(409, "Something was added to the folder while it was being deleted. Try again.")
 
 
 KnowledgeKind = Literal["instructions", "files", "evals"]
@@ -878,7 +886,6 @@ async def change_knowledge_link(
                 # Its last folder, no agent, and it was never global: removing it
                 # would leave a rule that applies to nobody and that no view lists
                 # (and that once failed every Push to Git). Ask for delete instead.
-                from app.errors import AppError, ErrorCode
                 await db.rollback()
                 raise AppError.conflict(
                     ErrorCode.INSTRUCTION_WOULD_HAVE_NO_TARGET,

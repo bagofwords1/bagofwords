@@ -70,7 +70,7 @@ async function save({ create, saveFailure = null, runFailure = null, runThrows =
   }
   assert.ok(fns.has('onSave'), 'the editor saves with onSave')
   if (edit) edit(scope)
-  const helpers = ['changesWhatDashboardsRead', 'warnIfRunFailed', 'runAfterSave', 'liveFields'].filter((name) => fns.has(name)).map((name) => fns.get(name))
+  const helpers = ['changesWhatDashboardsRead', 'definitionChanged', 'warnIfRunFailed', 'runAfterSave', 'liveFields'].filter((name) => fns.has(name)).map((name) => fns.get(name))
   const onSave = new Function(...Object.keys(scope), `${js([...helpers, fns.get('onSave')])}\nreturn onSave`)(...Object.values(scope))
   await onSave()
   return { calls, toasts, emitted, errorMsg: scope.errorMsg.value, open: scope.open.value }
@@ -166,6 +166,22 @@ console.log('PASS: Save sends the live setting')
   assert.equal(asked.length, 0, 'a new query does not ask')
 }
 console.log('PASS: an edit that changes what dashboards read asks first, and cancelling saves nothing')
+
+// The stored rows answer the code, parameters and agents they ran with: after
+// a change to any of them the query runs again, or its readers get no rows.
+{
+  const detail = { status: 'published', data_sources: [{ id: 'ds-1' }], parameters: [{ name: 'region' }] }
+  const ran = async (change) => (await save({ create: false, detail, edit: (scope) => {
+    scope.savedCode.value = scope.code.value
+    scope.cleanParamSpecs = (specs) => specs
+    scope.paramSpecs.value = [{ name: 'region' }]
+    change(scope)
+  } })).calls.some(([url]) => url.endsWith('/run'))
+  assert.equal(await ran((s) => { s.paramSpecs.value = [{ name: 'region', default: 'EU' }] }), true, 'a parameter edit runs the query')
+  assert.equal(await ran((s) => { s.selectedIds.value = ['ds-1', 'ds-2'] }), true, 'an agent edit runs the query')
+  assert.equal(await ran((s) => { s.form.value.title = 'Renamed' }), false, 'a rename does not')
+}
+console.log('PASS: Save runs the query again when its definition changed')
 
 async function preview(failure) {
   const scope = {

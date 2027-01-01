@@ -25,6 +25,11 @@ from app.core.entity_scope import offered_clause
 from app.models.entity import Entity
 
 
+def _utc_text(when) -> str:
+    """A stored (naive UTC) time as the planner reads it."""
+    return when.strftime("%Y-%m-%d %H:%M UTC") if when is not None else "an unknown time"
+
+
 def _llm_may_see_data(organization_settings) -> bool:
     """The organization's allow_llm_see_data. Settings that cannot be read
     hide the data: the setting exists to keep rows and code from the LLM."""
@@ -378,6 +383,9 @@ class DescribeEntityTool(Tool):
         # The values the served rows were produced with: the shared
         # snapshot's own record until a run below replaces it.
         applied_params = dict(getattr(entity, "applied_params", None) or {}) or None
+        # When the served rows were produced, and whether they were reused.
+        data_as_of = getattr(entity, "last_refreshed_at", None)
+        from_cache = False
         request_values = dict(data.params or {})
         # What the output and the observation report about the entity.
         allow_llm_see_data = _llm_may_see_data(organization_settings)
@@ -385,6 +393,7 @@ class DescribeEntityTool(Tool):
         described = {
             "entity_id": str(entity.id), "entity_type": entity.type, "title": entity.title,
             "description": entity.description, "code": await display_code(db, entity, user),
+            "agent_ids": [str(ds.id) for ds in entity.data_sources or []],
         }
 
         if snapshot_withheld and await entity_has_company_policy(db, entity):
@@ -415,6 +424,7 @@ class DescribeEntityTool(Tool):
                     )
                     entity_data = run["data"] or {}
                     applied_params = dict(run["applied_params"] or {}) or None
+                    data_as_of, from_cache = run.get("ran_at"), bool(run.get("cached"))
                     execution_log = (
                         "served from the per-user cache" if run.get("cached")
                         else "executed the entity's saved code"
@@ -528,6 +538,7 @@ class DescribeEntityTool(Tool):
             entity_id=described["entity_id"],
             entity_type=described["entity_type"],
             title=described["title"],
+            agent_ids=described["agent_ids"],
             description=described["description"],
             code=described["code"] if allow_llm_see_data else "[code hidden]",
             data_profile=data_profile,
@@ -551,15 +562,27 @@ class DescribeEntityTool(Tool):
 
         # Build observation
         summary_parts = [f"Described entity '{described['title']}' (type={described['entity_type']})"]
-        if request_values:
+        # Rows reused from an earlier run carry their time: the answer must
+        # not present them as current.
+        if errors:
+            # Nothing below happened: say what failed first, never that a
+            # visualization was created.
+            summary_parts = [f"Could not use entity '{described['title']}': {errors[0][:300]}"]
+            if data.should_create:
+                summary_parts.append("no visualization was created")
+            if (entity_data or {}).get("rows"):
+                summary_parts.append(f"the rows shown are the stored ones from {_utc_text(data_as_of)}")
+        elif request_values:
             summary_parts.append(
                 "ran with parameters " + ", ".join(f"{k}={v!r}" for k, v in (applied_params or {}).items())
             )
         elif data.should_rerun:
             summary_parts.append("re-executed code")
-        elif live and not errors:
+        elif live and not from_cache:
             summary_parts.append("ran live (current data)")
-        if data.should_create:
+        if from_cache and not errors:
+            summary_parts.append(f"result reused from a run at {_utc_text(data_as_of)}")
+        if data.should_create and not errors:
             summary_parts.append("created visualization")
 
         observation: Dict[str, Any] = {
@@ -576,6 +599,12 @@ class DescribeEntityTool(Tool):
 
         if live:
             observation["live"] = True
+        if data_as_of is not None and (not errors or (entity_data or {}).get("rows")):
+            observation["data_as_of"] = _utc_text(data_as_of)
+            if from_cache:
+                observation["reused_result"] = (
+                    "These rows come from an earlier run. Call again with should_rerun=true for current data."
+                )
         if declared_params:
             observation["parameters"] = [
                 {k: p.get(k) for k in ("name", "type", "source", "default", "required") if k in p}
@@ -592,6 +621,10 @@ class DescribeEntityTool(Tool):
 
         if errors:
             observation["errors"] = errors
+            # The planner and the run's trace read a call without `error` as
+            # a success.
+            observation["success"] = False
+            observation["error"] = {"type": "entity_run_failed", "message": "; ".join(errors)[:1000]}
 
         yield ToolEndEvent(
             type="tool.end",

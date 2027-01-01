@@ -368,3 +368,20 @@ def test_declarations_are_saved_on_create_and_editable_by_admin_and_owner(test_c
     )
     assert upd.status_code == 200, upd.text
     assert [p["name"] for p in upd.json()["parameters"]] == ["since", "country"]
+
+
+@pytest.mark.parametrize("field,value", [
+    ("title", ""), ("title", "  "), ("code", ""), ("code", "\n"), ("status", "banana"), ("type", "banana")])
+def test_an_invalid_field_is_refused_by_name(test_client, world, field, value):
+    h = _hdr(world["admin"]["token"], world["org_id"])
+    created = _create(test_client, world, "admin")
+    assert created.status_code == 200, created.text
+    saved = created.json()
+    for resp in (
+        _create(test_client, world, "admin", **{field: value}),
+        _create(test_client, world, "manager", **{field: value}),
+        test_client.put(f"/api/entities/{saved['id']}", json={field: value}, headers=h),
+    ):
+        assert resp.status_code == 422 and field in resp.text, resp.text
+    after = test_client.get(f"/api/entities/{saved['id']}", headers=h).json()
+    assert after[field] == saved[field]

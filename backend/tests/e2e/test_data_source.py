@@ -541,3 +541,30 @@ def test_available_data_sources_includes_requires_license(
     postgres = next((ds for ds in data_sources if ds["type"] == "postgresql"), None)
     if postgres:
         assert postgres.get("requires_license") is None
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("link", [False, True])
+def test_a_description_sent_at_creation_is_kept(
+    test_client, create_user, login_user, whoami, create_data_source, link
+):
+    """It is what the model reads in its agent list. Both an agent without a
+    connection and one linked to an existing connection keep it."""
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    connection = {}
+    if link:
+        first = create_data_source(name="First", type="sqlite", config={"database": str(DATA_SOURCE_TEST_DB_PATH)},
+                                   user_token=token, org_id=org_id)
+        connection = {"connection_id": first["connections"][0]["id"]}
+
+    def create(name, description):
+        created = test_client.post("/api/data_sources", headers=headers,
+                                   json={"name": name, "description": description, **connection})
+        assert created.status_code == 200, created.text
+        return test_client.get(f"/api/data_sources/{created.json()['id']}", headers=headers).json()["description"]
+
+    assert create("Ferries", "  Ferry routes, sailings and fuel.\n") == "Ferry routes, sailings and fuel."
+    assert create("Blank", "   ") is None
+    assert create("Missing", None) is None
