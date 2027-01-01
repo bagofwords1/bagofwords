@@ -10,9 +10,10 @@ import json
 from fastapi import HTTPException
 import uuid
 from datetime import datetime, timedelta
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
 from sqlalchemy import select, update, delete, exists, and_, or_
 from sqlalchemy.orm import lazyload
+from app.core.crypto import at_rest_cipher
 from app.errors import AppError
 from app.settings.config import settings
 from app.models.artifact import Artifact
@@ -44,11 +45,11 @@ def key():
 
 
 def seal(value):
-    return Fernet(key()).encrypt(canonical(value).encode()).decode()
+    return at_rest_cipher(key()).encrypt(canonical(value).encode()).decode()
 
 
 def unseal(value):
-    return json.loads(Fernet(key()).decrypt(value.encode()))
+    return json.loads(at_rest_cipher(key()).decrypt(value.encode()))
 
 
 def digest(value):

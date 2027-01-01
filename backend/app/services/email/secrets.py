@@ -9,13 +9,12 @@ from __future__ import annotations
 
 from typing import Optional
 
-from cryptography.fernet import Fernet
-
-from app.settings.config import settings
+from app.core.crypto import AtRestCipher, at_rest_cipher
 
 
-def _fernet() -> Fernet:
-    return Fernet(settings.bow_config.encryption_key)
+
+def _fernet() -> AtRestCipher:
+    return at_rest_cipher()
 
 
 def encrypt_secret(value: Optional[str]) -> Optional[str]:

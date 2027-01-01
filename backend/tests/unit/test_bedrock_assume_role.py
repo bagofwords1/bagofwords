@@ -11,7 +11,6 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from cryptography.fernet import Fernet
 from fastapi import HTTPException
 
 from app.ai.llm.clients.bedrock_client import BedrockClient
@@ -19,7 +18,6 @@ from app.ai.llm.llm import LLM
 from app.core import aws_session
 from app.models.llm_provider import LLMProvider
 from app.services.llm_service import LLMService
-from app.settings.config import settings
 
 _REGION = "eu-central-1"
 _ROLE = "arn:aws:iam::123456789012:role/bedrock-role-dev"
@@ -162,9 +160,7 @@ def test_session_token_is_stored_encrypted():
     )
     assert "temp-token" not in (provider.extra_secrets or "")
     assert "temp-token" not in json.dumps(provider.additional_config)
-    assert json.loads(Fernet(settings.bow_config.encryption_key).decrypt(provider.extra_secrets.encode())) == {
-        "aws_session_token": "temp-token"
-    }
+    assert provider.decrypt_extra_secrets() == {"aws_session_token": "temp-token"}
 
 
 def test_new_keys_without_a_token_drop_the_old_token():

@@ -14,11 +14,10 @@ leaves no ciphertext behind.
 from datetime import datetime
 from typing import Optional
 
-from cryptography.fernet import Fernet
+from app.core.crypto import AtRestCipher, at_rest_cipher
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 
 from app.models.base import BaseSchema
-from app.settings.config import settings
 
 SCOPE_PERSONAL = "personal"
 SCOPE_ORG = "org"
@@ -30,10 +29,10 @@ SCOPES = (SCOPE_PERSONAL, SCOPE_ORG)
 CURRENT_KEY_VERSION = 1
 
 
-def _fernet(key_version: int = CURRENT_KEY_VERSION) -> Fernet:
+def _fernet(key_version: int = CURRENT_KEY_VERSION) -> AtRestCipher:
     if key_version != CURRENT_KEY_VERSION:
         raise ValueError(f"Unknown secret key version {key_version}")
-    return Fernet(settings.bow_config.encryption_key)
+    return at_rest_cipher()
 
 
 class Secret(BaseSchema):

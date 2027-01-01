@@ -13,7 +13,7 @@ import asyncio
 import json
 import sys
 
-from cryptography.fernet import Fernet
+from app.core.crypto import at_rest_cipher
 
 import main  # noqa: F401  — registers every SQLAlchemy mapper (uvicorn only runs under __main__)
 from app.settings.config import settings
@@ -34,7 +34,7 @@ def build(model_id: str, key_json: str, project_id: str, location: str = "global
             "auth_mode": "service_account",
         },
     )
-    fernet = Fernet(settings.bow_config.encryption_key)
+    fernet = at_rest_cipher()
     provider.api_key = fernet.encrypt(json.dumps(key_json).encode()).decode()
     provider.api_secret = fernet.encrypt(json.dumps(None).encode()).decode()
     return LLMModel(

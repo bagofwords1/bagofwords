@@ -2,8 +2,7 @@ from sqlalchemy import Column, String, Text, Boolean, DateTime, ForeignKey, JSON
 from sqlalchemy.orm import relationship, validates
 
 from app.models.base import BaseSchema
-from cryptography.fernet import Fernet
-from app.settings.config import settings
+from app.core.crypto import at_rest_cipher
 import json
 
 
@@ -52,13 +51,13 @@ class UserConnectionCredentials(BaseSchema):
 
     def encrypt_credentials(self, payload: dict) -> None:
         """Encrypt credentials before storing."""
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         self.encrypted_credentials = fernet.encrypt(json.dumps(payload).encode()).decode()
 
     def decrypt_credentials(self) -> dict:
         """Decrypt stored credentials."""
         if not self.encrypted_credentials:
             return {}
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         return json.loads(fernet.decrypt(self.encrypted_credentials.encode()).decode())
 
