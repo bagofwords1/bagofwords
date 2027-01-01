@@ -178,10 +178,10 @@ def test_a_save_that_could_not_be_published_leaves_a_newer_one_alone(org, own_lo
     """Someone saves while the first save is failing to publish."""
     from sqlalchemy.exc import OperationalError
 
-    from app.services.instruction_service import InstructionService
-    iid, real, seen = org.create()["id"], InstructionService._auto_finalize_build, []
+    from app.routes.instruction import instruction_service
+    iid, real, seen = org.create()["id"], instruction_service._auto_finalize_build, []
 
-    async def finalize(self, db, build, *args, **kwargs):
+    async def finalize(db, build, *args, **kwargs):
         seen.append(build.id)
         if len(seen) == 1:
             await db.rollback()
@@ -190,9 +190,9 @@ def test_a_save_that_could_not_be_published_leaves_a_newer_one_alone(org, own_lo
             newer = await asyncio.to_thread(org.call, "PUT", f"/{iid}", text="Newer.")
             assert newer.status_code == 200, newer.text
             raise OperationalError("UPDATE instruction_builds", {}, Exception("lock timeout"))
-        return await real(self, db, build, *args, **kwargs)
+        return await real(db, build, *args, **kwargs)
 
-    monkeypatch.setattr(InstructionService, "_auto_finalize_build", finalize)
+    monkeypatch.setattr(instruction_service, "_auto_finalize_build", finalize)
     assert org.call("PUT", f"/{iid}", text="Refused.").status_code == 503
     assert org.call("GET", f"/{iid}").json()["text"] == "Newer."
     assert org.call("GET", "/counts").json()["not_live"] == 0
