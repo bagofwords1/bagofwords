@@ -29,7 +29,7 @@
         </template>
 
         <!-- Completed -->
-        <div v-else-if="indexing?.status === 'completed'" :class="compact ? 'status-body text-gray-800 dark:text-gray-200 flex items-center gap-2' : 'text-xs text-green-700 flex items-center gap-1'">
+        <div v-else-if="indexing?.status === 'completed' && !hideHeadline" :class="compact ? 'status-body text-gray-800 dark:text-gray-200 flex items-center gap-2' : 'text-xs text-green-700 flex items-center gap-1'">
             <UIcon name="heroicons-check-circle" class="w-4 h-4 shrink-0 text-green-600" />
             <!-- Per-user catalogs (OneDrive, personal Drive, mail) have nothing to
                  index admin-side — explain that instead of "Discovered 0 tables". -->
@@ -51,14 +51,14 @@
         </div>
 
         <!-- Cancelled -->
-        <div v-else-if="indexing?.status === 'cancelled'" class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+        <div v-else-if="indexing?.status === 'cancelled' && !hideHeadline" class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
             <UIcon name="heroicons-stop-circle" class="w-4 h-4" />
             <span>{{ $t('data.indexingStopped') }}</span>
         </div>
 
         <!-- Failed -->
         <div v-else-if="indexing?.status === 'failed'" :class="compact ? 'status-body text-red-700' : 'text-xs text-red-700'">
-            <div class="flex items-center gap-1">
+            <div v-if="!hideHeadline" class="flex items-center gap-1">
                 <UIcon name="heroicons-exclamation-triangle" class="w-4 h-4" />
                 <span class="font-medium">{{ $t('data.indexingFailed') }}</span>
             </div>
@@ -137,11 +137,15 @@ const props = withDefaults(defineProps<{
     showLogs?: boolean
     allowCancel?: boolean
     cancelling?: boolean
+    // The caller states the outcome itself (a setup row's title): keep the
+    // progress, the reason and the logs, drop the one-line headline.
+    hideHeadline?: boolean
 }>(), {
     indexing: null,
     showLogs: true,
     allowCancel: false,
     cancelling: false,
+    hideHeadline: false,
 })
 
 defineEmits<{ (e: 'cancel'): void }>()

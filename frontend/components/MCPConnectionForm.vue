@@ -32,8 +32,7 @@
           </div>
         </div>
 
-        <SetupGuide v-if="presetSpec?.key" :type="presetSpec.key" :steps="presetSpec.setup_guide" :default-open="!isEditMode" />
-
+        <h4 class="connection-heading">{{ $t('data.formSectionConnection') }}</h4>
         <div>
           <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('settings.mcpModal.nameLabel') }}</label>
           <input v-model="form.name" type="text" data-test="mcp-name" :placeholder="$t('settings.mcpModal.namePlaceholder')" class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
@@ -55,6 +54,8 @@
           </div>
         </template>
 
+        <h4 class="connection-heading connection-divided">{{ $t('data.formSectionSignIn') }}</h4>
+        <SetupGuide v-if="presetSpec?.key" :type="presetSpec.key" :steps="presetSpec.setup_guide" :default-open="!isEditMode" />
         <div>
           <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('settings.mcpModal.authLabel') }}</label>
           <select v-model="form.auth_type" class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
@@ -299,7 +300,7 @@
         </div>
       </template>
 
-      <div class="flex items-center justify-between pt-2">
+      <div class="connection-form-actions flex items-center justify-between pt-2">
         <button v-if="!selectedExistingId && canCreate" type="button" @click="testConnection" :disabled="testing || !form.server_url" class="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50">
           <Spinner v-if="testing" class="w-3 h-3 inline me-1" />
           {{ testLabel }}

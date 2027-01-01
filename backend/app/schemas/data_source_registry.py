@@ -4297,6 +4297,30 @@ def overlay_system_credentials(connection, user_creds: dict, auth_mode: str) -> 
     return {**base, **layered}
 
 
+def sample_tools_for(entry: "DataSourceRegistryEntry") -> Optional[List[str]]:
+    """Tool names a connector is known to offer before anyone connects.
+
+    Only what the code itself defines: the built-in actions of a connector
+    (Outlook, Teams, …) and the fixed inspection operations of a remote
+    server. Tools that live on someone else's server (an MCP server, a custom
+    API) are unknown until the connection exists, so those return None; named
+    MCP presets carry their own hand-written `sample_tools`.
+    """
+    names: List[str] = []
+    try:
+        from app.data_sources.clients.connector_actions import actions_for_type
+        names = [a.name for a in actions_for_type(entry.type)]
+    except Exception:
+        # A client whose optional driver is missing must not hide the catalog.
+        names = []
+    if not names:
+        field = getattr(entry.config_schema, "model_fields", {}).get("allowed_operations")
+        default = getattr(field, "default", None)
+        if isinstance(default, (list, tuple)):
+            names = [str(v) for v in default]
+    return names or None
+
+
 def list_available_data_sources(include_tool_providers: bool = True) -> list[dict]:
     """List entries the frontend can offer in the add-connection grid.
 
@@ -4321,6 +4345,7 @@ def list_available_data_sources(include_tool_providers: bool = True) -> list[dic
             "personal_connector": e.personal_connector,
             "category": e.category,
             "setup_guide": resolve_setup_guide(e.setup_guide),
+            "sample_tools": sample_tools_for(e),
         }
         for e in REGISTRY.values()
         if (

@@ -8,23 +8,40 @@
 
       <fieldset class="min-w-0" :disabled="readOnly" :inert="readOnly || undefined" data-testid="connection-settings-fields">
       <form ref="formElement" @submit.prevent="onSubmit" :class="embedded ? 'connection-fields' : 'space-y-3'">
+        <h4 v-if="embedded" class="connection-heading">{{ $t('data.formSectionConnection') }}</h4>
         <div v-if="props.allowNameEdit !== false" class="connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40">
           <label for="connection-name" class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 block">{{ $t('data.connectionName') }}</label>
           <input id="connection-name" v-model="name" type="text" :placeholder="$t('data.connectionNamePlaceholder')" class="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 w-full text-sm focus:outline-none focus:border-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-ink-subtle dark:placeholder:text-gray-500" />
         </div>
 
-        <SetupGuide :type="selectedType" :steps="fields?.setup_guide" />
+        <SetupGuide v-if="!embedded" :type="selectedType" :steps="fields?.setup_guide" />
 
-        <template v-for="group in configGroups" :key="group.name">
-        <div v-if="fields.config" class="connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40">
-          <UButton v-if="group.name === 'advanced'" color="gray" variant="ghost" :aria-expanded="advancedOpen" :icon="advancedOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" @click="advancedOpen = !advancedOpen">{{ $t('data.advancedSettings') }}</UButton>
+        <!-- `orderedGroups` is the field groups plus, in the embedded layout, a
+             trailing `credentials` slot: there the sign-in section follows the
+             optional settings instead of sitting between the two groups. -->
+        <template v-for="group in orderedGroups" :key="group.name">
+        <div v-if="fields.config && group.name !== 'credentials' && group.fields.length" class="connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40" :class="{ 'connection-divided': embedded && group.name === 'advanced' }">
+          <button
+            v-if="group.name === 'advanced' && embedded"
+            type="button"
+            class="connection-disclosure"
+            :aria-expanded="advancedOpen"
+            data-testid="connection-optional-toggle"
+            @click="advancedOpen = !advancedOpen"
+          >
+            <span class="connection-heading">{{ $t('data.formSectionOptional') }}</span>
+            <span class="connection-disclosure-count nums">{{ group.fields.length }}</span>
+            <span v-if="!advancedOpen" class="connection-disclosure-names">{{ group.fields.map(f => f.title || f.field_name).join(', ') }}</span>
+            <UIcon :name="advancedOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="connection-disclosure-icon" />
+          </button>
+          <UButton v-else-if="group.name === 'advanced'" color="gray" variant="ghost" :aria-expanded="advancedOpen" :icon="advancedOpen ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" @click="advancedOpen = !advancedOpen">{{ $t('data.advancedSettings') }}</UButton>
           <div v-else-if="!embedded" class="text-sm font-medium text-ink mb-2">{{ $t('data.configuration') }}</div>
 
           <div v-show="group.name !== 'advanced' || advancedOpen" class="connection-config-grid" :class="{ 'mt-3': group.name === 'advanced' }">
-          <div v-for="field in group.fields" :key="field.field_name" class="mb-2" :class="{ 'connection-field-port': field.field_name === 'port', 'connection-field-host': field.field_name === 'host' }" @input="clearTestResult()">
+          <div v-for="field in group.fields" :key="field.field_name" class="mb-2" :class="{ 'connection-field-port': field.field_name === 'port', 'connection-field-host': field.field_name === 'host', 'connection-field-boolean': isToggleField(field) }" @input="clearTestResult()">
             <div class="mb-1">
               <label :for="field.field_name" class="text-xs text-gray-700 dark:text-gray-300">{{ field.title || field.field_name }}</label>
-              <span v-if="field.description" class="text-xs text-ink-muted ms-3">{{ field.description }}</span>
+              <span v-if="field.description && !embedded" class="text-xs text-ink-muted ms-3">{{ field.description }}</span>
             </div>
             <div v-if="uiType(field) === 'checkboxes'" class="space-y-2 py-1" :id="field.field_name" role="group" :aria-label="field.title || field.field_name">
               <UCheckbox v-for="option in field.items?.enum || []" :key="option"
@@ -37,7 +54,7 @@
             </select>
             <input v-else-if="field.type === 'string' && uiType(field) !== 'textarea' && uiType(field) !== 'password'" type="text" v-model="formData.config[field.field_name]" :id="field.field_name" class="block w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:border-blue-500 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-ink-subtle dark:placeholder:text-gray-500" :placeholder="field.title || field.field_name" />
             <input v-else-if="field.type === 'integer' || field.type === 'number' || uiType(field) === 'number'" type="number" v-model.number="formData.config[field.field_name]" :id="field.field_name" class="block w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:border-blue-500 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-ink-subtle dark:placeholder:text-gray-500" :placeholder="field.title || field.field_name" :min="field.minimum" :max="field.maximum" />
-            <UToggle v-else-if="field.type === 'boolean' || uiType(field) === 'boolean' || uiType(field) === 'toggle'" v-model="formData.config[field.field_name]" size="xs" color="blue" />
+            <UToggle v-else-if="field.type === 'boolean' || uiType(field) === 'boolean' || uiType(field) === 'toggle'" v-model="formData.config[field.field_name]" :id="field.field_name" :size="embedded ? 'sm' : 'xs'" color="blue" />
             <textarea v-else-if="uiType(field) === 'textarea'" v-model="formData.config[field.field_name]" :id="field.field_name" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-ink-subtle dark:placeholder:text-gray-500" :placeholder="field.title || field.field_name" rows="3" />
             <input v-else-if="uiType(field) === 'password' || field.type === 'password'" type="password" v-model="formData.config[field.field_name]" :id="field.field_name" class="block w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:border-blue-500 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-ink-subtle dark:placeholder:text-gray-500" :placeholder="field.title || field.field_name" />
             <div v-else-if="uiType(field) === 'keyvalue'" class="space-y-1.5">
@@ -83,12 +100,15 @@
               <p v-if="jsonErrorMap[field.field_name]" class="mt-1 text-2xs text-red-500">{{ $t('data.invalidJson') }}</p>
             </div>
             <input v-else type="text" v-model="formData.config[field.field_name]" :id="field.field_name" class="block w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:border-blue-500 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-ink-subtle dark:placeholder:text-gray-500" :placeholder="field.title || field.field_name" />
+            <FieldHint v-if="embedded" :text="field.description" class="connection-hint" />
           </div>
         </div>
 
 
         </div>
-        <div v-if="group.name === 'main' && (!embedded || coreCredentialFields.length || authOptions.length > 1 || showRequireUserAuth)" class="connection-credentials connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40">
+        <div v-if="group.name === credentialsAfter && (!embedded || coreCredentialFields.length || authOptions.length > 1 || showRequireUserAuth || fields?.setup_guide?.length)" class="connection-credentials connection-section p-3 rounded border border-gray-200 dark:border-gray-700 dark:bg-gray-800/40" :class="{ 'connection-divided': embedded }" data-testid="connection-sign-in">
+          <h4 v-if="embedded" class="connection-heading">{{ $t('data.formSectionSignIn') }}</h4>
+          <SetupGuide v-if="embedded" :type="selectedType" :steps="fields?.setup_guide" :default-open="!isEditMode" />
           <div v-if="(!embedded || hasExistingCredentials) && showSystemCredentialFields" class="flex items-center justify-between mb-2">
             <div class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ $t('data.systemCredentials') }}</div>
             <div class="flex items-center gap-2">
@@ -112,7 +132,15 @@
             </div>
           </div>
 
-          <div v-if="authOptions.length > 1 && showSystemCredentialFields" class="connection-auth-selector w-72 max-w-full mb-2">
+          <!-- A handful of sign-in methods read better as a list to pick from
+               than hidden in a dropdown; past four, the dropdown keeps the form short. -->
+          <div v-if="embedded && authOptions.length > 1 && authOptions.length <= 4 && showSystemCredentialFields" role="radiogroup" :aria-label="$t('data.authMethod')" class="connection-auth-radios" data-testid="connection-auth-options">
+            <label v-for="opt in authOptions" :key="opt.value" class="connection-auth-radio" :class="{ 'is-selected': selectedAuth === opt.value }">
+              <input v-model="selectedAuth" type="radio" name="connection-auth" :value="opt.value" @change="handleAuthChange" />
+              <span>{{ opt.label }}</span>
+            </label>
+          </div>
+          <div v-else-if="authOptions.length > 1 && showSystemCredentialFields" class="connection-auth-selector w-72 max-w-full mb-2">
             <USelectMenu v-model="selectedAuth" :options="authOptions" option-attribute="label" value-attribute="value" @change="handleAuthChange" />
           </div>
           <p v-if="authDescription && authOptions.length > 1 && showSystemCredentialFields" class="text-xs text-ink-muted mb-2" data-testid="auth-description">{{ authDescription }}</p>
@@ -140,6 +168,7 @@
                 <!-- Fallback for schemas without ui:type — without this the field
                      would not render at all. Secret-looking names get masked. -->
                 <input v-else :type="isPasswordField(field.field_name) ? 'password' : 'text'" v-model="formData.credentials[field.field_name]" :id="field.field_name" class="block w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:border-blue-500 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-ink-subtle dark:placeholder:text-gray-500" :placeholder="credentialPlaceholder(field)" />
+                <FieldHint v-if="embedded" :text="field.description" class="connection-hint" />
                 <div v-if="selectedType === 'remote_ssh' && field.field_name === 'private_key'" class="mt-2">
                   <UButton color="gray" variant="soft" size="xs" @click="privateKeyFileInput?.click()">{{ $t('data.sshSetup.upload') }}</UButton>
                   <input :ref="el => { privateKeyFileInput = el as HTMLInputElement }" type="file" class="hidden" :aria-label="$t('data.sshSetup.upload')" @change="uploadPrivateKey" />
@@ -190,7 +219,7 @@
 
         </div>
 
-        <SSHServerVerification v-if="group.name === 'main' && selectedType === 'remote_ssh'"
+        <SSHServerVerification v-if="group.name === credentialsAfter && selectedType === 'remote_ssh'"
           :connection-id="isConnectionEdit ? props.connectionId : undefined" :host="formData.config.host" :port="formData.config.port || 22" v-model="formData.config.host_public_key" />
         </template>
 
@@ -225,10 +254,10 @@
             </UTooltip>
 
             <UTooltip :text="!connectionTestPassed ? $t('data.passTestFirst') : ''">
-              <button type="submit" :disabled="submitting || !connectionTestPassed" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium py-1.5 px-3 rounded disabled:opacity-50">
+              <UButton type="submit" :disabled="submitting || !connectionTestPassed">
                 <span v-if="submitting">{{ $t('data.saving') }}</span>
                 <span v-else>{{ $t('data.saveAndContinue') }}</span>
-              </button>
+              </UButton>
             </UTooltip>
           </div>
         </div>
@@ -243,6 +272,7 @@
 import Spinner from '@/components/Spinner.vue'
 import SSHServerVerification from './SSHServerVerification.vue'
 import SetupGuide from './SetupGuide.vue'
+import FieldHint from '~/components/connections/FieldHint.vue'
 import MemberIdentityBindings from '@/components/datasources/MemberIdentityBindings.vue'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
 import { catalogMessage, useErrorMessage } from '~/composables/useErrorMessage'
@@ -496,9 +526,30 @@ const configFields = computed(() => {
 })
 
 const advancedOpen = ref(false)
+function isToggleField(field: any): boolean {
+  return field?.type === 'boolean' || uiType(field) === 'boolean' || uiType(field) === 'toggle'
+}
+// The embedded form (the add / manage dialogs) keeps a long schema short: what
+// a connection cannot be made without stays in view, the rest folds under
+// "Optional settings". A connector with only a couple of optional fields keeps
+// them in view: a fold that hides two inputs costs more than it saves.
+const OPTIONAL_FOLD_MIN = 3
 const configGroups = computed(() => {
   if (!fields.value?.config) return [{ name: 'main', fields: [] }]
   if (!['remote_ssh', 'remote_smb'].includes(selectedType.value)) {
+    if (props.embedded) {
+      const required = new Set<string>(fields.value.config.required || [])
+      const needed = (f: any) => required.has(f.field_name) || (f.field_name === 'port' && required.has('host'))
+      const marked = configFields.value.filter((f: any) => f['ui:advanced'] === true)
+      const optional = configFields.value.filter((f: any) => f['ui:advanced'] !== true && !needed(f))
+      const hasNeeded = configFields.value.some(needed)
+      const fold = hasNeeded && optional.length >= OPTIONAL_FOLD_MIN ? [...optional, ...marked] : marked
+      if (!fold.length) return [{ name: 'main', fields: configFields.value }]
+      return [
+        { name: 'main', fields: configFields.value.filter((f: any) => !fold.includes(f)) },
+        { name: 'advanced', fields: configFields.value.filter((f: any) => fold.includes(f)) },
+      ]
+    }
     // Fields a connector marks `ui:advanced` fold under "Advanced settings".
     const advanced = configFields.value.filter((f: any) => f['ui:advanced'] === true)
     if (!advanced.length) return [{ name: 'main', fields: configFields.value }]
@@ -513,6 +564,25 @@ const configGroups = computed(() => {
     { name: 'advanced', fields: configFields.value.filter(f => !main.includes(f.field_name) && (f.field_name !== 'reader_path' || formData.config.inspection_mode === 'restricted_reader')) },
   ]
 })
+
+// Where the sign-in section goes: after the main fields (the page layout), or
+// after every group (the embedded layout, through a trailing slot).
+const credentialsAfter = computed(() => (props.embedded ? 'credentials' : 'main'))
+const orderedGroups = computed<Array<{ name: string; fields: any[] }>>(() =>
+  props.embedded ? [...configGroups.value, { name: 'credentials', fields: [] }] : configGroups.value)
+
+// A saved connection with an optional setting changed from its default opens
+// with the fold expanded: what is in effect should not be hidden.
+function openFoldForSavedValues() {
+  const folded = configGroups.value.find(g => g.name === 'advanced')?.fields || []
+  const properties = fields.value?.config?.properties || {}
+  advancedOpen.value = folded.some((f: any) => {
+    const value = (formData.config as any)[f.field_name]
+    const fallback = properties[f.field_name]?.default
+    if (value === undefined || value === null || value === '') return false
+    return JSON.stringify(value) !== JSON.stringify(fallback ?? '')
+  })
+}
 
 const authOptions = computed(() => {
   const authMeta = fields.value?.auth
@@ -711,6 +781,7 @@ async function fetchFields() {
         if (iv.has_credentials && !props.unifiedEdit) {
           credentialsLocked.value = true
         }
+        if (props.embedded) openFoldForSavedValues()
       } catch {}
     }
   } catch (e) {
@@ -1110,20 +1181,49 @@ onMounted(() => { fetchAvailable() })
 </script>
 
 <style scoped>
+/* The embedded layout: the add / manage connection dialogs. One column of
+   plain labelled fields in three sections (Connection, Optional settings,
+   Sign-in), with help under each field. */
 .connection-form-minimal > div { padding: 0; background: transparent; }
 .connection-fields { display: flex; flex-direction: column; gap: 16px; }
 .connection-form-minimal .connection-section { padding: 0; margin: 0; border: 0; background: transparent; }
-.connection-form-minimal label { display: block; font-size: 13px; font-weight: 500; margin: 0 0 6px; }
-.connection-form-minimal input, .connection-form-minimal select, .connection-form-minimal textarea { border-radius: 8px; padding: 8px 12px; border-color: rgb(229 231 235); box-shadow: none; }
+.connection-form-minimal .connection-divided { margin-top: 8px; padding-top: 24px; border-top: 1px solid rgb(var(--bow-line-rgb)); border-radius: 0; }
+.connection-form-minimal label { display: block; font-size: 13px; line-height: 18px; font-weight: 500; margin: 0 0 6px; color: rgb(var(--bow-ink-rgb)); }
+.connection-form-minimal input:not([type='radio']):not([type='checkbox']):not([type='file']),
+.connection-form-minimal select,
+.connection-form-minimal textarea { min-height: 40px; border-radius: 8px; padding: 8px 12px; border-color: rgb(var(--bow-line-strong-rgb)); box-shadow: none; transition: border-color 120ms, outline-color 120ms; }
 .connection-form-minimal select { padding-inline-end: 32px; }
-.connection-form-minimal input:focus, .connection-form-minimal select:focus, .connection-form-minimal textarea:focus { border-color: rgb(107 114 128); outline: 2px solid rgb(156 163 175 / .15); outline-offset: 1px; }
-.connection-form-minimal input:disabled { color: rgb(107 114 128); background: transparent; }
+.connection-form-minimal input:not([type='radio']):not([type='checkbox']):focus,
+.connection-form-minimal select:focus,
+.connection-form-minimal textarea:focus { border-color: rgb(var(--bow-accent-500)); outline: 3px solid rgb(var(--bow-accent-500) / .18); outline-offset: 0; }
+.connection-form-minimal input:disabled { color: rgb(var(--bow-ink-muted-rgb)); background: transparent; }
 .connection-form-minimal .connection-config-grid { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 16px 12px; }
-.connection-form-minimal .connection-config-grid > div { grid-column: 1 / -1; margin: 0; }
+.connection-form-minimal .connection-config-grid > div { grid-column: 1 / -1; margin: 0; min-width: 0; }
 .connection-form-minimal .connection-config-grid > .connection-field-host { grid-column: 1; }
 .connection-form-minimal .connection-config-grid > .connection-field-port { grid-column: 2; }
-.connection-form-minimal .connection-config-grid span { display: block; margin: 0 0 6px; font-size: 11px; line-height: 1.5; }
+.connection-form-minimal .connection-config-grid > div > .mb-1 { margin: 0; }
+.connection-form-minimal .connection-hint { margin-top: 6px; }
+/* A switch sits beside its label, its help under the label. */
+.connection-form-minimal .connection-field-boolean { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; }
+.connection-form-minimal .connection-field-boolean > .mb-1 { grid-column: 2; grid-row: 1; }
+.connection-form-minimal .connection-field-boolean > .mb-1 label { margin: 0; cursor: pointer; }
+.connection-form-minimal .connection-field-boolean > button { grid-column: 1; grid-row: 1; }
+.connection-form-minimal .connection-field-boolean > .connection-hint { grid-column: 2; grid-row: 2; margin-top: 2px; }
 .connection-form-minimal .connection-credentials, .connection-form-minimal .connection-credential-grid { display: flex; flex-direction: column; gap: 16px; }
 .connection-form-minimal .connection-field, .connection-form-minimal .connection-auth-selector, .connection-form-minimal .connection-auth-toggle { margin: 0; }
-:global(.dark .connection-form-minimal input), :global(.dark .connection-form-minimal select), :global(.dark .connection-form-minimal textarea) { border-color: rgb(var(--color-gray-700, 55 65 81)); }
+.connection-form-minimal .connection-auth-toggle span { font-size: 13px; line-height: 18px; color: rgb(var(--bow-ink-rgb)); }
+
+/* Optional settings: one row that says what is inside before it is opened. */
+.connection-disclosure { display: flex; width: 100%; align-items: center; gap: 8px; text-align: start; border-radius: 6px; }
+.connection-disclosure-count { flex: none; font-size: 13px; color: rgb(var(--bow-ink-muted-rgb)); }
+.connection-disclosure-names { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: rgb(var(--bow-ink-muted-rgb)); }
+.connection-disclosure-icon { flex: none; margin-inline-start: auto; height: 16px; width: 16px; color: rgb(var(--bow-ink-muted-rgb)); }
+
+/* Sign-in methods as a list to pick from. */
+.connection-auth-radios { display: flex; flex-direction: column; gap: 8px; }
+.connection-form-minimal .connection-auth-radio { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; min-height: 44px; border: 1px solid rgb(var(--bow-line-strong-rgb)); border-radius: 8px; font-size: 14px; font-weight: 400; cursor: pointer; transition: border-color 120ms, background-color 120ms; }
+.connection-form-minimal .connection-auth-radio:hover { border-color: rgb(var(--bow-accent-400)); }
+.connection-form-minimal .connection-auth-radio.is-selected { border-color: rgb(var(--bow-accent-600)); background: rgb(var(--bow-accent-500) / .06); font-weight: 500; }
+.connection-auth-radio input { flex: none; height: 16px; width: 16px; accent-color: rgb(var(--bow-accent-600)); }
+.connection-auth-radio:focus-within { outline: 3px solid rgb(var(--bow-accent-500) / .18); }
 </style>

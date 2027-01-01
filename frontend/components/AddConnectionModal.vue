@@ -1,88 +1,92 @@
 <template>
-  <!-- Static width: switching the width class while the dialog is open
-       re-mounts the headlessui panel mid-transition and strands it at
-       opacity-0. 4xl gives the Custom API tool studio its two panes and the
-       catalog grid just breathes a little more. -->
-  <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-4xl' }">
-    <div class="p-5">
-      <!-- Step 1: Select data source type -->
-      <div v-if="step === 'select'">
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-semibold">{{ $t('data.addConnection') }}</h3>
-          <button :aria-label="$t('common.close')" @click="isOpen = false" class="text-ink-muted hover:text-gray-600 dark:hover:text-gray-400">
-            <UIcon name="heroicons-x-mark" class="w-5 h-5" />
+  <!-- The dialog panel itself is transparent and a fixed 4xl wide; the visible
+       card inside it sets the width per step. Switching the panel's own width
+       class while the dialog is open re-mounts the headlessui panel
+       mid-transition and strands it at opacity-0. -->
+  <UModal v-model="isOpen" :ui="modalUi">
+    <div
+      class="add-connection-card pointer-events-auto mx-auto flex max-h-[calc(100dvh-5rem)] w-full flex-col overflow-hidden rounded-xl bg-surface text-start shadow-xl ring-1 ring-line"
+      :class="cardWidth"
+      :data-step="step"
+      data-testid="add-connection-card"
+    >
+      <!-- Step 1: pick a connection type -->
+      <div v-if="step === 'select'" class="add-connection-view flex min-h-0 flex-col p-5">
+        <div class="mb-4 flex shrink-0 items-center justify-between">
+          <h3 class="text-lg font-semibold text-ink">{{ $t('data.addConnection') }}</h3>
+          <button type="button" :aria-label="$t('common.close')" class="-me-1 flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink" @click="isOpen = false">
+            <UIcon name="heroicons-x-mark" class="h-5 w-5" />
           </button>
         </div>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">{{ $t('data.selectTypeHint') }}</p>
+        <p class="mb-4 shrink-0 text-sm text-ink-muted">{{ $t('data.selectTypeHint') }}</p>
 
-        <!-- Search input -->
-        <div class="mb-3">
+        <div class="mb-3 shrink-0">
           <UInput
             v-model="searchQuery"
             :placeholder="$t('data.searchSources')"
             icon="i-heroicons-magnifying-glass"
             size="sm"
+            autofocus
           />
         </div>
 
         <!-- Category filter chips -->
-        <div v-if="!loadingDataSources && categoryChips.length > 1" class="flex flex-wrap gap-1.5 mb-4">
+        <div v-if="!loadingDataSources && categoryChips.length > 1" class="mb-4 flex shrink-0 flex-wrap gap-1.5">
           <button
             v-for="chip in categoryChips"
             :key="chip.key"
             type="button"
+            :aria-pressed="activeCategory === chip.key"
             @click="activeCategory = chip.key"
             :class="[
-              'px-2.5 py-1 text-xs rounded-full border transition-colors',
+              'rounded-full border px-2.5 py-1 text-xs transition-colors',
               activeCategory === chip.key
-                ? 'bg-blue-50 dark:bg-blue-950 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-medium'
-                : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600'
+                ? 'border-blue-300 bg-blue-50 font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:bg-surface-subtle hover:text-ink'
             ]"
           >
             {{ chip.key === 'all' ? $t('data.catAll') : $t(chip.label) }}
           </button>
         </div>
 
-        <!-- Loading state -->
         <div v-if="loadingDataSources" class="flex items-center justify-center py-12">
           <Spinner class="h-4 w-4 text-ink-muted" />
         </div>
 
-        <!-- Scrollable region: data sources grouped by category. MCP-backed
+        <!-- Scrollable region: connections grouped by category. MCP-backed
              presets (Notion, Sentry…) live inside their domain category with an
              "MCP" badge rather than a transport-named section. -->
-        <div v-else class="max-h-[320px] overflow-y-auto -mx-1 px-1">
+        <div v-else class="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 sm:max-h-[340px]">
           <div v-for="group in groupedCategories" :key="group.key" class="mb-5">
-            <div v-if="activeCategory === 'all'" class="text-xs font-medium text-ink-muted mb-2">{{ $t(group.label) }}</div>
-            <div class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-3">
+            <div v-if="activeCategory === 'all'" class="mb-2 text-xs font-medium text-ink-muted">{{ $t(group.label) }}</div>
+            <div class="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-5">
               <button
                 v-for="tile in group.tiles"
                 :key="tile.id"
                 type="button"
                 :disabled="tile.locked"
+                :data-testid="`add-connection-tile-${tile.id}`"
                 @click="onTileClick(tile)"
                 :class="[
-                  'group rounded-lg p-3 bg-white dark:bg-gray-900 border transition-all w-full',
+                  'group w-full rounded-lg border bg-surface p-3 transition-colors',
                   tile.locked
-                    ? 'opacity-60 cursor-not-allowed border-gray-200 dark:border-gray-700'
-                    : 'hover:bg-gray-50 dark:hover:bg-gray-800 border-gray-100 dark:border-gray-800 hover:border-blue-200'
+                    ? 'cursor-not-allowed border-line opacity-60'
+                    : 'border-line hover:border-blue-300 hover:bg-surface-subtle dark:hover:border-blue-800'
                 ]"
               >
                 <div class="flex flex-col items-center text-center">
-                  <div class="p-1 relative">
+                  <div class="relative p-1">
                     <DataSourceIcon class="h-6" :type="tile.iconType" :connector-key="tile.connectorKey" />
-                    <div v-if="tile.locked" class="absolute -top-1 -end-1">
-                      <svg class="h-3 w-3 text-ink-muted" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd" />
-                      </svg>
+                    <div v-if="tile.locked" class="absolute -end-1 -top-1">
+                      <UIcon name="i-heroicons-lock-closed-solid" class="h-3 w-3 text-ink-muted" />
                     </div>
                   </div>
-                  <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ tile.title }}</div>
+                  <div class="mt-1 break-words text-xs text-ink-2">{{ tile.title }}</div>
                   <div v-if="tile.isMcp || tile.locked" class="mt-1 flex items-center justify-center gap-1">
-                    <span v-if="tile.isMcp" class="text-2xs font-medium uppercase tracking-wide text-blue-600 dark:text-blue-300 bg-blue-100 dark:bg-blue-950 px-1.5 py-0.5 rounded">
+                    <span v-if="tile.isMcp" class="rounded bg-blue-100 px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide text-blue-600 dark:bg-blue-950 dark:text-blue-300">
                       {{ $t('data.mcpBadge') }}
                     </span>
-                    <span v-if="tile.locked" class="text-2xs font-medium uppercase tracking-wide text-purple-600 dark:text-purple-300 bg-purple-100 dark:bg-purple-950 px-1.5 py-0.5 rounded">
+                    <span v-if="tile.locked" class="rounded bg-purple-100 px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide text-purple-600 dark:bg-purple-950 dark:text-purple-300">
                       {{ $t('data.enterprise') }}
                     </span>
                   </div>
@@ -91,29 +95,27 @@
             </div>
           </div>
 
-          <!-- No results -->
-          <div v-if="groupedCategories.length === 0" class="text-center py-8 text-gray-500 dark:text-gray-400 text-sm">
+          <div v-if="groupedCategories.length === 0" class="py-8 text-center text-sm text-ink-muted">
             {{ $t('data.noSourcesFound', { query: searchQuery }) }}
           </div>
         </div>
 
-        <!-- Frozen footer: two titled columns — Custom Connectors (raw MCP /
-             Custom API escape hatches) on the left, Sample databases on the
-             right. Stays pinned below the scroll. -->
+        <!-- Frozen footer: Custom Connectors (raw MCP / Custom API escape
+             hatches) on the left, Sample databases on the right. -->
         <div
           v-if="!loadingDataSources && (uninstalledDemos.length > 0 || customEntries.length > 0)"
-          class="border-t border-gray-100 dark:border-gray-800 mt-3 pt-3 flex items-start justify-between gap-x-6 gap-y-3 flex-wrap"
+          class="mt-3 flex shrink-0 flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t border-line pt-3"
         >
-          <!-- Custom Connectors (left) -->
           <div v-if="customEntries.length > 0">
-            <div class="text-xs font-medium text-ink-muted mb-2">{{ $t('data.customSection') }}</div>
+            <div class="mb-2 text-xs font-medium text-ink-muted">{{ $t('data.customSection') }}</div>
             <div class="flex flex-wrap gap-2">
               <button
                 v-for="entry in customEntries"
                 :key="`custom-${entry.type}`"
                 type="button"
+                :data-testid="`add-connection-custom-${entry.type}`"
                 @click="selectType(entry)"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-gray-600 dark:text-gray-300 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-blue-200 transition-colors"
+                class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs text-ink-2 transition-colors hover:border-blue-300 hover:bg-surface-subtle dark:hover:border-blue-800"
               >
                 <DataSourceIcon class="h-4" :type="entry.type" />
                 {{ entry.title }}
@@ -122,146 +124,200 @@
           </div>
           <div v-else></div>
 
-          <!-- Sample databases (right) -->
           <div v-if="uninstalledDemos.length > 0" class="ms-auto text-end">
-            <div class="text-xs font-medium text-ink-muted mb-2">{{ $t('data.sampleSection') }}</div>
-            <div class="flex flex-wrap gap-2 justify-end">
+            <div class="mb-2 text-xs font-medium text-ink-muted">{{ $t('data.sampleSection') }}</div>
+            <div class="flex flex-wrap justify-end gap-2">
               <button
                 v-for="demo in uninstalledDemos"
                 :key="`demo-${demo.id}`"
                 @click="handleInstallDemo(demo.id)"
                 :data-testid="`add-connection-demo-${demo.id}`"
                 :disabled="installingDemo === demo.id"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-gray-600 dark:text-gray-400 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                class="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-xs text-ink-2 transition-colors hover:border-line-strong hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Spinner v-if="installingDemo === demo.id" class="h-3 w-3" />
                 <DataSourceIcon v-else class="h-4" :type="demo.type" />
                 {{ demo.name }}
-                <span class="text-2xs font-medium uppercase tracking-wide text-purple-600 dark:text-purple-300 bg-purple-100 dark:bg-purple-950 px-1 py-0.5 rounded">{{ $t('data.sampleTag') }}</span>
+                <span class="rounded bg-purple-100 px-1 py-0.5 text-2xs font-medium uppercase tracking-wide text-purple-600 dark:bg-purple-950 dark:text-purple-300">{{ $t('data.sampleTag') }}</span>
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Step 2: Connection form. Capture-phase input/change listeners mark
-           the form dirty so closing the modal asks for confirmation. -->
+      <!-- Step 2: what this connection is, before its form -->
+      <ConnectionAbout
+        v-else-if="step === 'about' && aboutEntry"
+        class="add-connection-view"
+        :entry="aboutEntry"
+        :registry="registryByType"
+        @connect="openForm"
+        @back="backToSelect"
+        @close="isOpen = false"
+      />
+
+      <!-- Step 3: the form. Stays mounted while step 4 shows, so a failed
+           discovery can come back to the same values. Capture-phase
+           input/change listeners mark it dirty so closing asks first. -->
       <div
-        v-else-if="step !== 'select'"
-        class="flex flex-col max-h-[calc(100dvh-5rem)]"
+        v-if="step === 'form' || step === 'setup'"
+        v-show="step === 'form'"
+        class="add-connection-view flex min-h-0 flex-1 flex-col"
+        data-testid="add-connection-form"
         @input.capture="formDirty = true"
         @change.capture="formDirty = true"
       >
-        <div class="flex items-center gap-2 mb-4 shrink-0">
-          <button :aria-label="$t('common.back')" v-if="!createdConnection" :disabled="formState.busy" type="button" @click="backToSelect" class="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
-            <UIcon name="heroicons-chevron-left" class="w-5 h-5" />
+        <div class="flex shrink-0 items-center gap-2.5 border-b border-line px-4 py-3 sm:px-5">
+          <button type="button" :aria-label="$t('common.back')" :disabled="formState.busy" class="-ms-1 flex h-8 w-8 flex-none items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink disabled:opacity-50" data-testid="add-connection-form-back" @click="backFromForm">
+            <UIcon name="heroicons-chevron-left" class="h-5 w-5 rtl:rotate-180" />
           </button>
-          <DataSourceIcon :type="selectedDataSource?.type" :connector-key="selectedDataSource?.connector_key" class="h-5" />
-          <h3 class="text-lg font-semibold">{{ selectedDataSource?.title }}</h3>
-          <button :aria-label="$t('common.close')" @click="isOpen = false" class="ms-auto text-ink-muted hover:text-gray-600 dark:hover:text-gray-400">
-            <UIcon name="heroicons-x-mark" class="w-5 h-5" />
+          <div class="flex h-7 w-7 flex-none items-center justify-center rounded-md border border-line bg-surface">
+            <DataSourceIcon :type="selectedDataSource?.type" :connector-key="selectedDataSource?.connector_key" class="h-4 max-w-4" />
+          </div>
+          <h3 class="min-w-0 truncate text-base font-semibold text-ink">{{ selectedDataSource?.title }}</h3>
+          <span class="hidden flex-none text-sm text-ink-muted sm:inline">{{ createdConnection ? $t('data.editSettings') : $t('data.formNewConnection') }}</span>
+          <button type="button" :aria-label="$t('common.close')" class="-me-1 ms-auto flex h-8 w-8 flex-none items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink" @click="isOpen = false">
+            <UIcon name="heroicons-x-mark" class="h-5 w-5" />
           </button>
         </div>
 
-        <!-- Tool-provider forms scroll inside the modal; without this a tall
-             form (e.g. MCP with Advanced open) spills past the bottom. -->
-        <div v-if="isToolProviderForm" class="min-h-0 overflow-y-auto -mx-1 px-1" data-test="tool-form-scroll">
-          <MCPConnectionForm
-            v-if="selectedDataSource?.type === 'mcp'"
-            :prefill="mcpPrefill"
-            @saved="handleToolProviderSaved"
-            @cancel="backToSelect"
-          />
-          <CustomAPIConnectionForm
-            v-else-if="selectedDataSource?.type === 'custom_api'"
-            :prefill="customApiPrefill"
-            @saved="handleToolProviderSaved"
-            @cancel="backToSelect"
-          />
-          <BrowserConnectionForm
-            v-else-if="selectedDataSource?.type === 'browser'"
-            @saved="handleToolProviderSaved"
-            @cancel="backToSelect"
-          />
-          <IntegrationConnectionForm
-            v-else-if="isGenericIntegration(selectedDataSource?.type)"
-            :integration-type="selectedDataSource?.type"
-            :integration-title="selectedDataSource?.title"
-            @saved="handleToolProviderSaved"
-            @cancel="backToSelect"
-          />
-        </div>
-        <template v-else>
-          <div class="md:grid min-h-0 overflow-y-auto md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] -mx-5 border-t border-gray-100 dark:border-gray-800">
-            <div class="min-w-0 px-6 py-6 md:px-8 md:max-h-[65vh] md:overflow-y-auto">
-              <fieldset :disabled="formState.busy || retrying || (!!createdConnection && indexingState?.status !== 'failed')" class="min-w-0">
-                <ConnectForm
-                  ref="connectionForm"
-                  embedded
-                  :read-only="!!createdConnection && indexingState?.status !== 'failed'"
-                  @state="formState = $event"
-                  @success="handleConnectionSuccess"
-                  :initialType="selectedDataSource?.type"
-                  :initialName="selectedDataSource?.title"
-                  :connectionId="createdConnection?.id"
-                  :mode="createdConnection ? 'edit' : 'create_connection_only'"
-                  :allowNameEdit="true"
-                  :forceShowSystemCredentials="true"
-                  :showRequireUserAuthToggle="true"
-                  :initialRequireUserAuth="false"
-                  :showLLMToggle="false"
-                  :hideHeader="true"
-                />
-              </fieldset>
+        <div ref="formBody" class="add-connection-body min-h-0 flex-1 overflow-y-auto px-5 pt-5 sm:px-10 sm:pt-6" :class="isToolProviderForm ? 'pb-0' : 'pb-5 sm:pb-6'" data-test="tool-form-scroll">
+          <!-- What the check said. The message is the source's own text: there
+               is no field or cause to point at, so it is shown as it came. -->
+          <div
+            v-if="formState.error"
+            role="alert"
+            class="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-950/40"
+            data-testid="add-connection-error"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div class="text-sm font-semibold text-red-700 dark:text-red-300">{{ $t('data.connectionFailed') }}</div>
+              <UButton color="white" size="2xs" class="flex-none" @click="copyError">{{ errorCopied ? $t('data.setupGuideCopied') : $t('data.setupGuideCopy') }}</UButton>
             </div>
-            <aside class="min-w-0 border-t md:border-t-0 md:border-s border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 bg-gray-50/50 dark:bg-gray-950/30" aria-live="polite" aria-atomic="false">
-              <h4 class="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">{{ $t('data.setupStatus') }}</h4>
-              <p v-if="!createdConnection && !formState.busy && !formState.error" class="text-sm leading-6 text-gray-500 dark:text-gray-400 mb-7">{{ $t('data.setupReadyHint') }}</p>
-              <ol class="space-y-5 my-6">
-                <li class="flex items-center gap-3 text-sm">
-                  <UIcon :name="createdConnection ? 'i-heroicons-check-circle' : formState.busy ? 'i-heroicons-arrow-path' : 'i-heroicons-circle-stack'" class="w-5 h-5 flex-none" :class="createdConnection ? 'text-green-600' : formState.busy ? 'animate-spin text-ink-muted' : 'text-ink-muted'" />
-                  <span>{{ createdConnection ? $t('data.setupSaved') : $t('data.setupConnection') }}</span>
-                </li>
-                <li class="flex items-center gap-3 text-sm" :class="!createdConnection ? 'text-ink-muted' : ''">
-                  <UIcon :name="indexingState?.status === 'completed' ? 'i-heroicons-check-circle' : indexingState?.status === 'failed' ? 'i-heroicons-exclamation-circle' : 'i-heroicons-table-cells'" class="w-5 h-5 flex-none" :class="indexingState?.status === 'completed' ? 'text-green-600' : indexingState?.status === 'failed' ? 'text-red-600' : 'text-ink-muted'" />
-                  <span>{{ selectedDataSource?.data_shape === 'tools' ? $t('data.toolsLabel') : $t('data.schemaDiscovery') }}</span>
-                </li>
-              </ol>
-              <!-- A source that is each person's own once they sign in themselves
-                   (a mailbox): offer it as a connector for everyone, like the
-                   sign-in integrations do. Not shown for a shared account. -->
-              <CreatePublicAgentToggle
-                v-if="offersPersonalConnector && !createdConnection"
-                v-model:enabled="createConnector"
-                v-model:name="connectorName"
-                :title="selectedDataSource?.title"
-                noun="connection"
-                class="mb-5"
-                data-test="personal-connector-toggle"
+            <div class="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs leading-5 text-red-800 dark:text-red-200">{{ formState.error }}</div>
+            <div v-if="!createdConnection" class="mt-1.5 text-xs text-red-700 dark:text-red-300">{{ $t('data.formNothingSaved') }}</div>
+          </div>
+          <div v-else-if="formState.warning" role="status" class="mb-5 whitespace-pre-wrap break-words rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="add-connection-warning">{{ formState.warning }}</div>
+          <div v-else-if="formState.message && !formState.busy" role="status" class="mb-5 flex items-start gap-2 whitespace-pre-wrap break-words rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm leading-6 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200" data-testid="add-connection-test-ok">
+            <UIcon name="i-heroicons-check" class="mt-1 h-4 w-4 flex-none" />
+            <span class="min-w-0">{{ formState.message }}</span>
+          </div>
+
+          <div v-if="isToolProviderForm" class="connection-tool-form">
+            <MCPConnectionForm
+              v-if="selectedDataSource?.type === 'mcp'"
+              :prefill="mcpPrefill"
+              @saved="handleToolProviderSaved"
+              @cancel="backFromForm"
+            />
+            <CustomAPIConnectionForm
+              v-else-if="selectedDataSource?.type === 'custom_api'"
+              :prefill="customApiPrefill"
+              @saved="handleToolProviderSaved"
+              @cancel="backFromForm"
+            />
+            <BrowserConnectionForm
+              v-else-if="selectedDataSource?.type === 'browser'"
+              @saved="handleToolProviderSaved"
+              @cancel="backFromForm"
+            />
+            <IntegrationConnectionForm
+              v-else-if="isGenericIntegration(selectedDataSource?.type)"
+              :integration-type="selectedDataSource?.type"
+              :integration-title="selectedDataSource?.title"
+              @saved="handleToolProviderSaved"
+              @cancel="backFromForm"
+            />
+          </div>
+          <template v-else>
+            <fieldset :disabled="formState.busy || retrying" class="min-w-0">
+              <ConnectForm
+                ref="connectionForm"
+                embedded
+                @state="formState = $event"
+                @success="handleConnectionSuccess"
+                :initialType="selectedDataSource?.type"
+                :initialName="selectedDataSource?.title"
+                :connectionId="createdConnection?.id"
+                :mode="createdConnection ? 'edit' : 'create_connection_only'"
+                :allowNameEdit="true"
+                :forceShowSystemCredentials="true"
+                :showRequireUserAuthToggle="true"
+                :initialRequireUserAuth="false"
+                :showLLMToggle="false"
+                :hideHeader="true"
               />
-              <p v-if="formState.busy" class="text-sm text-ink-muted mb-4">{{ $t('data.setupConnecting') }}</p>
-              <div v-if="formState.error" role="alert" class="text-sm text-red-600 break-words whitespace-pre-wrap mb-4">{{ formState.error }}</div>
-              <p v-if="createdConnection && indexingState?.status === 'failed'" class="text-sm text-ink-muted mb-3">{{ $t('data.setupSavedDiscoveryFailed') }}</p>
-              <div v-if="formState.warning" role="status" class="text-sm text-amber-700 dark:text-amber-400 break-words whitespace-pre-wrap mb-4">{{ formState.warning }}</div>
-              <p v-if="retestResult" role="status" class="text-sm whitespace-pre-wrap break-words mb-4" :class="retestResult.success ? 'text-green-600' : 'text-red-600'">{{ retestResult.message }}</p>
-              <ConnectionIndexingProgress v-if="createdConnection" :indexing="indexingState" :show-logs="true" allow-cancel :cancelling="stoppingIndexing" @cancel="stopIndexing" />
-              <ConnectionScheduleSettings v-if="createdConnection" :connection="createdConnection" />
-          <ConnectionMonitoringSettings v-if="createdConnection" :connection="createdConnection" />
-            </aside>
-          </div>
-          <div class="flex shrink-0 justify-end gap-3 border-t border-gray-100 dark:border-gray-800 pt-4">
-            <button v-if="createdConnection && indexingState?.status === 'completed'" type="button" class="border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 text-xs font-medium py-1.5 px-3 rounded hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 flex items-center gap-2" :disabled="retesting" @click="testAgain">
-              <Spinner v-if="retesting" class="w-4 h-4" />
-              {{ retesting ? $t('data.testing') : $t('data.testAgain') }}
-            </button>
-            <button type="button" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium py-1.5 px-3 rounded disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2" :disabled="formState.busy || retrying || (!!createdConnection && !isIndexingTerminal)" @click="primaryAction">
-              <Spinner v-if="formState.busy || retrying || (!!createdConnection && !isIndexingTerminal)" class="w-4 h-4" />
-              {{ formState.busy ? $t('data.setupConnecting') : createdConnection && !isIndexingTerminal ? $t('data.indexing') : indexingState?.status === 'failed' ? $t('data.retry') : createdConnection ? $t('data.setupDone') : $t('data.connect') }}
-            </button>
-          </div>
-        </template>
+            </fieldset>
+            <!-- A source that is each person's own once they sign in themselves
+                 (a mailbox): offer it as a connector for everyone, like the
+                 sign-in integrations do. Not shown for a shared account. -->
+            <CreatePublicAgentToggle
+              v-if="offersPersonalConnector && !createdConnection"
+              v-model:enabled="createConnector"
+              v-model:name="connectorName"
+              :title="selectedDataSource?.title"
+              noun="connection"
+              class="mt-6"
+              data-test="personal-connector-toggle"
+            />
+          </template>
+        </div>
+
+        <div v-if="!isToolProviderForm" class="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line px-4 py-3 sm:px-5">
+          <span class="me-auto hidden min-w-0 text-xs text-ink-muted sm:block">{{ createdConnection ? '' : $t('data.formSavedAfterCheck') }}</span>
+          <UButton color="white" :loading="testing" :disabled="formState.busy" data-testid="add-connection-test" @click="testNow">{{ $t('data.testConnection') }}</UButton>
+          <UButton :loading="formState.busy && !testing" :disabled="formState.busy" data-testid="add-connection-connect" @click="primaryAction">
+            {{ formState.busy && !testing ? $t('data.setupConnecting') : createdConnection ? $t('data.retry') : $t('data.connect') }}
+          </UButton>
+        </div>
       </div>
 
+      <!-- Step 4: what happened: it connected, what it found, its tools -->
+      <div v-if="step === 'setup'" class="add-connection-view flex min-h-0 flex-1 flex-col" data-testid="add-connection-setup">
+        <div class="flex shrink-0 items-center gap-2.5 border-b border-line px-4 py-3 sm:px-5">
+          <div class="flex h-7 w-7 flex-none items-center justify-center rounded-md border border-line bg-surface">
+            <DataSourceIcon :type="selectedDataSource?.type" :connector-key="selectedDataSource?.connector_key" class="h-4 max-w-4" />
+          </div>
+          <h3 class="min-w-0 truncate text-base font-semibold text-ink">{{ selectedDataSource?.title }}</h3>
+          <span class="flex-none text-sm text-ink-muted" data-testid="add-connection-setup-state">{{ setupActive ? $t('data.setupSettingUp') : $t('data.setupComplete') }}</span>
+          <button type="button" :aria-label="$t('common.close')" class="-me-1 ms-auto flex h-8 w-8 flex-none items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink" @click="isOpen = false">
+            <UIcon name="heroicons-x-mark" class="h-5 w-5" />
+          </button>
+        </div>
+
+        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8">
+          <ConnectionSetupStatus
+            :name="createdConnection?.name"
+            :summary-parts="setupSummary"
+            :connected-detail="connectedDetail"
+            :connected-warning="connectedWarning"
+            :retest-result="retestResult"
+            :show-catalog="setupShowsCatalog"
+            :indexing="indexingState"
+            :noun-plural="catalogNounPlural"
+            :stopping="stoppingIndexing"
+            :retrying="retrying"
+            :can-edit="setupShowsCatalog && indexingState?.status === 'failed'"
+            :show-tools="setupShowsTools"
+            :tools="setupTools"
+            @stop="stopIndexing"
+            @retry="retryIndexing"
+            @edit="step = 'form'"
+          >
+            <div v-if="setupShowsCatalog && createdConnection" data-testid="add-connection-settings">
+              <ConnectionScheduleSettings :connection="createdConnection" />
+              <ConnectionMonitoringSettings :connection="createdConnection" />
+            </div>
+          </ConnectionSetupStatus>
+        </div>
+
+        <div class="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line px-4 py-3 sm:px-5">
+          <span class="me-auto min-w-0 basis-full text-xs text-ink-muted sm:basis-0 sm:flex-1">{{ setupActive ? $t('data.setupKeepsGoing') : '' }}</span>
+          <UButton v-if="setupShowsCatalog && indexingState?.status === 'completed'" color="white" :loading="retesting" data-testid="add-connection-test-again" @click="testAgain">{{ retesting ? $t('data.testing') : $t('data.testAgain') }}</UButton>
+          <UButton :color="offerCreateAgent && !setupActive ? 'white' : 'primary'" data-testid="add-connection-done" @click="finishConnect">{{ $t('data.setupDone') }}</UButton>
+          <UButton v-if="offerCreateAgent && !setupActive" data-testid="add-connection-create-agent" @click="createAgentFromConnection">{{ $t('data.setupCreateAgent') }}</UButton>
+        </div>
+      </div>
     </div>
   </UModal>
 
@@ -273,7 +329,7 @@
         <h3 class="text-lg font-semibold">{{ $t('data.discardTitle') }}</h3>
       </template>
 
-      <p class="text-sm text-gray-600 dark:text-gray-400">
+      <p class="text-sm text-ink-2">
         {{ $t('data.discardBody') }}
       </p>
 
@@ -290,11 +346,14 @@
 <script setup lang="ts">
 import Spinner from '~/components/Spinner.vue'
 import ConnectForm from '~/components/datasources/ConnectForm.vue'
-import ConnectionIndexingProgress from '~/components/ConnectionIndexingProgress.vue'
 import MCPConnectionForm from '~/components/MCPConnectionForm.vue'
 import CustomAPIConnectionForm from '~/components/CustomAPIConnectionForm.vue'
 import IntegrationConnectionForm from '~/components/IntegrationConnectionForm.vue'
 import BrowserConnectionForm from '~/components/BrowserConnectionForm.vue'
+import ConnectionAbout, { type AboutEntry } from '~/components/connections/ConnectionAbout.vue'
+import ConnectionSetupStatus, { type SetupTools } from '~/components/connections/ConnectionSetupStatus.vue'
+import { connectionHasTools } from '~/composables/useConnectionCapabilities'
+import { tryCopyText } from '~/utils/clipboard'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
 import { isIndexingActive, stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
 import { searchAliases } from '~/composables/useDataSourcePicker'
@@ -302,11 +361,15 @@ import { searchAliases } from '~/composables/useDataSourcePicker'
 const props = defineProps<{
   modelValue: boolean
   initialSelectedType?: string
+  // Offer "Create an agent" once the connection is set up. For callers that
+  // can open the agent wizard; inside the wizard itself it would loop.
+  offerCreateAgent?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'created', connection: any): void
+  (e: 'create-agent', connection: any): void
 }>()
 
 // Every close path (outside click, Esc, X buttons) funnels through this
@@ -315,7 +378,7 @@ const emit = defineEmits<{
 const isOpen = computed({
   get: () => props.modelValue,
   set: (value) => {
-    if (!value && step.value !== 'select' && formDirty.value) {
+    if (!value && step.value === 'form' && formDirty.value) {
       showDiscardConfirm.value = true
       return
     }
@@ -333,7 +396,32 @@ const { t } = useI18n()
 const toast = useToast()
 
 // State
-const step = ref<'select' | 'form' | 'indexing'>('select')
+// select → about → form → setup. `about` is skipped when the caller names the
+// type to open (initialSelectedType): that caller already chose.
+const step = ref<'select' | 'about' | 'form' | 'setup'>('select')
+const aboutEntry = ref<AboutEntry | null>(null)
+const cameFromAbout = ref(false)
+
+// The dialog panel is an invisible 4xl box; the card inside carries the look
+// and its own width (see the template note). Clicks on the transparent part
+// fall through to the backdrop and close, like any click outside a dialog.
+const modalUi = {
+  width: 'sm:max-w-4xl',
+  background: 'bg-transparent dark:bg-transparent',
+  shadow: 'shadow-none',
+  ring: '',
+  rounded: '',
+  base: 'relative text-start flex flex-col pointer-events-none',
+}
+// The catalog grid and the Custom API tool editor need the room; the rest
+// read better as one narrow column.
+const cardWidth = computed(() => {
+  if (step.value === 'select') return 'sm:max-w-4xl'
+  if (step.value === 'form' && selectedDataSource.value?.type === 'custom_api') return 'sm:max-w-4xl'
+  return 'sm:max-w-[45rem]'
+})
+const registryByType = computed<Record<string, any>>(() =>
+  Object.fromEntries((dataSources.value || []).map((d: any) => [d.type, d])))
 const searchQuery = ref('')
 const dataSources = ref<any[]>([])
 const demos = ref<any[]>([])
@@ -398,7 +486,33 @@ async function testAgain() {
   }
 }
 const connectionForm = ref<InstanceType<typeof ConnectForm> | null>(null)
-const formState = ref<{ busy: boolean; error: string; warning: string; requireUserAuth?: boolean }>({ busy: false, error: '', warning: '' })
+const formBody = ref<HTMLElement | null>(null)
+// "Test connection" checks without saving; the result shows above the form.
+const testing = ref(false)
+async function testNow() {
+  if (testing.value || formState.value.busy) return
+  testing.value = true
+  try {
+    await (connectionForm.value as any)?.test?.()
+  } finally {
+    testing.value = false
+  }
+}
+const errorCopied = ref(false)
+async function copyError() {
+  errorCopied.value = await tryCopyText(formState.value.error)
+  if (errorCopied.value) setTimeout(() => { errorCopied.value = false }, 1500)
+}
+const formState = ref<{ busy: boolean; error: string; warning: string; message?: string; requireUserAuth?: boolean }>({ busy: false, error: '', warning: '' })
+// A result arrives while the form may be scrolled well below it: bring it
+// into view, it is the answer to the button that was just pressed.
+watch(() => formState.value.error || formState.value.warning, (text) => {
+  if (text) nextTick(() => formBody.value?.scrollTo({ top: 0, behavior: 'smooth' }))
+})
+// The success text of the check that preceded saving ("Connected as …").
+const connectedDetail = ref('')
+// A warning the same check gave while still letting the connection be saved.
+const connectedWarning = ref('')
 // Personal-connector types (registry `personal_connector`) with "each user
 // signs in" switched on: also create the org-wide connector for it.
 const createConnector = ref(true)
@@ -426,8 +540,7 @@ async function createPersonalConnector(connection: any) {
   }
 }
 function primaryAction() {
-  if (createdConnection.value && indexingState.value?.status !== 'failed') finishConnect()
-  else connectionForm.value?.connect()
+  connectionForm.value?.connect()
 }
 // True once the user typed/changed anything in the step-2 connection form.
 // Prefills alone don't mark dirty — only real user input does.
@@ -435,10 +548,6 @@ const formDirty = ref(false)
 const showDiscardConfirm = ref(false)
 let pollTimer: ReturnType<typeof setTimeout> | null = null
 const POLL_INTERVAL_MS = 2000
-
-const isIndexingTerminal = computed(() =>
-    !!indexingState.value && !isIndexingActive(indexingState.value)
-)
 
 // Computed
 const uninstalledDemos = computed(() => (demos.value || []).filter((demo: any) => !demo.installed))
@@ -622,11 +731,29 @@ const SKIP_INDEXING_TYPES = computed(() =>
   )
 )
 
-function selectType(ds: any) {
+function selectType(ds: any, opts: { skipAbout?: boolean } = {}) {
   selectedDataSource.value = ds
   mcpPrefill.value = null
   customApiPrefill.value = null
   formDirty.value = false
+  aboutEntry.value = {
+    kind: 'ds',
+    type: ds.type,
+    iconType: ds.type,
+    connectorKey: ds.connector_key,
+    title: ds.title,
+    description: ds.description,
+    category: ds.category || 'databases',
+    version: ds.version,
+    requiresLicense: ds.requires_license,
+    sampleTools: ds.sample_tools || null,
+    setupGuide: ds.setup_guide || null,
+  }
+  cameFromAbout.value = !opts.skipAbout
+  step.value = opts.skipAbout ? 'form' : 'about'
+}
+
+function openForm() {
   step.value = 'form'
 }
 
@@ -650,17 +777,29 @@ function selectCatalogEntry(entry: any) {
     server_url: entry.server_url,
     transport: entry.transport === 'sse' ? 'sse' : 'streamable_http',
     auth_type: authType,
-    // Preset form spec: gate the auth dropdown, pre-fill provider OAuth constants,
-    // and show the connector overview (description + sample tools).
+    // Preset form spec: gate the auth dropdown and pre-fill provider OAuth
+    // constants. The description and example tools are on the About screen.
     allowed_auth: entry.allowed_auth || null,
     oauth_defaults: entry.oauth_defaults || null,
-    description: entry.description || '',
-    sample_tools: entry.sample_tools || null,
     key: entry.key,
     setup_guide: entry.setup_guide || null,
   }
   formDirty.value = false
-  step.value = 'form'
+  aboutEntry.value = {
+    kind: 'preset',
+    type: 'mcp',
+    iconType: 'mcp',
+    connectorKey: entry.key,
+    title: entry.title,
+    description: entry.description || '',
+    category: entry.category || 'services',
+    sampleTools: entry.sample_tools || null,
+    setupGuide: entry.setup_guide || null,
+    allowedAuth: entry.allowed_auth || null,
+    defaultAuth: entry.auth || null,
+  }
+  cameFromAbout.value = true
+  step.value = 'about'
 }
 
 // A Custom API preset (X Write, …) opens the Custom API form prefilled with the
@@ -678,32 +817,116 @@ function selectCustomApiPreset(entry: any) {
     headers: entry.headers || {},
     endpoints: entry.endpoints || [],
     oauth_defaults: entry.oauth_defaults || null,
-    description: entry.description || '',
   }
   formDirty.value = false
-  step.value = 'form'
+  aboutEntry.value = {
+    kind: 'custom_api_preset',
+    type: 'custom_api',
+    iconType: 'custom_api',
+    connectorKey: entry.key,
+    title: entry.title,
+    description: entry.description || '',
+    category: entry.category || 'services',
+    sampleTools: (entry.endpoints || []).map((e: any) => e?.name).filter(Boolean),
+    allowedAuth: [entry.auth || 'oauth_app'],
+    defaultAuth: entry.auth || 'oauth_app',
+  }
+  cameFromAbout.value = true
+  step.value = 'about'
 }
 
+// A connection with nothing to index (a tool provider, a per-user catalog) is
+// ready the moment it is saved: go straight to what it has — its tools.
 function handleToolProviderSaved(connection: any) {
   createdConnection.value = connection
-  toast.add({
-    title: t('data.connectionCreated'),
-    description: t('data.connectionCreatedDesc', { name: connection?.name || t('data.connectionFallback') }),
-    icon: 'i-heroicons-check-circle',
-    color: 'green',
-  })
-  notifyCreated()
-  closeModal()
+  formDirty.value = false
+  indexingState.value = null
+  connectedDetail.value = formState.value.message || ''
+  connectedWarning.value = formState.value.warning || ''
+  // `created` is emitted when the dialog closes (Done, X, Escape), as for an
+  // indexed connection: a caller that closes the dialog on `created` would
+  // otherwise skip this screen.
+  step.value = 'setup'
+  loadTools()
 }
 
 function backToSelect() {
   selectedDataSource.value = null
+  aboutEntry.value = null
   mcpPrefill.value = null
   customApiPrefill.value = null
   formDirty.value = false
   createConnector.value = true
   connectorName.value = ''
   step.value = 'select'
+}
+
+// Back from the form: to the About screen it came from; to the setup screen
+// when the form was reopened to correct a saved connection.
+function backFromForm() {
+  if (formState.value.busy) return
+  if (createdConnection.value) { step.value = 'setup'; return }
+  if (cameFromAbout.value && aboutEntry.value) { step.value = 'about'; return }
+  backToSelect()
+}
+
+// ── Setup screen ────────────────────────────────────────────────────────────
+const setupShowsCatalog = computed(() => {
+  const type = createdConnection.value?.type || selectedDataSource.value?.type
+  return !!type && !SKIP_INDEXING_TYPES.value.some((t: any) => t.type === type)
+})
+const setupShowsTools = computed(() => {
+  const type = createdConnection.value?.type || selectedDataSource.value?.type
+  if (!type) return false
+  return connectionHasTools({ type }, registryByType.value) || !!registryByType.value[type]?.sample_tools?.length
+})
+const setupTools = ref<SetupTools>({ state: 'idle', names: [] })
+const setupActive = computed(() =>
+  (setupShowsCatalog.value && (!indexingState.value || isIndexingActive(indexingState.value)))
+  || (setupShowsTools.value && setupTools.value.state === 'loading'))
+const catalogNounPlural = computed(() => {
+  const entry = registryByType.value[createdConnection.value?.type || selectedDataSource.value?.type || '']
+  if (entry?.catalog_nouns?.[1]) return String(entry.catalog_nouns[1])
+  return ({ files: t('data.nounFiles'), objects: t('data.nounCollections') } as Record<string, string>)[entry?.data_shape] || t('data.nounTables')
+})
+const setupSummary = computed(() => {
+  const conn = createdConnection.value
+  const config = conn?.config || {}
+  const where = config.host || config.server_url || config.base_url || config.site_url || config.account || config.subdomain || config.repo || ''
+  const title = selectedDataSource.value?.title
+  return [title && title !== conn?.name ? title : '', String(where || '')].filter(Boolean)
+})
+
+// A tool provider's tools are listed right after it is saved. A server can
+// take a moment to answer, so an empty list is asked for again a few times.
+let toolsGeneration = 0
+async function loadTools() {
+  const id = createdConnection.value?.id
+  if (!id || !setupShowsTools.value) return
+  const generation = ++toolsGeneration
+  setupTools.value = { state: 'loading', names: [] }
+  const awaitingSignIn = (createdConnection.value?.auth_policy === 'user_required')
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let names: string[] = []
+    try {
+      const { data } = await useMyFetch(`/connections/${id}/tools`, { method: 'GET' })
+      names = ((data.value as any[]) || []).map((tool: any) => tool?.name).filter(Boolean)
+    } catch { /* a failed read is an empty list: the row says so */ }
+    if (generation !== toolsGeneration || !isOpen.value) return
+    if (names.length || attempt === 4 || awaitingSignIn) {
+      setupTools.value = { state: 'done', names, awaitingSignIn: awaitingSignIn && !names.length }
+      return
+    }
+    await new Promise(resolve => setTimeout(resolve, 1200))
+    if (generation !== toolsGeneration || !isOpen.value) return
+  }
+}
+
+function createAgentFromConnection() {
+  const connection = createdConnection.value
+  notifyCreated()
+  closeModal()
+  if (connection) emit('create-agent', connection)
 }
 
 function handleConnectionSuccess(connection: any) {
@@ -723,18 +946,24 @@ function handleConnectionSuccess(connection: any) {
   if (createdConnection.value) {
     formDirty.value = false
     createdConnection.value = connection
+    connectedDetail.value = formState.value.message || connectedDetail.value
+    connectedWarning.value = formState.value.warning || ''
+    step.value = 'setup'
     retryIndexing()
     return
   }
   formDirty.value = false
-  // Stash the created connection and switch to the indexing step. We do NOT
+  // Stash the created connection and switch to the setup step. We do NOT
   // close the modal — the form stays mounted while discovery runs.
   createdConnection.value = connection
+  connectedDetail.value = formState.value.message || ''
+  connectedWarning.value = formState.value.warning || ''
   // Some create endpoints inline a starter `indexing` payload; otherwise
   // we fetch on first poll.
   indexingState.value = (connection?.indexing as ConnectionIndexing) || null
-  step.value = 'indexing'
+  step.value = 'setup'
   startPolling()
+  loadTools()
 }
 
 let pollGeneration = 0
@@ -789,7 +1018,7 @@ function finishConnect() {
   // schema is in place.
   if (createdConnection.value) {
     notifyCreated()
-    if (indexingState.value?.status === 'completed') {
+    if (!setupShowsCatalog.value || indexingState.value?.status === 'completed') {
       toast.add({
         title: t('data.connectionCreated'),
         description: t('data.connectionCreatedDesc', { name: createdConnection.value?.name || t('data.connectionFallback') }),
@@ -807,6 +1036,13 @@ function reset() {
   retestResult.value = null
   formState.value = { busy: false, error: '', warning: '' }
   step.value = 'select'
+  aboutEntry.value = null
+  cameFromAbout.value = false
+  connectedDetail.value = ''
+  connectedWarning.value = ''
+  toolsGeneration++
+  setupTools.value = { state: 'idle', names: [] }
+  testing.value = false
   searchQuery.value = ''
   activeCategory.value = 'all'
   selectedDataSource.value = null
@@ -841,9 +1077,36 @@ watch(isOpen, async (val) => {
     if (props.initialSelectedType) {
       const ds = dataSources.value.find((d: any) => d.type === props.initialSelectedType)
       if (ds) {
-        selectType(ds)
+        selectType(ds, { skipAbout: true })
       }
     }
   }
 })
 </script>
+
+<style scoped>
+/* Each step settles in with a short fade and rise; the card's width follows
+   the step. Both are skipped for people who ask for less motion. */
+.add-connection-card { transition: max-width 280ms cubic-bezier(.2, 0, 0, 1); }
+/* The scroll area's padding, as variables: a tool form pins its own action
+   bar to the bottom edge and needs to reach past it (connection-forms.css). */
+.add-connection-body { --connection-body-pad-x: 1.25rem; --connection-body-pad-y: 1.25rem; --connection-footer-pad-x: 1rem; }
+@media (min-width: 640px) {
+  .add-connection-body { --connection-body-pad-x: 2.5rem; --connection-body-pad-y: 1.5rem; --connection-footer-pad-x: 1.25rem; }
+}
+.add-connection-view { animation: add-connection-in 200ms cubic-bezier(.2, 0, 0, 1); }
+@keyframes add-connection-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .add-connection-card { transition: none; }
+  /* The scroll area's padding, as variables: a tool form pins its own action
+   bar to the bottom edge and needs to reach past it (connection-forms.css). */
+.add-connection-body { --connection-body-pad-x: 1.25rem; --connection-body-pad-y: 1.25rem; --connection-footer-pad-x: 1rem; }
+@media (min-width: 640px) {
+  .add-connection-body { --connection-body-pad-x: 2.5rem; --connection-body-pad-y: 1.5rem; --connection-footer-pad-x: 1.25rem; }
+}
+.add-connection-view { animation: none; }
+}
+</style>

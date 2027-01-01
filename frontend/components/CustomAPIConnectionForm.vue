@@ -34,6 +34,7 @@
         <div class="md:grid md:grid-cols-5 md:gap-6 space-y-4 md:space-y-0">
           <!-- ═══ Left pane: connection details ═══ -->
           <div class="md:col-span-2 space-y-4">
+            <h4 class="connection-heading">{{ $t('data.formSectionConnection') }}</h4>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.connectionName') }}</label>
               <div class="flex items-center gap-2">
@@ -64,6 +65,7 @@
               <input v-model="form.base_url" type="text" placeholder="https://api.example.com/v1" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
             </div>
 
+            <h4 class="connection-heading connection-divided">{{ $t('data.formSectionSignIn') }}</h4>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.authentication') }}</label>
               <select v-model="form.auth_type" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
@@ -221,7 +223,7 @@
           <!-- ═══ Right pane: tools ═══ -->
           <div class="md:col-span-3 md:border-s md:ps-6 border-gray-100 dark:border-gray-800">
             <div class="flex items-center justify-between mb-2">
-              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+              <label class="connection-heading block text-xs font-medium text-gray-700 dark:text-gray-300">
                 {{ $t('data.toolsTitle') }}
                 <span v-if="endpoints.length" class="text-ink-muted font-normal">({{ endpoints.length }})</span>
               </label>
@@ -398,7 +400,7 @@
         </div>
       </template>
 
-      <div class="flex items-center justify-end gap-2 pt-4">
+      <div class="connection-form-actions flex items-center justify-end gap-2 pt-4">
         <UButton color="gray" variant="ghost" size="sm" @click="emit('cancel')">{{ $t('data.cancel') }}</UButton>
         <UButton type="submit" color="blue" size="sm" :loading="submitting" :disabled="selectedExistingId ? false : (!canCreate || !form.base_url || !form.name)">
           {{ isEditMode ? $t('data.save') : $t('data.connect') }}
