@@ -225,3 +225,63 @@ async def test_builtin_tool_keepalives_carry_the_card(monkeypatch):
     assert cards[0]["agents"] == ["Sales"]
     assert result["timed_out"] is True and result["approved"] is False
 
+
+
+# ---------------------------------------------------------------------------
+# Several calls in one planner turn: each has its own block
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("calls,waiting", [(1, 0), (2, 0), (2, 1), (3, 1)])
+async def test_waiting_call_is_restored_on_its_own_block(calls, waiting):
+    """Calls of a turn run one at a time, so the one waiting for approval is
+    usually followed by queued ones. A reload must show the card on the waiting
+    call's block, and nothing on the others."""
+    from app.schemas.ai.planner import Action, PlannerDecision
+    from app.models.completion import Completion
+    from app.project_manager import ProjectManager
+    from app.serializers.completion_v2 import running_tools_by_block, serialize_block_v2
+    from tests.unit.test_durable_agent_context import _seed_execution
+
+    manager = ProjectManager()
+    svc = ToolConfirmationService()
+    async with async_session_maker() as db:
+        execution = await _seed_execution(db)
+        completion = await db.get(Completion, str(execution.completion_id))
+        decision = await manager.save_plan_decision_from_model(
+            db, agent_execution=execution, seq=3, loop_index=0, persist_tool_intents=True,
+            planner_decision_model=PlannerDecision(
+                analysis_complete=False, plan_type="action",
+                actions=[
+                    Action(type="tool_call", name="mcp__jira__create_issue", arguments={"n": i}, id=f"call-{i}")
+                    for i in range(calls)
+                ],
+            ),
+        )
+        intents = list(decision.durable_tool_executions)
+        blocks = [
+            await manager.upsert_block_for_decision(
+                db, completion, execution, decision, force_insert=i > 0, tool_index=i)
+            for i in range(calls)
+        ]
+        waiting_te = str(intents[waiting].id)
+        # The calls before the waiting one have finished and are on their blocks.
+        for i in range(waiting):
+            await manager.finish_tool_execution(
+                db, tool_execution=intents[i], status="success", success=True, result_summary="ok")
+            blocks[i].tool_execution_id = str(intents[i].id)
+            blocks[i].status = "completed"
+        await db.commit()
+        cid = await _ask(
+            svc, completion_id=str(completion.id), tool_name="create_issue",
+            kind="mcp_tool_policy", tool_execution_id=waiting_te)
+
+        # The transcript reads all blocks at once; the watch stream one by one.
+        by_block = await running_tools_by_block(db, blocks)
+        assert str(by_block[str(blocks[waiting].id)].id) == waiting_te
+        shown = [(await serialize_block_v2(db, b)).tool_execution for b in blocks]
+
+    assert shown[waiting].id == waiting_te
+    assert shown[waiting].review_state == "pending"
+    assert shown[waiting].confirmation["confirmation_id"] == cid
+    assert all(te is None or not te.confirmation for i, te in enumerate(shown) if i != waiting)
