@@ -28,14 +28,14 @@
 
     <div class="flex-1 min-h-0 flex flex-col" :class="expanded ? 'p-3' : ''">
       <Transition :name="swapName" mode="out-in">
-        <div v-if="store.loading.value" key="__loading" class="flex-1 min-h-0 flex items-center justify-center">
+        <div v-if="!ready || store.loading.value" key="__loading" class="flex-1 min-h-0 flex items-center justify-center">
           <Spinner class="w-5 h-5 text-ink-muted" />
         </div>
 
         <!-- 1. Pick: several at once -->
         <div v-else-if="screen === 'pick'" key="pick" class="flex-1 min-h-0 flex flex-col px-6 pt-5">
-          <label for="agent-builder-name" class="sr-only">{{ $t('agentBuilder.name') }}</label>
-          <input
+          <label for="agent-builder-name" class="mb-1.5 block text-xs font-medium text-ink-2">{{ $t('agentBuilder.name') }}</label>
+          <UInput
             id="agent-builder-name"
             ref="nameInput"
             v-model="store.name.value"
@@ -43,15 +43,15 @@
             maxlength="120"
             autocomplete="off"
             :placeholder="$t('agentBuilder.namePlaceholder')"
+            :color="store.nameError.value ? 'red' : 'white'"
             :aria-invalid="!!store.nameError.value"
-            class="ab-title-input"
             data-testid="agent-builder-name"
             @input="store.nameError.value = ''"
             @blur="store.saveName()"
             @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
           />
           <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
-          <p class="mt-0.5 mb-4 text-sm text-ink-muted">{{ $t('agentBuilder.ask.pick') }}</p>
+          <p class="mt-4 mb-0.5 text-xs font-medium text-ink-2">{{ $t('agentBuilder.ask.pick') }}</p>
           <AgentBuilderConnections
             :connections="store.orgConnections.value"
             :linked-ids="picked"
@@ -136,7 +136,7 @@
           <ul>
             <li v-for="row in instructionRows" :key="row.ins.id">
               <button type="button" class="ab-row w-full text-start" :data-testid="row.suggested ? `agent-builder-suggestion-${row.ins.id}` : `agent-builder-instruction-${row.ins.id}`" @click="openInstruction(row.ins)">
-                <UIcon :name="row.suggested ? 'i-heroicons-sparkles' : 'i-heroicons-document-text'" class="w-4 h-4 shrink-0 text-ink-muted" />
+                <UIcon :name="row.suggested ? 'i-heroicons-sparkles' : 'i-heroicons-cube'" class="w-4 h-4 shrink-0 text-ink-muted" />
                 <span class="flex-1 min-w-0 truncate text-sm font-medium text-ink" dir="auto">{{ instructionLabel(row.ins, $t('agentsPage.untitledInstruction')) }}</span>
                 <span class="shrink-0 nums text-xs" :class="row.suggested ? 'font-medium text-blue-700 dark:text-blue-300' : 'text-ink-muted'">
                   {{ row.suggested ? $t('agentBuilder.action.review') : $t('agentsPage.tokenCount', { count: formatTokens(estimateTokens(row.ins.text)) }) }}
@@ -201,8 +201,8 @@
 
         <!-- Summary: what was built, and who gets it -->
         <div v-else-if="screen === 'summary'" key="summary" class="flex-1 min-h-0 overflow-y-auto px-6 pt-5" data-testid="agent-builder-summary">
-          <label for="agent-builder-name" class="sr-only">{{ $t('agentBuilder.name') }}</label>
-          <input
+          <label for="agent-builder-name" class="mb-1.5 block text-xs font-medium text-ink-2">{{ $t('agentBuilder.name') }}</label>
+          <UInput
             id="agent-builder-name"
             ref="nameInput"
             v-model="store.name.value"
@@ -210,73 +210,88 @@
             maxlength="120"
             autocomplete="off"
             :placeholder="$t('agentBuilder.namePlaceholder')"
+            :color="store.nameError.value ? 'red' : 'white'"
             :aria-invalid="!!store.nameError.value"
-            class="ab-title-input"
             data-testid="agent-builder-name"
             @input="store.nameError.value = ''"
             @blur="store.saveName()"
             @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
           />
           <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
-          <p v-if="!emptyTableLines.length" class="mt-0.5 mb-3 text-sm text-ink-muted" data-testid="agent-builder-ready">{{ $t('agentBuilder.ask.summary') }}</p>
-          <p v-else class="mt-0.5 mb-3 text-sm text-amber-700 dark:text-amber-300" role="status" data-testid="agent-builder-not-ready">
-            {{ $t('agentBuilder.ask.noTables', { names: emptyTableLines.map(l => l.conn.name).join(', ') }) }}
-            <button type="button" class="ab-link ms-1" data-testid="agent-builder-choose-tables" @click="editFromSummary(emptyTableLines[0].key)">{{ $t('agentBuilder.action.tables') }}</button>
-          </p>
 
-          <ul>
-            <li v-for="line in store.lines.value" :key="line.key" class="ab-row" :data-testid="`agent-builder-line-${line.kind}`">
-              <DataSourceIcon v-if="line.conn" :type="line.conn.type" :connector-key="line.conn.connector_key" class="h-4 shrink-0" />
-              <UIcon v-else name="i-heroicons-arrow-up-tray" class="w-4 h-4 shrink-0 text-ink-muted" />
-              <span class="flex-1 min-w-0 truncate text-sm font-medium text-ink" dir="auto">{{ line.conn ? line.conn.name : $t('agentBuilder.uploads.title') }}</span>
-              <span class="shrink-0 nums text-xs" :class="line.todo ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-ink-muted'" :data-testid="`agent-builder-detail-${line.key}`">{{ detailText(line) }}</span>
-              <button type="button" class="ab-link" :data-testid="`agent-builder-token-${line.key}`" @click="editFromSummary(line.key)">{{ line.todo ? $t('agentBuilder.action.tables') : $t('agentBuilder.action.edit') }}</button>
-            </li>
-            <li class="ab-row" data-testid="agent-builder-line-instructions">
-              <UIcon name="i-heroicons-document-text" class="w-4 h-4 shrink-0 text-ink-muted" />
-              <span class="flex-1 min-w-0 truncate text-sm font-medium text-ink">{{ $t('agentBuilder.instructions.title') }}</span>
-              <span class="shrink-0 nums text-xs text-ink-muted" data-testid="agent-builder-detail-instructions">{{ instructionsDetail }}</span>
-              <button type="button" class="ab-link" data-testid="agent-builder-token-instructions" @click="editFromSummary('instructions')">{{ $t('agentBuilder.action.edit') }}</button>
-            </li>
-          </ul>
+          <!-- What it is made of: one grid, so every row lines up. -->
+          <div class="mt-5 grid grid-cols-[1.25rem_minmax(0,1fr)_auto_auto] items-center gap-x-3">
+            <h2 v-if="store.lines.value.length" class="col-span-full mb-0.5 text-xs font-medium text-ink-muted">{{ $t('agentBuilder.section.worksWith') }}</h2>
+            <div v-for="line in store.lines.value" :key="line.key" class="contents" :data-testid="`agent-builder-line-${line.kind}`">
+              <span class="ab-cell">
+                <DataSourceIcon v-if="line.conn" :type="line.conn.type" :connector-key="line.conn.connector_key" class="h-4" />
+                <UIcon v-else name="i-heroicons-arrow-up-tray" class="w-4 h-4 text-ink-muted" />
+              </span>
+              <span class="ab-cell min-w-0"><span class="truncate text-sm font-medium text-ink" dir="auto">{{ line.conn ? line.conn.name : $t('agentBuilder.uploads.title') }}</span></span>
+              <span class="ab-cell justify-end gap-1.5 nums text-xs" :class="line.todo ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-ink-muted'" :data-testid="`agent-builder-detail-${line.key}`">
+                <span v-if="line.todo" class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>{{ detailText(line) }}
+              </span>
+              <span class="ab-cell justify-end">
+                <button type="button" class="ab-link" :data-testid="`agent-builder-token-${line.key}`" @click="editFromSummary(line.key)">{{ line.todo ? $t('agentBuilder.action.tables') : $t('agentBuilder.action.edit') }}</button>
+              </span>
+            </div>
+            <h2 class="col-span-full mb-0.5 text-xs font-medium text-ink-muted" :class="store.lines.value.length ? 'mt-4' : ''">{{ $t('agentBuilder.section.knows') }}</h2>
+            <div class="contents" data-testid="agent-builder-line-instructions">
+              <span class="ab-cell"><UIcon name="i-heroicons-cube" class="w-4 h-4 text-ink-muted" /></span>
+              <span class="ab-cell min-w-0"><span class="truncate text-sm font-medium text-ink">{{ $t('agentBuilder.instructions.title') }}</span></span>
+              <span class="ab-cell justify-end nums text-xs text-ink-muted" data-testid="agent-builder-detail-instructions">{{ instructionsDetail }}</span>
+              <span class="ab-cell justify-end">
+                <button type="button" class="ab-link" data-testid="agent-builder-token-instructions" @click="editFromSummary('instructions')">{{ $t('agentBuilder.action.edit') }}</button>
+              </span>
+            </div>
+          </div>
 
-          <!-- Who can use it -->
-          <h2 class="mt-5 mb-1 text-sm font-semibold text-ink">{{ $t('agentBuilder.share.title') }}</h2>
-          <label class="ab-row cursor-pointer">
-            <UIcon name="i-heroicons-globe-alt" class="w-4 h-4 shrink-0 text-ink-muted" />
-            <span class="flex-1 text-sm text-ink">{{ $t('agentAccess.everyone') }}</span>
-            <UToggle v-model="shareEveryone" size="sm" :aria-label="$t('agentAccess.everyone')" data-testid="agent-builder-share-everyone" />
-          </label>
-          <div v-if="!shareEveryone" data-testid="agent-builder-invite">
-            <div class="flex flex-wrap items-center gap-1.5 border-b border-line py-1.5">
-              <span v-for="person in invited" :key="person.key" class="inline-flex items-center gap-1 h-6 ps-2 pe-1 rounded-full bg-surface-muted text-xs text-ink" :data-testid="`agent-builder-invited-${person.id}`">
+          <!-- Who can use it: one field. People, groups (where the plan has
+               them) and "everyone" are all picked from the same list. -->
+          <h2 class="mt-5 mb-1.5 text-xs font-medium text-ink-muted">{{ $t('agentBuilder.share.title') }}</h2>
+          <div class="pb-3" data-testid="agent-builder-invite" @focusout="onShareFocusOut">
+            <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
+            <div
+              class="flex min-h-9 cursor-text flex-wrap items-center gap-1.5 rounded-md border bg-surface px-2 py-1 transition-colors"
+              :class="shareOpen ? 'border-blue-500 ring-1 ring-blue-500' : 'border-line-strong'"
+              @click="shareInput?.focus()"
+            >
+              <span v-for="person in shareChips" :key="person.key" class="inline-flex h-6 items-center gap-1 rounded-full bg-surface-muted ps-2 pe-1 text-xs text-ink" :data-testid="`agent-builder-invited-${person.id}`">
                 {{ person.name }}
-                <button type="button" class="w-4 h-4 inline-flex items-center justify-center rounded-full text-ink-muted hover:text-ink" :aria-label="$t('agentBuilder.share.remove', { name: person.name })" @click="toggleInvite(person)">
+                <button type="button" class="inline-flex h-4 w-4 items-center justify-center rounded-full text-ink-muted hover:text-ink" :aria-label="$t('agentBuilder.share.remove', { name: person.name })" @click.stop="toggleInvite(person)">
                   <UIcon name="i-heroicons-x-mark" class="w-3 h-3" />
                 </button>
               </span>
               <input
+                ref="shareInput"
                 v-model="inviteQuery"
-                type="search"
-                class="flex-1 min-w-[8rem] h-7 bg-transparent text-sm text-ink placeholder:text-ink-muted outline-none"
-                :placeholder="groupsAvailable ? $t('agentBuilder.share.search') : $t('agentBuilder.share.searchPeople')"
-                :aria-label="groupsAvailable ? $t('agentBuilder.share.search') : $t('agentBuilder.share.searchPeople')"
+                type="text"
+                role="combobox"
+                autocomplete="off"
+                :aria-expanded="shareOpen"
+                aria-controls="agent-builder-share-options"
+                class="ab-share-input h-6 min-w-[8rem] flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-subtle"
+                :placeholder="shareChips.length ? '' : sharePlaceholder"
+                :aria-label="sharePlaceholder"
                 data-testid="agent-builder-invite-search"
+                @focus="openShare"
+                @input="shareOpen = true"
+                @keydown.esc="onShareEscape"
+                @keydown.backspace="onShareBackspace"
               />
             </div>
-            <ul v-if="inviteMatches.length" class="mt-1">
+            <ul v-if="shareOpen && inviteMatches.length" id="agent-builder-share-options" ref="shareList" class="mt-1 max-h-52 overflow-y-auto rounded-md border border-line bg-surface-elevated py-1 shadow-md" data-testid="agent-builder-share-options">
               <li v-for="person in inviteMatches" :key="person.key">
-                <button type="button" role="checkbox" :aria-checked="isInvited(person)" class="ab-row w-full text-start hover:bg-surface-subtle -mx-2 px-2 rounded-md" :data-testid="`agent-builder-person-${person.id}`" @click="toggleInvite(person)">
-                  <span class="w-4 h-4 shrink-0 rounded border flex items-center justify-center transition-colors" :class="isInvited(person) ? 'border-blue-600 bg-blue-600 text-white' : 'border-line-strong bg-surface'">
-                    <UIcon v-if="isInvited(person)" name="i-heroicons-check-16-solid" class="w-3 h-3" />
-                  </span>
-                  <UIcon :name="person.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user-circle'" class="w-4 h-4 shrink-0 text-ink-muted" />
-                  <span class="flex-1 min-w-0 truncate text-sm text-ink" dir="auto">{{ person.name }}</span>
+                <button type="button" role="option" :aria-selected="isInvited(person)" class="flex h-8 w-full items-center gap-2.5 px-2.5 text-start hover:bg-surface-subtle" :data-testid="`agent-builder-person-${person.id}`" @click="toggleInvite(person)">
+                  <UIcon :name="person.type === 'everyone' ? 'i-heroicons-globe-alt' : person.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user'" class="w-4 h-4 shrink-0 text-ink-muted" />
+                  <span class="min-w-0 flex-1 truncate text-sm text-ink" dir="auto">{{ person.name }}</span>
                   <span class="shrink-0 truncate text-xs text-ink-muted">{{ person.sub }}</span>
+                  <UIcon v-if="isInvited(person)" name="i-heroicons-check-16-solid" class="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
                 </button>
               </li>
             </ul>
-            <p v-else-if="inviteQuery.trim()" class="py-2 text-xs text-ink-muted">{{ $t('accessShare.noMatches') }}</p>
+            <p v-else-if="shareOpen && inviteQuery.trim()" class="mt-1.5 text-xs text-ink-muted">{{ $t('accessShare.noMatches') }}</p>
+            <p v-else-if="!shareOpen" class="mt-1.5 text-xs text-ink-muted" data-testid="agent-builder-share-hint">{{ shareHint }}</p>
           </div>
         </div>
 
@@ -286,7 +301,12 @@
 
     <!-- While an instruction is being written its own Save / Cancel bar is the footer. -->
     <footer v-show="!expanded && !(screen === 'instruction' && store.editing.value)" class="shrink-0 flex items-center gap-3 h-[3.75rem] px-6">
-      <p class="flex-1 min-w-0 truncate text-xs text-ink-muted" data-testid="agent-builder-status">{{ footerText }}</p>
+      <!-- The summary's footer says what is missing (and takes you to it), or sums the agent up. -->
+      <p v-if="screen === 'summary' && emptyTableLines.length" class="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300" role="status" data-testid="agent-builder-not-ready">
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
+        <button type="button" class="truncate hover:underline underline-offset-2" data-testid="agent-builder-choose-tables" @click="editFromSummary(emptyTableLines[0].key)">{{ $t('agentBuilder.status.noTablesYet', emptyTableLines.length) }}</button>
+      </p>
+      <p v-else class="min-h-4 flex-1 min-w-0 truncate text-xs text-ink-muted" :data-testid="screen === 'summary' ? 'agent-builder-ready' : 'agent-builder-status'">{{ footerText }}</p>
       <template v-if="screen === 'instruction'">
         <UButton color="blue" size="sm" data-testid="agent-builder-done" @click="go('instructions')">{{ $t('agentBuilder.done') }}</UButton>
       </template>
@@ -314,13 +334,24 @@
       </div>
     </Transition>
 
-    <!-- The moment it exists. -->
+    <!-- The moment it exists. A person's first agent gets a small celebration
+         and a choice of where to go; every later one just opens. -->
     <Transition name="ab-done">
-      <div v-if="celebrating" class="absolute inset-0 z-overlay flex flex-col items-center justify-center bg-surface" data-testid="agent-builder-done-mark" role="status">
-        <span class="ab-check w-11 h-11 rounded-full bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400 flex items-center justify-center">
-          <UIcon name="i-heroicons-check-20-solid" class="w-5 h-5" />
-        </span>
-        <p class="mt-3 text-base font-semibold text-ink" dir="auto">{{ $t('agentBuilder.created', { name: displayName }) }}</p>
+      <div v-if="celebrating" class="absolute inset-0 z-overlay flex flex-col items-center justify-center overflow-hidden bg-surface px-6 pb-16 text-center" data-testid="agent-builder-done-mark" :data-first="firstAgent ? 'true' : 'false'" role="status">
+        <div v-if="firstAgent" class="ab-confetti" aria-hidden="true" data-testid="agent-builder-confetti">
+          <span v-for="(piece, i) in CONFETTI" :key="i" :style="piece"></span>
+        </div>
+        <div class="ab-pop relative flex items-center justify-center gap-3">
+          <DataSourceIcon v-for="conn in store.linked.value.slice(0, 4)" :key="conn.id" :type="conn.type" :connector-key="conn.connector_key" class="h-6" />
+          <span v-if="store.linked.value.length > 4" class="nums text-xs text-ink-muted">+{{ store.linked.value.length - 4 }}</span>
+          <UIcon v-if="!store.linked.value.length" name="i-heroicons-cube" class="w-6 h-6 text-ink-muted" />
+        </div>
+        <h1 class="relative mt-5 max-w-full truncate text-2xl font-semibold tracking-tight text-ink" dir="auto" data-testid="agent-builder-done-name">{{ displayName }}</h1>
+        <p class="relative mt-1.5 text-sm text-ink-muted">{{ !firstAgent ? $t('agentBuilder.celebrate.ready') : mode === 'onboarding' ? $t('agentBuilder.celebrate.onboarding') : $t('agentBuilder.celebrate.first') }}</p>
+        <div v-if="firstAgent" class="relative mt-6 flex items-center gap-4">
+          <UButton color="blue" size="sm" data-testid="agent-builder-ask" @click="leaveCelebration('ask')">{{ $t('agentBuilder.celebrate.ask') }}</UButton>
+          <button type="button" class="ab-link" data-testid="agent-builder-open" @click="leaveCelebration('open')">{{ $t('agentBuilder.celebrate.open') }}</button>
+        </div>
       </div>
     </Transition>
 
@@ -356,6 +387,8 @@ import { isIndexingActive } from '~/composables/useConnectionStatus'
 import { estimateTokens, formatTokens } from '~/utils/tokens'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
 
+type Destination = 'ask' | 'open' | 'stay'
+
 const props = withDefaults(defineProps<{
   mode?: BuilderMode
   // Onboarding: the agent already exists.
@@ -367,8 +400,9 @@ const props = withDefaults(defineProps<{
 }>(), { mode: 'create', dsId: '', section: 'data', folderId: null, folderName: '' })
 
 const emit = defineEmits<{
-  // Create mode: the agent now exists and is published.
-  (e: 'created', id: string): void
+  // Create mode: the agent now exists and is published. `then` is where the
+  // person chose to go: ask it a question, open it, or stay where they were.
+  (e: 'created', id: string, then?: Destination): void
   // Create mode: closed without creating; nothing was left behind.
   (e: 'closed'): void
   // Create mode: there is something to lose (the host should not close without asking).
@@ -377,7 +411,9 @@ const emit = defineEmits<{
   (e: 'expanded', on: boolean): void
   // Onboarding: this step is done.
   (e: 'next'): void
-  (e: 'finish'): void
+  // Onboarding: everything is done (sent before the celebration asks where to go).
+  (e: 'complete'): void
+  (e: 'finish', then?: Destination): void
 }>()
 
 const { t } = useI18n()
@@ -387,13 +423,47 @@ const { hasFeature } = useEnterprise()
 const groupsAvailable = computed(() => hasFeature('custom_roles'))
 const store = useAgentBuilder({ mode: props.mode, folderId: () => props.folderId })
 
-const nameInput = ref<HTMLInputElement | null>(null)
+// Confetti for a first agent: a fixed scatter across the top third, in the
+// accent and neutral tokens so it follows the theme and the brand.
+const CONFETTI = (() => {
+  const colours = ['rgb(var(--bow-accent-500))', 'rgb(var(--bow-accent-300))', 'rgb(var(--bow-ink-muted-rgb))', 'rgb(var(--bow-line-rgb))', 'rgb(var(--bow-accent-600))']
+  const shapes = [['0.5rem', '0.125rem', '2px'], ['0.25rem', '0.25rem', '9999px'], ['0.125rem', '0.5rem', '2px']]
+  const n = 18
+  return Array.from({ length: n }, (_, i) => {
+    const [width, height, borderRadius] = shapes[i % shapes.length]
+    return {
+      insetInlineStart: `${6 + (i * 88) / (n - 1) + ((i * 7) % 5) - 2}%`,
+      top: `${4 + ((i * 37) % 26)}%`,
+      width, height, borderRadius,
+      background: colours[(i * 3) % colours.length],
+      rotate: `${(i * 47) % 180}deg`,
+      animationDelay: `${(i * 113) % 700}ms`,
+    }
+  })
+})()
+
+// A UInput: the element itself is its `input`.
+const nameInput = ref<any>(null)
+const focusName = () => nameInput.value?.input?.focus?.()
+// The first step slides in after loading, so the box does not exist yet when
+// the wizard mounts: focus it the first time it appears.
+let nameFocused = false
+watch(nameInput, (el) => {
+  if (!el || nameFocused || props.mode !== 'create' || store.active.value !== 'pick') return
+  nameFocused = true
+  nextTick(focusName)
+})
 const tablesRef = ref<any>(null)
 const tablesKey = ref(0)
 const expanded = ref(false)
+// Nothing is shown until the first load has run: a step rendered before it
+// would be torn down a moment later, taking anything typed into it along.
+const ready = ref(false)
 const confirmingDiscard = ref(false)
 const discarding = ref(false)
 const celebrating = ref(false)
+// Whether this is the first agent this person has made.
+const firstAgent = ref(false)
 const advancing = ref(false)
 const swapName = ref('ab-swap-forward')
 // The pick step's own selection: nothing is linked until "Next".
@@ -459,10 +529,22 @@ const instructionsDetail = computed(() => {
   const n = store.liveInstructions.value.length
   return n ? t('agentBuilder.status.instructions', n) : t('agentBuilder.status.noInstructions')
 })
+// The summary in one line: what it has, and who gets it.
+const summaryText = computed(() => {
+  const sum = (kind: string) => store.lines.value.filter(l => l.kind === kind).reduce((n, l) => n + (l.count || 0), 0)
+  const parts: string[] = []
+  if (sum('tables')) parts.push(t('agentBuilder.token.tables', sum('tables')))
+  if (sum('tools')) parts.push(t('agentBuilder.token.tools', sum('tools')))
+  if (store.liveInstructions.value.length) parts.push(t('agentBuilder.status.instructions', store.liveInstructions.value.length))
+  if (shareEveryone.value) parts.push(t('agentBuilder.status.everyone'))
+  else if (invited.value.length) parts.push(t('agentBuilder.status.sharedWith', { n: invited.value.length }))
+  return parts.join(' · ')
+})
 const footerText = computed(() => {
   if (screen.value === 'pick') return t('agentBuilder.selected', picked.value.length + (pickedUploads.value ? 1 : 0))
   if (screen.value === 'line' && activeLine.value) return activeLine.value.kind === 'files' ? '' : detailText(activeLine.value)
   if (screen.value === 'instructions' || screen.value === 'instruction') return store.learning.value ? t('agentBuilder.sub.learning') : instructionsDetail.value
+  if (screen.value === 'summary') return summaryText.value
   return ''
 })
 
@@ -621,11 +703,15 @@ async function onGitChanged() {
 }
 
 // ── Sharing (the summary step) ───────────────────────────────────────────
-type Person = { key: string; type: 'user' | 'group'; id: string; name: string; sub: string }
+type Person = { key: string; type: 'user' | 'group' | 'everyone'; id: string; name: string; sub: string }
+const everyone = computed<Person>(() => ({ key: 'everyone', type: 'everyone', id: 'everyone', name: t('agentAccess.everyone'), sub: '' }))
 const shareEveryone = ref(false)
 const people = ref<Person[]>([])
 const invited = ref<Person[]>([])
 const inviteQuery = ref('')
+const shareOpen = ref(false)
+const shareInput = ref<HTMLInputElement | null>(null)
+const shareList = ref<HTMLElement | null>(null)
 let peopleLoaded = false
 
 async function loadPeople() {
@@ -637,25 +723,57 @@ async function loadPeople() {
     groupsAvailable.value && organization.value?.id ? useMyFetch(`/organizations/${organization.value.id}/groups`, { method: 'GET' }) : Promise.resolve(null),
   ])
   const list: Person[] = []
+  for (const g of ((groups?.data.value as any[]) || [])) {
+    list.push({ key: `group:${g.id}`, type: 'group', id: String(g.id), name: g.name, sub: '' })
+  }
   for (const u of ((users.data.value as any[]) || [])) {
     if (String(u.id) === me) continue
     list.push({ key: `user:${u.id}`, type: 'user', id: String(u.id), name: u.display_name || u.name || u.email || String(u.id), sub: u.email || '' })
   }
-  for (const g of ((groups?.data.value as any[]) || [])) {
-    list.push({ key: `group:${g.id}`, type: 'group', id: String(g.id), name: g.name, sub: '' })
-  }
   people.value = list
 }
-const isInvited = (person: Person) => invited.value.some(p => p.key === person.key)
+const sharePlaceholder = computed(() => (groupsAvailable.value ? t('agentBuilder.share.search') : t('agentBuilder.share.searchPeople')))
+const shareChips = computed(() => (shareEveryone.value ? [everyone.value, ...invited.value] : invited.value))
+const isInvited = (person: Person) => (person.type === 'everyone' ? shareEveryone.value : invited.value.some(p => p.key === person.key))
 function toggleInvite(person: Person) {
-  invited.value = isInvited(person) ? invited.value.filter(p => p.key !== person.key) : [...invited.value, person]
+  if (person.type === 'everyone') shareEveryone.value = !shareEveryone.value
+  else invited.value = isInvited(person) ? invited.value.filter(p => p.key !== person.key) : [...invited.value, person]
   inviteQuery.value = ''
+  shareInput.value?.focus()
 }
-// A short list to pick from: what matches the search, or the first few.
+// "Everyone" first, then groups, then people: what matches, or the first few.
 const inviteMatches = computed(() => {
   const q = inviteQuery.value.trim().toLowerCase()
-  return people.value.filter(p => !q || p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)).slice(0, q ? 8 : 5)
+  const all = [everyone.value, ...people.value]
+  return all.filter(p => !q || p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)).slice(0, q ? 8 : 6)
 })
+const shareHint = computed(() => {
+  if (shareEveryone.value) return t('agentBuilder.share.everyoneHint')
+  return invited.value.length ? t('agentBuilder.share.hint') : t('agentBuilder.share.onlyYou')
+})
+async function openShare() {
+  shareOpen.value = true
+  await nextTick()
+  shareList.value?.scrollIntoView?.({ block: 'nearest' })
+}
+// The list closes when focus leaves the field and its options.
+function onShareFocusOut(e: FocusEvent) {
+  const next = e.relatedTarget as Node | null
+  if (!next || !(e.currentTarget as HTMLElement).contains(next)) shareOpen.value = false
+}
+// Escape closes the list. With the list already closed it is left alone, so
+// it reaches the wizard like anywhere else.
+function onShareEscape(e: KeyboardEvent) {
+  if (!shareOpen.value) return
+  e.stopPropagation()
+  e.preventDefault()
+  shareOpen.value = false
+}
+function onShareBackspace() {
+  if (inviteQuery.value) return
+  if (invited.value.length) invited.value = invited.value.slice(0, -1)
+  else shareEveryone.value = false
+}
 
 // ── The one forward button ───────────────────────────────────────────────
 const primaryBusy = computed(() => store.publishing.value || advancing.value || (screen.value === 'pick' && store.creating.value))
@@ -676,14 +794,23 @@ async function onNext() {
     if (!isLast.value) { await go(steps.value[stepIndex.value + 1]); return }
     // The last step: finish.
     if (!(await store.saveEditing())) return
-    if (props.mode === 'onboarding') { emit(props.section === 'instructions' ? 'finish' : 'next'); return }
+    if (props.mode === 'onboarding') {
+      if (props.section !== 'instructions') { emit('next'); return }
+      firstAgent.value = !!store.dsId.value && await store.isFirstAgent(store.dsId.value)
+      if (!firstAgent.value) { emit('finish'); return }
+      emit('complete')
+      celebrating.value = true
+      return
+    }
     const id = await store.publish({
       isPublic: shareEveryone.value,
-      invitees: shareEveryone.value ? [] : invited.value.map(p => ({ principal_type: p.type, principal_id: p.id })),
+      invitees: invited.value.map(p => ({ principal_type: p.type, principal_id: p.id })),
     })
-    if (!id) { nameInput.value?.focus(); return }
+    if (!id) { focusName(); return }
+    firstAgent.value = await store.isFirstAgent(id)
     celebrating.value = true
-    setTimeout(() => emit('created', id), 1100)
+    // A first agent waits for a choice; any later one just opens.
+    if (!firstAgent.value) setTimeout(() => emit('created', id), 1100)
   } finally {
     advancing.value = false
   }
@@ -691,10 +818,18 @@ async function onNext() {
 
 // ── Closing ──────────────────────────────────────────────────────────────
 // Picks made but not applied yet are something to lose too.
-const dirty = computed(() => store.isDirty.value || (props.mode === 'create' && screen.value === 'pick' && (picked.value.join() !== linkedIds.value.join() || pickedUploads.value)))
+const dirty = computed(() => celebrating.value || store.isDirty.value || (props.mode === 'create' && screen.value === 'pick' && (picked.value.join() !== linkedIds.value.join() || pickedUploads.value)))
+
+function leaveCelebration(then: Destination) {
+  if (props.mode === 'onboarding') emit('finish', then)
+  else if (store.dsId.value) emit('created', store.dsId.value, then)
+}
 
 function requestClose() {
-  if (celebrating.value) return
+  // The agent exists by now. Closing a first agent's celebration leaves the
+  // person where they were; a later agent is already on its way to opening.
+  if (celebrating.value) { if (firstAgent.value) leaveCelebration('stay'); return }
+  if (shareOpen.value) { shareOpen.value = false; return }
   // Escape from the full-size diagram steps back to the wizard, nothing more.
   if (expanded.value) { tablesRef.value?.exitFullscreen?.(); expanded.value = false; return }
   if (confirmingDiscard.value) { confirmingDiscard.value = false; return }
@@ -721,6 +856,9 @@ watch(dirty, value => emit('dirty', value), { immediate: true })
 watch(expanded, on => emit('expanded', on))
 
 onMounted(async () => {
+  try { await begin() } finally { ready.value = true }
+})
+async function begin() {
   if (props.dsId) {
     await store.load(props.dsId)
     store.active.value = steps.value[0]
@@ -728,10 +866,8 @@ onMounted(async () => {
     // start() resets to the pick step itself. Nothing is set after it: a Next
     // pressed while the connection list was still loading must not be undone.
     await store.start()
-    await nextTick()
-    nameInput.value?.focus()
   }
-})
+}
 
 onBeforeUnmount(() => {
   if (indexingTimer) clearInterval(indexingTimer)
@@ -741,23 +877,6 @@ defineExpose({ requestClose, saveTables, store })
 </script>
 
 <style scoped>
-/* The agent's name is the wizard's title: an input that reads as a heading.
-   The selector outweighs the phone rule that pins every input to 16px. */
-.ab-title-input,
-input.ab-title-input:not([type='checkbox']):not([type='radio']):not([type='range']) {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: 1rem !important;
-  line-height: 1.5rem;
-  font-weight: 600;
-  color: rgb(var(--bow-ink-rgb));
-  outline: none;
-}
-.ab-title-input::placeholder { color: rgb(var(--bow-ink-muted-rgb)); font-weight: 500; }
-
 .ab-textarea {
   display: block;
   width: 100%;
@@ -773,6 +892,16 @@ input.ab-title-input:not([type='checkbox']):not([type='radio']):not([type='range
 }
 .ab-textarea:focus { border-bottom-color: rgb(var(--bow-accent-500)); }
 .ab-textarea::placeholder { color: rgb(var(--bow-ink-muted-rgb)); }
+
+/* Summary cells: every row the same height, whatever it holds. */
+.ab-cell {
+  display: flex;
+  align-items: center;
+  min-height: 2.375rem;
+}
+/* The phone rule pins inputs to 16px; inside the chip field that is fine, but
+   the field must not grow a border or a ring of its own. */
+.ab-share-input { border: 0; box-shadow: none; padding: 0; }
 
 /* Rows are separated by space, not by boxes. */
 .ab-row {
@@ -803,9 +932,24 @@ input.ab-title-input:not([type='checkbox']):not([type='radio']):not([type='range
 
 .ab-done-enter-active { transition: opacity 200ms ease-out; }
 .ab-done-enter-from { opacity: 0; }
-.ab-check { animation: ab-pop 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.ab-pop { animation: ab-pop 460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 @keyframes ab-pop {
   from { transform: scale(0.6); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
+}
+/* A few small pieces in the product's own colours, falling in once. */
+.ab-confetti { position: absolute; inset: 0; pointer-events: none; }
+.ab-confetti > span {
+  position: absolute;
+  animation: ab-fall 1800ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+@keyframes ab-fall {
+  from { translate: 0 -9rem; opacity: 0; }
+  30% { opacity: 1; }
+  to { translate: 0 0; opacity: 0.9; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ab-confetti { display: none; }
+  .ab-pop { animation: none; }
 }
 </style>

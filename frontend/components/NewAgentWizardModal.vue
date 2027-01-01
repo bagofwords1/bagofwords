@@ -37,7 +37,8 @@ import AgentBuilder from '~/components/agentBuilder/AgentBuilder.vue'
 const props = defineProps<{ modelValue: boolean, folderId?: string | null, folderName?: string }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'finished', dsId: string): void
+  // `then`: where the person chose to go from a first agent's celebration.
+  (e: 'finished', dsId: string, then?: 'ask' | 'open' | 'stay'): void
 }>()
 
 const isOpen = computed({
@@ -62,10 +63,10 @@ function onFrameClick() {
   else isOpen.value = false
 }
 
-function onCreated(id: string) {
+function onCreated(id: string, then?: 'ask' | 'open' | 'stay') {
   dirty.value = false
   isOpen.value = false
-  emit('finished', id)
+  emit('finished', id, then)
 }
 </script>
 

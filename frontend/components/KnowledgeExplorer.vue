@@ -3196,11 +3196,15 @@ const connectAgent = (agentId: string) => {
   if (agent && pendingSignInConnections(agent).length) openAgentCard(agentId)
 }
 // New agent wizard finished: refresh the agent list and open the new agent's page.
-const onNewAgentFinished = async (id: string) => {
+// `then` comes from a first agent's celebration: ask it a question, or stay
+// on the list. Anything else opens the new agent.
+const onNewAgentFinished = async (id: string, then?: 'ask' | 'open' | 'stay') => {
   showNewAgent.value = false
   if (!id) return
+  if (then === 'ask') { createReportForAgent(id); return }
   await fetchAgents()
   expand('agent:' + id, true)
+  if (then === 'stay') return
   selectedFolder.value = null
   openAgent(id)
 }

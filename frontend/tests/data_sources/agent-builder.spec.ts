@@ -33,6 +33,28 @@ const next = (builder: any) => builder.getByTestId('agent-builder-next')
 const create = (builder: any) => builder.getByTestId('agent-builder-primary')
 const summary = (builder: any) => builder.getByTestId('agent-builder-summary')
 
+/** Press Create and land on the new agent's page. A person's first agent
+ *  stops at a celebration that asks where to go; any later one opens by itself. */
+async function createAndOpen(page: any, builder: any) {
+  await create(builder).click()
+  const mark = builder.getByTestId('agent-builder-done-mark')
+  await expect(mark).toBeVisible({ timeout: 20_000 })
+  if ((await mark.getAttribute('data-first')) === 'true') await builder.getByTestId('agent-builder-open').click()
+  await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+}
+
+/** Decide what the wizard's "is this my first agent?" check sees: the real
+ *  list without any agent I own, or with one more that I do. */
+async function pretendOwnedAgents(page: any, me: string, state: { mode: 'real' | 'none' | 'one' }) {
+  await page.route(/\/api\/data_sources(\?[^/]*)?$/, async (route: any) => {
+    if (route.request().method() !== 'GET' || state.mode === 'real') return route.fallback()
+    const response = await route.fetch()
+    const list = ((await response.json()) as any[]).filter(d => d.owner_user_id !== me)
+    if (state.mode === 'one') list.push({ ...(list[0] || {}), id: '00000000-0000-4000-8000-0000000000bb', name: 'Mine already', owner_user_id: me, publish_status: 'published', kind: 'agent', connections: [] })
+    return route.fulfill({ response, json: list })
+  })
+}
+
 /** Leave the wizard, discarding whatever was started. */
 async function discard(builder: any) {
   await builder.getByTestId('agent-builder-close').click()
@@ -106,9 +128,7 @@ test('agent wizard: an agent can be created from a name and an instruction alone
     await builder.getByTestId('agent-builder-name').fill('   ')
     await expect(create(builder)).toBeDisabled()
     await builder.getByTestId('agent-builder-name').fill(name)
-    await create(builder).click()
-
-    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    await createAndOpen(page, builder)
     id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
     const agent = await (await page.request.get(`/api/data_sources/${id}`, { headers })).json()
     expect(agent.name).toBe(name)
@@ -223,8 +243,7 @@ test('agent wizard: the summary shares the agent with several people', async ({ 
     await expect(builder.getByTestId(`agent-builder-invited-${others[1].id}`)).toHaveCount(0)
     await builder.getByTestId('agent-builder-invite-search').fill(others[1].email || others[1].name)
     await builder.getByTestId(`agent-builder-person-${others[1].id}`).click()
-    await create(builder).click()
-    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    await createAndOpen(page, builder)
     id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
     const members = await (await page.request.get(`/api/data_sources/${id}/members`, { headers })).json()
     const ids = (members as any[]).map(m => m.principal_id)
@@ -234,16 +253,20 @@ test('agent wizard: the summary shares the agent with several people', async ({ 
     if (id) await remove(id)
   }
 
-  // "Everyone in the organization" replaces the list.
+  // "Everyone in the organization" is picked from the same field.
   id = ''
   try {
     const builder = await openBuilder(page)
     await builder.getByTestId('agent-builder-name').fill(`${name} all`)
     await toSummary(builder)
-    await builder.getByTestId('agent-builder-share-everyone').click()
-    await expect(builder.getByTestId('agent-builder-invite')).toHaveCount(0)
-    await create(builder).click()
-    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    await builder.getByTestId('agent-builder-invite-search').click()
+    await builder.getByTestId('agent-builder-person-everyone').click()
+    await expect(builder.getByTestId('agent-builder-invited-everyone')).toBeVisible()
+    // Backspace in the empty field takes the last chip back off.
+    await page.keyboard.press('Backspace')
+    await expect(builder.getByTestId('agent-builder-invited-everyone')).toHaveCount(0)
+    await builder.getByTestId('agent-builder-person-everyone').click()
+    await createAndOpen(page, builder)
     id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
     expect((await (await page.request.get(`/api/data_sources/${id}`, { headers })).json()).is_public).toBe(true)
   } finally {
@@ -371,8 +394,7 @@ test('agent wizard: an instruction is kept when its screen is left without savin
     await builder.getByTestId('agent-builder-back').click()
     await expect(builder.getByTestId('agent-builder-instructions-list')).toContainText('Written then left')
     await advance(builder)
-    await create(builder).click()
-    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    await createAndOpen(page, builder)
     id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
     const instructions = await (await page.request.get(`/api/instructions?data_source_ids=${id}&include_global=false&include_drafts=true&limit=20`, { headers })).json()
     expect(instructions.items.map((i: any) => [i.title, i.text, i.status])).toEqual([['Written then left', 'Round money to whole dollars.', 'published']])
@@ -449,7 +471,7 @@ test('agent wizard: each connection counts its own tables', async ({ page }) => 
   await expect(title).toContainText(second.name)
   await choose(0)
   await builder.getByTestId('agent-builder-return').click()
-  await expect(detail(second)).toHaveText('No tables chosen yet')
+  await expect(detail(second)).toHaveText('No tables yet')
   await expect(detail(first)).toHaveText(`2 of ${first.table_count} tables`)
 
   await discard(builder)
@@ -562,7 +584,7 @@ test('agent wizard: Edit from the summary ends with Done, straight back to the s
   await expect(next(builder)).toBeVisible()
   await expect(builder.getByTestId('agent-builder-return')).toHaveCount(0)
   await toSummary(builder)
-  await expect(detail).toHaveText('No tables chosen yet')
+  await expect(detail).toHaveText('No tables yet')
 
   // From the summary: Done, not Next, and it lands on the summary again.
   await builder.getByTestId(`agent-builder-token-tables:${first.id}`).click()
@@ -597,10 +619,12 @@ test('agent wizard: the summary says when a connection has no tables chosen', as
   await deselectAll(page, workspace)
   await toSummary(builder)
 
-  // Not "Ready to create": it names the connection and offers the way to fix it.
+  // Not ready: the connection's row says so, the footer counts it, and both lead to the fix.
   const warning = builder.getByTestId('agent-builder-not-ready')
   await expect(builder.getByTestId('agent-builder-ready')).toHaveCount(0)
-  await expect(warning).toContainText(first.name)
+  await expect(warning).toContainText('1 connection has no tables yet')
+  await expect(builder.getByTestId(`agent-builder-detail-tables:${first.id}`)).toContainText('No tables yet')
+  await expect(builder.getByTestId(`agent-builder-token-tables:${first.id}`)).toHaveText('Choose tables')
   await builder.getByTestId('agent-builder-choose-tables').click()
   await expect(workspace).toBeVisible()
   await workspace.locator('input[type=checkbox]:not(:checked)').first().check()
@@ -617,8 +641,7 @@ test('agent wizard: the summary says when a connection has no tables chosen', as
     await builder.getByTestId('agent-builder-name').fill(name)
     await toSummary(builder)
     await expect(builder.getByTestId('agent-builder-ready')).toBeVisible()
-    await create(builder).click()
-    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    await createAndOpen(page, builder)
     id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
   } finally {
     if (id) await remove(id)
@@ -646,8 +669,7 @@ test('agent wizard: the first instruction is written inline and saved by Next', 
     await expect(list.locator('[data-testid^=agent-builder-instruction-]')).toHaveCount(1)
     await expect(inline).toHaveCount(0)
     await builder.getByTestId('agent-builder-return').click()
-    await create(builder).click()
-    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    await createAndOpen(page, builder)
     id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
     const instructions = await (await page.request.get(`/api/instructions?data_source_ids=${id}&include_global=false&include_drafts=true&limit=20`, { headers })).json()
     expect(instructions.items.map((i: any) => [i.text, i.status])).toEqual([['Weeks start on Monday.', 'published']])
@@ -683,8 +705,10 @@ for (const edition of [
     await toSummary(builder)
     const search = builder.getByTestId('agent-builder-invite-search')
     await expect(search).toHaveAttribute('placeholder', edition.placeholder)
-    // People are offered either way.
-    await expect(builder.locator('[data-testid^=agent-builder-person-]').first()).toBeVisible()
+    // The list opens on focus. "Everyone" and people are offered either way.
+    await search.click()
+    await expect(builder.getByTestId('agent-builder-person-everyone')).toBeVisible()
+    await expect(builder.locator('[data-testid^=agent-builder-person-]').nth(1)).toBeVisible()
     await search.fill('Analysts')
     if (edition.asksForGroups) {
       await expect(builder.getByTestId('agent-builder-person-00000000-0000-4000-8000-0000000000aa')).toBeVisible()
@@ -694,7 +718,85 @@ for (const edition of [
       expect(groupRequests).toEqual([])
     }
     await search.fill('')
+    // Escape closes the list first; the wizard, untouched, closes on the next one.
+    await page.keyboard.press('Escape')
+    await expect(builder.getByTestId('agent-builder-share-options')).toHaveCount(0)
+    await expect(builder).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(builder).toHaveCount(0)
   })
 }
+
+test('agent wizard: the name is a labelled box and the summary is grouped', async ({ page }) => {
+  const builder = await openBuilder(page)
+  await expect(page.locator('label[for=agent-builder-name]')).toHaveText('Agent name')
+  await expect(builder.getByTestId('agent-builder-name')).toBeFocused()
+  await toSummary(builder)
+  const text = await summary(builder).innerText()
+  expect(text).toMatch(/Agent name[\s\S]*Knows[\s\S]*Instructions[\s\S]*Who can use it/)
+  // With nothing picked there is no "Works with" group to show.
+  expect(text).not.toContain('Works with')
+  await expect(builder.getByTestId('agent-builder-share-hint')).toContainText('Only you')
+  await page.keyboard.press('Escape')
+  await expect(builder).toHaveCount(0)
+})
+
+test('agent wizard: a first agent is celebrated and waits for a choice; later ones just open', async ({ page }) => {
+  const { headers, agents, remove } = await api(page)
+  const me = (await (await page.request.get('/api/users/whoami', { headers })).json()).id
+  const state: { mode: 'real' | 'none' | 'one' } = { mode: 'real' }
+  await pretendOwnedAgents(page, me, state)
+  const name = `First ${Date.now()}`
+  const made: string[] = []
+  const idOf = async (n: string) => (await agents()).find(a => a.name === n)?.id as string
+  try {
+    // First agent, "Ask a question": a new report with the agent selected.
+    let builder = await openBuilder(page)
+    await builder.getByTestId('agent-builder-name').fill(name)
+    await toSummary(builder)
+    state.mode = 'none'
+    await create(builder).click()
+    const mark = builder.getByTestId('agent-builder-done-mark')
+    await expect(mark).toHaveAttribute('data-first', 'true', { timeout: 20_000 })
+    state.mode = 'real'
+    await expect(builder.getByTestId('agent-builder-done-name')).toHaveText(name)
+    await expect(mark).toContainText('Your first agent is ready.')
+    await expect(builder.getByTestId('agent-builder-confetti')).toBeAttached()
+    // It does not move on by itself.
+    await page.waitForTimeout(2500)
+    await expect(mark).toBeVisible()
+    expect(page.url()).toMatch(/\/agents\/?$/)
+    made.push(await idOf(name))
+    await builder.getByTestId('agent-builder-ask').click()
+    await expect(page).toHaveURL(new RegExp(`/reports/new\\?agents=${made[0]}`), { timeout: 20_000 })
+
+    // First agent, closed with Escape: it exists, and the person stays on the list.
+    builder = await openBuilder(page)
+    await builder.getByTestId('agent-builder-name').fill(`${name} b`)
+    await toSummary(builder)
+    state.mode = 'none'
+    await create(builder).click()
+    await expect(builder.getByTestId('agent-builder-done-mark')).toHaveAttribute('data-first', 'true', { timeout: 20_000 })
+    state.mode = 'real'
+    made.push(await idOf(`${name} b`))
+    await page.keyboard.press('Escape')
+    await expect(builder).toHaveCount(0)
+    expect(page.url()).toMatch(/\/agents\/?$/)
+    expect(made[1]).toBeTruthy()
+
+    // Not a first agent: no confetti, no buttons, and it opens by itself.
+    builder = await openBuilder(page)
+    await builder.getByTestId('agent-builder-name').fill(`${name} c`)
+    await toSummary(builder)
+    state.mode = 'one'
+    await create(builder).click()
+    await expect(builder.getByTestId('agent-builder-done-mark')).toHaveAttribute('data-first', 'false', { timeout: 20_000 })
+    state.mode = 'real'
+    await expect(builder.getByTestId('agent-builder-confetti')).toHaveCount(0)
+    await expect(builder.getByTestId('agent-builder-ask')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    made.push(page.url().split('/agents/')[1].split(/[?#/]/)[0])
+  } finally {
+    for (const id of made) if (id) await remove(id)
+  }
+})

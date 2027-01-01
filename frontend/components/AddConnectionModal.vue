@@ -240,7 +240,14 @@
                 data-test="personal-connector-toggle"
               />
               <p v-if="formState.busy" class="text-sm text-ink-muted mb-4">{{ $t('data.setupConnecting') }}</p>
-              <div v-if="formState.error" role="alert" class="text-sm text-red-600 break-words whitespace-pre-wrap mb-4">{{ formState.error }}</div>
+              <!-- The sentence to read; a provider's raw answer stays behind "Details". -->
+              <div v-if="formState.error" role="alert" class="text-sm text-red-600 dark:text-red-400 break-words mb-4" data-testid="connection-error">
+                <p class="whitespace-pre-wrap">{{ shownError.summary }}</p>
+                <details v-if="shownError.details" class="mt-2 text-xs text-ink-muted">
+                  <summary class="cursor-pointer select-none hover:text-ink-2">{{ $t('agentsPage.details') }}</summary>
+                  <pre class="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-surface-muted p-2 text-2xs">{{ shownError.details }}</pre>
+                </details>
+              </div>
               <p v-if="createdConnection && indexingState?.status === 'failed'" class="text-sm text-ink-muted mb-3">{{ $t('data.setupSavedDiscoveryFailed') }}</p>
               <div v-if="formState.warning" role="status" class="text-sm text-amber-700 dark:text-amber-400 break-words whitespace-pre-wrap mb-4">{{ formState.warning }}</div>
               <p v-if="retestResult" role="status" class="text-sm whitespace-pre-wrap break-words mb-4" :class="retestResult.success ? 'text-green-600' : 'text-red-600'">{{ retestResult.message }}</p>
@@ -288,6 +295,7 @@
 </template>
 
 <script setup lang="ts">
+import { readableConnectionError } from '~/utils/connectionError'
 import Spinner from '~/components/Spinner.vue'
 import ConnectForm from '~/components/datasources/ConnectForm.vue'
 import ConnectionIndexingProgress from '~/components/ConnectionIndexingProgress.vue'
@@ -399,6 +407,7 @@ async function testAgain() {
 }
 const connectionForm = ref<InstanceType<typeof ConnectForm> | null>(null)
 const formState = ref<{ busy: boolean; error: string; warning: string; requireUserAuth?: boolean }>({ busy: false, error: '', warning: '' })
+const shownError = computed(() => readableConnectionError(formState.value.error))
 // Personal-connector types (registry `personal_connector`) with "each user
 // signs in" switched on: also create the org-wide connector for it.
 const createConnector = ref(true)
@@ -433,6 +442,10 @@ function primaryAction() {
 // Prefills alone don't mark dirty — only real user input does.
 const formDirty = ref(false)
 const showDiscardConfirm = ref(false)
+// The question "discard what you typed?" is only true while there is
+// something unsaved. If the save lands while it is being asked (the user
+// pressed Escape mid-connect), it no longer applies: take it away.
+watch(() => formDirty.value, (dirty) => { if (!dirty) showDiscardConfirm.value = false })
 let pollTimer: ReturnType<typeof setTimeout> | null = null
 const POLL_INTERVAL_MS = 2000
 

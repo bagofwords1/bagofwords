@@ -407,6 +407,8 @@ class DataSourceListItemSchema(AgentIconTokenMixin):
     # Manager-set publishing lifecycle: "published" | "draft" | "disabled".
     publish_status: str = "published"
     reliability_status: str = "training"
+    # Who owns the agent; lets a client tell a person's own agents apart.
+    owner_user_id: Optional[str] = None
     # Optional per-agent custom icon override ("emoji:<grapheme>" | "preset:<key>").
     icon: Optional[str] = None
 

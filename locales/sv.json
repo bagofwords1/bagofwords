@@ -14238,15 +14238,15 @@
     "eyebrow": "Ny agent",
     "eyebrowOnboarding": "Din första agent",
     "close": "Stäng",
-    "namePlaceholder": "Ge din agent ett namn",
+    "namePlaceholder": "t.ex. Försäljning, Ekonomi, Support",
     "untitled": "Namnlös agent",
     "nameTaken": "Det finns redan en agent med det här namnet.",
     "nameRequired": "Ge den ett namn för att skapa den.",
     "create": "Skapa agent",
-    "created": "{name} är klar",
     "token": {
       "tools": "{n} verktyg | {n} verktyg",
-      "files": "filer"
+      "files": "filer",
+      "tables": "{n} tabell | {n} tabeller"
     },
     "sub": {
       "learning": "AI lär sig av din data. Du kan fortsätta arbeta."
@@ -14254,7 +14254,10 @@
     "status": {
       "uploads": "{n} uppladdad fil | {n} uppladdade filer",
       "instructions": "{n} instruktion | {n} instruktioner",
-      "noInstructions": "inga instruktioner ännu"
+      "noInstructions": "inga instruktioner ännu",
+      "noTablesYet": "{n} anslutning har inga tabeller än | {n} anslutningar har inga tabeller än",
+      "sharedWith": "delas med {n}",
+      "everyone": "alla"
     },
     "next": "Nästa",
     "tables": {
@@ -14337,7 +14340,7 @@
     "detail": {
       "tables": "{n} av {total} tabeller",
       "tools": "{n} av {total} verktyg",
-      "noTables": "Inga tabeller valda ännu"
+      "noTables": "Inga tabeller än"
     },
     "progress": "{n} av {total}",
     "ask": {
@@ -14346,15 +14349,27 @@
       "tools": "Vilka verktyg?",
       "files": "Vilka filer?",
       "instructions": "Vad ska den veta?",
-      "instructionsHint": "Definitioner och regler som agenten följer.",
-      "summary": "Redo att skapas.",
-      "noTables": "Den kan ännu inte läsa några tabeller från {names}."
+      "instructionsHint": "Definitioner och regler som agenten följer."
     },
     "share": {
       "title": "Vem som kan använda den",
       "search": "Lägg till personer eller grupper",
       "remove": "Ta bort {name}",
-      "searchPeople": "Lägg till personer"
+      "searchPeople": "Lägg till personer",
+      "onlyYou": "Bara du, tills du lägger till någon.",
+      "hint": "De kan ställa frågor till den här agenten. Du kan ändra det senare i dess inställningar.",
+      "everyoneHint": "Alla i organisationen kan ställa frågor till den här agenten."
+    },
+    "section": {
+      "worksWith": "Arbetar med",
+      "knows": "Kan"
+    },
+    "celebrate": {
+      "first": "Din första agent är klar.",
+      "onboarding": "Allt är klart. Din första agent är redo.",
+      "ready": "Klar. Öppnar den…",
+      "ask": "Ställ en fråga",
+      "open": "Öppna agenten"
     }
   }
 }

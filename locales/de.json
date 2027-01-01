@@ -14238,15 +14238,15 @@
     "eyebrow": "Neuer Agent",
     "eyebrowOnboarding": "Dein erster Agent",
     "close": "Schließen",
-    "namePlaceholder": "Gib deinem Agenten einen Namen",
+    "namePlaceholder": "z. B. Vertrieb, Finanzen, Support",
     "untitled": "Unbenannter Agent",
     "nameTaken": "Ein Agent mit diesem Namen existiert bereits.",
     "nameRequired": "Gib ihm einen Namen, um ihn zu erstellen.",
     "create": "Agent erstellen",
-    "created": "{name} ist bereit",
     "token": {
       "tools": "{n} Tool | {n} Tools",
-      "files": "Dateien"
+      "files": "Dateien",
+      "tables": "{n} Tabelle | {n} Tabellen"
     },
     "sub": {
       "learning": "Die KI lernt aus deinen Daten. Du kannst weiterarbeiten."
@@ -14254,7 +14254,10 @@
     "status": {
       "uploads": "{n} hochgeladene Datei | {n} hochgeladene Dateien",
       "instructions": "{n} Anweisung | {n} Anweisungen",
-      "noInstructions": "noch keine Anweisungen"
+      "noInstructions": "noch keine Anweisungen",
+      "noTablesYet": "{n} Verbindung hat noch keine Tabellen | {n} Verbindungen haben noch keine Tabellen",
+      "sharedWith": "geteilt mit {n}",
+      "everyone": "alle"
     },
     "next": "Weiter",
     "tables": {
@@ -14337,7 +14340,7 @@
     "detail": {
       "tables": "{n} von {total} Tabellen",
       "tools": "{n} von {total} Tools",
-      "noTables": "Noch keine Tabellen gewählt"
+      "noTables": "Noch keine Tabellen"
     },
     "progress": "{n} von {total}",
     "ask": {
@@ -14346,15 +14349,27 @@
       "tools": "Welche Tools?",
       "files": "Welche Dateien?",
       "instructions": "Was soll er wissen?",
-      "instructionsHint": "Definitionen und Regeln, denen der Agent folgt.",
-      "summary": "Bereit zum Erstellen.",
-      "noTables": "Er kann noch keine Tabellen aus {names} lesen."
+      "instructionsHint": "Definitionen und Regeln, denen der Agent folgt."
     },
     "share": {
       "title": "Wer ihn nutzen kann",
       "search": "Personen oder Gruppen hinzufügen",
       "remove": "{name} entfernen",
-      "searchPeople": "Personen hinzufügen"
+      "searchPeople": "Personen hinzufügen",
+      "onlyYou": "Nur Sie, bis Sie jemanden hinzufügen.",
+      "hint": "Sie können diesem Agenten Fragen stellen. Das lässt sich später in seinen Einstellungen ändern.",
+      "everyoneHint": "Alle in der Organisation können diesem Agenten Fragen stellen."
+    },
+    "section": {
+      "worksWith": "Arbeitet mit",
+      "knows": "Weiß"
+    },
+    "celebrate": {
+      "first": "Ihr erster Agent ist bereit.",
+      "onboarding": "Alles erledigt. Ihr erster Agent ist bereit.",
+      "ready": "Bereit. Wird geöffnet…",
+      "ask": "Eine Frage stellen",
+      "open": "Agent öffnen"
     }
   }
 }
