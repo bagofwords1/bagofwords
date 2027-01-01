@@ -664,6 +664,8 @@ const expandedFolders = ref<string[]>([])
 // click puts it back.
 type SelectionEntry = { key: string; folder?: string; ds?: DataSource }
 const panelOpen = ref(false)
+// A row that unmounts under the cursor never fires mouseleave.
+watch(panelOpen, open => { if (!open) onDataSourceHoverLeave() })
 // Keep the whole panel on screen: it opens on whichever side of the trigger has
 // room (the popover flips), so it may be as tall as the roomier side.
 const panelMaxHeight = ref(480)
