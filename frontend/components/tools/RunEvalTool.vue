@@ -20,6 +20,7 @@
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted"><span v-if="progress.total > 0" class="ms-2 text-chat-3 text-gray-500 dark:text-gray-400"><span dir="ltr">{{ progress.finished }} / {{ progress.total }}</span><span v-if="progress.passed > 0" class="ms-1 text-green-700">· {{ t('tools.runEval.pass', { count: progress.passed }) }}</span><span
           v-if="progress.failed > 0" class="ms-1 text-red-700">· {{ t('tools.runEval.fail', { count: progress.failed }) }}</span><span
           v-if="progress.errors" class="ms-1 text-amber-700 dark:text-amber-400">· {{ t('tools.runEval.error', { count: progress.errors }) }}</span><span
+          v-if="progress.unchecked" class="ms-1" data-testid="run-eval-unchecked">· {{ t('evals.run.noChecksCount', { n: progress.unchecked }) }}</span><span
           v-if="progress.stopped" class="ms-1">· {{ t('tools.runEval.stoppedCount', { count: progress.stopped }) }}</span></span></div>
 
     <!-- Progress bar — only while running; once finished the counts + per-case
@@ -49,7 +50,7 @@
           :class="caseIconColor(c.status)"
         />
         <span class="truncate" :title="c.case_name || c.case_id">{{ c.case_name || c.case_id }}</span>
-        <span class="ms-2 text-chat-3 flex-shrink-0" :class="caseStatusColor(c.status)">{{ c.status }}</span>
+        <span class="ms-2 text-chat-3 flex-shrink-0" :class="caseStatusColor(c.status)">{{ c.status === 'no_checks' ? t('evals.run.noChecks') : c.status }}</span>
         <span v-if="c.failure_reason" class="ms-2 text-chat-2 text-ink-muted truncate" :title="c.failure_reason">
           — {{ c.failure_reason }}
         </span>
@@ -84,6 +85,7 @@ const toolHeaderExpanded = activityRef(false)
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
+import { countEvalResults, evalOutcome } from '~/utils/evalResults'
 
 const { t } = useResponseI18n()
 
@@ -112,6 +114,7 @@ interface EvalProgress {
   failed: number
   errors?: number
   stopped?: number
+  unchecked?: number
   status: string
   cases: EvalCaseRow[]
 }
@@ -158,7 +161,7 @@ const progress = computed<EvalProgress>(() => {
     ? rj.results.map((r: any) => ({
         case_id: r.case_id,
         case_name: r.case_name,
-        status: r.status || '',
+        status: evalOutcome(r),
         failure_reason: r.failure_reason || null,
       }))
     : []
@@ -170,6 +173,7 @@ const progress = computed<EvalProgress>(() => {
     failed: typeof rj.failed === 'number' ? rj.failed : cases.filter(c => c.status === 'fail').length,
     errors: typeof rj.errors === 'number' ? rj.errors : 0,
     stopped: cases.filter(c => c.status === 'stopped').length,
+    unchecked: cases.filter(c => c.status === 'no_checks').length,
     status: rj.status || '',
     cases,
   }
@@ -216,6 +220,7 @@ function caseIcon(s: string): string {
   if (s === 'pass') return 'heroicons-check-circle'
   if (s === 'fail' || s === 'error') return 'heroicons-x-circle'
   if (s === 'stopped') return 'heroicons-stop-circle'
+  if (s === 'no_checks') return 'heroicons-minus-circle'
   if (s === 'in_progress') return 'heroicons-arrow-path'
   return 'heroicons-clock'
 }
@@ -264,23 +269,19 @@ async function pollRunOnce() {
     const run = runRes?.data?.value
     const results = (resultsRes?.data?.value || []) as any[]
     if (!run) return
-    const terminalCase = new Set(['pass', 'fail', 'error', 'stopped'])
+    const counts = countEvalResults(results)
     const byCase: Record<string, string> = {}
     for (const c of (rj.results || [])) byCase[c.case_id] = c.case_name || ''
     const cases: EvalCaseRow[] = results.map((r: any) => ({
       case_id: r.case_id,
       case_name: byCase[r.case_id] || r.case_id,
-      status: r.status || '',
+      status: evalOutcome(r),
       failure_reason: r.failure_reason || null,
     }))
     polled.value = {
       run_id: String(runId),
-      total: cases.length || (typeof rj.total === 'number' ? rj.total : 0),
-      finished: cases.filter(c => terminalCase.has(c.status)).length,
-      passed: cases.filter(c => c.status === 'pass').length,
-      failed: cases.filter(c => c.status === 'fail').length,
-      errors: cases.filter(c => c.status === 'error').length,
-      stopped: cases.filter(c => c.status === 'stopped').length,
+      ...counts,
+      total: counts.total || (typeof rj.total === 'number' ? rj.total : 0),
       status: run.status || 'in_progress',
       cases,
     }

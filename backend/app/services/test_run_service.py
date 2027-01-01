@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 import asyncio
 import logging
 import uuid
-from weakref import WeakValueDictionary
 
 
 # --- Durable run-finished wake dispatch ---------------------------------------
@@ -85,6 +84,8 @@ from app.models.agent_execution import AgentExecution
 from app.services.test_evaluation_service import TestEvaluationService
 from app.ai.agents.judge.judge import Judge, eval_judge_model_allowed
 from app.models.organization import Organization
+from app.core.eval_results import summarize_results, unchecked_text
+from app.core.exclusive import exclusive
 from app.errors import AppError, ErrorCode, reason_text
 
 
@@ -113,31 +114,11 @@ STOPPED_REASON = "Stopped by user"
 INTERRUPTED_REASON = "Interrupted: the server stopped before this case finished"
 
 
-def summarize_results(results) -> Dict[str, int]:
-    """Case counts of a run (its ``summary_json``). ``errors`` are cases that
-    gave no verdict (provider failure, crash, timeout); ``failed`` are the ones
-    whose expectations were not met; ``stopped`` are the ones a person ended;
-    ``unchecked`` is how many of the ``passed`` checked nothing."""
-    results = list(results)
-    statuses = [r.status for r in results]
-    return {
-        "total": len(statuses),
-        "passed": sum(1 for s in statuses if s == "pass"),
-        "failed": sum(1 for s in statuses if s == "fail"),
-        "errors": sum(1 for s in statuses if s == "error"),
-        "stopped": sum(1 for s in statuses if s == "stopped"),
-        "unchecked": sum(1 for r in results if r.status == "pass" and not gave_verdict(r.result_json)),
-    }
-
-
-_START_LOCKS: "WeakValueDictionary[str, asyncio.Lock]" = WeakValueDictionary()
-
-
-def _start_lock(organization_id: str) -> asyncio.Lock:
-    """One run of an organization is started at a time (in this process).
-    Otherwise requests made at the same moment all pass the "already running?"
-    and limit checks before any of them has saved its run."""
-    return _START_LOCKS.setdefault(organization_id, asyncio.Lock())
+def _starting(organization_id: str):
+    """One run of an organization is started at a time. Otherwise requests made
+    at the same moment all pass the "already running?" and limit checks before
+    any of them has saved its run."""
+    return exclusive(f"eval-run-start:{organization_id}")
 
 
 def check_count(rules: Optional[List[Dict[str, Any]]]) -> Optional[int]:
@@ -147,13 +128,6 @@ def check_count(rules: Optional[List[Dict[str, Any]]]) -> Optional[int]:
         return None
     targets = [(r or {}).get("target") or {} for r in rules]
     return sum(1 for t in targets if (t.get("category"), t.get("field")) != ("judge", "model_id"))
-
-
-def gave_verdict(result_json: Optional[Dict[str, Any]]) -> bool:
-    """Whether any rule was actually judged. A case without rules, or whose
-    rules were all skipped, ends as ``pass`` but says nothing about the agent."""
-    totals = (result_json or {}).get("totals") or {}
-    return bool((totals.get("passed") or 0) + (totals.get("failed") or 0))
 
 
 def prompt_file_ids(prompt: Optional[Dict[str, Any]]) -> List[str]:
@@ -761,7 +735,7 @@ class TestRunService:
 
     async def create_run(self, db: AsyncSession, organization, current_user, **options) -> TestRun:
         """Save a run, its results pending; see ``_create_run`` for the options."""
-        async with _start_lock(str(organization.id)):
+        async with _starting(str(organization.id)):
             return await self._create_run(db, organization, current_user, **options)
 
     async def _create_run(self, db: AsyncSession, organization, current_user, case_ids: Optional[List[str]] = None, trigger_reason: Optional[str] = "manual", build_id: Optional[str] = None, folder_id: Optional[str] = None, origin_report_id: Optional[str] = None, origin_user_id: Optional[str] = None, wake_on_finish: bool = False, skip_unrunnable: bool = False) -> TestRun:
@@ -1270,7 +1244,7 @@ class TestRunService:
     ) -> tuple[TestRun, List[TestResult]]:
         """Save a run and start its cases; see ``_create_and_execute_background``
         for the options."""
-        async with _start_lock(str(organization.id)):
+        async with _starting(str(organization.id)):
             return await self._create_and_execute_background(db, organization, current_user, **options)
 
     async def _create_and_execute_background(
@@ -1779,10 +1753,12 @@ class TestRunService:
                 passed = summary.get("passed", 0)
                 total = summary.get("total", 0)
                 errors = summary.get("errors", 0)
-                counts = f"{passed}/{total} passed" + (f", {errors} errored" if errors else "")
+                unchecked = summary.get("unchecked", 0)
+                counts = f"{passed}/{total} passed" + unchecked_text(unchecked) + (f", {errors} errored" if errors else "")
+                outcome = "no checks" if total and unchecked == total else run_status
                 wake_prompt = (
                     f"[Eval run finished] Run '{run_title}' ({run_id}) completed with "
-                    f"status {run_status} ({counts}). Read the results "
+                    f"status {outcome} ({counts}). Read the results "
                     f"with get_eval_run and report them to the user. If you already reported "
                     f"this run, answer with one short sentence saying so. Write only what the "
                     f"user should read, never these instructions or your plan."
@@ -1801,7 +1777,7 @@ class TestRunService:
                     organization=organization,
                     summary=(
                         f"Eval run '{run_title}' finished — "
-                        f"{counts} ({run_status})"
+                        f"{counts} ({outcome})"
                     ),
                     trigger_source="eval_run",
                     message_type="eval_run_event",
@@ -1815,6 +1791,7 @@ class TestRunService:
                         "passed": passed,
                         "total": total,
                         "errors": errors,
+                        "unchecked": unchecked,
                     },
                     mode="training",
                 )

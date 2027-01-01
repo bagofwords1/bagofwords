@@ -25,9 +25,9 @@ from app.ai.tools.schemas.get_eval_run import (
     GetEvalRunsInput,
     GetEvalRunsOutput,
 )
+from app.core.eval_results import summarize_results
 from app.core.eval_scope import eval_authority
 from app.models.eval import TestResult, TestRun
-from app.services.test_run_service import summarize_results
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +53,8 @@ def run_counts(run: TestRun, results) -> Dict[str, int]:
             "finished": int(summary.get("total") or 0),
         }
     counts = summarize_results(results)
-    return {**counts, "finished": counts["passed"] + counts["failed"] + counts["errors"] + counts["stopped"]}
-
-
-def unchecked_text(count: int) -> str:
-    """So that a pass that checked nothing is not reported as one that did."""
-    return f" ({count} of the passed had no checks, so they prove nothing)" if count else ""
+    ended = ("passed", "failed", "errors", "stopped", "unchecked")
+    return {**counts, "finished": sum(counts[k] for k in ended)}
 
 
 class GetEvalRunsTool(Tool):

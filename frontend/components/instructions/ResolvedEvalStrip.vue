@@ -29,6 +29,7 @@
           <span v-else-if="activeRun" class="inline-flex items-center gap-1">
             <span class="text-green-600 dark:text-green-400 font-medium" dir="ltr">✓ {{ summary.passed }}/{{ summary.total }}</span>
             <span v-if="summary.failed" class="text-red-600 dark:text-red-400 font-medium">✗ {{ summary.failed }}</span>
+            <span v-if="summary.unchecked" class="text-ink-muted">{{ $t('evals.run.noChecksCount', { n: summary.unchecked }) }}</span>
             <span v-if="summary.errors" class="text-amber-700 dark:text-amber-400 font-medium" :title="$t('evals.run.error', { n: summary.errors })">! {{ summary.errors }}</span>
           </span>
           <span v-else class="text-gray-700 dark:text-gray-300">{{ $t('agentsPage.runEval') }}</span>
@@ -119,8 +120,8 @@
               <div v-if="activeRun" class="mt-2 pt-2 border-t border-gray-100 dark:border-gray-800 space-y-1.5">
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-1.5">
-                    <UIcon :name="isRunning ? 'i-heroicons-arrow-path' : (activeRun.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle')"
-                      :class="['w-3.5 h-3.5', isRunning ? 'text-blue-500 animate-spin' : (activeRun.status === 'success' ? 'text-green-500' : 'text-red-500')]" />
+                    <UIcon :name="isRunning ? 'i-heroicons-arrow-path' : nothingChecked ? 'i-heroicons-minus-circle' : (activeRun.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle')"
+                      :class="['w-3.5 h-3.5', isRunning ? 'text-blue-500 animate-spin' : nothingChecked ? 'text-ink-muted' : (activeRun.status === 'success' ? 'text-green-500' : 'text-red-500')]" />
                     <span class="text-2xs font-medium text-gray-700 dark:text-gray-300">{{ prettyStatus }}</span>
                   </div>
                   <NuxtLink :to="`/evals/runs/${activeRun.id}`" class="text-2xs text-blue-500 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5">
@@ -132,6 +133,7 @@
                   <span class="px-1.5 py-0.5 rounded border bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/30">{{ $t('agentsPage.passLabel') }}: {{ summary.passed }}</span>
                   <span class="px-1.5 py-0.5 rounded border bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/30">{{ $t('agentsPage.failLabel') }}: {{ summary.failed }}</span>
                   <span v-if="summary.errors" class="px-1.5 py-0.5 rounded border bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30">{{ $t('evals.run.error', { n: summary.errors }) }}</span>
+                  <span v-if="summary.unchecked" class="px-1.5 py-0.5 rounded border bg-gray-50 dark:bg-gray-800 text-ink-muted border-gray-200 dark:border-gray-700">{{ $t('evals.run.noChecksCount', { n: summary.unchecked }) }}</span>
                   <span v-if="summary.inProgress" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30">
                     <UIcon name="i-heroicons-arrow-path" class="w-2.5 h-2.5 animate-spin" />{{ $t('agentsPage.runningLabel') }}: {{ summary.inProgress }}
                   </span>
@@ -172,6 +174,7 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import { useI18n } from 'vue-i18n'
+import { countEvalResults, evalOutcome } from '~/utils/evalResults'
 
 const props = defineProps<{
   instructionId: string
@@ -190,7 +193,6 @@ const toast = useToast()
 const { getErrorMessage } = useErrorMessage()
 const { toastSkipped } = useEvalRunStart()
 
-const TERMINAL = ['pass', 'fail', 'error', 'stopped']
 
 const data = ref<any>(null)
 const loaded = ref(false)
@@ -207,30 +209,30 @@ const hasShelf = computed(() => (data.value?.groups || []).some((g: any) => (g.s
 
 const statusByCase = computed<Record<string, string>>(() => {
   const m: Record<string, string> = {}
-  for (const r of results.value) m[String(r.case_id)] = r.status
+  for (const r of results.value) m[String(r.case_id)] = evalOutcome(r)
   return m
 })
 
 const summary = computed(() => {
-  const rs = results.value
-  const passed = rs.filter((r: any) => r.status === 'pass').length
-  const failed = rs.filter((r: any) => r.status === 'fail').length
-  const errors = rs.filter((r: any) => r.status === 'error').length
-  const done = rs.filter((r: any) => TERMINAL.includes(r.status)).length
+  const { passed, failed, errors, unchecked, finished: done, total: known } = countEvalResults(results.value)
   // Total comes from what was launched, not from how many results exist yet —
   // results appear as the run creates them, so the denominator would otherwise
   // climb while the numerator does.
-  const total = launchedCaseIds.value.length || rs.length
+  const total = launchedCaseIds.value.length || known
   return {
-    total, passed, failed, errors, done,
+    total, passed, failed, errors, unchecked, done,
     inProgress: Math.max(0, total - done),
     progressPercent: total > 0 ? Math.round((done / total) * 100) : 0,
   }
 })
 
+// Ended well, but without a single verdict: not a green run.
+const nothingChecked = computed(() => activeRun.value?.status === 'success' && !summary.value.passed && summary.value.unchecked > 0)
+
 const prettyStatus = computed(() => {
   const s = activeRun.value?.status
   if (s === 'in_progress') return t('agentsPage.evalStatusRunning')
+  if (nothingChecked.value) return t('evals.run.noChecks')
   if (s === 'success') return t('agentsPage.evalStatusPassed')
   if (s === 'fail' || s === 'error') return t('agentsPage.evalStatusFailed')
   if (s === 'stopped') return t('evals.run.statusStopped')
@@ -243,7 +245,7 @@ function suiteRollup(s: any) {
     const st = statusByCase.value[String(c.id)]
     if (st === 'pass') { passed++; done++ }
     else if (st === 'fail' || st === 'error') { failed++; done++ }
-    else if (st === 'stopped') done++
+    else if (st === 'stopped' || st === 'no_checks') done++
   }
   return { passed, failed, done }
 }
@@ -253,6 +255,7 @@ function caseIcon(id: string) {
   if (s === 'pass') return 'i-heroicons-check-circle'
   if (s === 'fail' || s === 'error') return 'i-heroicons-x-circle'
   if (s === 'stopped') return 'i-heroicons-stop-circle'
+  if (s === 'no_checks') return 'i-heroicons-minus-circle'
   if (s === 'in_progress') return 'i-heroicons-arrow-path'
   return 'i-heroicons-clock'
 }

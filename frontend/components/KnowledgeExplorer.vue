@@ -959,8 +959,8 @@
               <div v-if="evalActiveRun" class="mt-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-2.5 space-y-1.5">
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-1.5">
-                    <UIcon :name="evalActiveRun.status === 'in_progress' ? 'i-heroicons-arrow-path' : (evalActiveRun.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle')" :class="['w-3.5 h-3.5', evalActiveRun.status === 'in_progress' ? 'text-blue-500 animate-spin' : (evalActiveRun.status === 'success' ? 'text-green-500' : 'text-red-500')]" />
-                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">{{ evalPrettyStatus(evalActiveRun.status) }}</span>
+                    <UIcon :name="evalActiveRun.status === 'in_progress' ? 'i-heroicons-arrow-path' : evalNothingChecked ? 'i-heroicons-minus-circle' : (evalActiveRun.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle')" :class="['w-3.5 h-3.5', evalActiveRun.status === 'in_progress' ? 'text-blue-500 animate-spin' : evalNothingChecked ? 'text-ink-muted' : (evalActiveRun.status === 'success' ? 'text-green-500' : 'text-red-500')]" />
+                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">{{ evalNothingChecked ? $t('evals.run.noChecks') : evalPrettyStatus(evalActiveRun.status) }}</span>
                   </div>
                   <NuxtLink :to="`/evals/runs/${evalActiveRun.id}`" class="text-2xs text-blue-500 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5">{{ $t('agentsPage.viewDetails') }}<UIcon name="i-heroicons-arrow-top-right-on-square" class="w-2.5 h-2.5" /></NuxtLink>
                 </div>
@@ -968,6 +968,7 @@
                   <span class="px-1.5 py-0.5 rounded border bg-slate-50 dark:bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-500/30">{{ $t('agentsPage.casesLabel') }}: {{ evalSummary.total }}</span>
                   <span class="px-1.5 py-0.5 rounded border bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/30">{{ $t('agentsPage.passLabel') }}: {{ evalSummary.passed }}</span>
                   <span class="px-1.5 py-0.5 rounded border bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/30">{{ $t('agentsPage.failLabel') }}: {{ evalSummary.failed }}</span>
+                  <span v-if="evalSummary.unchecked" class="px-1.5 py-0.5 rounded border bg-gray-50 dark:bg-gray-800 text-ink-muted border-gray-200 dark:border-gray-700">{{ $t('evals.run.noChecksCount', { n: evalSummary.unchecked }) }}</span>
                   <span v-if="evalSummary.inProgress" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30"><UIcon name="i-heroicons-arrow-path" class="w-2.5 h-2.5 animate-spin" />{{ $t('agentsPage.runningLabel') }}: {{ evalSummary.inProgress }}</span>
                 </div>
                 <div v-if="evalActiveRun.status === 'in_progress'" class="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1.5">
@@ -1415,6 +1416,7 @@ import ToolsSelector from '~/components/datasources/ToolsSelector.vue'
 import AgentFilesPanel from '~/components/datasources/AgentFilesPanel.vue'
 import AgentFileUploader from '~/components/datasources/AgentFileUploader.vue'
 import { fileIcon } from '~/utils/fileTree'
+import { countEvalResults } from '~/utils/evalResults'
 import { estimateTokens, formatTokens } from '~/utils/tokens'
 import AddMCPModal from '~/components/AddMCPModal.vue'
 import AddCustomAPIModal from '~/components/AddCustomAPIModal.vue'
@@ -3943,14 +3945,12 @@ const evalHasCases = computed(() => {
   return (s?.tests_count || 0) > 0
 })
 const evalSummary = computed(() => {
-  const r = evalResults.value
-  const total = r.length
-  const passed = r.filter((x: any) => x.status === 'pass').length
-  const failed = r.filter((x: any) => x.status === 'fail' || x.status === 'error').length
-  const inProgress = r.filter((x: any) => x.status === 'in_progress').length
-  const progressPercent = total > 0 ? Math.round(((passed + failed) / total) * 100) : 0
-  return { total, passed, failed, inProgress, progressPercent }
+  const { total, passed, failed, errors, unchecked, inProgress, finished } = countEvalResults(evalResults.value)
+  const progressPercent = total > 0 ? Math.round((finished / total) * 100) : 0
+  return { total, passed, failed: failed + errors, unchecked, inProgress, progressPercent }
 })
+// Ended well, but without a single verdict: not a green run.
+const evalNothingChecked = computed(() => evalActiveRun.value?.status === 'success' && !evalSummary.value.passed && evalSummary.value.unchecked > 0)
 const evalPrettyStatus = (s?: string) => s === 'in_progress' ? t('agentsPage.evalStatusRunning') : s === 'success' ? t('agentsPage.evalStatusPassed') : (s === 'fail' || s === 'error') ? t('agentsPage.evalStatusFailed') : (s || '—')
 
 const fetchEvalSuites = async () => {

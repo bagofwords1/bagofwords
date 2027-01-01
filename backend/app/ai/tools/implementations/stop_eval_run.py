@@ -144,6 +144,7 @@ class StopEvalRunTool(Tool):
                 failed=int(summary.get("failed") or 0),
                 errors=int(summary.get("errors") or 0),
                 stopped=int(summary.get("stopped") or 0),
+                unchecked=int(summary.get("unchecked") or 0),
                 message=f"Run {run.id} is now '{run.status}'.",
             )
             yield ToolEndEvent(

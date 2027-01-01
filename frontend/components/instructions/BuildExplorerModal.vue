@@ -559,6 +559,7 @@
                                             <span v-if="testResultsSummary.errors > 0" class="inline-flex items-center px-1.5 py-0.5 rounded border bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
                                                 {{ $t('evals.run.error', { n: testResultsSummary.errors }) }}
                                             </span>
+                                            <span v-if="testResultsSummary.unchecked" class="inline-flex items-center px-1.5 py-0.5 rounded border bg-gray-50 dark:bg-gray-800 text-ink-muted border-gray-200 dark:border-gray-700">{{ $t('evals.run.noChecksCount', { n: testResultsSummary.unchecked }) }}</span>
                                             <span v-if="testResultsSummary.inProgress > 0" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
                                                 <Spinner class="w-2.5 h-2.5" />
                                                 Running: {{ testResultsSummary.inProgress }}
@@ -723,6 +724,7 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
+import { countEvalResults } from '~/utils/evalResults'
 import Spinner from '~/components/Spinner.vue'
 import MonacoDiffEditor from '~/components/MonacoDiffEditor.vue'
 import InstructionsTable from '~/components/instructions/InstructionsTable.vue'
@@ -1065,21 +1067,9 @@ const testSuiteOptions = computed(() =>
 
 const testResultsSummary = computed(() => {
     const results = testResults.value
-    const total = results.length
-    const passed = results.filter(r => r.status === 'pass').length
-    const failed = results.filter(r => r.status === 'fail').length
-    const errors = results.filter(r => r.status === 'error').length
-    const inProgress = results.filter(r => r.status === 'in_progress').length
-    const completed = passed + failed + errors
-    const progressPercent = total > 0 ? Math.round((completed / total) * 100) : 0
-    
-    // Passed without any rule being judged: proves nothing about the build.
-    const unchecked = results.filter((r) => {
-        const totals = r.result_json?.totals
-        return r.status === 'pass' && !(totals?.passed || totals?.failed)
-    }).length
-
-    return { total, passed, failed, errors, unchecked, inProgress, progressPercent }
+    const counts = countEvalResults(results)
+    const progressPercent = counts.total > 0 ? Math.round((counts.finished / counts.total) * 100) : 0
+    return { ...counts, progressPercent }
 })
 
 const displayedTestRuns = computed(() => {
@@ -1692,7 +1682,7 @@ const updateBuildTestResults = () => {
         // Update the build in the list with test results
         builds.value[buildIndex] = {
             ...builds.value[buildIndex],
-            test_status: summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > summary.unchecked ? 'passed' : (summary.inProgress > 0 ? 'pending' : undefined)),
+            test_status: summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : (summary.inProgress > 0 ? 'pending' : undefined)),
             test_passed: summary.passed,
             test_failed: summary.failed,
             test_errors: summary.errors
@@ -1701,7 +1691,7 @@ const updateBuildTestResults = () => {
     
     // Also update the selected build
     if (selectedBuild.value) {
-        selectedBuild.value.test_status = summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > summary.unchecked ? 'passed' : (summary.inProgress > 0 ? 'pending' : undefined))
+        selectedBuild.value.test_status = summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : (summary.inProgress > 0 ? 'pending' : undefined))
         selectedBuild.value.test_passed = summary.passed
         selectedBuild.value.test_failed = summary.failed
         selectedBuild.value.test_errors = summary.errors

@@ -7,6 +7,8 @@ and a retry started a second run.
 """
 import asyncio
 import json
+import subprocess
+import sys
 
 import pytest
 from fastapi import HTTPException
@@ -253,7 +255,7 @@ def test_a_provider_failure_is_an_error_and_never_a_pass(test_client, org_with_m
     assert results[failing]["status"] == "error"
     assert "invalid api key" in results[failing]["failure_reason"]
     assert run["status"] == "error"
-    assert run["summary_json"] == {"total": 2, "passed": 1, "failed": 0, "errors": 1, "stopped": 0, "unchecked": 1}
+    assert run["summary_json"] == {"total": 2, "passed": 0, "failed": 0, "errors": 1, "stopped": 0, "unchecked": 1}
     # The build that was tested must not read as verified either.
     builds = test_client.get("/api/builds", headers=ctx["headers"]).json()["items"]
     [build] = [b for b in builds if b["id"] == ctx["build"]["id"]]
@@ -399,6 +401,75 @@ def test_runs_asked_for_at_the_same_moment_keep_to_the_limit_and_do_not_repeat(t
     assert len(_runs(test_client, ctx)) == DEFAULT_MAX_CONCURRENT_EVAL_RUNS
 
 
+# One worker of the server: starts the runs it is told to, all at once.
+_WORKER = """
+import asyncio, json, sys
+from app.settings.config import settings
+settings.TESTING = True
+import main
+from fastapi import HTTPException
+from app.dependencies import async_session_maker
+from app.models.organization import Organization
+from app.models.user import User
+from app.services.test_run_service import TestRunService
+
+org_id, user_id = sys.argv[1:]
+
+async def start(case_id):
+    async with async_session_maker() as db:
+        try:
+            run = await TestRunService().create_run(
+                db, await db.get(Organization, org_id), await db.get(User, user_id), case_ids=[case_id])
+            return run.id
+        except HTTPException as e:
+            return e.status_code
+
+async def all_of(case_ids):
+    return await asyncio.gather(*map(start, case_ids))
+
+print("READY", flush=True)
+for line in sys.stdin:
+    print("DONE " + json.dumps(asyncio.run(all_of(json.loads(line)))), flush=True)
+"""
+
+
+@pytest.mark.e2e
+def test_several_server_processes_keep_to_the_limit_and_do_not_repeat_a_run(test_client, org_with_main_build):
+    from app.services.test_run_service import DEFAULT_MAX_CONCURRENT_EVAL_RUNS
+
+    ctx = org_with_main_build
+    me = test_client.get("/api/users/whoami", headers=ctx["headers"]).json()["id"]
+    cases = [_add_case(test_client, ctx, f"Case {i}") for i in range(DEFAULT_MAX_CONCURRENT_EVAL_RUNS + 2)]
+    workers = [subprocess.Popen([sys.executable, "-c", _WORKER, ctx["headers"]["X-Organization-Id"], me],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(3)]
+
+    def answer(worker, word):
+        for line in worker.stdout:
+            if line.startswith(word):
+                return line.removeprefix(word)
+        raise AssertionError("the worker ended")
+
+    def at_once(*orders):
+        for worker, order in zip(workers, orders):
+            worker.stdin.write(json.dumps(order) + "\n")
+            worker.stdin.flush()
+        return [started for worker, _ in zip(workers, orders) for started in json.loads(answer(worker, "DONE "))]
+
+    try:
+        for worker in workers:
+            answer(worker, "READY")
+        same = at_once(*[[cases[0]]] * 3)
+        others = at_once(cases[1:3], cases[3:5])
+    finally:
+        for worker in workers:
+            worker.kill()
+            worker.communicate()
+
+    assert len(set(same)) == 1, same
+    assert others.count(429) == 2, others
+    assert len(_runs(test_client, ctx)) == DEFAULT_MAX_CONCURRENT_EVAL_RUNS
+
+
 @pytest.mark.e2e
 def test_a_case_that_cannot_start_does_not_hold_back_the_others(test_client, org_with_main_build, agent_turns, monkeypatch):
     from app.models.completion import Completion
@@ -475,6 +546,90 @@ def test_self_learning_calls_an_agent_healthy_only_after_a_verdict(
     assert check["detail"]["baseline"] == {
         "total": 1 + with_rule, "passed": int(with_rule), "failed": 0, "errored": 0, "unchecked": 1}
     assert (check["status"], health == "ok") == (("passed", True) if with_rule else ("no_evals", False))
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("with_rule", [False, True])
+def test_a_suggestion_goes_live_by_itself_only_after_a_verdict(
+        test_client, org_with_main_build, agent_turns, agent_id, with_rule):
+    from app.dependencies import async_session_maker
+    from app.models.data_source import DataSource
+    from app.models.instruction_build import InstructionBuild
+    from app.models.organization import Organization
+    from app.models.user import User
+    from app.schemas.instruction_schema import InstructionCreate
+    from app.services.agent_reliability_service import AgentReliabilityService
+    from app.services.instruction_service import InstructionService
+    from sqlalchemy import select
+
+    ctx = org_with_main_build  # its one case has no rules
+    if with_rule:
+        _add_case(test_client, ctx, "Checked", rules=[{"type": "judge", "prompt": "Is it right?"}])
+    me = test_client.get("/api/users/whoami", headers=ctx["headers"]).json()["id"]
+
+    async def suggest():
+        async with async_session_maker() as db:
+            org = await db.get(Organization, ctx["headers"]["X-Organization-Id"])
+            user = await db.get(User, me)
+            (await db.get(DataSource, agent_id)).automation_settings = {"mode": "eval_auto"}
+            await db.commit()
+            await InstructionService().create_instruction(
+                db, InstructionCreate(text="Say please", status="published", category="general",
+                                      data_source_ids=[agent_id]),
+                current_user=user, organization=org, force_global=True, auto_finalize=False)
+            await db.commit()
+            draft = select(InstructionBuild.id).where(InstructionBuild.status == "draft")
+            build_id = (await db.scalars(draft)).one()
+            [record] = await AgentReliabilityService().run_for_suggestion(db, org, build_id)
+            status = record.status
+        async with async_session_maker() as db:
+            build = await db.get(InstructionBuild, build_id)
+            return status, build.status, build.approved_at is not None, build.is_main
+
+    assert asyncio.run(suggest()) == (
+        ("passed", "approved", True, True) if with_rule else ("no_evals", "pending_approval", False, False))
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("with_rule, said", [
+    (False, "status no checks (0/1 passed, 1 without checks"),
+    (True, "status success (1/2 passed, 1 without checks"),
+], ids=["nothing-checked", "some-checked"])
+def test_a_finished_run_tells_its_chat_what_was_not_checked(
+        test_client, org_with_main_build, agent_turns, monkeypatch, with_rule, said):
+    from app.dependencies import async_session_maker
+    from app.models.eval import TestResult, TestRun
+    from app.services import machine_turn
+    from app.services.test_run_service import TestRunService
+    from sqlalchemy import select
+
+    ctx = org_with_main_build
+    cases = [ctx["case"]["id"]]
+    if with_rule:
+        cases.append(_add_case(test_client, ctx, "Checked", rules=[{"type": "judge", "prompt": "Is it right?"}]))
+    run, _ = _run_to_the_end(test_client, ctx, *cases)
+    told = []
+
+    async def turn(*args, **kwargs):
+        told.append(kwargs)
+
+    monkeypatch.setattr(machine_turn, "run_machine_turn", turn)
+
+    async def wake():
+        async with async_session_maker() as db:
+            row = await db.get(TestRun, run["id"])
+            result = (await db.scalars(select(TestResult).where(TestResult.run_id == row.id))).first()
+            row.origin_report_id, row.wake_on_finish = str(result.report_id), True
+            row.origin_user_id = test_client.get("/api/users/whoami", headers=ctx["headers"]).json()["id"]
+            await db.commit()
+        await TestRunService()._fire_eval_wake(run["id"])
+
+    asyncio.run(wake())
+
+    [turn_args] = told
+    assert said in turn_args["instruction"]
+    assert {k: turn_args["meta"][k] for k in ("passed", "unchecked", "total")} == {
+        "passed": int(with_rule), "unchecked": 1, "total": 1 + with_rule}
 
 
 @pytest.mark.e2e

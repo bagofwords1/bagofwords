@@ -340,8 +340,13 @@ class _LoopLocalPool(NullPool):
         if loop is not None:
             with self._lock:
                 entry = self._idle.get(id(loop))
-                if entry is not None and entry[0]() is loop and entry[1]:
-                    return entry[1].pop()
+                while entry is not None and entry[0]() is loop and entry[1]:
+                    record = entry[1].pop()
+                    # One a cancelled task left closed: as pool_pre_ping does
+                    # for the production pool.
+                    raw = getattr(record.dbapi_connection, "_connection", None)
+                    if raw is None or not hasattr(raw, "is_closed") or not raw.is_closed():
+                        return record
         return self._create_connection()
 
     def _do_return_conn(self, record):

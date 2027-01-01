@@ -31,7 +31,8 @@ from app.ai.tools.eval_result_view import (
     rule_results_view,
     rules_view,
 )
-from app.ai.tools.implementations.get_eval_runs import _iso, run_counts, unchecked_text
+from app.ai.tools.implementations.get_eval_runs import _iso, run_counts
+from app.core.eval_results import is_unchecked, unchecked_text
 from app.core.eval_scope import eval_authority
 from app.models.eval import TestCase, TestResult, TestRun, TestSuite
 
@@ -180,6 +181,7 @@ class GetEvalRunTool(Tool):
                         case_id=str(r.case_id),
                         case_name=name,
                         status=r.status,
+                        unchecked=is_unchecked(r),
                         failure_reason=derive_failure_reason(
                             r.status, getattr(r, "failure_reason", None), rj
                         ),

@@ -465,7 +465,8 @@ class AgentReliabilityService:
         only marginally slower for the small suites this loop targets.
         """
         from app.models.organization import Organization
-        from app.services.test_run_service import TestRunService, gave_verdict
+        from app.core.eval_results import is_unchecked
+        from app.services.test_run_service import TestRunService
         from app.settings.database import create_async_session_factory
         trs = TestRunService()
         session_factory = create_async_session_factory()
@@ -516,12 +517,12 @@ class AgentReliabilityService:
                 ).scalars().all()
                 for r in rows:
                     st = (r.status or "").lower()
-                    if st in ("pass", "success"):
-                        if gave_verdict(r.result_json):
+                    if st == "pass":
+                        if is_unchecked(r):
+                            unchecked += 1
+                        else:
                             passed += 1
                             passing.append(str(r.case_id))
-                        else:
-                            unchecked += 1
                     elif st == "fail":
                         failed += 1
                         failing.append(str(r.case_id))
@@ -1045,9 +1046,12 @@ class AgentReliabilityService:
                 trigger=trigger,
             )
             test_run_ids = result.get("run_ids") or ([result["run_id"]] if result.get("run_id") else [])
-            green = result["failed"] == 0 and result["errored"] == 0
-
-            if green:
+            if not (result["passed"] or result["failed"] or result["errored"]):
+                # Nothing was judged: no ground to approve it, a person decides.
+                if build.status == "draft":
+                    await bs.submit_build(db, str(build_id), user_id=str(actor.id))
+                status, reason = STATUS_NO_EVALS, "no check was judged; awaiting human approval"
+            elif result["failed"] == 0 and result["errored"] == 0:
                 # Promote on green only if every eval-gating agent is in
                 # eval_auto mode; an eval_review agent wants a human to approve.
                 # ... AND no OTHER affected agent dissents — a shared change

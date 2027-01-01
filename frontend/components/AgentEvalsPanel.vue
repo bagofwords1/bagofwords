@@ -262,6 +262,7 @@ import AddTestCaseModal from '~/components/monitoring/AddTestCaseModal.vue'
 import AgentAutomationSettings from '~/components/AgentAutomationSettings.vue'
 import type { Ref } from 'vue'
 import EvalRunDetail from '~/components/EvalRunDetail.vue'
+import { countEvalResults } from '~/utils/evalResults'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -308,15 +309,13 @@ const allCases = ref<TestCaseRow[]>([])
 const allRuns = ref<RunItem[]>([])
 // The server refused the listing: say so instead of showing an empty table.
 const forbidden = ref(false)
-const runResults = computed<Record<string, { total: number; passed: number; failed: number; error: number; stopped: number; unchecked: boolean }>>(() => {
+const runResults = computed<Record<string, { total: number; passed: number; failed: number; error: number; stopped: number; unchecked: number }>>(() => {
     // Per-case statuses come embedded in the listing (case_results).
     return Object.fromEntries(allRuns.value.map((r) => {
         const rows: any[] = (r as any).case_results || []
-        const count = (status: string) => rows.filter(it => it.status === status).length
-        return [r.id, {
-            total: rows.length, passed: count('pass'), failed: count('fail'), error: count('error'), stopped: count('stopped'),
-            unchecked: rows.length > 0 && rows.every(it => it.checks === 0),
-        }]
+        const { passed, failed, errors, stopped, unchecked, total } = countEvalResults(
+            rows.map(it => ({ ...it, unchecked: it.checks === 0 })))
+        return [r.id, { total, passed, failed, error: errors, stopped, unchecked }]
     }))
 })
 const suitesById = ref<Record<string, string>>({})
@@ -412,13 +411,13 @@ function derivedRunStatus(r: RunItem) {
     // A user-initiated stop is not a failure — don't relabel it from the
     // (partial) per-case tallies.
     if (r.status === 'stopped') return 'stopped'
-    const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0 }
+    const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0, unchecked: 0 }
     if (r.status === 'in_progress') return 'in_progress'
-    if (c.total > 0 && c.passed === c.total) return c.unchecked ? 'no_checks' : 'success'
+    if (c.total > 0 && c.passed + c.unchecked === c.total) return c.passed ? 'success' : 'no_checks'
     // Same reading as the run page: cases that gave no verdict are an error,
     // not a quality failure.
     if (c.error > 0) return 'error'
-    if (c.total > 0 && c.passed < c.total) return 'fail'
+    if (c.total > 0 && c.passed + c.unchecked < c.total) return 'fail'
     return r.status || 'in_progress'
 }
 
@@ -430,10 +429,11 @@ function runStatusClass(r: RunItem) {
 }
 
 function resultSummary(r: RunItem) {
-    const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0, stopped: 0 }
+    const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0, stopped: 0, unchecked: 0 }
     return [
         `${c.passed}/${c.total}`,
         c.error ? t('evals.run.error', { n: c.error }) : '',
+        c.unchecked ? t('evals.run.noChecksCount', { n: c.unchecked }) : '',
         c.stopped ? t('evals.run.stoppedCount', { n: c.stopped }) : '',
     ].filter(Boolean).join(' · ')
 }

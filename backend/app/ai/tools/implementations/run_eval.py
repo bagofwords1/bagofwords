@@ -55,7 +55,7 @@ from app.ai.tools.schemas.run_eval import (
     RunEvalSkipped,
 )
 from app.ai.tools.eval_result_view import derive_failure_reason
-from app.ai.tools.implementations.get_eval_runs import unchecked_text
+from app.core.eval_results import is_unchecked, summarize_results, unchecked_text
 from app.core.eval_scope import eval_authority
 from app.errors import reason_text
 from app.models.completion import Completion
@@ -196,7 +196,7 @@ class RunEvalTool(Tool):
                 return
 
             # --- Resolve target cases ---
-            from app.services.test_run_service import TestRunService, summarize_results
+            from app.services.test_run_service import TestRunService
 
             run_service = TestRunService()
 
@@ -425,9 +425,11 @@ class RunEvalTool(Tool):
                 )
                 rows = (await db.execute(results_stmt)).all()
 
-                passed_so_far = sum(1 for r, _ in rows if r.status == "pass")
-                failed_so_far = sum(1 for r, _ in rows if r.status == "fail")
-                errors_so_far = sum(1 for r, _ in rows if r.status == "error")
+                so_far = summarize_results([r for r, _ in rows])
+                passed_so_far = so_far["passed"]
+                failed_so_far = so_far["failed"]
+                errors_so_far = so_far["errors"]
+                unchecked_so_far = so_far["unchecked"]
                 finished_so_far = sum(
                     1 for r, _ in rows if r.status in EVAL_TERMINAL_STATUSES
                 )
@@ -463,10 +465,12 @@ class RunEvalTool(Tool):
                                     "case_id": cid,
                                     "case_name": case_name,
                                     "status": cur,
+                                    "unchecked": is_unchecked(result),
                                     "failure_reason": getattr(result, "failure_reason", None),
                                     "passed_so_far": passed_so_far,
                                     "failed_so_far": failed_so_far,
                                     "errors_so_far": errors_so_far,
+                                    "unchecked_so_far": unchecked_so_far,
                                     "finished_so_far": finished_so_far,
                                     "total": total,
                                     "timing": False,
@@ -594,6 +598,7 @@ class RunEvalTool(Tool):
                         case_id=str(result.case_id),
                         case_name=case_name,
                         status=result.status,
+                        unchecked=is_unchecked(result),
                         # Derive from failing rules when no explicit reason was
                         # stored (a plain `fail` leaves the column null).
                         failure_reason=derive_failure_reason(
@@ -603,11 +608,9 @@ class RunEvalTool(Tool):
                         ),
                     )
                 )
-            stopped = sum(1 for r in final_results if r.status == "stopped")
-            unchecked = summarize_results(r for r, _ in rows)["unchecked"]
-            passed = sum(1 for r in final_results if r.status == "pass")
-            failed = sum(1 for r in final_results if r.status == "fail")
-            errors = sum(1 for r in final_results if r.status == "error")
+            counts = summarize_results([r for r, _ in rows])
+            passed, failed, errors = counts["passed"], counts["failed"], counts["errors"]
+            stopped, unchecked = counts["stopped"], counts["unchecked"]
             finished = sum(1 for r in final_results if r.status in EVAL_TERMINAL_STATUSES)
 
             # Results were delivered inline — make sure no wake fires later.
@@ -628,6 +631,7 @@ class RunEvalTool(Tool):
                     "passed": passed,
                     "failed": failed,
                     "errors": errors,
+                    "unchecked": unchecked,
                     "finished": finished,
                     "total": total,
                     "stopped_via_sigkill": stopped_via_sigkill,
@@ -644,6 +648,7 @@ class RunEvalTool(Tool):
                 failed=failed,
                 errors=errors,
                 stopped=stopped,
+                unchecked=unchecked,
                 finished=finished,
                 results=final_results,
                 deduped=deduped,

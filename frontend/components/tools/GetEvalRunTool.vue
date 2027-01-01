@@ -9,7 +9,7 @@
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
       <template v-if="status === 'running'"></template>
-      <template v-else-if="success"><span class="ms-1.5 inline-flex px-1.5 py-0.5 rounded-full text-chat-3 font-medium" :class="runStatusClass(runStatus)">{{ runStatus }}</span><span v-if="total > 0" class="ms-1.5 text-chat-3 text-gray-500 dark:text-gray-400"><span dir="ltr">{{ finished }} / {{ total }}</span><span v-if="passed > 0" class="ms-1 text-green-700">· {{ t('tools.getEvalRun.pass', { count: passed }) }}</span><span v-if="failed > 0" class="ms-1 text-red-700">· {{ t('tools.getEvalRun.fail', { count: failed }) }}</span><span v-if="errors > 0" class="ms-1 text-amber-700 dark:text-amber-400">· {{ t('tools.runEval.error', { count: errors }) }}</span><span v-if="stopped > 0" class="ms-1">· {{ t('tools.runEval.stoppedCount', { count: stopped }) }}</span></span></template>
+      <template v-else-if="success"><span class="ms-1.5 inline-flex px-1.5 py-0.5 rounded-full text-chat-3 font-medium" :class="runStatusClass(runStatus)">{{ runStatus }}</span><span v-if="total > 0" class="ms-1.5 text-chat-3 text-gray-500 dark:text-gray-400"><span dir="ltr">{{ finished }} / {{ total }}</span><span v-if="passed > 0" class="ms-1 text-green-700">· {{ t('tools.getEvalRun.pass', { count: passed }) }}</span><span v-if="failed > 0" class="ms-1 text-red-700">· {{ t('tools.getEvalRun.fail', { count: failed }) }}</span><span v-if="errors > 0" class="ms-1 text-amber-700 dark:text-amber-400">· {{ t('tools.runEval.error', { count: errors }) }}</span><span v-if="unchecked > 0" class="ms-1">· {{ t('evals.run.noChecksCount', { n: unchecked }) }}</span><span v-if="stopped > 0" class="ms-1">· {{ t('tools.runEval.stoppedCount', { count: stopped }) }}</span></span></template>
       <template v-else></template></div>
       <p v-if="message" class="mb-2 text-chat-3 text-ink-muted break-words">{{ message }}</p>
       
@@ -30,7 +30,7 @@
         <Spinner v-if="c.status === 'in_progress' && !readonly" class="w-3 h-3 me-1 flex-shrink-0 text-blue-400" />
         <Icon v-else :name="caseIcon(c.status)" class="w-3 h-3 me-1 flex-shrink-0" :class="caseIconColor(c.status)" />
         <span class="truncate" :title="c.case_name || c.case_id">{{ c.case_name || c.case_id }}</span>
-        <span class="ms-2 text-chat-3 flex-shrink-0" :class="caseStatusColor(c.status)">{{ c.status }}</span>
+        <span class="ms-2 text-chat-3 flex-shrink-0" :class="caseStatusColor(c.status)">{{ c.status === 'no_checks' ? t('evals.run.noChecks') : c.status }}</span>
         <span v-if="c.failure_reason" class="ms-2 text-chat-2 text-ink-muted truncate" :title="c.failure_reason">— {{ c.failure_reason }}</span>
       </li>
     </ul>
@@ -54,6 +54,7 @@ const toolHeaderExpanded = activityRef(false)
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
+import { countEvalResults, evalOutcome } from '~/utils/evalResults'
 
 const { t } = useResponseI18n()
 
@@ -108,9 +109,11 @@ const passed = computed<number>(() => polled.value?.passed ?? result.value?.pass
 const failed = computed<number>(() => polled.value?.failed ?? result.value?.failed ?? 0)
 const errors = computed<number>(() => polled.value?.errors ?? result.value?.errors ?? 0)
 const stopped = computed<number>(() => cases.value.filter((c: any) => c.status === 'stopped').length)
+const unchecked = computed<number>(() => cases.value.filter((c: any) => c.status === 'no_checks').length)
 const message = computed<string>(() => result.value?.message || '')
 const cases = computed<any[]>(() =>
   polled.value?.cases || (Array.isArray(result.value?.results) ? result.value.results : [])
+    .map((r: any) => ({ ...r, status: evalOutcome(r) }))
 )
 const compareSummary = computed<any | null>(() => result.value?.compare?.summary || null)
 
@@ -144,7 +147,7 @@ async function pollRunOnce() {
     const run = runRes?.data?.value
     const results = (resultsRes?.data?.value || []) as any[]
     if (!run) return
-    const terminalCase = new Set(['pass', 'fail', 'error', 'stopped'])
+    const counts = countEvalResults(results)
     // Preserve case names from the original snapshot; the results endpoint
     // only carries ids + statuses.
     const byCase: Record<string, string> = {}
@@ -152,16 +155,13 @@ async function pollRunOnce() {
     const mapped = results.map((r: any) => ({
       case_id: r.case_id,
       case_name: byCase[r.case_id] || r.case_id,
-      status: r.status || '',
+      status: evalOutcome(r),
       failure_reason: r.failure_reason || null,
     }))
     polled.value = {
       status: run.status || 'in_progress',
-      total: mapped.length || total.value,
-      finished: mapped.filter(c => terminalCase.has(c.status)).length,
-      passed: mapped.filter(c => c.status === 'pass').length,
-      failed: mapped.filter(c => c.status === 'fail').length,
-      errors: mapped.filter(c => c.status === 'error').length,
+      ...counts,
+      total: counts.total || total.value,
       cases: mapped,
     }
     if (TERMINAL_RUN.has(run.status)) stopPolling()
@@ -201,6 +201,7 @@ function caseIcon(s: string): string {
   if (s === 'pass') return 'heroicons-check-circle'
   if (s === 'fail' || s === 'error') return 'heroicons-x-circle'
   if (s === 'stopped') return 'heroicons-stop-circle'
+  if (s === 'no_checks') return 'heroicons-minus-circle'
   if (s === 'in_progress') return 'heroicons-arrow-path'
   return 'heroicons-clock'
 }

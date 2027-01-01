@@ -97,7 +97,7 @@ def test_waiting_for_the_run_returns_its_results(world):
     a = world["a"]
     out, _, _ = _run(_run_eval(world, {"case_ids": a["cases"], "wait_s": 60}, world["chat"](a["id"])))
     assert out["success"] and not out["detached"], out
-    assert out["passed"] == 2, out
+    assert (out["finished"], out["passed"], out["unchecked"]) == (2, 0, 2), out  # the cases have no rules
 
 
 def test_an_identical_running_folder_run_is_reused(world, monkeypatch):
