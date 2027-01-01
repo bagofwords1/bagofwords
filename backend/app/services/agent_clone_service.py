@@ -13,10 +13,10 @@ tables), its tables (with their selection and hidden columns), its tool
 policies, its agent prompts and its files (the same files, shared).
 Instructions follow the caller's choice (copy, with the changes waiting for
 approval / link / none), and so do its published saved queries (copy / none,
-agent_clone_entities.py) and access (same people / only me). The clone starts
-in Training.
+agent_clone_entities.py), its evals (copy / none, agent_clone_evals.py) and
+access (same people / only me). The clone starts in Training.
 
-Never carried over: evals, lists, conversations, dashboards,
+Never carried over: eval runs and results, lists, conversations, dashboards,
 Git sync, per-user credentials and history.
 """
 from __future__ import annotations
@@ -117,6 +117,7 @@ class CloneContext:
 # (MentionInput.buildMentionGroups); other places keep typed items.
 # Group names are matched upper-cased, as mention_service reads them.
 _GROUP_KINDS = {"DATA SOURCES": "data_source", "TABLES": "datasource_table", "ENTITIES": "entity",
+                "INSTRUCTIONS": "instruction",
                 "CONNECTION TOOLS": "connection_tool"}
 
 
@@ -141,9 +142,9 @@ def _mention_items(value: Any, kind: Optional[str] = None):
 
 def remap_mentions(value: Any, ctx: CloneContext, kind: Optional[str] = None) -> Any:
     """Point mention objects at the clone: the source agent becomes the
-    clone, its tables and saved queries their copies, its connection tools the
-    clone's. Anything else (other agents, a saved query that was not copied)
-    is returned unchanged. An item's kind is its ``type``, else the group it sits in."""
+    clone, its tables, saved queries and (once cloned) instructions their
+    copies, its connection tools the clone's. Anything else (other agents, a
+    saved query that was not copied) is returned unchanged. An item's kind is its ``type``, else the group it sits in."""
     if isinstance(value, list):
         return [remap_mentions(v, ctx, kind) for v in value]
     if not isinstance(value, dict):
@@ -168,6 +169,8 @@ def remap_mentions(value: Any, ctx: CloneContext, kind: Optional[str] = None) ->
             out["data_source_name"] = ctx.clone.name
     elif kind == "entity" and str(out.get("id")) in ctx.entity_map:
         out["id"] = ctx.entity_map[str(out["id"])]
+    elif kind == "instruction" and str(out.get("id")) in ctx.instruction_map:
+        out["id"] = ctx.instruction_map[str(out["id"])]
     elif kind == "connection_tool" and str(out.get("data_source_id")) == src:
         out["data_source_id"] = dst
     return out
@@ -508,6 +511,7 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
     )
 
     from app.services.agent_clone_entities import clone_entities, schedule_first_runs
+    from app.services.agent_clone_evals import clone_evals
 
     source = await _load_source(db, organization, source_id)
     await _check_license(db, organization, source)
@@ -532,8 +536,10 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
         await clone_entities(ctx)
         await _copy_prompts(ctx)
         await _link_files(ctx)
-        # Last: it locks the org's main build until the commit.
+        # Late: it locks the org's main build until the commit.
         await clone_instructions(ctx)
+        # After the instructions an eval can mention.
+        await clone_evals(ctx)
         await audit_service.log(
             db=db, organization_id=str(organization.id), action="data_source.cloned",
             user_id=str(user.id), resource_type="data_source", resource_id=ctx.clone_id,
@@ -549,11 +555,14 @@ async def clone_agent(db, organization, user, source_id: str, opts: AgentCloneIn
     schedule_first_runs(str(organization.id), str(user.id), list(ctx.entity_map.values()))
     if ctx.promoted_build_id:
         # What promote_build does after a user build reaches main; started only
-        # now, since it reads in its own session.
+        # now, since it reads in its own session. Not for the clone: its copied
+        # evals would run, and could take it out of Training, before anyone
+        # looked at it. Its self-learning starts with the next change.
         try:
             from app.services.agent_reliability_service import AgentReliabilityService
             AgentReliabilityService().schedule_for_build(organization_id=str(organization.id),
-                                                         build_id=ctx.promoted_build_id)
+                                                         build_id=ctx.promoted_build_id,
+                                                         skip_data_source_id=ctx.clone_id)
         except Exception:
             logger.warning("clone: reliability scheduling failed", exc_info=True)
     if ctx.pending_build_ids:

@@ -716,21 +716,24 @@ class AgentReliabilityService:
             self._run_scheduled(organization_id, data_source_id, trigger, changed_hint, user_id)
         )
 
-    def schedule_for_build(self, *, organization_id: str, build_id: str) -> None:
+    def schedule_for_build(self, *, organization_id: str, build_id: str,
+                           skip_data_source_id: Optional[str] = None) -> None:
         """Fan out a reliability check after an instruction build is promoted.
 
         A build whose instructions are all globally-scoped fans out to every
         agent in the org (global_change). A build touching specific agents
         triggers only those (instruction_change). Runs entirely in the
-        background with its own session.
+        background with its own session. ``skip_data_source_id``: an agent this
+        build must not check (a clone, just created by it).
         """
         try:
             asyncio.get_running_loop()
         except RuntimeError:
             return
-        asyncio.create_task(self._run_build_fanout(organization_id, build_id))
+        asyncio.create_task(self._run_build_fanout(organization_id, build_id, skip_data_source_id))
 
-    async def _run_build_fanout(self, organization_id: str, build_id: str) -> None:
+    async def _run_build_fanout(self, organization_id: str, build_id: str,
+                                skip_data_source_id: Optional[str] = None) -> None:
         from app.settings.database import create_async_session_factory
         from app.models.organization import Organization
         from app.models.build_content import BuildContent
@@ -784,6 +787,7 @@ class AgentReliabilityService:
                         if ds is not None and ds.deleted_at is None:
                             targets.append((ds, TRIGGER_INSTRUCTION_CHANGE))
 
+                targets = [t for t in targets if str(t[0].id) != skip_data_source_id]
                 for ds, trig in targets:
                     try:
                         await self.run_automation(

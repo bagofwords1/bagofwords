@@ -12207,6 +12207,7 @@
     "parts": {
       "instructions": "Instrucciones",
       "queries": "Consultas guardadas",
+      "evals": "Evaluaciones",
       "access": "Acceso"
     },
     "choices": {
@@ -12226,12 +12227,16 @@
         "copy": "Copias propias de las consultas publicadas",
         "none": "El agente nuevo no tendrá consultas guardadas"
       },
+      "evals": {
+        "copy": "Copias propias, borradores incluidos, sin ejecuciones anteriores",
+        "none": "El agente nuevo no tendrá evaluaciones propias"
+      },
       "access": {
         "same": "Las mismas personas y permisos",
         "only_me": "Solo tú, hasta que lo compartas"
       }
     },
-    "footnote": "Las evaluaciones, las listas, las conversaciones y los dashboards no se clonan. El agente nuevo empieza en Entrenamiento (en desarrollo si este lo está).",
+    "footnote": "Las listas, las conversaciones y los dashboards no se clonan. El agente nuevo empieza en Entrenamiento (en desarrollo si este lo está).",
     "submit": "Clonar",
     "cloning": "Clonando…",
     "nameTaken": "Ya existe un agente con este nombre.",
@@ -12240,6 +12245,9 @@
     "linkPending": "Estas instrucciones tienen cambios pendientes de aprobación, así que todavía no se pueden compartir. Aprueba o rechaza esos cambios primero, o copia las instrucciones.",
     "queriesSkipped": "No se copiaron porque también usan agentes en los que no puedes crear consultas: {names}",
     "queriesToCheck": "Se copiaron, pero el código podría seguir usando {agent}. Revísalas: {names}",
+    "evalsSkipped": "Evaluaciones no copiadas porque también prueban agentes cuyas evaluaciones no puedes gestionar: {count}.",
+    "evalsDrafted": "Evaluaciones copiadas como borrador porque también prueban otros agentes: {names}.",
+    "evalsToCheck": "Evaluaciones copiadas que podrían seguir buscando {agent} en el código. Revísalas: {names}.",
     "notInFolder": "No administras la carpeta de {name}, así que el agente nuevo se creó en el nivel superior.",
     "pendingHidden": "No se copiaron porque no puedes verlas: {count} instrucciones pendientes de aprobación.",
     "pendingNotShared": "No se compartieron porque aún no están aprobadas: {count} instrucciones.",

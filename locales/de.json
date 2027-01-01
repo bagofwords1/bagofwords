@@ -10173,6 +10173,7 @@
     "parts": {
       "instructions": "Anweisungen",
       "queries": "Gespeicherte Abfragen",
+      "evals": "Auswertungen",
       "access": "Zugriff"
     },
     "choices": {
@@ -10192,12 +10193,16 @@
         "copy": "Eigene Kopien der veröffentlichten Abfragen",
         "none": "Der neue Agent hat keine gespeicherten Abfragen"
       },
+      "evals": {
+        "copy": "Eigene Kopien samt Entwürfen, ohne frühere Läufe",
+        "none": "Der neue Agent hat keine eigenen Auswertungen"
+      },
       "access": {
         "same": "Dieselben Personen und Rechte",
         "only_me": "Nur du, bis du ihn teilst"
       }
     },
-    "footnote": "Evals, Listen, Unterhaltungen und Dashboards werden nicht geklont. Der neue Agent startet im Training (in Entwicklung, wenn dieser es ist).",
+    "footnote": "Listen, Unterhaltungen und Dashboards werden nicht geklont. Der neue Agent startet im Training (in Entwicklung, wenn dieser es ist).",
     "submit": "Klonen",
     "cloning": "Wird geklont…",
     "nameTaken": "Ein Agent mit diesem Namen existiert bereits.",
@@ -10206,6 +10211,9 @@
     "linkPending": "Für diese Anweisungen warten Änderungen auf Freigabe, daher können sie noch nicht geteilt werden. Gib diese Änderungen zuerst frei oder lehne sie ab, oder kopiere die Anweisungen stattdessen.",
     "queriesSkipped": "Nicht kopiert, weil sie auch Agenten nutzen, in denen du keine Abfragen erstellen darfst: {names}",
     "queriesToCheck": "Kopiert, aber der Code verwendet möglicherweise noch {agent}. Bitte prüfen: {names}",
+    "evalsSkipped": "Nicht kopierte Auswertungen, weil sie auch Agenten testen, deren Auswertungen du nicht verwalten darfst: {count}.",
+    "evalsDrafted": "Als Entwurf kopierte Auswertungen, weil sie auch andere Agenten testen: {names}.",
+    "evalsToCheck": "Kopierte Auswertungen, die im Code möglicherweise noch nach {agent} suchen. Bitte prüfen: {names}.",
     "notInFolder": "Du verwaltest den Ordner von {name} nicht, daher wurde der neue Agent auf der obersten Ebene erstellt.",
     "pendingHidden": "Nicht kopiert, weil du sie nicht sehen darfst: {count} Anweisungen, die auf Freigabe warten.",
     "pendingNotShared": "Nicht geteilt, weil noch nicht freigegeben: {count} Anweisungen.",
