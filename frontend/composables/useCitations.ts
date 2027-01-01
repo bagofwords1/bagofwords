@@ -39,6 +39,9 @@
  * A file a sandbox run saved (`run_in_sandbox`, its `artifacts`) is a source
  * too, one per file, named by its file id. The agent never read it, so a page
  * cited on it is not trusted until a `read_file` of the same file joins it.
+ *
+ * A browser screenshot (`browser_vision`) is an image source, named by its
+ * `screenshot_file_id` and titled after the page it shows.
  */
 import type { DataOutput } from './useRunActivity'
 
@@ -85,11 +88,12 @@ function isDataResultCall(te: any): boolean {
 }
 
 /** A tool call whose result is a file the answer can cite: a file the agent
-    read, or the files a sandbox run saved (server mirror: FILE_READ_TOOLS and
-    SANDBOX_RUN_TOOLS in app/ai/citations.py). */
+    read, the files a sandbox run saved, or a browser screenshot (server mirror:
+    FILE_READ_TOOLS, SANDBOX_RUN_TOOLS and SCREENSHOT_TOOLS in
+    app/ai/citations.py). */
 export function isFileReadCall(te: any): boolean {
   const name = String(te?.tool_name || '')
-  return name === 'read_file' || name === 'run_in_sandbox'
+  return name === 'read_file' || name === 'run_in_sandbox' || name === 'browser_vision'
 }
 
 /** What a cited file is and how the viewer opens it (read_file's `preview`). */
@@ -189,6 +193,29 @@ function sandboxSourcesOf(block: any): CitationSource[] {
   return out
 }
 
+function hostOf(url: any): string {
+  try { return new URL(String(url || '')).hostname } catch { return '' }
+}
+
+/** The screenshot a browser_vision call saved. */
+function screenshotSourceOf(block: any): CitationSource | null {
+  const te = block?.tool_execution
+  const rj = te?.result_json || {}
+  const fileId = String(rj.screenshot_file_id || '')
+  if (te?.status !== 'success' || !CITABLE_ID_RE.test(fileId)) return null
+  const name = String(rj.title || '').trim() || hostOf(rj.url)
+  return {
+    key: String(block.id),
+    ids: [fileId],
+    output: { kind: 'file', title: name, rowCount: null, value: '' },
+    toolExecution: te,
+    file: {
+      name, kind: 'image', fileId, imageFileIds: [fileId],
+      targetPage: null, pagesTotal: null, pagesKnown: false,
+    },
+  }
+}
+
 function fileSourceOf(block: any): CitationSource | null {
   const te = block?.tool_execution
   if (String(te?.tool_name || '') !== 'read_file' || te.status !== 'success') return null
@@ -257,10 +284,12 @@ export function mergeFileSources(sources: CitationSource[]): CitationSource[] {
 }
 
 /** The sources of one block (`describe` as for collectSources): a data
-    result or a file read is one, a sandbox run one per file it saved. */
+    result, a file read or a screenshot is one, a sandbox run one per file it
+    saved. */
 export function sourcesOfBlock(block: any, describe: (te: any) => DataOutput): CitationSource[] {
   const te = block?.tool_execution
   if (String(te?.tool_name || '') === 'run_in_sandbox') return sandboxSourcesOf(block)
+  if (String(te?.tool_name || '') === 'browser_vision') { const s = screenshotSourceOf(block); return s ? [s] : [] }
   if (isFileReadCall(te)) { const f = fileSourceOf(block); return f ? [f] : [] }
   if (!isDataResultCall(te) || te.status !== 'success') return []
   const ids = vizIds(te)
