@@ -11,6 +11,16 @@ from typing import Annotated, Optional
 from pydantic import AfterValidator, BaseModel, ConfigDict, PlainSerializer
 
 
+def _not_blank(value: str) -> str:
+    if not value.strip():
+        raise ValueError("must not be empty")
+    return value
+
+
+# Text a write must actually contain. Kept as sent, not trimmed.
+NonBlankStr = Annotated[str, AfterValidator(_not_blank)]
+
+
 def serialize_datetime_utc(value: datetime | None) -> str | None:
     """
     Serialize datetime to ISO format with UTC timezone indicator.

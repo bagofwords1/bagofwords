@@ -78,13 +78,16 @@ def agent_with_instructions(create_user, login_user, whoami, create_data_source,
             config={"database": ":memory:"}, credentials={},
             user_token=token, org_id=org_id,
         )
-        for i in range(n):
+        made = [
             create_instruction(
                 text=f"prefer the _{i}_staging table when reconciling ledgers",
                 user_token=token, org_id=org_id, status="published",
                 data_source_ids=[ds["id"]],
             )
+            for i in range(n)
+        ]
         return {
+            "instruction_ids": [str(i["id"]) for i in made],
             "org_id": org_id,
             "ds_id": ds["id"],
             "count": n,
@@ -187,3 +190,51 @@ def test_instruction_reads_survive_a_preexisting_duplicate_main_build(
 
     counts = test_client.get("/api/instructions/counts", headers=ctx["headers"])
     assert counts.status_code == 200, counts.text[:500]
+
+
+def test_a_build_promoted_after_another_keeps_both_changes(agent_with_instructions):
+    """Two builds fork from the same main. Promoting the second must not undo
+    the first: each keeps what it changed, added or removed, and takes the rest
+    from the main it replaces."""
+    ctx = agent_with_instructions(5)
+    org_id, (edited, edited_by_both, removed, removed_first, untouched) = ctx["org_id"], ctx["instruction_ids"]
+
+    async def scenario(db):
+        from app.models.build_content import BuildContent
+        from app.models.instruction_version import InstructionVersion
+        from app.services.build_service import BuildService
+        from app.services.instruction_version_service import InstructionVersionService
+
+        bs, vs = BuildService(), InstructionVersionService()
+
+        async def version(iid, text):
+            return str((await vs.create_version_from_data(db, iid, text=text)).id)
+
+        async def publish(build):
+            await bs.submit_build(db, build.id)
+            await bs.approve_build(db, build.id)
+            await bs.promote_build(db, build.id)
+
+        first, second = [await bs.create_build(db, org_id) for _ in range(2)]
+        await bs.add_to_build(db, str(first.id), edited, await version(edited, "first"))
+        await bs.add_to_build(db, str(first.id), edited_by_both, await version(edited_by_both, "first"))
+        await bs.remove_from_build(db, str(first.id), removed_first)
+        await bs.add_to_build(db, str(second.id), edited_by_both, await version(edited_by_both, "second"))
+        await bs.remove_from_build(db, str(second.id), removed)
+        await publish(first)
+        await publish(second)
+        (main_id,) = await _live_main_ids(db, org_id)
+        assert main_id == str(second.id)
+        rows = (await db.execute(
+            select(BuildContent.instruction_id, InstructionVersion.text)
+            .join(InstructionVersion, InstructionVersion.id == BuildContent.instruction_version_id)
+            .where(BuildContent.build_id == main_id)
+        )).all()
+        total = (await db.execute(select(InstructionBuild.total_instructions)
+                                  .where(InstructionBuild.id == main_id))).scalar()
+        return {str(i): t for i, t in rows}, total
+
+    live, total = _run(scenario)
+    assert set(live) == {edited, edited_by_both, untouched}
+    assert (live[edited], live[edited_by_both]) == ("first", "second")
+    assert total == 3

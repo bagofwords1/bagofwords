@@ -31,6 +31,7 @@ import io
 import logging
 import zipfile
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import yaml
@@ -912,8 +913,8 @@ class AgentBundleImportService:
                 await service.create_entity(
                     db,
                     EntityCreate(
-                        type=str(doc.get("type") or "model"),
-                        title=str(doc.get("title") or ""),
+                        type="metric" if doc.get("type") == "metric" else "model",
+                        title=str(doc.get("title") or doc.get("slug") or "").strip() or PurePosixPath(rel).stem,
                         slug=str(doc.get("slug") or "") or None,
                         description=doc.get("description"),
                         tags=[str(t) for t in (doc.get("tags") or [])],

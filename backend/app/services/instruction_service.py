@@ -47,10 +47,13 @@ from app.ai.context.builders.instruction_context_builder import InstructionConte
 from app.core.main_build import resolve_main_build_id
 from app.core.telemetry import telemetry
 from app.ee.audit.service import audit_service
+from app.errors import AppError, ErrorCode
 from app.errors.redact import describe_for_log
 from app.models.completion import Completion
 from app.models.report import Report
-from sqlalchemy import select, func, literal
+from sqlalchemy import select, func, literal, update as sql_update
+from app.models.instruction_build import InstructionBuild
+from app.models.instruction_version import InstructionVersion
 import re
 from datetime import datetime, timedelta
 import logging
@@ -689,6 +692,15 @@ class InstructionService:
             if await can_see_unassigned(db, current_user, organization):
                 visible_clauses.append(unassigned_targeted_clause())
             conditions.append(or_((~Instruction.data_sources.any() & (Instruction.scope_mode == "global")), *visible_clauses))
+            # Others' drafts and hidden rows: the list leaves them out for anyone
+            # who does not manage instructions.
+            conditions.append(or_(
+                self._get_own_instructions_condition(current_user.id),
+                self._get_others_instructions_condition(
+                    current_user.id, await self._get_user_permissions(db, current_user, organization),
+                    include_drafts=True, include_archived=True, include_hidden=False,
+                ),
+            ))
         return conditions
 
     async def _visible_pending_instruction_ids(self, db, organization, current_user, pending_ids: set) -> set:
@@ -861,21 +873,16 @@ class InstructionService:
         # not-live by definition. Adding the two counted it twice, so the
         # "All instructions" badge reported more instructions than the org has —
         # 220 against 139 real ones in the deployment that reported this.
-        # Unassigned rules (targeted, no agent/folder) sit in no group above;
-        # count them so the badge matches the build. Empty unless the caller may
-        # see them (the clause is in ``base`` only for org instruction managers).
-        unassigned_ids = set((await db.execute(
-            select(Instruction.id).where(and_(*base, unassigned_targeted_clause()))
-        )).scalars().all())
-        if current_user is not None and unassigned_ids:
-            # Same table-accessibility cut as the groups above, so the total never
-            # exceeds the rows the list returns.
-            unassigned_ids -= await self._table_inaccessible_instruction_ids(
-                db, list(unassigned_ids), str(current_user.id)
-            )
-        live_ids = (global_ids | skills_ids | unassigned_ids | set().union(*agent_sets.values())) \
-            if agent_sets else (global_ids | skills_ids | unassigned_ids)
-        total = len({str(i) for i in live_ids} | not_live_id_set)
+        # Taken from the base conditions, not from the groups above: rules given
+        # through a folder, and unassigned ones, sit in none of those groups.
+        live_ids = {str(i) for i in (await db.execute(
+            select(Instruction.id).where(and_(*base))
+        )).scalars().all()}
+        if current_user is not None and live_ids:
+            live_ids -= {str(i) for i in await self._table_inaccessible_instruction_ids(
+                db, list(live_ids), str(current_user.id)
+            )}
+        total = len(live_ids | pending_ids | not_live_id_set)
 
         return {
             "global": len(global_ids),
@@ -1241,6 +1248,14 @@ class InstructionService:
             db, instruction, instruction_data, current_user, organization, user_permissions
         )
 
+        if instruction_data.base_version_id and instruction_data.base_version_id != instruction.current_version_id:
+            # Someone saved it after this editor opened it: writing now would
+            # quietly put the older text back over theirs.
+            raise AppError.conflict(
+                ErrorCode.INSTRUCTION_CHANGED,
+                "This instruction was changed by someone else since you opened it.",
+            )
+
         # Handle the update based on type
         if update_type == "admin_edit":
             await self._handle_admin_edit(instruction, instruction_data, current_user)
@@ -1311,6 +1326,7 @@ class InstructionService:
         
         # === Build System Integration ===
         # Create new version if content has changed
+        live, version_id, build_id = True, None, None
         try:
             # Re-fetch instruction with relationships for version creation
             fresh_for_version = await db.execute(
@@ -1330,6 +1346,8 @@ class InstructionService:
                 version = await self.version_service.create_version(
                     db, instruction_with_rels, user_id=current_user.id
                 )
+                
+                version_id = str(version.id)
                 
                 # Update instruction's current version
                 instruction_with_rels.current_version_id = version.id
@@ -1363,15 +1381,36 @@ class InstructionService:
                     
                     # Always auto-finalize to keep main build in sync
                     # All instructions (including draft/suggested) are in main for UI display
-                    await self._auto_finalize_build(db, build, current_user, user_permissions)
-                    
-                    logger.debug(f"Created version {version.id} for instruction {instruction.id}, added to build {build.id}")
+                    build_id = str(build.id)
+                    live = await self._auto_finalize_build(db, build, current_user, user_permissions)
+                    if not live:
+                        # It lost to another save at the same moment and was
+                        # rolled back to a draft: once more, on a clean read.
+                        live = await self._auto_finalize_build(
+                            db, await self.build_service.get_build(db, build_id), current_user, user_permissions)
+
+                    logger.debug(f"Created version {version.id} for instruction {instruction_id}, added to build {build_id}")
         except HTTPException:
             raise
         except Exception as e:
-            logger.warning("Failed to create version for updated instruction %s: %s", instruction.id, describe_for_log(e))
-            # Don't fail the update if versioning fails
-        
+            logger.warning("Failed to create version for updated instruction %s: %s", instruction_id, describe_for_log(e))
+            # Leave the session usable: a failed statement aborts the transaction.
+            await db.rollback()
+            live = False
+        if not live:
+            # The text is stored but the agents still get the previous one. Drop
+            # the unpublished version, so that saving the same text again is a
+            # change and publishes it.
+            gone = {"deleted_at": datetime.utcnow()}
+            if version_id:
+                await db.execute(sql_update(InstructionVersion).where(InstructionVersion.id == version_id).values(**gone))
+            if build_id:
+                await db.execute(sql_update(InstructionBuild).where(
+                    InstructionBuild.id == build_id, InstructionBuild.status == "draft").values(**gone))
+            await db.commit()
+            raise HTTPException(503, "Could not publish the change because the instruction store is busy with "
+                                     "another update. Please save again.")
+
         # Re-fetch instruction with proper eager loading to avoid lazy loading issues
         fresh_instruction = await db.execute(
             select(Instruction)
@@ -1385,7 +1424,7 @@ class InstructionService:
                 selectinload(Instruction.references),
                 selectinload(Instruction.labels),
             )
-            .where(Instruction.id == instruction.id)
+            .where(Instruction.id == instruction_id)
         )
         instruction = fresh_instruction.scalar_one()
 

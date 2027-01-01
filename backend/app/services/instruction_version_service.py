@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, update
 from typing import Optional, Dict, Any
 import hashlib
 import json
@@ -296,7 +296,17 @@ class InstructionVersionService:
         db: AsyncSession,
         instruction_id: str,
     ) -> int:
-        """Get the next version number for an instruction."""
+        """The next version number, reserved for this transaction.
+
+        Two edits saved at the same moment would both read the same highest
+        number. Writing the instruction's row first makes the second wait
+        until the first has committed its version, then read that one.
+        """
+        await db.execute(
+            update(Instruction).where(Instruction.id == instruction_id)
+            .values(updated_at=Instruction.updated_at)
+            .execution_options(synchronize_session=False)
+        )
         result = await db.execute(
             select(func.max(InstructionVersion.version_number))
             .where(InstructionVersion.instruction_id == instruction_id)
