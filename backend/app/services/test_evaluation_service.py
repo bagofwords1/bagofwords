@@ -478,6 +478,28 @@ class TestEvaluationService:
         except Exception:
             return None
 
+    async def agent_error(self, db: AsyncSession, report_id: str) -> Optional[str]:
+        """What went wrong when one of the case's agent turns ended in an error
+        (the LLM provider refused the call, the run crashed), else None."""
+        completion = (
+            await db.execute(
+                select(Completion)
+                .where(
+                    Completion.report_id == str(report_id),
+                    Completion.role == "system",
+                    Completion.status == "error",
+                    # A sub-agent's failure is its parent turn's to handle.
+                    (Completion.trigger_source.is_(None)) | (Completion.trigger_source != "sub_agent"),
+                )
+                .order_by(Completion.turn_index.asc(), Completion.created_at.asc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if completion is None:
+            return None
+        body = completion.completion if isinstance(completion.completion, dict) else {}
+        return (str(body.get("content") or "").strip() or "The agent run ended with an error")[:1000]
+
     async def evaluate_final(
         self,
         db: AsyncSession,
@@ -490,22 +512,29 @@ class TestEvaluationService:
         current_user=None,
         run_duration_ms: Optional[int] = None,
         agent_metadata: Optional[Dict[str, Any]] = None,
+        agent_error: Optional[str] = None,
     ) -> Tuple[str, TestResultJsonSchema]:
         """
         Evaluate provided rules (Pydantic) against a minimal snapshot and return a rule-aligned result_json.
+
+        ``agent_error`` (see that method): the agent gave no answer to grade, so
+        no rule is evaluated and the case is an ``error`` — neither a pass nor
+        evidence against the expectations.
         """
         rules = expectations.rules or []
         rule_results: List[RuleResult] = []
         passed = 0
         failed = 0
         skipped = 0
-        needs_judge = any(
+        judge_errored = False
+        needs_judge = agent_error is None and any(
             isinstance(r, JudgeRule)
             or (isinstance(r, FieldRule) and getattr(r.target, "category", "") == "judge")
             for r in rules
         )
         judge_trace_payload: Optional[str] = None
-        judge_cache: Dict[str, Tuple[bool, str]] = {}
+        # ok None: the judge could not be asked, so there is no verdict.
+        judge_cache: Dict[str, Tuple[Optional[bool], str]] = {}
 
         if needs_judge and judge is not None and organization is not None:
             try:
@@ -525,7 +554,7 @@ class TestEvaluationService:
             except Exception:
                 judge_trace_payload = None
 
-        async def run_judge(assertion: str) -> Tuple[bool, str]:
+        async def run_judge(assertion: str) -> Tuple[Optional[bool], str]:
             key = assertion.strip() or case_prompt_text or ""
             if key in judge_cache:
                 return judge_cache[key]
@@ -533,7 +562,7 @@ class TestEvaluationService:
                 judge_cache[key] = (False, "Judge unavailable")
                 return judge_cache[key]
             if judge_trace_payload is None:
-                judge_cache[key] = (False, "Judge trace unavailable")
+                judge_cache[key] = (None, "Judge trace unavailable")
                 return judge_cache[key]
             composite_prompt = (case_prompt_text or "").strip()
             assertion_text = assertion.strip()
@@ -546,8 +575,8 @@ class TestEvaluationService:
                 composite_prompt = assertion_text or case_prompt_text or ""
             # Judge traces are large and the judge model shares the machine
             # with concurrent agent runs — give it a real budget and one
-            # retry before failing the rule on infrastructure grounds.
-            jp, jreason = False, "Judge timed out after 60s"
+            # retry before giving up on a verdict.
+            jp, jreason = None, "Judge timed out after 60s"
             for _attempt in range(2):
                 try:
                     jp, jreason = await asyncio.wait_for(
@@ -556,15 +585,15 @@ class TestEvaluationService:
                     )
                     break
                 except asyncio.TimeoutError:
-                    jp, jreason = False, "Judge timed out after 60s"
+                    jp, jreason = None, "Judge timed out after 60s"
                 except Exception as e:
                     # Surface the underlying error (quota, auth, connectivity…)
                     # — a bare "Judge evaluation failed" left users guessing
                     # why a rule failed.
                     detail = str(e) or type(e).__name__
-                    jp, jreason = False, f"Judge evaluation failed: {detail[:500]}"
+                    jp, jreason = None, f"Judge evaluation failed: {detail[:500]}"
                     break
-            judge_cache[key] = (bool(jp), jreason)
+            judge_cache[key] = (None if jp is None else bool(jp), jreason)
             return judge_cache[key]
 
         # Helper to append aligned result
@@ -591,6 +620,17 @@ class TestEvaluationService:
             nonlocal skipped, rule_results
             rule_results.append(RuleResult(ok=False, status="skipped", message=message or "Rule skipped", actual=None, evidence=evidence))
             skipped += 1
+
+        def push_judge(ok: Optional[bool], reason: str):
+            nonlocal judge_errored
+            ev = RuleEvidence(type="judge", reasoning=reason)
+            if ok is None:
+                # The judge call itself failed: no verdict, so the case ends as
+                # an error unless another rule really failed.
+                judge_errored = True
+                push_soft_skipped(reason, evidence=ev)
+                return
+            push(ok, None if ok else (reason or "Judge indicated failure"), actual=ok, evidence=ev)
 
         # Helpers for phase- and turn-scoped rules (phase 3)
         def _phase_of(rule_obj) -> Optional[str]:
@@ -638,7 +678,7 @@ class TestEvaluationService:
             return f" [{', '.join(parts)}]" if parts else ""
 
         # Iterate rules 1:1 and build aligned results
-        for rule in rules:
+        for rule in rules if agent_error is None else []:
             # LLM-as-judge rule (dedicated type). The legacy
             # FieldRule(category="judge") path still works and is handled
             # below; prefer this for new YAMLs.
@@ -647,10 +687,7 @@ class TestEvaluationService:
                     reason = JUDGE_UNAVAILABLE_MESSAGE
                     push_soft_skipped(reason, evidence=RuleEvidence(type="judge", reasoning=reason))
                     continue
-                ok, reason = await run_judge(rule.prompt or "")
-                msg = None if ok else (reason or "Judge indicated failure")
-                ev = RuleEvidence(type="judge", reasoning=reason)
-                push(ok, msg, actual=ok, evidence=ev)
+                push_judge(*await run_judge(rule.prompt or ""))
                 continue
 
             # Phase presence — "did this harness actually run?"
@@ -735,10 +772,7 @@ class TestEvaluationService:
                         reason = JUDGE_UNAVAILABLE_MESSAGE
                         push_soft_skipped(reason, evidence=RuleEvidence(type="judge", reasoning=reason))
                         continue
-                    ok, reason = await run_judge(assertion_text or "")
-                    msg = None if ok else (reason or "Judge indicated failure")
-                    ev = RuleEvidence(type="judge", reasoning=reason)
-                    push(ok, msg, actual=ok, evidence=ev)
+                    push_judge(*await run_judge(assertion_text or ""))
                     continue
 
                 # tool:create_data.*
@@ -918,7 +952,12 @@ class TestEvaluationService:
             push_skipped("Unknown rule type (skipped)")
 
         total = len(rules)
-        status = "pass" if failed == 0 else "fail"
+        if agent_error is not None:
+            status = "error"
+        elif failed:
+            status = "fail"
+        else:
+            status = "error" if judge_errored else "pass"
         # Coerce duration to int to satisfy schema
         try:
             duration_coerced = int(round(run_duration_ms)) if isinstance(run_duration_ms, (int, float)) else None

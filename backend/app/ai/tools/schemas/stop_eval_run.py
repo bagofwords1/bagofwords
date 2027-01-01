@@ -15,5 +15,6 @@ class StopEvalRunOutput(BaseModel):
     total: int = 0
     passed: int = 0
     failed: int = 0
+    errors: int = 0  # no verdict: provider failure, crash, timeout
     rejected_reason: Optional[str] = None
     message: Optional[str] = None

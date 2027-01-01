@@ -180,3 +180,103 @@ async def test_reload_restores_agents_and_drops_only_deleted_ones(training_repor
         assert [d.name for d in shared] == ["Music store"]
         assert [c.name for c in shared[0].connections]
         assert [f.filename for f in report.files] == ["notes.csv"]
+
+
+@pytest.mark.parametrize("training_report", ["attached"], indirect=True)
+def test_a_provider_failure_followed_by_a_broken_session_names_the_provider(
+    test_client, provider, training_report, monkeypatch
+):
+    """The provider refuses the call, then every retry finds the database
+    session unusable. The person is told about the provider, never about the
+    session, and the conversation goes on afterwards."""
+    from sqlalchemy.exc import PendingRollbackError
+
+    from app.ai.context import ContextHub
+
+    headers, report_id = training_report
+    url = f"/api/reports/{report_id}/completions"
+
+    def ask():
+        test_client.post(url, headers=headers, params={"background": False},
+                         json={"prompt": {"content": "Hello", "mode": "training"}})
+        return [c for c in test_client.get(url, headers=headers).json()["completions"] if c["role"] == "system"][-1]
+
+    refresh = ContextHub.refresh_warm
+
+    async def broken_after_the_refusal(self, *args, **kwargs):
+        if provider.offered:
+            raise PendingRollbackError("This Session's transaction has been rolled back")
+        return await refresh(self, *args, **kwargs)
+
+    provider.script = [("fail", "Error code: 500 - the model is overloaded")]
+    with monkeypatch.context() as m:
+        m.setattr(ContextHub, "refresh_warm", broken_after_the_refusal)
+        failed = ask()
+    assert failed["status"] == "error"
+    text = json.dumps(failed["completion"])
+    assert "the model is overloaded" in text and "Session" not in text, text
+
+    assert ask()["status"] == "success"
+
+
+@pytest.mark.parametrize("training_report", ["attached"], indirect=True)
+def test_a_database_failure_is_not_shown_verbatim(test_client, provider, training_report, monkeypatch):
+    from sqlalchemy.exc import PendingRollbackError
+
+    from app.ai.agent_v2 import AgentV2
+
+    async def crash(self, *args, **kwargs):
+        raise PendingRollbackError("This Session's transaction has been rolled back")
+
+    headers, report_id = training_report
+    url = f"/api/reports/{report_id}/completions"
+    monkeypatch.setattr(AgentV2, "main_execution", crash)
+    test_client.post(url, headers=headers, params={"background": False},
+                     json={"prompt": {"content": "Hello", "mode": "training"}})
+    turn = [c for c in test_client.get(url, headers=headers).json()["completions"] if c["role"] == "system"][-1]
+    assert turn["status"] == "error"
+    assert turn["completion"]["content"] and "Session" not in turn["completion"]["content"]
+
+
+@pytest.mark.parametrize("training_report", ["attached"], indirect=True)
+def test_an_answer_cut_midway_ends_with_the_reason(test_client, provider, training_report, monkeypatch):
+    """The transcript is rebuilt in the background. One that is still being
+    written when the turn fails must not replace the reason."""
+    import asyncio
+
+    from app.project_manager import ProjectManager
+
+    commit, save_message = ProjectManager._commit_with_timeout, ProjectManager.update_message
+    reason_saved, rebuilt = asyncio.Event(), asyncio.Event()
+
+    async def wait(event):
+        try:
+            await asyncio.wait_for(event.wait(), timeout=0.3)
+        except asyncio.TimeoutError:
+            pass
+
+    async def commit_after_the_reason(self, db, label="commit"):
+        if label == "rebuild_completion_from_blocks":
+            await wait(reason_saved)  # runs out when the turn waits for the rebuild, as it should
+        await commit(self, db, label)
+        if label == "rebuild_completion_from_blocks":
+            rebuilt.set()
+
+    async def save_then_let_the_rebuild_land(self, *args, **kwargs):
+        saved = await save_message(self, *args, **kwargs)
+        rebuilt.clear()
+        reason_saved.set()
+        await wait(rebuilt)
+        return saved
+
+    monkeypatch.setattr(ProjectManager, "_commit_with_timeout", commit_after_the_reason)
+    monkeypatch.setattr(ProjectManager, "update_message", save_then_let_the_rebuild_land)
+    headers, report_id = training_report
+    url = f"/api/reports/{report_id}/completions"
+    provider.script = [("cut", "Here is half an ans")] * 6
+    test_client.post(url, headers=headers, params={"background": False},
+                     json={"prompt": {"content": "Hello", "mode": "training"}})
+    turn = [c for c in test_client.get(url, headers=headers).json()["completions"] if c["role"] == "system"][-1]
+    assert turn["status"] == "error"
+    content = turn["completion"]["content"]
+    assert content and "half an ans" not in content, json.dumps(turn, default=str)[:3000]

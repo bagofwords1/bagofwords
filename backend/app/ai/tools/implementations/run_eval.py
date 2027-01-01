@@ -385,7 +385,7 @@ class RunEvalTool(Tool):
             detached = False
             deadline = time.monotonic() + data.wait_s
             last_heartbeat = time.monotonic()
-            passed_so_far = failed_so_far = finished_so_far = 0
+            passed_so_far = failed_so_far = errors_so_far = finished_so_far = 0
 
             while True:
                 # 1. Sigkill cascade — parent agent's sigkill or completion stop.
@@ -422,7 +422,8 @@ class RunEvalTool(Tool):
                 rows = (await db.execute(results_stmt)).all()
 
                 passed_so_far = sum(1 for r, _ in rows if r.status == "pass")
-                failed_so_far = sum(1 for r, _ in rows if r.status in ("fail", "error"))
+                failed_so_far = sum(1 for r, _ in rows if r.status == "fail")
+                errors_so_far = sum(1 for r, _ in rows if r.status == "error")
                 finished_so_far = sum(
                     1 for r, _ in rows if r.status in EVAL_TERMINAL_STATUSES
                 )
@@ -461,6 +462,7 @@ class RunEvalTool(Tool):
                                     "failure_reason": getattr(result, "failure_reason", None),
                                     "passed_so_far": passed_so_far,
                                     "failed_so_far": failed_so_far,
+                                    "errors_so_far": errors_so_far,
                                     "finished_so_far": finished_so_far,
                                     "total": total,
                                     "timing": False,
@@ -516,6 +518,7 @@ class RunEvalTool(Tool):
                             "finished_so_far": finished_so_far,
                             "passed_so_far": passed_so_far,
                             "failed_so_far": failed_so_far,
+                            "errors_so_far": errors_so_far,
                             "total": total,
                             "timing": False,
                         },
@@ -532,6 +535,7 @@ class RunEvalTool(Tool):
                         "finished_so_far": finished_so_far,
                         "passed_so_far": passed_so_far,
                         "failed_so_far": failed_so_far,
+                        "errors_so_far": errors_so_far,
                         "total": total,
                         "timing": False,
                     },
@@ -545,6 +549,7 @@ class RunEvalTool(Tool):
                     finished=finished_so_far,
                     passed=passed_so_far,
                     failed=failed_so_far,
+                    errors=errors_so_far,
                     waited_s=data.wait_s,
                 )
                 yield ToolEndEvent(
@@ -592,7 +597,8 @@ class RunEvalTool(Tool):
                     )
                 )
             passed = sum(1 for r in final_results if r.status == "pass")
-            failed = sum(1 for r in final_results if r.status in ("fail", "error"))
+            failed = sum(1 for r in final_results if r.status == "fail")
+            errors = sum(1 for r in final_results if r.status == "error")
             finished = sum(1 for r in final_results if r.status in EVAL_TERMINAL_STATUSES)
 
             # Results were delivered inline — make sure no wake fires later.
@@ -612,6 +618,7 @@ class RunEvalTool(Tool):
                     "status": run_status,
                     "passed": passed,
                     "failed": failed,
+                    "errors": errors,
                     "finished": finished,
                     "total": total,
                     "stopped_via_sigkill": stopped_via_sigkill,
@@ -626,11 +633,12 @@ class RunEvalTool(Tool):
                 total=total,
                 passed=passed,
                 failed=failed,
+                errors=errors,
                 finished=finished,
                 results=final_results,
                 deduped=deduped,
                 message=(
-                    f"Run {run_status}: {passed}/{total} passed, {failed} failed"
+                    f"Run {run_status}: {passed}/{total} passed, {failed} failed, {errors} errored"
                     + (" (stopped)" if stopped_via_sigkill else "")
                 ),
             )
@@ -650,6 +658,7 @@ class RunEvalTool(Tool):
                                 "total": total,
                                 "passed": passed,
                                 "failed": failed,
+                                "errors": errors,
                             }
                         ],
                     },
@@ -673,6 +682,7 @@ class RunEvalTool(Tool):
         finished: int = 0,
         passed: int = 0,
         failed: int = 0,
+        errors: int = 0,
         waited_s: int = 0,
     ) -> RunEvalOutput:
         results = [
@@ -692,6 +702,7 @@ class RunEvalTool(Tool):
             total=total,
             passed=passed,
             failed=failed,
+            errors=errors,
             finished=finished,
             results=results,
             detached=True,

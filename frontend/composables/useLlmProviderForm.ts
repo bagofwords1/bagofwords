@@ -278,14 +278,14 @@ export function useLlmProviderForm(options: { needsChatModel?: boolean } = {}) {
         return result
     }
 
-    async function save(): Promise<{ ok: boolean; error?: string }> {
+    async function save(): Promise<{ ok: boolean; name?: string; error?: string }> {
         saving.value = true
         try {
             const res = await useMyFetch(saved.value ? `/api/llm/providers/${saved.value.id}` : '/api/llm/providers', {
                 method: saved.value ? 'PUT' : 'POST',
                 body: payload('save'),
             })
-            return res.status.value === 'success' ? { ok: true } : { ok: false, error: errorOf(res) }
+            return res.status.value === 'success' ? { ok: true, name: (res.data.value as any)?.name } : { ok: false, error: errorOf(res) }
         } catch (error) {
             return { ok: false, error: getErrorMessage(error, t('errors.generic')) }
         } finally {

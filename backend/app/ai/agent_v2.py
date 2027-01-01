@@ -12,8 +12,10 @@ from contextlib import asynccontextmanager, nullcontext
 from typing import Any, Dict, List, Optional
 from pydantic import ValidationError
 from opentelemetry.trace import StatusCode
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import lazyload, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
+from app.ai.run_errors import run_failure_text
 from app.models.report import report_folder_ids
 from app.services.conversation_surface import is_app_conversation, is_dashboard_chat
 from app.ai import bow_help
@@ -7922,6 +7924,13 @@ class AgentV2:
         except Exception as exc:
             logger.error("[agent.bg_write] drain failed: %r", exc, exc_info=True)
 
+    async def _finish_rebuilds_before_error(self):
+        """Call before saving a turn's final error: a transcript rebuild still
+        in flight would put its older copy back over it. A queued follow-up is
+        dropped, since a failed turn's content is the error."""
+        self._rebuild_pending = False
+        await self._drain_bg_writes()
+
     def _request_rebuild_transcript(self):
         """Coalesced rebuild_completion_from_blocks scheduler.
 
@@ -9330,6 +9339,8 @@ class AgentV2:
             await self._setup_delegate_models()
             await self._setup_llm_fallback()
 
+            # What the provider answered when the last planner call failed.
+            last_llm_error = ""
             # Loop-level rescue budget: how many unexpected iteration crashes
             # this run may absorb (retrying from the latest persisted context)
             # before escalating to the LLM fallback chain / failing the run.
@@ -10194,6 +10205,11 @@ class AgentV2:
                                         except Exception as _classify_exc:
                                             logger.warning(f"[agent] llm error classification failed: {_classify_exc!r}")
 
+                                last_llm_error = ": ".join(filter(None, (
+                                    (llm_err_payload or {}).get("summary"),
+                                    (llm_err_payload or {}).get("provider_message"),
+                                )))
+
                                 # Context overflow: make the upcoming retry
                                 # non-deterministic — shrink the trim budget and
                                 # force a compaction pass — instead of replaying
@@ -10291,6 +10307,7 @@ class AgentV2:
                                                 _final_msg = f"{_summary}: {_pmsg}"
                                             else:
                                                 _final_msg = _summary or _pmsg or err_msg or "Planner failed"
+                                            await self._finish_rebuilds_before_error()
                                             await self.project_manager.update_completion_status(
                                                 self.db, self.system_completion, 'error'
                                             )
@@ -10646,6 +10663,7 @@ class AgentV2:
                                     )
                                     if self.system_completion:
                                         try:
+                                            await self._finish_rebuilds_before_error()
                                             await self.project_manager.update_completion_status(
                                                 self.db, self.system_completion, 'error'
                                             )
@@ -12071,7 +12089,7 @@ class AgentV2:
                                     "reason": "loop_error",
                                     "attempt": loop_error_retry_count,
                                     "max_attempts": max_loop_retries,
-                                    "message": str(_loop_exc),
+                                    "message": run_failure_text(_loop_exc),
                                 },
                             ))
                         except Exception:
@@ -12113,6 +12131,10 @@ class AgentV2:
                             "error": {"code": "loop_error", "message": str(_loop_exc)},
                         }
                         continue
+                    if invalid_retry_count and last_llm_error and isinstance(_loop_exc, SQLAlchemyError):
+                        # The provider was failing before the database did: that
+                        # is the cause the user can act on.
+                        raise RuntimeError(last_llm_error) from _loop_exc
                     raise
             else:
                 # range(step_limit) ran dry with no terminal break: no final

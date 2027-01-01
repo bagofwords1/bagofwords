@@ -1,5 +1,9 @@
 <template>
-    <div class="text-sm">
+    <div v-if="forbidden" class="mt-16 px-6 text-center text-sm" data-testid="evals-no-access">
+        <p class="font-medium text-gray-900 dark:text-white">{{ $t('dashboardCollab.accessRequest.noAccessTitle') }}</p>
+        <p class="mt-1 text-ink-muted">{{ $t('evals.noAccessBody') }}</p>
+    </div>
+    <div v-else class="text-sm">
         <div class="px-6 py-5">
             <!-- Inline stat row (hidden while a run detail is open — the
                  run header carries its own context) -->
@@ -292,6 +296,8 @@ const loadingCases = ref(false)
 const loadingRuns = ref(false)
 const allCases = ref<TestCaseRow[]>([])
 const allRuns = ref<RunItem[]>([])
+// The server refused the listing: say so instead of showing an empty table.
+const forbidden = ref(false)
 const runResults = ref<Record<string, { total: number; passed: number; failed: number; error: number }>>({})
 const suitesById = ref<Record<string, string>>({})
 // The subset of suitesById homed on this scope — the only valid default
@@ -354,7 +360,7 @@ function tabClass(tab: string) {
 
 function statusClass(status?: string) {
     if (status === 'success') return 'bg-green-100 text-green-800 dark:bg-green-500/10 dark:text-green-400'
-    if (status === 'fail') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
+    if (status === 'fail' || status === 'error') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
     return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
 }
 
@@ -379,6 +385,9 @@ function derivedRunStatus(r: RunItem) {
     const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0 }
     if (r.status === 'in_progress') return 'in_progress'
     if (c.total > 0 && c.passed === c.total) return 'success'
+    // Same reading as the run page: cases that gave no verdict are an error,
+    // not a quality failure.
+    if (c.error > 0) return 'error'
     if (c.total > 0 && c.passed < c.total) return 'fail'
     return r.status || 'in_progress'
 }
@@ -386,19 +395,20 @@ function derivedRunStatus(r: RunItem) {
 function runStatusClass(r: RunItem) {
     const s = derivedRunStatus(r)
     if (s === 'success') return 'bg-green-100 text-green-800 dark:bg-green-500/10 dark:text-green-400'
-    if (s === 'fail') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
+    if (s === 'fail' || s === 'error') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
     return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
 }
 
 function resultSummary(r: RunItem) {
     const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0 }
-    return `${c.passed}/${c.total}`
+    const passed = `${c.passed}/${c.total}`
+    return c.error ? `${passed} · ${t('evals.run.error', { n: c.error })}` : passed
 }
 
 function resultBadgeClass(r: RunItem) {
     const s = derivedRunStatus(r)
     if (s === 'success') return 'inline-flex px-2 py-0.5 rounded-full bg-green-100 text-green-800 dark:bg-green-500/10 dark:text-green-400'
-    if (s === 'fail') return 'inline-flex px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
+    if (s === 'fail' || s === 'error') return 'inline-flex px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
     return 'inline-flex px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
 }
 
@@ -655,6 +665,12 @@ async function loadSuites() {
 const scopeQuery = computed(() =>
     props.folderId ? `folder_id=${encodeURIComponent(props.folderId)}` : isGlobal.value ? 'scope=global' : `data_source_id=${encodeURIComponent(agentId.value)}`)
 
+async function loadScopedCases() {
+    const res = await useMyFetch<any[]>(`/api/tests/cases?limit=500&${scopeQuery.value}`)
+    forbidden.value = (res.error.value as any)?.statusCode === 403
+    return res.data.value || []
+}
+
 async function loadCases() {
     loadingCases.value = true
     try {
@@ -663,7 +679,7 @@ async function loadCases() {
                 const res = await useMyFetch<any[]>(`/folders/${props.folderId}/knowledge/evals/${suite.id}/cases`)
                 return (res.data.value || []).map(c => ({...c, suite_id:suite.id}))
             }))).flat()
-            : (await useMyFetch<any[]>(`/api/tests/cases?limit=500&${scopeQuery.value}`)).data.value || []
+            : await loadScopedCases()
         allCases.value = items.map((c: any) => ({
             id: c.id,
             suite_id: c.suite_id,

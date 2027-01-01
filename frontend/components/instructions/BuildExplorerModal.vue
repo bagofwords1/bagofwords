@@ -147,6 +147,10 @@
                                         <UIcon name="i-heroicons-x-mark" class="w-2.5 h-2.5" />
                                         {{ build.test_failed ?? 0 }}
                                     </span>
+                                    <span v-if="build.test_errors" class="flex items-center gap-0.5 text-amber-600" :title="$t('evals.run.error', { n: build.test_errors })">
+                                        <UIcon name="i-heroicons-exclamation-triangle" class="w-2.5 h-2.5" />
+                                        {{ build.test_errors }}
+                                    </span>
                                 </div>
                             </div>
                         </button>
@@ -552,6 +556,9 @@
                                             <span class="inline-flex items-center px-1.5 py-0.5 rounded border bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800">
                                                 Fail: {{ testResultsSummary.failed }}
                                             </span>
+                                            <span v-if="testResultsSummary.errors > 0" class="inline-flex items-center px-1.5 py-0.5 rounded border bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+                                                {{ $t('evals.run.error', { n: testResultsSummary.errors }) }}
+                                            </span>
                                             <span v-if="testResultsSummary.inProgress > 0" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
                                                 <Spinner class="w-2.5 h-2.5" />
                                                 Running: {{ testResultsSummary.inProgress }}
@@ -762,6 +769,7 @@ interface Build {
     // Test summary from linked test run
     test_passed?: number
     test_failed?: number
+    test_errors?: number
     // User info
     created_by_user_id?: string
     created_by_user_name?: string
@@ -1056,12 +1064,13 @@ const testResultsSummary = computed(() => {
     const results = testResults.value
     const total = results.length
     const passed = results.filter(r => r.status === 'pass').length
-    const failed = results.filter(r => r.status === 'fail' || r.status === 'error').length
+    const failed = results.filter(r => r.status === 'fail').length
+    const errors = results.filter(r => r.status === 'error').length
     const inProgress = results.filter(r => r.status === 'in_progress').length
-    const completed = passed + failed
+    const completed = passed + failed + errors
     const progressPercent = total > 0 ? Math.round((completed / total) * 100) : 0
     
-    return { total, passed, failed, inProgress, progressPercent }
+    return { total, passed, failed, errors, inProgress, progressPercent }
 })
 
 const displayedTestRuns = computed(() => {
@@ -1672,17 +1681,19 @@ const updateBuildTestResults = () => {
         // Update the build in the list with test results
         builds.value[buildIndex] = {
             ...builds.value[buildIndex],
-            test_status: summary.failed > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : 'pending'),
+            test_status: summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : 'pending'),
             test_passed: summary.passed,
-            test_failed: summary.failed
+            test_failed: summary.failed,
+            test_errors: summary.errors
         }
     }
     
     // Also update the selected build
     if (selectedBuild.value) {
-        selectedBuild.value.test_status = summary.failed > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : 'pending')
+        selectedBuild.value.test_status = summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : 'pending')
         selectedBuild.value.test_passed = summary.passed
         selectedBuild.value.test_failed = summary.failed
+        selectedBuild.value.test_errors = summary.errors
     }
 }
 

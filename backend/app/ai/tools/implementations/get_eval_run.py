@@ -251,7 +251,7 @@ class GetEvalRunTool(Tool):
             first_fail = next((d for d in results if d.status in ("fail", "error")), None)
             summary = (
                 f"Run {run.status}: {counts['passed']}/{counts['total']} passed, "
-                f"{counts['failed']} failed ({counts['finished']}/{counts['total']} finished)"
+                f"{counts['failed']} failed, {counts['errors']} errored ({counts['finished']}/{counts['total']} finished)"
             )
             if first_fail is not None and first_fail.failure_reason:
                 summary += f" — {first_fail.case_name or first_fail.case_id}: {first_fail.failure_reason[:160]}"
@@ -284,6 +284,7 @@ class GetEvalRunTool(Tool):
                                 "total": counts["total"],
                                 "passed": counts["passed"],
                                 "failed": counts["failed"],
+                                "errors": counts["errors"],
                             }
                         ],
                     },

@@ -11,6 +11,7 @@ not change; the characterization test pins their structure.
 
 Pure-Python: no DB, no LLM. Input comes from the real ``format_df_for_widget``.
 """
+import json
 import logging
 from decimal import Decimal
 
@@ -380,3 +381,25 @@ def test_column_sums_failure_returns_preview_and_logs_type_only(monkeypatch, cap
     assert [(r.levelno, r.getMessage()) for r in records] == [
         (logging.WARNING, "column sums skipped: call=c-7 error=ValueError"),
     ]
+
+
+def test_binary_cells_are_saved_as_text():
+    """A query returning a hash or an image must not lose its whole result."""
+    df = pd.DataFrame({
+        "id": [1, 2, 3],
+        "digest": [bytes.fromhex("deadbeef"), None, b"ok"],  # one form for the whole column
+        "code": [b"AB-1", b"AB-2", None],
+        "raw": [memoryview(b"\xff\x00")] * 3,
+        "nested": [{"k": b"\xfe"}, [b"\xfd"], "x"],
+    })
+    formatted = _formatted(df)
+
+    assert formatted["rows"] == [
+        {"id": 1, "digest": "deadbeef", "code": "AB-1", "raw": "ff00", "nested": {"k": "fe"}},
+        {"id": 2, "digest": None, "code": "AB-2", "raw": "ff00", "nested": ["fd"]},
+        {"id": 3, "digest": "6f6b", "code": None, "raw": "ff00", "nested": "x"},
+    ]
+    info = formatted["info"]["column_info"]
+    assert (info["digest"]["unique_count"], info["digest"]["null_count"]) == (2, 1)
+    json.dumps(formatted)
+    assert df["digest"][0] == bytes.fromhex("deadbeef")  # the caller's frame is untouched

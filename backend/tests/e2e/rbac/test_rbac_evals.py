@@ -193,6 +193,39 @@ def test_eval_suite_endpoints_allow_per_agent_evaluators(test_client, evals_worl
     assert eval_list.status_code == 200, eval_list.text
 
 
+@pytest.mark.e2e
+def test_another_agents_suite_is_listed_nowhere(test_client, evals_world):
+    """Its name and description belong to that agent. An org-wide suite, and
+    one holding a case of the caller's own agent, stay visible."""
+    w, org_id = evals_world, evals_world["org_id"]
+    admin, member, evaluator = (w["principals"][p]["token"] for p in ("admin", "member", "ds_a_evaluator"))
+
+    def suite(name, home=None):
+        r = test_client.post("/api/tests/suites", json={"name": name, "data_source_id": home}, headers=_hdr(admin, org_id))
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    own, shared = suite("own", w["ds_a"]["id"]), suite("shared")
+    foreign, mixed = suite("foreign", w["ds_b"]["id"]), suite("mixed", w["ds_b"]["id"])
+    for sid, ds in ((foreign, "ds_b"), (mixed, "ds_a")):
+        r = test_client.post(f"/api/tests/suites/{sid}/cases", headers=_hdr(admin, org_id), json={
+            "name": "c", "prompt_json": {"content": "q"}, "expectations_json": {"rules": []},
+            "data_source_ids_json": [w[ds]["id"]]})
+        assert r.status_code == 200, r.text
+
+    for path in ("/api/evals", "/api/tests/suites?limit=100", "/api/tests/suites/summary"):
+        assert test_client.get(path, headers=_hdr(member, org_id)).status_code == 403, path
+        everything = test_client.get(path, headers=_hdr(admin, org_id)).json()
+        assert {own, shared, foreign, mixed} <= {s["id"] for s in everything}, path
+        listed = test_client.get(path, headers=_hdr(evaluator, org_id))
+        assert listed.status_code == 200, listed.text
+        ids = {s["id"] for s in listed.json()}
+        assert {own, shared, mixed} <= ids and foreign not in ids, path
+    shelf = test_client.get(f"/api/tests/suites?data_source_id={w['ds_b']['id']}", headers=_hdr(evaluator, org_id))
+    assert {s["id"] for s in shelf.json()} == {mixed}
+    assert test_client.get(f"/api/tests/suites/{foreign}", headers=_hdr(evaluator, org_id)).status_code == 404
+
+
 # ────────────────────────────────────────────────────────────────────
 # Case endpoint — resource_scoped, with check_resource_permissions
 # ────────────────────────────────────────────────────────────────────

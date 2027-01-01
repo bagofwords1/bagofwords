@@ -2865,6 +2865,7 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
         import json
         from sqlglot import exp
         from app.data_sources.fabric_company_rls import preview_projection, table_expression
+        from app.utils.jsonable import bytes_columns_as_text
 
         catalog = await asyncio.to_thread(client._validated_policy_catalog, policy.model_copy(update={"tables": (rule,)}))
         visible_count, columns = preview_projection(catalog[table], rule, employee, identity, checked_column)
@@ -2875,7 +2876,7 @@ async def _preview_access_rules(db, connection, organization, current_user, poli
             sql = exp.select("*").from_(table_expression(table, dialect)).limit(10).sql(dialect=dialect, identify=True)
             frame = await asyncio.to_thread(client.execute_company_query, sql, policy, employee, identity,
                                            preview_columns=columns)
-            result = json.loads(frame.to_json(orient="split", index=False, date_format="iso"))
+            result = json.loads(bytes_columns_as_text(frame).to_json(orient="split", index=False, date_format="iso"))
             state = "rows"
             if frame.empty:
                 if rule.company_column is None or exemption is not None:

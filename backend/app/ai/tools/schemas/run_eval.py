@@ -65,6 +65,7 @@ class RunEvalOutput(BaseModel):
     total: int = 0
     passed: int = 0
     failed: int = 0
+    errors: int = 0  # no verdict: provider failure, crash, timeout
     finished: int = 0
     results: List[RunEvalCaseResult] = Field(default_factory=list)
     # True when the tool returned before the run reached a terminal status —

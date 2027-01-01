@@ -2701,6 +2701,7 @@
       "notStarted": "Utvärderingskörningen startade inte",
       "pass": "{count} godkänd",
       "fail": "{count} underkänd",
+      "error": "{count} med fel",
       "stop": "Stoppa",
       "stopping": "Stoppar…",
       "stopTitle": "Stoppa körningen (stoppar även den omgivande agentslingan)",
@@ -9185,6 +9186,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "Du behöver behörighet att hantera utvärderingar. Be en administratör om åtkomst.",
     "totalTestCases": "Totalt antal testfall",
     "totalTestRuns": "Totalt antal testkörningar",
     "lastTestResult": "Senaste testresultat",

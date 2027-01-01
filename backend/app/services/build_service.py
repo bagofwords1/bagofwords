@@ -562,6 +562,7 @@ class BuildService:
                 "test_status": None,
                 "test_passed": None,
                 "test_failed": None,
+                "test_errors": None,
             }
             
             # Add test run data if exists
@@ -573,8 +574,10 @@ class BuildService:
                 failed = summary.get('failed', 0)
                 build_dict["test_passed"] = passed
                 build_dict["test_failed"] = failed
+                errors = summary.get('errors', 0)
+                build_dict["test_errors"] = errors
                 if run.status in ('success', 'error', 'stopped'):
-                    build_dict["test_status"] = 'passed' if failed == 0 and passed > 0 else ('failed' if failed > 0 else None)
+                    build_dict["test_status"] = 'failed' if failed + errors > 0 else ('passed' if passed > 0 else None)
                 elif run.status == 'in_progress':
                     build_dict["test_status"] = 'pending'
             

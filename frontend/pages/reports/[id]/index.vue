@@ -3022,10 +3022,11 @@ function machineEventLabel(m: any): string {
 		return t('watches.eventTitle', { title: meta.title || '' }) + (value ? ` · ${value}` : '')
 	}
 	if (meta && src === 'eval_run') {
-		return t('events.evalRunFinished', {
+		const label = t('events.evalRunFinished', {
 			title: meta.title || '', passed: meta.passed ?? 0, total: meta.total ?? 0,
 			status: meta.status || '',
 		})
+		return meta.errors ? `${label} · ${t('tools.runEval.error', { count: meta.errors })}` : label
 	}
 	if (meta && src === 'wait') {
 		return t('events.waitResumed', { reason: meta.reason || '' })
@@ -5021,11 +5022,13 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 							}
 							if (typeof p.passed_so_far === 'number') ep.passed = p.passed_so_far
 							if (typeof p.failed_so_far === 'number') ep.failed = p.failed_so_far
+							if (typeof p.errors_so_far === 'number') ep.errors = p.errors_so_far
 							if (typeof p.finished_so_far === 'number') ep.finished = p.finished_so_far
 						} else if (p.kind === 'eval.run_finished') {
 							ep.status = p.status || 'success'
 							if (typeof p.passed === 'number') ep.passed = p.passed
 							if (typeof p.failed === 'number') ep.failed = p.failed
+							if (typeof p.errors === 'number') ep.errors = p.errors
 							if (typeof p.finished === 'number') ep.finished = p.finished
 						}
 					}

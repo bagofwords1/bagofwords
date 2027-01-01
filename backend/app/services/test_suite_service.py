@@ -56,12 +56,13 @@ class TestSuiteService:
             raise HTTPException(status_code=404, detail="Test suite not found")
         return suite
 
-    async def list_suites(self, db: AsyncSession, organization_id: str, current_user, page: int = 1, limit: int = 20, search: Optional[str] = None, data_source_id: Optional[str] = None, scope: Optional[str] = None) -> List[TestSuite]:
+    async def list_suites(self, db: AsyncSession, organization_id: str, current_user, page: int = 1, limit: int = 20, search: Optional[str] = None, data_source_id: Optional[str] = None, scope: Optional[str] = None, exclude_ids: Optional[set] = None) -> List[TestSuite]:
         """List suites, optionally narrowed to one agent's shelf.
 
         ``data_source_id`` returns that agent's suites; ``scope="global"``
         returns the org-wide ones (no home agent). Neither returns everything,
-        which is what the authoring dropdown wants.
+        which is what the authoring dropdown wants. ``exclude_ids`` drops the
+        suites the caller may not see (``eval_scope.hidden_suite_ids``).
         """
         stmt = select(TestSuite).where(TestSuite.organization_id == str(organization_id), TestSuite.deleted_at.is_(None))
         stmt = stmt.where(TestSuite.owner_folder_id.is_(None))
@@ -69,6 +70,8 @@ class TestSuiteService:
             stmt = stmt.where(TestSuite.data_source_id == str(data_source_id))
         elif scope == "global":
             stmt = stmt.where(TestSuite.data_source_id.is_(None))
+        if exclude_ids:
+            stmt = stmt.where(TestSuite.id.notin_(exclude_ids))
         if search:
             from sqlalchemy import or_
             like = f"%{search}%"
@@ -326,6 +329,24 @@ class TestSuiteService:
         by_id = {str(r.id): r.name for r in rows}
         return [by_id[i] for i in ds_ids if i in by_id]
 
+    async def find_suite_by_name(self, db: AsyncSession, organization_id: str, name: str) -> Optional[TestSuite]:
+        """The live suite with this name, None when there is none. Names are
+        not unique, so 409 when several suites carry it."""
+        suites = (await db.execute(
+            select(TestSuite).where(
+                TestSuite.organization_id == str(organization_id),
+                TestSuite.name == name,
+                TestSuite.deleted_at.is_(None),
+                TestSuite.owner_folder_id.is_(None),
+            )
+        )).scalars().all()
+        if len(suites) > 1:
+            raise HTTPException(
+                status_code=409,
+                detail=f"{len(suites)} suites are named '{name}'. Rename the duplicates and try again.",
+            )
+        return suites[0] if suites else None
+
     async def import_yaml(
         self,
         db: AsyncSession,
@@ -357,13 +378,7 @@ class TestSuiteService:
         )
 
         # Upsert suite by (org, name)
-        res = await db.execute(
-            select(TestSuite).where(
-                TestSuite.organization_id == str(organization_id),
-                TestSuite.name == suite_yaml.name,
-            )
-        )
-        suite = res.scalar_one_or_none()
+        suite = await self.find_suite_by_name(db, organization_id, suite_yaml.name)
         if suite is None:
             suite = TestSuite(
                 organization_id=str(organization_id),

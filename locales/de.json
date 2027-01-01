@@ -2701,6 +2701,7 @@
       "notStarted": "Auswertungslauf nicht gestartet",
       "pass": "{count} bestanden",
       "fail": "{count} fehlgeschlagen",
+      "error": "{count} mit Fehler",
       "stop": "Stoppen",
       "stopping": "Wird gestoppt …",
       "stopTitle": "Lauf stoppen (stoppt auch die umgebende Agentenschleife)",
@@ -9185,6 +9186,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "Du benötigst die Berechtigung, Auswertungen zu verwalten. Bitte einen Admin um Zugriff.",
     "totalTestCases": "Gesamtzahl der Testfälle",
     "totalTestRuns": "Gesamtzahl der Testläufe",
     "lastTestResult": "Letztes Testergebnis",

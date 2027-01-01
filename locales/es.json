@@ -2755,6 +2755,7 @@
       "notStarted": "La ejecución de evaluación no se inició",
       "pass": "{count} aprobados",
       "fail": "{count} fallidos",
+      "error": "{count} con error",
       "stop": "Detener",
       "stopping": "Deteniendo…",
       "stopTitle": "Detener la ejecución (también detiene el bucle del agente)",
@@ -9324,6 +9325,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "Necesitas permiso para gestionar evaluaciones. Pide acceso a un administrador.",
     "totalTestCases": "Casos de prueba totales",
     "totalTestRuns": "Ejecuciones de prueba totales",
     "lastTestResult": "Último resultado",

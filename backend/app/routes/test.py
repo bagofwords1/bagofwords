@@ -39,7 +39,7 @@ from app.schemas.test_expectations import (
 )
 from app.ai.registry import ToolRegistry
 from app.core.eval_scope import (
-    eval_agent_scope, can_view_case, filter_cases,
+    eval_agent_scope, can_view_case, filter_cases, hidden_suite_ids,
 )
 
 
@@ -174,6 +174,12 @@ async def _suite_cases(db: AsyncSession, suite_id: str):
     return list(rows)
 
 
+async def _hidden_suite_ids(db: AsyncSession, user: User, organization: Organization) -> set:
+    """Suites on the shelves of agents this caller has no eval authority on."""
+    return await hidden_suite_ids(
+        db, str(organization.id), *await _eval_agent_scope(db, user, organization))
+
+
 async def _require_suite_authority(
     db: AsyncSession, user: User, organization: Organization, suite_id: str,
 ) -> None:
@@ -253,6 +259,7 @@ async def list_suites(
     suites = await suite_service.list_suites(
         db, str(organization.id), current_user, page, limit, search,
         data_source_id=data_source_id, scope=scope,
+        exclude_ids=await _hidden_suite_ids(db, current_user, organization),
     )
     return suites
 
@@ -268,13 +275,14 @@ async def get_test_metrics(db: AsyncSession = Depends(get_async_db), organizatio
 @requires_permission('manage_evals', resource_scoped=True)
 async def get_suite_summaries(db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
     scope = await _eval_agent_scope(db, current_user, organization)
-    # Suite NAMES stay visible to anyone with manage_evals — the authoring
-    # dropdown reads this list, and a folder name discloses nothing. The COUNTS
-    # do disclose: an unfiltered tests_count tells a single-agent manager how
-    # many evals exist for agents they cannot see.
+    # Org-wide suite names stay visible to anyone with manage_evals — the
+    # authoring dropdown reads this list. The COUNTS do disclose: an unfiltered
+    # tests_count tells a single-agent manager how many evals exist for agents
+    # they cannot see.
     return await run_service.get_suites_summary(
         db, str(organization.id), current_user,
         case_filter=lambda cases: _filter_cases(cases, *scope),
+        exclude_ids=await _hidden_suite_ids(db, current_user, organization),
     )
 
 
@@ -284,6 +292,8 @@ async def get_suite(suite_id: str, db: AsyncSession = Depends(get_async_db), org
     suite = await suite_service.get_suite(db, str(organization.id), current_user, suite_id)
     if suite.owner_folder_id:
         await _require_suite_authority(db, current_user, organization, suite_id)
+    elif str(suite.id) in await _hidden_suite_ids(db, current_user, organization):
+        raise HTTPException(status_code=404, detail="Test suite not found")
     return suite
 
 

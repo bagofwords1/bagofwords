@@ -2575,8 +2575,16 @@ function openImagePreview(file: any) {
     }
 }
 
+// Escape closes what is open first; it stops the run only when nothing is.
+// Overlays may close before the event reaches the window, so what is open is
+// read on the way down (capture) and acted on once they had their say.
+let escapeHasOverlay = false
+function noteOverlays(e: KeyboardEvent) {
+    if (e.key === 'Escape') escapeHasOverlay = isOverlayOpen()
+}
+
 function handleEscKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return
+    if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || escapeHasOverlay) return
     if (props.latestInProgressCompletion && !props.isStopping) {
         e.preventDefault()
         emit('stopGeneration')
@@ -2609,6 +2617,7 @@ onMounted(async () => {
     // Listen for prompt prefill events
     window.addEventListener('prompt:prefill', handlePromptPrefill)
     window.addEventListener('default-model:changed', onDefaultModelChanged)
+    window.addEventListener('keydown', noteOverlays, true)
     window.addEventListener('keydown', handleEscKey)
 
     await loadModels()
@@ -2641,6 +2650,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     window.removeEventListener('prompt:prefill', handlePromptPrefill)
     window.removeEventListener('default-model:changed', onDefaultModelChanged)
+    window.removeEventListener('keydown', noteOverlays, true)
     window.removeEventListener('keydown', handleEscKey)
     if (compactRO) { compactRO.disconnect(); compactRO = null }
     closeMore()
