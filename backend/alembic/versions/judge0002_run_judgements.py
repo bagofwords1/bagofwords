@@ -160,9 +160,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("agent_executions") as batch_op:
-        for column in RUN_COLUMNS:
-            batch_op.drop_column(column.name)
-    op.drop_table("run_judge_checks")
-    op.drop_table("run_judgements")
-    op.drop_table("judge_questions")
+    inspector = sa.inspect(op.get_bind())
+    present = {c["name"] for c in inspector.get_columns("agent_executions")}
+    gone = [c.name for c in RUN_COLUMNS if c.name in present]
+    if gone:
+        with op.batch_alter_table("agent_executions") as batch_op:
+            for name in gone:
+                batch_op.drop_column(name)
+    for table in ("run_judge_checks", "run_judgements", "judge_questions"):
+        if inspector.has_table(table):
+            op.drop_table(table)
