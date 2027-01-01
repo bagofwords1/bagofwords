@@ -529,6 +529,84 @@ def test_bulk_my_tool_policy(
     assert r.status_code == 400
 
 
+def _connection_tool(test_client, ctx, tool_id, **body):
+    r = test_client.put(f"/api/connections/{ctx['conn_id']}/tools/{tool_id}", json=body,
+                        headers=_headers(ctx["admin_token"], ctx["org_id"]))
+    assert r.status_code == 200, r.text
+
+
+@pytest.fixture
+def tools_agent(create_user, login_user, whoami, enable_mcp, create_mcp_connection,
+                create_domain_from_connection, test_client):
+    return _setup_agent_with_tools(
+        create_user=create_user, login_user=login_user, whoami=whoami,
+        enable_mcp=enable_mcp, create_mcp_connection=create_mcp_connection,
+        create_domain_from_connection=create_domain_from_connection, test_client=test_client,
+    )
+
+
+@pytest.mark.e2e
+def test_a_tool_off_on_the_connection_is_never_switched_on_by_an_agent(test_client, tools_agent):
+    """Neither now (every answer says it is off) nor later: turning it on at
+    the connection must not reveal a switch-on that was never in effect."""
+    ctx = tools_agent
+    h, base = _headers(ctx["admin_token"], ctx["org_id"]), f"/api/data_sources/{ctx['ds_id']}/tools"
+    off, *rest = [t["id"] for t in _get_tools(test_client, ctx["ds_id"], ctx["admin_token"], ctx["org_id"]).values()]
+    r = test_client.put(f"{base}/batch", json={"tool_ids": [off, *rest], "is_enabled": False}, headers=h)
+    assert r.status_code == 200, r.text
+    _connection_tool(test_client, ctx, off, is_enabled=False)
+
+    r = test_client.put(f"{base}/{off}", json={"is_enabled": True}, headers=h)
+    assert r.status_code == 400 and r.json()["error_code"] == "tool.off_on_connection", r.text
+    # Another setting still saves, and the answer is the state runs use.
+    r = test_client.put(f"{base}/{off}", json={"policy": "ask"}, headers=h)
+    assert r.status_code == 200 and (r.json()["policy"], r.json()["is_enabled"]) == ("ask", False), r.text
+
+    # In a selection it is skipped; the others are switched on.
+    r = test_client.put(f"{base}/batch", json={"tool_ids": [off, *rest], "is_enabled": True}, headers=h)
+    assert r.status_code == 200, r.text
+    assert {row["id"] for row in r.json() if row["is_enabled"]} == set(rest)
+
+    _connection_tool(test_client, ctx, off, is_enabled=True)
+    tools = _get_tools(test_client, ctx["ds_id"], ctx["admin_token"], ctx["org_id"]).values()
+    assert next(t for t in tools if t["id"] == off)["is_enabled"] is False
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("bulk", [False, True])
+def test_a_looser_choice_on_a_locked_tool_never_takes_effect(
+    bulk, test_client, tools_agent, invite_user_to_org,
+):
+    """The answer shows the locked policy, only policies that will hold are
+    offered, and unlocking later does not bring the looser choice to life."""
+    ctx = tools_agent
+    org_id, ds_id = ctx["org_id"], ctx["ds_id"]
+    member = invite_user_to_org(org_id=org_id, admin_token=ctx["admin_token"])["token"]
+    admin = ctx["admin_token"]
+    tool_id = next(iter(_get_tools(test_client, ds_id, admin, org_id).values()))["id"]
+    _connection_tool(test_client, ctx, tool_id, policy="ask", policy_locked=True)
+
+    def choose(token, policy, mine):
+        base, suffix = f"/api/data_sources/{ds_id}/tools", "/my_policy" if mine else ""
+        url, body = (f"{base}/batch{suffix}", {"tool_ids": [tool_id], "policy": policy}) if bulk \
+            else (f"{base}/{tool_id}{suffix}", {"policy": policy})
+        r = test_client.put(url, json=body, headers=_headers(token, org_id))
+        assert r.status_code == 200, r.text
+        return r.json()[0] if bulk else r.json()
+
+    row = choose(admin, "allow", mine=False)
+    assert row["policy"] == "ask" and set(row["allowed_policies"]) == {"ask", "deny"}
+    row = choose(member, "allow", mine=True)
+    assert row["effective_policy"] == row["user_policy"] == "ask"
+    assert set(row["my_allowed_policies"]) == {"ask", "deny"}
+
+    _connection_tool(test_client, ctx, tool_id, policy_locked=False)
+    for token in (admin, member):
+        row = next(t for t in _get_tools(test_client, ds_id, token, org_id).values() if t["id"] == tool_id)
+        assert row["effective_policy"] == "ask"
+        assert "allow" in row["allowed_policies"] and "allow" in row["my_allowed_policies"]
+
+
 # ────────────────────────────────────────────────────────────────────────
 # 'ask' approvals must resolve from any worker
 # ────────────────────────────────────────────────────────────────────────

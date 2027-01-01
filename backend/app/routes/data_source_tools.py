@@ -28,8 +28,12 @@ from app.models.user import User
 from app.services.tool_policy_service import (
     ToolPolicyService,
     agent_admin_setting,
+    at_least_as_strict,
     clamp_to_effect,
+    is_policy_locked,
     policy_not_allowed_for,
+    selectable_policies,
+    strictness,
     VALID_TOOL_POLICIES,
     normalize_tool_policy,
 )
@@ -69,6 +73,10 @@ class AgentToolSchema(BaseModel):
     # the policy that would actually apply to THEIR runs.
     user_policy: Optional[str] = None
     effective_policy: str = "allow"
+    # What may be picked for the agent, and by the requesting user for
+    # themselves: the tool's effect and the connection's lock applied.
+    allowed_policies: List[str] = []
+    my_allowed_policies: List[str] = []
 
     class Config:
         from_attributes = True
@@ -85,6 +93,10 @@ def _tool_row(
 ) -> AgentToolSchema:
     """One place that shapes a ConnectionTool (+ overlay state) into the API row."""
     from app.services.remote_shell_policy import display_policy
+    # The policy the agent's runs get, not one the tool's effect rules out.
+    policy = clamp_to_effect(tool, policy)
+    shell = conn is not None and conn.type == "remote_ssh" and tool.name == "execute_shell"
+    allowed = selectable_policies(tool, shell=shell)
     return AgentToolSchema(
         id=str(tool.id),
         connection_id=str(tool.connection_id),
@@ -95,15 +107,17 @@ def _tool_row(
         input_schema=tool.input_schema,
         metadata=tool.metadata_json,
         is_enabled=is_enabled,
-        policy=normalize_tool_policy(policy),
+        policy=policy,
         has_overlay=has_overlay,
         default_is_enabled=tool.is_enabled,
-        default_policy=normalize_tool_policy(tool.policy),
+        default_policy=clamp_to_effect(tool, tool.policy),
         policy_locked=bool(getattr(tool, "policy_locked", False)),
         effect=getattr(tool, "effect", None),
         user_policy=user_policy,
         effective_policy=clamp_to_effect(tool, display_policy(conn, tool.name, policy, user_policy,
                                         locked=bool(getattr(tool, "policy_locked", False)))),
+        allowed_policies=allowed,
+        my_allowed_policies=at_least_as_strict(allowed, policy) if is_policy_locked(tool) else allowed,
     )
 
 
@@ -145,6 +159,26 @@ def _check_effect_policies(tools, policy) -> None:
         reason = policy_not_allowed_for(t, policy)
         if reason:
             raise HTTPException(status_code=400, detail=reason)
+
+
+def _within_lock(tool, policy: Optional[str], floor: Optional[str] = None) -> Optional[str]:
+    """``policy``, or the locked policy when that is stricter. Stored this way
+    so a looser choice cannot take effect later, when the lock comes off."""
+    floor = tool.policy if floor is None else floor
+    if policy is None or not is_policy_locked(tool) or strictness(policy) >= strictness(floor):
+        return policy
+    return normalize_tool_policy(floor)
+
+
+async def _overlays(db: AsyncSession, data_source_id: str, tools: List[ConnectionTool]) -> dict:
+    """This agent's own rows for ``tools``, by tool id."""
+    rows = await db.execute(
+        select(DataSourceConnectionTool).where(
+            DataSourceConnectionTool.data_source_id == data_source_id,
+            DataSourceConnectionTool.connection_tool_id.in_([str(t.id) for t in tools]),
+        )
+    )
+    return {str(o.connection_tool_id): o for o in rows.scalars().all()}
 
 
 async def _load_agent(db: AsyncSession, data_source_id: str, organization: Organization) -> DataSource:
@@ -312,16 +346,17 @@ async def update_agent_tools_batch(
     tools = await _load_agent_tools(db, ds, data.tool_ids)
     _check_effect_policies(tools, policy)
 
-    ov_q = await db.execute(
-        select(DataSourceConnectionTool).where(
-            DataSourceConnectionTool.data_source_id == data_source_id,
-            DataSourceConnectionTool.connection_tool_id.in_([str(t.id) for t in tools]),
-        )
-    )
-    overlays = {str(o.connection_tool_id): o for o in ov_q.scalars().all()}
+    overlays = await _overlays(db, data_source_id, tools)
 
     for tool in tools:
         overlay = overlays.get(str(tool.id))
+        # A tool that is off on the connection cannot be switched on here: it
+        # is skipped (the returned row says so) rather than stored as "on",
+        # which would go live unasked once the connection turns it on.
+        is_enabled = None if data.is_enabled and not tool.is_enabled else data.is_enabled
+        tool_policy = _within_lock(tool, policy)
+        if is_enabled is None and tool_policy is None:
+            continue
         if overlay is None:
             # Seed the untouched side from the connection default so the new
             # overlay doesn't silently change it.
@@ -329,15 +364,15 @@ async def update_agent_tools_batch(
                 DataSourceConnectionTool(
                     data_source_id=data_source_id,
                     connection_tool_id=str(tool.id),
-                    is_enabled=tool.is_enabled if data.is_enabled is None else data.is_enabled,
-                    policy=tool.policy if policy is None else policy,
+                    is_enabled=tool.is_enabled if is_enabled is None else is_enabled,
+                    policy=tool.policy if tool_policy is None else tool_policy,
                 )
             )
         else:
-            if data.is_enabled is not None:
-                overlay.is_enabled = data.is_enabled
-            if policy is not None:
-                overlay.policy = policy
+            if is_enabled is not None:
+                overlay.is_enabled = is_enabled
+            if tool_policy is not None:
+                overlay.policy = tool_policy
             db.add(overlay)
     await db.commit()
 
@@ -375,13 +410,7 @@ async def reset_agent_tools_batch(
     ds = await _load_agent(db, data_source_id, organization)
     tools = await _load_agent_tools(db, ds, data.tool_ids)
 
-    ov_q = await db.execute(
-        select(DataSourceConnectionTool).where(
-            DataSourceConnectionTool.data_source_id == data_source_id,
-            DataSourceConnectionTool.connection_tool_id.in_([str(t.id) for t in tools]),
-        )
-    )
-    overlays = list(ov_q.scalars().all())
+    overlays = list((await _overlays(db, data_source_id, tools)).values())
     for overlay in overlays:
         await db.delete(overlay)
     if overlays:
@@ -431,6 +460,7 @@ async def set_my_tool_policies_batch(
     _check_effect_policies(tools, normalized)
 
     policy_svc = ToolPolicyService()
+    overlays = await _overlays(db, data_source_id, tools) if normalized else {}
     changed = 0
     for tool in tools:
         if normalized is None:
@@ -438,7 +468,8 @@ async def set_my_tool_policies_batch(
                 changed += 1
         else:
             await policy_svc.set_user_preference(
-                db, str(current_user.id), str(tool.id), normalized
+                db, str(current_user.id), str(tool.id),
+                _within_lock(tool, normalized, agent_admin_setting(tool, overlays.get(str(tool.id)))[1]),
             )
             changed += 1
     if changed:
@@ -496,7 +527,12 @@ async def update_agent_tool(
                 detail=f"policy must be one of {sorted(VALID_TOOL_POLICIES)}",
             )
         _check_effect_policies([tool], normalized)
-        data.policy = normalized
+        data.policy = _within_lock(tool, normalized)
+    if data.is_enabled and not tool.is_enabled:
+        raise AppError.bad_request(
+            ErrorCode.TOOL_OFF_ON_CONNECTION,
+            "This tool is off on the connection. Turn it on there first.",
+        )
 
     # Upsert overlay
     ov_q = await db.execute(
@@ -533,16 +569,7 @@ async def update_agent_tool(
     except Exception:
         pass
 
-    conn = next((c for c in ds.connections if str(c.id) == str(tool.connection_id)), None)
-    user_prefs = await ToolPolicyService().get_user_preferences(db, str(current_user.id), [str(tool.id)])
-    user_policy = user_prefs.get(str(tool.id))
-    return _tool_row(
-        tool, conn,
-        is_enabled=overlay.is_enabled,
-        policy=overlay.policy,
-        has_overlay=True,
-        user_policy=user_policy,
-    )
+    return (await _agent_tools_response(db, ds, [tool], current_user))[0]
 
 
 @router.delete("/data_sources/{data_source_id}/tools/{tool_id}", response_model=AgentToolSchema)
@@ -589,16 +616,7 @@ async def reset_agent_tool(
     except Exception:
         pass
 
-    conn = next((c for c in ds.connections if str(c.id) == str(tool.connection_id)), None)
-    user_prefs = await ToolPolicyService().get_user_preferences(db, str(current_user.id), [str(tool.id)])
-    user_policy = user_prefs.get(str(tool.id))
-    return _tool_row(
-        tool, conn,
-        is_enabled=tool.is_enabled,
-        policy=tool.policy,
-        has_overlay=False,
-        user_policy=user_policy,
-    )
+    return (await _agent_tools_response(db, ds, [tool], current_user))[0]
 
 
 async def _load_agent_tool(
@@ -651,6 +669,8 @@ async def set_my_tool_policy(
             detail=f"policy must be one of {sorted(VALID_TOOL_POLICIES)}",
         )
     _check_effect_policies([tool], normalized)
+    overlay = (await _overlays(db, data_source_id, [tool])).get(str(tool.id))
+    normalized = _within_lock(tool, normalized, agent_admin_setting(tool, overlay)[1])
 
     await ToolPolicyService().set_user_preference(db, str(current_user.id), str(tool.id), normalized)
     await db.commit()
