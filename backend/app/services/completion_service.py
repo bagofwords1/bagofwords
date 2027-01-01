@@ -807,6 +807,9 @@ class CompletionService:
                 status_code=403,
                 detail="This report is read-only for project collaborators. Fork it to continue the analysis.",
             )
+        # A deleted conversation takes no more turns, a person's or a machine's.
+        from app.services.report_lifecycle import assert_live
+        assert_live(report)
 
     async def create_completion(
         self,

@@ -41,11 +41,15 @@ _INT_RE = re.compile(r"^\d{1,2}$")
 def validate_cron(cron: str) -> str:
     """A shared task is recurring with a fixed minute and hour, since that is
     what a person's own time of day replaces ("30 8 * * 1-5")."""
-    from app.services.scheduled_prompt_service import _parse_cron_expression
+    from app.core.scheduler import validate_cron as check_cron
 
     cron = (cron or "").strip()
     parts = cron.split()
-    if len(parts) != 5 or _parse_cron_expression(cron) is None:
+    try:
+        valid = check_cron(cron) is not None
+    except ValueError:
+        valid = False
+    if not valid:
         raise HTTPException(status_code=400, detail="Invalid cron schedule")
     minute, hour = parts[0], parts[1]
     if not (_INT_RE.match(minute) and _INT_RE.match(hour) and int(minute) < 60 and int(hour) < 24):
@@ -339,9 +343,7 @@ class SharedScheduledTaskService:
         await db.commit()
         await db.refresh(sp)
         from app.services.scheduled_prompt_service import scheduled_prompt_service as sps
-        sps._remove_job(sp.id)
-        if sp.is_active:
-            sps._register_job(sp)
+        await sps.sync_jobs([sp])
         return task
 
     async def update(self, db: AsyncSession, task_id: str, data, user: User, organization: Organization) -> SharedScheduledTask:
@@ -420,9 +422,10 @@ class SharedScheduledTaskService:
                 mine.personal_time = None
             else:
                 mine.deleted_at = datetime.utcnow()
-                sps._remove_job(mine.id)
         task.deleted_at = datetime.utcnow()
         await db.commit()
+        if mine is not None:
+            await sps.sync_jobs([mine])
         await self.sync_enrollments(db, task)
 
     async def stop_sharing(self, db: AsyncSession, task_id: str, edits, user: User,
@@ -489,10 +492,7 @@ class SharedScheduledTaskService:
             else:
                 self._copy_definition(task, sp)
         await db.commit()
-        for sp in rows:
-            sps._remove_job(sp.id)
-            if sp.is_active:
-                sps._register_job(sp)
+        await sps.sync_jobs(rows)
 
     @staticmethod
     def _copy_definition(task: SharedScheduledTask, sp: ScheduledPrompt) -> None:
@@ -716,9 +716,7 @@ class SharedScheduledTaskService:
         self._copy_definition(task, sp)
         await db.commit()
         await db.refresh(sp)
-        sps._remove_job(sp.id)
-        if sp.is_active:
-            sps._register_job(sp)
+        await sps.sync_jobs([sp])
         try:
             from app.ee.audit.service import audit_service
             await audit_service.log(
@@ -843,7 +841,7 @@ class SharedScheduledTaskService:
         if data.stop_shared and copy is not None and copy.is_active:
             copy.is_active = False
             await db.commit()
-            sps._remove_job(copy.id)
+            await sps.sync_jobs([copy])
         logger.info("Duplicated shared scheduled task %s as %s", task.id, sp.id)
         return sp
 

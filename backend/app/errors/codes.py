@@ -124,6 +124,7 @@ class ErrorCode(str, Enum):
 
     # Resources (common CRUD)
     REPORT_NOT_FOUND = "report.not_found"
+    REPORT_DELETED = "report.deleted"
     COMPLETION_NOT_FOUND = "completion.not_found"
     # Broadcasts (/api/broadcasts, create_broadcast tool)
     BROADCASTS_DISABLED = "broadcast.disabled"

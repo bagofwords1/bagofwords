@@ -102,6 +102,8 @@ async def run_machine_turn(
     if the run raises."""
     from app.schemas.completion_v2_schema import CompletionCreate, PromptSchema
     from app.services.completion_service import CompletionService
+    from app.services.report_lifecycle import assert_live
+    assert_live(report)  # before the visible event is written
 
     from app.services.response_language_context import machine_response_context
     language_context = await machine_response_context(

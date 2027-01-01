@@ -1,5 +1,5 @@
 
-from datetime import datetime, timezone
+from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, selectinload, lazyload, noload
 from app.models.report import report_folder_ids
@@ -23,11 +23,12 @@ import json
 import uuid
 from sqlalchemy import select, and_, or_, func, cast, delete, case, String as SAString
 from sqlalchemy.exc import IntegrityError, OperationalError
-from apscheduler.jobstores.base import JobLookupError
 from logging import getLogger
 import asyncio
 
-from app.core.scheduler import scheduler, cron_dow_to_apscheduler, claim_scheduled_run
+from app.core.scheduler import (
+    claim_scheduled_run, cron_fields, drop_job_async, put_job_async, scheduler, validate_cron,
+)
 from app.models.organization_settings import OrganizationSettings
 from app.models.dashboard_layout_version import DashboardLayoutVersion
 from app.ee.audit.service import audit_service
@@ -375,6 +376,9 @@ class ReportService:
         report = result.scalar_one_or_none()
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
+        if visibility != 'none':
+            from app.services.report_lifecycle import assert_live
+            assert_live(report)
 
         if share_type == 'artifact':
             # Phase 9: a conversation with a dashboard shares the dashboard.
@@ -542,7 +546,7 @@ class ReportService:
                 report.artifact_chat_model_id = artifact_chat_model_id
 
         # Sync legacy fields for backward compatibility
-        if share_type == 'artifact':
+        if share_type == 'artifact' and report.status != 'archived':
             report.status = 'published' if visibility != 'none' else 'draft'
         elif share_type == 'conversation':
             if visibility != 'none':
@@ -943,7 +947,9 @@ class ReportService:
             focused_data_source_ids=getattr(report, "focused_data_source_ids", None) or [],
             # Conversation sharing
             conversation_share_enabled=bool(getattr(report, "conversation_share_enabled", False)),
-            conversation_share_token=getattr(report, "conversation_share_token", None),
+            # The token opens the conversation: its owner's to give.
+            conversation_share_token=(getattr(report, "conversation_share_token", None)
+                                      if str(report.user_id) == str(current_user.id) else None),
             # Sharing visibility
             artifact_visibility=getattr(report, "artifact_visibility", "none") or "none",
             conversation_visibility=getattr(report, "conversation_visibility", "none") or "none",
@@ -1345,7 +1351,12 @@ class ReportService:
 
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
-        
+        from app.services.report_lifecycle import assert_live
+        assert_live(report)
+        if report_data.status == 'archived':
+            # Deleting has its own way in, with what it stops and unshares.
+            return await self.archive_report(db, report_id, current_user, organization)
+
         from app.services import conversation_dashboard
         dashboard = await conversation_dashboard.require(db, report) \
             if report_data.status in ('published', 'draft') else None
@@ -2254,43 +2265,6 @@ class ReportService:
             "data_source_errors": data_source_errors,
         }
 
-    async def _delete_scheduled_prompts_for_reports(self, db: AsyncSession, report_ids: list[str]) -> None:
-        """Soft-delete any active scheduled prompts attached to the given reports and
-        remove their APScheduler jobs. Used when reports are archived so that nested
-        scheduled tasks no longer fire."""
-        if not report_ids:
-            return
-
-        result = await db.execute(
-            select(ScheduledPrompt)
-            .filter(ScheduledPrompt.report_id.in_(report_ids))
-            .filter(ScheduledPrompt.deleted_at == None)
-        )
-        scheduled_prompts = result.scalars().all()
-        if not scheduled_prompts:
-            return
-
-        now = datetime.utcnow()
-        for sp in scheduled_prompts:
-            sp.deleted_at = now
-            try:
-                scheduler.remove_job(job_id=f"scheduled_prompt_{sp.id}")
-            except JobLookupError:
-                pass
-            except Exception:
-                logger.warning(f"Failed to remove scheduler job for scheduled prompt {sp.id}", exc_info=True)
-
-        logger.info(f"Deleted {len(scheduled_prompts)} scheduled prompt(s) for archived report(s): {report_ids}")
-
-    async def _cancel_checkins_for_reports(self, db: AsyncSession, report_ids) -> None:
-        """Archived reports: cancel their pending agent check-ins
-        (cancelled:report_deleted) and remove the checkin:* jobs."""
-        try:
-            from app.services.checkin_service import checkin_service
-            await checkin_service.cancel_for_reports(db, list(report_ids or []))
-        except Exception:
-            logger.warning(f"Failed to cancel check-ins for archived report(s): {report_ids}", exc_info=True)
-
     async def archive_report(self, db: AsyncSession, report_id: str, current_user: User, organization: Organization) -> Report:
         result = await db.execute(select(Report).filter(Report.id == report_id).filter(Report.report_type == 'regular'))
         report = result.scalar_one_or_none()
@@ -2298,12 +2272,10 @@ class ReportService:
             raise HTTPException(status_code=404, detail="Report not found")
 
         # Its published dashboards stay live, the others go with it (phase 7).
-        from app.services.dashboard_lifecycle import settle_dashboards
-        report.status = 'archived'
-        await settle_dashboards(db, [str(report.id)])
-        await self._delete_scheduled_prompts_for_reports(db, [str(report.id)])
+        from app.services import report_lifecycle
+        jobs = await report_lifecycle.retire(db, [report])
         await db.commit()
-        await self._cancel_checkins_for_reports(db, [str(report.id)])
+        await report_lifecycle.after_retire(db, [str(report.id)], jobs)
         await db.refresh(report)
 
         # Audit log
@@ -2328,6 +2300,8 @@ class ReportService:
 
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
+        from app.services.report_lifecycle import assert_live
+        assert_live(report)
 
         from app.services import conversation_dashboard
         dashboard = await conversation_dashboard.require(db, report)
@@ -2415,6 +2389,10 @@ class ReportService:
         report = result.scalar_one_or_none()
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
+
+        if starred:
+            from app.services.report_lifecycle import assert_live
+            assert_live(report)
 
         # Look up any existing star row, including soft-deleted ones, so we
         # reuse it rather than violating the (report_id, user_id) uniqueness.
@@ -2621,10 +2599,13 @@ class ReportService:
             'confirmation_user_ids': confirmation_user_ids,
         }
 
-    async def _visible_to_user_clause(self, db: AsyncSession, current_user: User, organization: Organization):
+    async def _visible_to_user_clause(self, db: AsyncSession, current_user: User, organization: Organization,
+                                      *, for_conversation: bool = False):
         """SQL clause for reports someone OTHER than the owner may see: shared
-        with them (directly or via a group), public/internal, or in a project
-        they can view. Callers OR in ownership themselves."""
+        with them (directly or via a group), open to the organization, or in a
+        project they can view. A conversation shared with "anyone with the
+        link" is not among them: only the link finds it. Callers OR in
+        ownership themselves."""
         from app.models.report_share import ReportShare
         from app.services.project_service import project_service
         from app.services import dashboard_legacy
@@ -2646,6 +2627,12 @@ class ReportService:
         visible_project_ids = await project_service.get_visible_project_ids(
             db, current_user, organization
         )
+        conversation_terms = [
+            Report.conversation_visibility == 'internal',
+            shared_with_user('conversation'),
+        ]
+        if visible_project_ids:
+            conversation_terms.append(Report.project_id.in_(visible_project_ids))
         # The dashboard's sharing once one took over the conversation's link
         # (phase 9), and for every dashboard on its own; the conversation's old
         # artifact setting only where none did.
@@ -2654,11 +2641,10 @@ class ReportService:
             and_(~taken_over, Report.artifact_visibility.in_(['public', 'internal'])),
             and_(~taken_over, shared_with_user('artifact')),
             dashboard_legacy.dashboard_visible_to(current_user.id, user_group_ids),
-            Report.conversation_visibility.in_(['public', 'internal']),
-            shared_with_user('conversation'),
+            *conversation_terms,
         ]
-        if visible_project_ids:
-            visibility_terms.append(Report.project_id.in_(visible_project_ids))
+        if for_conversation:
+            return or_(*conversation_terms)
         return or_(*visibility_terms)
 
     async def get_reports_activity(
@@ -2792,6 +2778,9 @@ class ReportService:
             raise HTTPException(status_code=404, detail="Stored report unavailable")
         
         schema = ReportSchema.from_orm(report)
+        if user is None or str(user.id) != str(report.user_id):
+            # A dashboard's reader does not get its conversation's link.
+            schema.conversation_share_token = None
         # Enrich fork lineage
         await self._enrich_fork_lineage(db, report, schema)
         # Attach minimal general settings from organization settings
@@ -3205,27 +3194,26 @@ class ReportService:
 
             visible_to_user = await self._visible_to_user_clause(db, current_user, organization)
 
-            if filter == "my":
-                # Show only reports owned by current user
-                base_conditions.append(Report.user_id == current_user.id)
-            elif filter == "shared":
+            if filter == "shared":
                 # Show reports shared with the user but NOT owned by them
                 base_conditions.append(visible_to_user)
                 base_conditions.append(Report.user_id != current_user.id)
             elif filter == "published":
                 # Legacy: show shared/published reports visible to the user
                 base_conditions.append(visible_to_user)
-            else:
-                # Default: show reports user can view (owned OR visible)
+            elif filter == "all":
+                # Show reports user can view (owned OR visible)
                 base_conditions.append(
                     or_(Report.user_id == current_user.id, visible_to_user)
                 )
+            else:
+                # 'my', and anything unknown: the narrowest list, their own.
+                base_conditions.append(Report.user_id == current_user.id)
 
             # Optional search on report title and completion content
             if search:
                 from app.models.completion import Completion
-                search_conditions = [
-                    Report.title.ilike(f"%{search}%"),
+                in_conversation = [
                     Report.id.in_(
                         select(Completion.report_id).where(
                             or_(
@@ -3242,8 +3230,17 @@ class ReportService:
                     db, organization.id, search
                 )
                 if encrypted_hits:
-                    search_conditions.append(Report.id.in_(encrypted_hits))
-                base_conditions.append(or_(*search_conditions))
+                    in_conversation.append(Report.id.in_(encrypted_hits))
+                # What was said is searched only where the reader may read it:
+                # a report listed for its dashboard keeps its conversation.
+                base_conditions.append(or_(
+                    Report.title.ilike(f"%{search}%"),
+                    and_(
+                        or_(Report.user_id == current_user.id, await self._visible_to_user_clause(
+                            db, current_user, organization, for_conversation=True)),
+                        or_(*in_conversation),
+                    ),
+                ))
 
             # Optional filter by scheduled status (report-level cron OR active scheduled prompts)
             # A conversation with dashboards is scheduled by them (phase 9).
@@ -3422,6 +3419,8 @@ class ReportService:
                     for field, value in dashboard_fields.get(str(report.id), {}).items():
                         setattr(rs, field, value)
                     rs.user = UserSchema.from_orm(report.user)
+                    if str(report.user_id) != str(current_user.id):
+                        rs.conversation_share_token = None
                     rs.is_starred = str(report.id) in starred_ids
                     rs.artifact_modes = list(modes_by_report.get(str(report.id), set()))
                     rs.has_scheduled_prompts = str(report.id) in scheduled_report_ids
@@ -3605,6 +3604,9 @@ class ReportService:
             for report in reports:
                 report_schema = ReportSchema.from_orm(report)
                 report_schema.user = UserSchema.from_orm(report.user)
+                if str(report.user_id) != str(current_user.id):
+                    # The token opens the conversation: its owner's to give.
+                    report_schema.conversation_share_token = None
                 for field, value in dashboard_fields.get(str(report.id), {}).items():
                     setattr(report_schema, field, value)
 
@@ -3718,20 +3720,14 @@ class ReportService:
         )
         result = await db.execute(stmt)
         reports = result.scalars().all()
-        from app.services.dashboard_lifecycle import settle_dashboards
+        from app.services import report_lifecycle
 
-        count = 0
-        archived_ids = []
-        for report in reports:
-            report.status = "archived"
-            archived_ids.append(str(report.id))
-            count += 1
-
+        archived_ids = [str(report.id) for report in reports]
+        count = len(archived_ids)
         if count:
-            await settle_dashboards(db, archived_ids)
-            await self._delete_scheduled_prompts_for_reports(db, archived_ids)
+            jobs = await report_lifecycle.retire(db, list(reports))
             await db.commit()
-            await self._cancel_checkins_for_reports(db, archived_ids)
+            await report_lifecycle.after_retire(db, archived_ids, jobs)
 
             # Audit log
             try:
@@ -3962,36 +3958,22 @@ class ReportService:
 
         return "\n".join(context)
 
-    def _parse_cron_expression(self, cron_expression: str) -> dict:
-        # Gracefully handle unschedule values
-        if not cron_expression:
-            return None
-        if isinstance(cron_expression, str) and cron_expression.strip().lower() in {"none", "null", "false"}:
-            return None
+    def _parse_cron_expression(self, cron_expression: str) -> dict | None:
+        """A stored cron as APScheduler kwargs; None for no schedule."""
+        return cron_fields(cron_expression)
 
-        parts = cron_expression.split()
-        if len(parts) == 6:
-            second, minute, hour, day, month, day_of_week = parts
-            return {
-                'second': second,
-                'minute': minute,
-                'hour': hour,
-                'day': day,
-                'month': month,
-                'day_of_week': cron_dow_to_apscheduler(day_of_week)
-            }
-        elif len(parts) == 5:
-            minute, hour, day, month, day_of_week = parts
-            return {
-                'minute': minute,
-                'hour': hour,
-                'day': day,
-                'month': month,
-                'day_of_week': cron_dow_to_apscheduler(day_of_week)
-            }
-        else:
-            raise ValueError("Invalid cron expression format")
-    
+    async def assert_refreshable(self, db: AsyncSession, report_id: str) -> None:
+        """409 when the report was deleted and nothing of it is still served.
+        A dashboard that outlived its conversation at /r/{id} keeps refreshing,
+        by hand as on its schedule."""
+        from app.services.report_lifecycle import assert_live
+
+        report = (await db.execute(
+            select(Report).options(lazyload("*")).where(Report.id == report_id)
+        )).scalar_one_or_none()
+        if report is not None and (report.artifact_visibility or 'none') == 'none':
+            assert_live(report)
+
     async def scheduled_rerun_report_steps(self, report_id: str, current_user_id: str, organization_id: str):
         # Claim this fire so only one worker/replica reruns the report and emails
         # subscribers (all workers run a scheduler against the shared job store).
@@ -4022,16 +4004,11 @@ class ReportService:
             from app.services.dashboard_legacy import is_link_taken_over
             taken_over = guard_row is not None and await is_link_taken_over(db, report_id)
             if dead or taken_over:
-                try:
-                    scheduler.remove_job(job_id=f"report_{report_id}")
-                except JobLookupError:
-                    pass
-                except Exception:
-                    logger.warning(f"Failed to remove refresh job for report {report_id}", exc_info=True)
                 if guard_row is not None and not taken_over:
                     guard_row.cron_schedule = None
                     guard_row.notification_subscribers = None
                     await db.commit()
+                await drop_job_async(f"report_{report_id}")
                 logger.info(
                     f"Skipped scheduled refresh for report {report_id}: archived with no visible artifact; unscheduled."
                 )
@@ -4276,6 +4253,15 @@ class ReportService:
         
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
+        # Before anything is saved: a cron the scheduler refuses would leave a
+        # schedule that never runs.
+        try:
+            unschedule = validate_cron(cron_expression) is None
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid cron schedule")
+        if not unschedule:
+            from app.services.report_lifecycle import assert_live
+            assert_live(report)
 
         from app.services import conversation_dashboard
         dashboard = await conversation_dashboard.require(db, report, schedule=True)
@@ -4286,7 +4272,7 @@ class ReportService:
             from app.services.dashboard_access import CAP_SETTINGS
 
             await conversation_dashboard.assert_may(db, dashboard, current_user, CAP_SETTINGS)
-            changes = {"cron_schedule": "" if cron_expression in (None, '', 'None') else cron_expression}
+            changes = {"cron_schedule": "" if unschedule else cron_expression}
             if notification_subscribers is not None:
                 changes["notification_subscribers"] = notification_subscribers
             if refresh_on_view is not None:
@@ -4298,39 +4284,17 @@ class ReportService:
 
         # Fire at the chosen wall-clock time in the org's timezone (Settings →
         # General); without one, APScheduler uses the server clock as before.
-        # Read before the old job is removed: if this read fails the request
-        # fails and the existing schedule stays as it was.
         org_config = (await db.execute(
             select(OrganizationSettings.config)
             .where(OrganizationSettings.organization_id == report.organization_id)
         )).scalar_one_or_none()
         cron_expression_parsed = self._refresh_trigger_args(cron_expression, _org_timezone_from_config(org_config))
 
-        try:
-            # Try to remove existing job if it exists
-            scheduler.remove_job(job_id=f"report_{report_id}")
-        except JobLookupError:
-            # Job doesn't exist yet, that's fine
-            pass
-
-        if cron_expression_parsed is not None:
-            job = scheduler.add_job(
-                func=self.scheduled_rerun_report_steps,
-                trigger='cron',
-                id=f"report_{report_id}",
-                args=[report_id, current_user.id, organization.id],
-                replace_existing=True,
-                **cron_expression_parsed
-            )
-            logger.info(f"Scheduled new cron job for report {report_id}: {job}")
-            next_run = job.trigger.get_next_fire_time(None, datetime.now(timezone.utc))
-            logger.info(f"Next run time: {next_run}")
-        
         # Update the cron expression in the report (normalize unschedule values to None)
-        report.cron_schedule = None if cron_expression in (None, '', 'None') else cron_expression
+        report.cron_schedule = None if cron_expression_parsed is None else cron_expression
 
         # Persist notification subscribers (clear if unscheduling)
-        if cron_expression in (None, '', 'None'):
+        if cron_expression_parsed is None:
             report.notification_subscribers = None
         elif notification_subscribers is not None:
             report.notification_subscribers = notification_subscribers
@@ -4345,6 +4309,13 @@ class ReportService:
         flag_modified(report, "notification_subscribers")
 
         await db.commit()
+        # The job after the row, never the other way round.
+        if cron_expression_parsed is None:
+            await drop_job_async(f"report_{report_id}")
+        else:
+            await put_job_async(f"report_{report_id}", self.scheduled_rerun_report_steps, 'cron',
+                                args=[report_id, current_user.id, organization.id], **cron_expression_parsed)
+            logger.info(f"Scheduled report {report_id}: {cron_expression}")
         await db.refresh(report)
         # Telemetry: report schedule changed
         try:
@@ -4389,7 +4360,9 @@ class ReportService:
         
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
-        
+        from app.services.report_lifecycle import assert_live
+        assert_live(report)
+
         # Toggle the enabled state
         new_enabled = not report.conversation_share_enabled
         
@@ -4455,15 +4428,21 @@ class ReportService:
         before: str | None = None,
         user=None,
     ) -> dict:
-        """Fetch a shared conversation by its token."""
-        result = await db.execute(
-            select(Report)
-            .options(selectinload(Report.user))
-            .filter(Report.conversation_share_token == share_token)
-        )
-        report = result.scalar_one_or_none()
+        """Fetch a shared conversation by its token -- or by the report's id, when
+        it is shared inside the organization: lists give other members the id
+        only, since the token is what opens an "anyone with the link" share."""
+        from app.services.report_lifecycle import is_deleted
 
-        if not report:
+        query = select(Report).options(selectinload(Report.user))
+        report = (await db.execute(
+            query.filter(Report.conversation_share_token == share_token)
+        )).scalar_one_or_none()
+        if report is None:
+            report = (await db.execute(query.filter(
+                Report.id == share_token, Report.conversation_visibility.in_(['internal', 'shared'])
+            ))).scalar_one_or_none()
+
+        if not report or is_deleted(report):
             raise HTTPException(status_code=404, detail="Conversation not found")
 
         # Check conversation visibility

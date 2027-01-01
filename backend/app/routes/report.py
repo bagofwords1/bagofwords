@@ -300,7 +300,7 @@ async def bulk_archive_reports(
     return await report_service.bulk_archive_reports(db, report_ids, current_user, organization)
 
 @router.post("/reports/{report_id}/rerun", dependencies=[Depends(require_stored_company_content)], response_model=ReportRerunResultSchema)
-@requires_permission('update_reports', model=Report, owner_only=True)
+@requires_permission('update_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def rerun_report(
     report_id: str,
     artifact_id: str | None = Query(None, description="Refresh the queries behind this artifact; defaults to the report's latest artifact"),
@@ -308,6 +308,7 @@ async def rerun_report(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
+    await report_service.assert_refreshable(db, report_id)
     return await report_service.rerun_report_steps(db, report_id, current_user, organization, artifact_id=artifact_id,
                                                   refresh_trigger="manual", triggered_by_user_id=str(current_user.id))
 
@@ -354,7 +355,7 @@ async def _refuse_sharing_protected_conversation(db, report_id):
         raise HTTPException(status_code=409, detail=ACCESS_RULES_SHARE_DETAIL)
 
 @router.put("/reports/{report_id}/visibility/{share_type}")
-@requires_permission('publish_reports', model=Report, owner_only=True)
+@requires_permission('publish_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def set_report_visibility(
     report_id: str,
     share_type: str,
@@ -386,7 +387,7 @@ async def set_report_visibility(
 
 
 @router.get("/reports/{report_id}/shares/{share_type}", dependencies=[Depends(require_stored_company_content)])
-@requires_permission('publish_reports', model=Report, owner_only=True)
+@requires_permission('publish_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def get_report_shares(
     report_id: str,
     share_type: str,
@@ -401,7 +402,7 @@ async def get_report_shares(
 
 
 @router.get("/reports/{report_id}/artifact_chat/agents", dependencies=[Depends(require_stored_company_content)])
-@requires_permission('publish_reports', model=Report, owner_only=True)
+@requires_permission('publish_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def get_artifact_chat_agents(
     report_id: str,
     current_user: User = Depends(current_user),
@@ -1261,7 +1262,7 @@ async def refresh_public_report_on_view(
 
 
 @router.post("/reports/{report_id}/schedule", dependencies=[Depends(require_stored_company_content)], response_model=ReportSchema)
-@requires_permission('publish_reports', model=Report, owner_only=True)
+@requires_permission('publish_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def schedule_report(
     report_id: str,
     body: ScheduleRequest,

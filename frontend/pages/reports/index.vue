@@ -203,11 +203,11 @@
                     <button
                         v-if="selectedIds.size > 0"
                         type="button"
-                        @click="archiveSelected"
+                        @click="deleteSelected"
                         class="ms-auto inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 hover:text-red-600 dark:hover:text-red-400 transition-colors"
                     >
-                        <UIcon name="i-heroicons-archive-box" class="w-3.5 h-3.5" />
-                        {{ $t('reports.archiveSelected') }}
+                        <UIcon name="i-heroicons-trash" class="w-3.5 h-3.5" />
+                        {{ $t('reports.deleteSelected') }}
                     </button>
                 </div>
 
@@ -416,15 +416,15 @@
                             {{ formatDate(report.created_at) }}
                         </div>
 
-                        <!-- Archive action -->
+                        <!-- Delete action -->
                         <div class="shrink-0 w-6 flex justify-end">
-                            <UTooltip v-if="canDeleteReport(report)" :text="$t('reports.archive')">
+                            <UTooltip v-if="canDeleteReport(report)" :text="$t('reports.menu.delete')">
                                 <button
                                     type="button"
                                     @click.stop="confirmDelete(report.id)"
                                     class="text-ink-subtle hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
                                 >
-                                    <UIcon name="i-heroicons-archive-box" class="w-4 h-4" />
+                                    <UIcon name="i-heroicons-trash" class="w-4 h-4" />
                                 </button>
                             </UTooltip>
                         </div>
@@ -586,13 +586,14 @@ const reportTypeLabel = (report: any) => {
 // Resolve where a report row/title should link to.
 // "Shared with me" reports belong to another user, so the owner's full
 // /reports/:id editing page isn't accessible — open the read-only shared
-// conversation view at /c/:token instead. If sharing produced no token
-// there's nowhere to link, so return null and skip navigation.
+// conversation view at /c/:id instead, or the dashboard when that is what was
+// shared. Reports of a project they belong to open as the owner's do, read-only.
+// With none of these there's nowhere to link, so return null and skip navigation.
 const reportLink = (report: any): string | null => {
     if (activeFilter.value === 'shared') {
-        return report.conversation_share_token
-            ? `/c/${report.conversation_share_token}`
-            : null
+        if (['internal', 'shared'].includes(report.conversation_visibility)) return `/c/${report.id}`
+        if (visibleProject(report)) return `/reports/${report.id}`
+        return report.artifact_visibility && report.artifact_visibility !== 'none' ? `/r/${report.id}` : null
     }
     return `/reports/${report.id}`
 }
@@ -868,7 +869,7 @@ async function withUnpublishedNote(message: string, reportIds: string[]) {
 }
 
 async function confirmDelete(reportId: string) {
-    if (confirm(await withUnpublishedNote(t('reports.archiveConfirm'), [reportId]))) {
+    if (confirm(await withUnpublishedNote([t('reports.deleteTitle'), t('reports.deleteBody')].join('\n\n'), [reportId]))) {
         await deleteReport(reportId)
         await fetchReports(currentPage.value, activeFilter.value, searchTerm.value, scheduledFilter.value, statusFilter.value)
     }
@@ -899,10 +900,11 @@ async function toggleStar(report: any) {
     }
 }
 
-async function archiveSelected() {
+async function deleteSelected() {
     if (selectedIds.value.size === 0) return
     const ok = window.confirm(await withUnpublishedNote(
-        t('reports.archiveConfirmBulk', { count: selectedIds.value.size }), Array.from(selectedIds.value)))
+        [t('reports.deleteBulkTitle', { count: selectedIds.value.size }), t('reports.deleteBulkBody')].join('\n\n'),
+        Array.from(selectedIds.value)))
     if (!ok) return
     try {
         const response: any = await useMyFetch('/reports/bulk/archive', {
@@ -914,20 +916,20 @@ async function archiveSelected() {
         }
         const archived = (response?.data?.value as any)?.archived ?? selectedIds.value.size
         toast.add({
-            title: t('reports.toasts.archivedBulk'),
-            description: t('reports.toasts.archivedBulkDesc', { count: archived }),
+            title: t('reports.toasts.deletedBulk'),
+            description: t('reports.toasts.deletedBulkDesc', { count: archived }),
             color: 'green',
         })
         await fetchReports(currentPage.value, activeFilter.value, searchTerm.value, scheduledFilter.value, statusFilter.value)
     } catch (error: any) {
-        console.error('Error bulk archiving reports', error)
+        console.error('Error deleting reports', error)
         const message =
             error?.data?.detail ||
             error?.data?.message ||
             error?.message ||
-            t('reports.toasts.archiveBulkFailed')
+            t('reports.toasts.deleteBulkFailed')
         toast.add({
-            title: t('reports.toasts.archiveBulkFailed'),
+            title: t('reports.toasts.deleteBulkFailed'),
             description: String(message),
             color: 'red',
         })
@@ -942,22 +944,21 @@ async function deleteReport(reportId: string) {
 
         if (response.status.value === 'success') {
             toast.add({
-                title: t('reports.toasts.archived'),
-                description: t('reports.toasts.archivedDesc'),
+                title: t('reports.toasts.deleted'),
                 color: 'green',
             })
         } else {
-            throw new Error('Failed to archive report')
+            throw new Error('Failed to delete report')
         }
     } catch (error: any) {
-        console.error('Error archiving report', error)
+        console.error('Error deleting report', error)
         const message =
             error?.data?.detail ||
             error?.data?.message ||
             error?.message ||
-            t('reports.toasts.archiveFailed')
+            t('reports.toasts.deleteFailed')
         toast.add({
-            title: t('reports.toasts.archiveFailed'),
+            title: t('reports.toasts.deleteFailed'),
             description: String(message),
             color: 'red',
         })

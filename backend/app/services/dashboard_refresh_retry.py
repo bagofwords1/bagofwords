@@ -25,15 +25,13 @@ Only the refresh of the shared rows retries: a per-reader dashboard's
 scheduled pre-run (dashboard_prerun) retries each reader's chart itself.
 """
 import asyncio
-import contextlib
 import logging
 import re
 from datetime import datetime, timedelta
 
-from apscheduler.jobstores.base import JobLookupError
 from sqlalchemy import select, update
 
-from app.core.scheduler import claim_scheduled_run, scheduler
+from app.core.scheduler import claim_scheduled_run, drop_job, put_job, scheduler
 from app.models.artifact import Artifact
 
 logger = logging.getLogger(__name__)
@@ -115,8 +113,7 @@ def job_id(artifact_id: str) -> str:
 
 
 def remove_job(artifact_id: str) -> None:
-    with contextlib.suppress(JobLookupError):
-        scheduler.remove_job(job_id(artifact_id))
+    drop_job(job_id(artifact_id))
 
 
 def register_job(artifact_id: str, at: datetime) -> None:
@@ -124,11 +121,8 @@ def register_job(artifact_id: str, at: datetime) -> None:
     from datetime import timezone
 
     run_at = max(at, datetime.utcnow() + timedelta(seconds=2)).replace(tzinfo=timezone.utc)
-    # Removed first, as a schedule's job is: a scheduler not started yet keeps
-    # every add, replace_existing or not.
-    remove_job(artifact_id)
-    scheduler.add_job(func=retry_refresh, trigger="date", run_date=run_at, id=job_id(artifact_id),
-                      args=[str(artifact_id)], replace_existing=True, misfire_grace_time=None)
+    put_job(job_id(artifact_id), retry_refresh, "date", run_date=run_at, args=[str(artifact_id)],
+            misfire_grace_time=None)
 
 
 async def restore_missing_jobs() -> None:

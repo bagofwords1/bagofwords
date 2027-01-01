@@ -55,7 +55,7 @@ def _is_view_only_permission(permission) -> bool:
     return bool(perms) and all(str(p).startswith("view_") for p in perms)
 
 
-def requires_permission(permission, model=None, owner_only=False, allow_public=False, resource_scoped=False, folder_scoped=False, reads_conversation=False):
+def requires_permission(permission, model=None, owner_only=False, allow_public=False, resource_scoped=False, folder_scoped=False, reads_conversation=False, on_deleted_report=False):
     """
     Enhanced decorator that checks:
     1. User has sufficient role-based permission
@@ -68,6 +68,10 @@ def requires_permission(permission, model=None, owner_only=False, allow_public=F
     7. If reads_conversation=True, the route only shows a conversation (it changes
        nothing), under a permission that also covers changes. Its author may then
        always read it, as on a view_reports route
+    8. A deleted (archived) report takes no writes: with model=Report, a permission
+       that covers changes is refused (409) once the caller passed every check
+       above. on_deleted_report=True lets a route through: one that reads, stops
+       or narrows something, or checks for itself
 
     Usage:
     @requires_permission("delete_reports", model=Report, owner_only=True)  # Only owner can delete
@@ -313,6 +317,11 @@ def requires_permission(permission, model=None, owner_only=False, allow_public=F
                         + ". Ask an admin for access."
                     ),
                 )
+
+            if (type(obj).__name__ == 'Report' and not on_deleted_report and not reads_conversation
+                    and permission != 'delete_reports' and not _is_view_only_permission(permission)):
+                from app.services.report_lifecycle import assert_live
+                assert_live(obj)
 
             return await func(*args, **kwargs)
         # Expose the required permission for introspection (tests, tooling).

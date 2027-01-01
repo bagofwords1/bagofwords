@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from app.dependencies import async_session_maker
+from app.models.report import Report
 from app.models.webhook import Webhook
 from app.services.webhook_service import webhook_service
 from app.services.rate_limit_service import RateLimitExceeded, check_webhook_rate_limit
@@ -43,6 +44,13 @@ async def receive_webhook(token: str, request: Request):
         wh = (await db.execute(
             select(Webhook).where(Webhook.token == token, Webhook.deleted_at.is_(None))
         )).scalar_one_or_none()
+        if wh is not None and wh.report_id is not None:
+            # Its conversation was deleted: it goes with it (conversations
+            # deleted before that rule still have theirs).
+            live = (await db.execute(select(Report.id).where(
+                Report.id == wh.report_id, Report.status != "archived", Report.deleted_at.is_(None)))).first()
+            if live is None:
+                wh = None
         if not wh:
             return JSONResponse(status_code=404, content={"detail": "Webhook not found"})
 

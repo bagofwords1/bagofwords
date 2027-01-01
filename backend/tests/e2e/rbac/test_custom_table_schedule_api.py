@@ -73,6 +73,8 @@ def test_a_cron_schedule_is_stored_and_can_be_switched_off_and_back(test_client,
 @pytest.mark.parametrize("schedule", [
     {"refresh_schedule_mode": "cron"},
     {"refresh_schedule_mode": "cron", "refresh_cron": "not a cron"},
+    {"refresh_schedule_mode": "cron", "refresh_cron": "61 8 * * *"},
+    {"refresh_schedule_mode": "cron", "refresh_cron": "0 8 31 2 *"},
     {"refresh_schedule_mode": "sometimes"},
 ])
 def test_a_bad_schedule_is_refused_before_anything_is_created(test_client, shop, schedule):

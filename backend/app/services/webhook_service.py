@@ -697,6 +697,9 @@ class WebhookService:
                     return
 
                 report = await db.get(Report, wh.report_id)
+                from app.services.report_lifecycle import is_deleted
+                if report is None or is_deleted(report):
+                    return
                 organization = await db.get(Organization, wh.organization_id)
                 user = await db.get(User, wh.user_id)
                 # eager-load org settings relationship for the classifier

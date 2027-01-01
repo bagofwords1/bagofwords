@@ -846,12 +846,9 @@ class OrganizationService:
 
         # Drop the cron jobs after the DB state is committed. Import locally to
         # avoid a module-level dependency on the scheduler from org management.
-        for sp_id in sp_ids:
-            try:
-                from app.services.scheduled_prompt_service import scheduled_prompt_service
-                scheduled_prompt_service._remove_job(sp_id)
-            except Exception:
-                logger.warning(f"Failed to remove cron job for scheduled prompt {sp_id}", exc_info=True)
+        from app.core.scheduler import drop_job_async
+        from app.services.scheduled_prompt_service import scheduled_prompt_service
+        await drop_job_async(*(scheduled_prompt_service._job_id(sp_id) for sp_id in sp_ids))
         try:
             from app.services.wait_service import wait_service
             wait_service.cancel_waits_for_user(str(user_id), str(organization_id))
