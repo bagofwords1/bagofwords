@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
+import { keepPendingApprovals } from '../../utils/pendingApproval.ts';
 const source = fs.readFileSync(process.env.BOW_REPORT_PAGE || new URL('../../pages/reports/[id]/index.vue', import.meta.url), 'utf8');
 const start = source.indexOf('async function startStreaming(');
 const code = ts.transpileModule(source.slice(start, source.indexOf('// === SSE resume:', start)), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
@@ -93,6 +94,7 @@ for (const overlap of ['steering', 'fan-in']) test(`canonical refresh replaces p
     manuallyToggledReasoning:{value:new Set()},collapsedReasoning:{value:new Set()},
     nextTick:async()=>{},observeStepContainers(){},scrollContainer:{value:null},
     followScrollToBottom(){},enrichForkedQueries:async()=>{},pinDispatchedQueuedPrompts(){},
+    keepPendingApprovals,
     useMyFetch:async()=>({data:{value:{completions:canonical}}}),
   });
   vm.runInContext(loadCode,ctx);
@@ -101,6 +103,28 @@ for (const overlap of ['steering', 'fan-in']) test(`canonical refresh replaces p
   assert.equal(ctx.messages.value[1]._render_key,'user-client');
   assert.equal(ctx.messages.value[2]._render_key,'system-client');
   assert.equal(ctx.cursorBefore.value,'older-cursor');
+});
+
+for (const [served, when] of [[true, 'the server reports it'], [false, 'the snapshot predates it']]) test(`a reload keeps the approval card when ${when}`, async () => {
+  const {ctx}=setup();
+  const begin=source.indexOf('async function loadCompletions(');
+  const finish=source.indexOf('// === Lazy step-data hydration',begin);
+  const loadCode=ts.transpileModule('let completionLoadGeneration = 0;\n'+source.slice(begin,finish),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  const waiting={id:'te1',tool_name:'execute_mcp',status:'in_progress',review_state:'pending',progress_stage:'awaiting_confirmation',confirmation:{confirmation_id:'c1'}};
+  const turn=tool_execution=>({id:'sys',role:'system',status:'in_progress',completion_blocks:[{id:'b1',status:'in_progress',tool_execution}]});
+  Object.assign(ctx,{currentController:null,pageLimit:20,hasMore:{value:true},
+    messages:{value:served?[]:[turn(waiting)]},
+    cursorBefore:{value:null},compactionWatermarkId:{value:null},expandedScheduledIds:{value:new Set()},
+    manuallyToggledReasoning:{value:new Set()},collapsedReasoning:{value:new Set()},
+    nextTick:async()=>{},followScrollToBottom(){},enrichForkedQueries:async()=>{},pinDispatchedQueuedPrompts(){},
+    keepPendingApprovals,
+    useMyFetch:async()=>({data:{value:{completions:[turn(served?waiting:null)]}}}),
+  });
+  vm.runInContext(loadCode,ctx);
+  await ctx.loadCompletions({skipEstimate:true});
+  const te=ctx.messages.value[0].completion_blocks[0].tool_execution;
+  assert.equal(te.confirmation.confirmation_id,'c1');
+  assert.equal(te.progress_stage,'awaiting_confirmation');
 });
 
 test('main chat opts into busy queue receipts and reconciles the queued turn', async () => {
