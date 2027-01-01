@@ -113,6 +113,22 @@ def agent_admin_setting(tool, overlay=None):
     return conn_enabled and bool(overlay.is_enabled), policy
 
 
+def at_least_as_strict(policies: Iterable[str], floor: Optional[str]) -> List[str]:
+    """``policies`` without the ones looser than ``floor``."""
+    return [p for p in policies if strictness(p) >= strictness(floor)]
+
+
+def selectable_policies(tool, *, shell: bool = False) -> List[str]:
+    """The policies an agent admin may pick for ``tool``: what its effect
+    permits and, when the connection locked its policy, nothing looser.
+    ``shell``: a remote shell command, which a model judge never decides."""
+    from app.data_sources.clients.connector_actions import allowed_policies
+
+    out = [p for p in allowed_policies(getattr(tool, "effect", None))
+           if not (shell and p == TOOL_POLICY_AUTO)]
+    return at_least_as_strict(out, tool.policy) if is_policy_locked(tool) else out
+
+
 @dataclass
 class AgentPick:
     """Which of the run's agents a tool call goes through, and its setting."""

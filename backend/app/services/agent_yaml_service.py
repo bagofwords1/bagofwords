@@ -503,9 +503,12 @@ class AgentYamlService:
             remaining=[name for name in manifest.connections],
         ) if to_unlink else []
         if to_link or to_unlink:
-            ds.connections = [
+            from app.services.data_source_kind import keep_agent_kind
+            new_connections = [
                 resolved.connections[name] for name in manifest.connections
             ]
+            keep_agent_kind(ds, new_connections)
+            ds.connections = new_connections
             diff["connections"] = {
                 "linked": [
                     name for name in manifest.connections

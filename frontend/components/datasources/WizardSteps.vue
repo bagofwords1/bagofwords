@@ -27,13 +27,12 @@ const props = withDefaults(defineProps<{
 })
 const router = useRouter()
 
-const steps = [
-  { key: 'connect', label: 'Connection' },
-  { key: 'schema', label: 'Select Tables' },
-  { key: 'context', label: 'Set Context' },
-] as const
-
-const activeSteps = computed(() => steps)
+const { t } = useI18n()
+const activeSteps = computed(() => [
+  { key: 'connect', label: t('agentSetup.stepConnection') },
+  { key: 'schema', label: t('agentSetup.stepKnowledge') },
+  { key: 'context', label: t('agentSetup.stepContext') },
+])
 
 function circleClass(key: string) {
   if (isDone(key)) return 'bg-green-100 dark:bg-green-950 text-green-600'

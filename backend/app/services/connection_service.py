@@ -10,7 +10,7 @@ import logging
 import json
 import uuid
 from datetime import datetime
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy import delete, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -239,6 +239,82 @@ def _prepare_auth_credentials(conn_type: str, config, credentials):
         reason = str(first["msg"]).removeprefix("Value error, ")
         raise HTTPException(status_code=400, detail=reason)
     return {**cleaned, **validated.model_dump(exclude_none=True)}
+
+
+def _overrides_change_settings(connection, config_overrides: Optional[dict], credential_overrides: Optional[dict]) -> bool:
+    """True when a test's overrides differ from what is saved on the
+    connection. Blank values mean "keep the saved one", as in construct_client."""
+    if config_overrides:
+        saved = json.loads(connection.config) if isinstance(connection.config, str) else (connection.config or {})
+        saved = saved if isinstance(saved, dict) else {}
+        incoming = _gateway_headers_config(connection.type, config_overrides, saved, seal=False)
+        for key, value in incoming.items():
+            if value is None or value == "" or saved.get(key) == value:
+                continue
+            if key not in saved and value in ([], {}):
+                continue  # an empty list the saved row predates is not an edit
+            return True
+    if credential_overrides:
+        try:
+            saved_creds = connection.decrypt_credentials() or {}
+        except Exception:
+            return True
+        return _merge_credential_changes(connection.type, saved_creds, credential_overrides) != saved_creds
+    return False
+
+
+# The Ask/Allow a custom API endpoint carried when it last set its tool's policy,
+# kept in the tool's metadata. Two places write that policy: the endpoint and the
+# connection's Tools tab. The endpoint's value is applied again only when it
+# changed, so the latest choice stands whichever place it was made in.
+_AUTHORED_POLICY = "authored_policy"
+
+
+def _authored_policies(config) -> Dict[str, Optional[str]]:
+    """``{endpoint name: its explicit policy, or None when left on Auto}``."""
+    from app.data_sources.clients.custom_api_client import authored_policy
+
+    config = json.loads(config) if isinstance(config, str) else config
+    endpoints = config.get("endpoints") if isinstance(config, dict) else None
+    return {ep["name"]: authored_policy(ep) for ep in endpoints or [] if isinstance(ep, dict) and ep.get("name")}
+
+
+async def _note_authored_policies(db: AsyncSession, connection) -> None:
+    """Call before a custom API's config is replaced: tools saved before the
+    authored policy was recorded get the one of the config they came from, so
+    the refresh that follows can tell an edit from a value that was there."""
+    authored = _authored_policies(connection.config)
+    rows = await db.execute(select(ConnectionTool).where(ConnectionTool.connection_id == str(connection.id)))
+    for tool in rows.scalars().all():
+        metadata = tool.metadata_json if isinstance(tool.metadata_json, dict) else {}
+        if _AUTHORED_POLICY not in metadata and tool.name in authored:
+            tool.metadata_json = {**metadata, _AUTHORED_POLICY: authored[tool.name]}
+
+
+def _renamed_custom_api_tools(existing: dict, incoming: dict) -> Dict[str, str]:
+    """``{old name: new name}`` for custom API tools whose endpoint was only
+    renamed: the HTTP method and path of a tool that disappeared match exactly
+    one that appeared. Ambiguous matches are left as a removal plus an
+    addition, so a tool never inherits another endpoint's rules by accident."""
+    def endpoint(metadata):
+        metadata = metadata if isinstance(metadata, dict) else {}
+        method, path = metadata.get("method"), metadata.get("path")
+        return (str(method).upper(), str(path)) if method and path else None
+
+    def by_endpoint(pairs):
+        out: Dict[tuple, list] = {}
+        for name, metadata in pairs:
+            key = endpoint(metadata)
+            if key:
+                out.setdefault(key, []).append(name)
+        return out
+
+    gone = by_endpoint((n, t.metadata_json) for n, t in existing.items() if n not in incoming)
+    added = by_endpoint((n, p.get("metadata")) for n, p in incoming.items() if n not in existing)
+    return {
+        names[0]: added[key][0] for key, names in gone.items()
+        if len(names) == 1 and len(added.get(key, ())) == 1
+    }
 
 
 _NAME_TAKEN = "Another connection with this name already exists."
@@ -1617,6 +1693,9 @@ class ConnectionService:
                 await private_content.require_level_change(
                     db, organization, current_user, final_type, final_policy, updates["monitoring_level"])
 
+        if connection.type == "custom_api" and updates.get("config") is not None:
+            await _note_authored_policies(db, connection)
+
         for field, value in updates.items():
             if value is not None and hasattr(connection, field):
                 setattr(connection, field, value)
@@ -1650,6 +1729,13 @@ class ConnectionService:
                     status_code=400,
                     detail=f"Updated configuration is invalid: {validation_result.get('message')}"
                 )
+            if validation_result.get("success"):
+                # The saved settings were just seen working: a connection that
+                # was down is back now, not at the next health sweep.
+                connection.last_connection_status = "success"
+                connection.last_connection_checked_at = datetime.utcnow()
+                self._record_probe_outcome(connection, True)
+                self._sync_agents_with_connection(connection)
 
         # Written before the reads below would do it: two renames at once can
         # both pass the name check above.
@@ -2276,7 +2362,9 @@ class ConnectionService:
         # check: they get Save's strictness about Analytics, and whatever they
         # show says nothing about the saved connection, so it is not recorded.
         rehearsal = connection.type == "appdynamics" and bool(config_overrides or credential_overrides)
-        if rehearsal:
+        # Nor does any other test of settings that are not saved: a failed try
+        # must not take the live connection down, nor a good one bring it up.
+        if rehearsal or _overrides_change_settings(connection, config_overrides, credential_overrides):
             persist = False
 
         t0 = _time.perf_counter()
@@ -4610,10 +4698,9 @@ class ConnectionService:
                     # should default to (e.g. custom_api write endpoints → "ask"
                     # so a post/delete requires confirmation). Absent → "allow".
                     "default_policy": t.get("default_policy") if isinstance(t, dict) else None,
-                    # An explicitly-authored policy (custom_api endpoint with
-                    # confirm: true/false) writes through on every refresh —
-                    # the authoring UI is the source of truth for it. Tools
-                    # left on "Auto" keep whatever an admin set post-connect.
+                    # An explicitly-authored policy. A custom_api endpoint's
+                    # (confirm: true/false) writes through when it changed
+                    # (see _AUTHORED_POLICY); other providers' on every refresh.
                     "explicit_policy": t.get("explicit_policy") if isinstance(t, dict) else None,
                 }
 
@@ -4633,6 +4720,19 @@ class ConnectionService:
                                      has_existing=bool(existing_tools))
             logger.info(f"refresh_tools: Found {len(existing_tools)} existing ConnectionTool records")
 
+            # A renamed custom API tool keeps its row, and with it every
+            # agent's and person's rules, which hang off the row's id. As a
+            # removal plus an addition it would come back on, with defaults.
+            if connection.type == "custom_api":
+                for payload in incoming.values():
+                    payload["metadata"] = {**(payload["metadata"] or {}), _AUTHORED_POLICY: payload["explicit_policy"]}
+                for old_name, new_name in _renamed_custom_api_tools(existing_tools, incoming).items():
+                    tool = existing_tools.pop(old_name)
+                    tool.name = new_name
+                    existing_tools[new_name] = tool
+                    await db.execute(update(UserConnectionTool).where(
+                        UserConnectionTool.connection_tool_id == str(tool.id)).values(tool_name=new_name))
+
             # Upsert tools
             created_count = 0
             updated_count = 0
@@ -4643,9 +4743,11 @@ class ConnectionService:
                     tool.description = payload["description"]
                     tool.input_schema = payload["input_schema"]
                     tool.output_schema = payload["output_schema"]
+                    unchanged = connection.type == "custom_api" and payload["explicit_policy"] == (
+                        tool.metadata_json or {}).get(_AUTHORED_POLICY, payload["explicit_policy"])
                     if payload.get("metadata") is not None:
                         tool.metadata_json = payload["metadata"]
-                    if payload.get("explicit_policy"):
+                    if payload.get("explicit_policy") and not unchanged:
                         tool.policy = payload["explicit_policy"]
                     tool.effect = effect_from_hints(payload.get("metadata")) or tool.effect
                     tool.source = _tool_source(connection.type)

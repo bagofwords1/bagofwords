@@ -420,3 +420,167 @@ def test_custom_api_edit_test_uses_saved_credentials(test_client, create_user, l
 
     assert result["success"] is True and result["warning"] is False
     assert api.authorizations[-1] == expected
+
+
+@pytest.mark.e2e
+def test_testing_unsaved_settings_leaves_the_saved_connection_alone(
+    test_client, create_custom_api_connection, create_user, login_user, whoami,
+):
+    """Trying other settings says nothing about the saved ones, whichever way
+    the try goes; saving settings that work brings a down connection back."""
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    conn = create_custom_api_connection(user_token=token, org_id=org_id)
+    config = _saved(test_client, conn["id"], headers)["config"]
+    edited = {"config": {**config, "base_url": "https://elsewhere.example.com"}}
+
+    def health():
+        saved = _saved(test_client, conn["id"], headers)
+        return saved["is_active"], saved["last_connection_status"]
+
+    with _probe(_FakeApi(status=200)):
+        _health_checks(test_client, conn["id"], headers, times=1, body={"config": config})
+    assert health() == (True, "success")  # unchanged settings are a health check
+    with _probe(_FakeApi(error=RuntimeError("no such host"))):
+        tried = _health_checks(test_client, conn["id"], headers, times=5, body=edited)
+        tried += _health_checks(test_client, conn["id"], headers, times=5, body={"credentials": {"token": "other"}})
+    assert not any(r["success"] for r in tried)
+    assert health() == (True, "success")
+
+    with _probe(_FakeApi(status=503)):
+        _health_checks(test_client, conn["id"], headers, times=5)
+    assert health() == (False, "not_connected")
+    with _probe(_FakeApi(status=200)):
+        assert _health_checks(test_client, conn["id"], headers, times=1, body=edited)[0]["success"]
+        assert health() == (False, "not_connected")
+        r = test_client.put(f"/api/connections/{conn['id']}", json=edited, headers=headers)
+        assert r.status_code == 200, r.text
+    assert health() == (True, "success")
+
+
+def _endpoint(name, method="GET", path="/items"):
+    return {"name": name, "method": method, "path": path, "description": name, "parameters": []}
+
+
+@pytest.mark.e2e
+def test_renaming_a_custom_api_tool_keeps_its_rules(
+    test_client, create_custom_api_connection, create_domain_from_connection, create_user, login_user, whoami,
+):
+    """Switched off and restricted on the connection, on an agent and by a
+    person, a tool stays so under its new name. A tool that is really new, or
+    whose endpoint two tools share, starts with the defaults."""
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    before = [_endpoint("list_items"), _endpoint("twin_a", path="/twin"), _endpoint("twin_b", path="/twin")]
+    conn = create_custom_api_connection(endpoints=before, user_token=token, org_id=org_id)
+    agent = create_domain_from_connection(name="Items", connection_id=conn["id"], user_token=token, org_id=org_id)
+
+    def tools():
+        r = test_client.get(f"/api/data_sources/{agent['id']}/tools", headers=headers)
+        assert r.status_code == 200, r.text
+        return {t["name"]: t for t in r.json()}
+
+    for tool in tools().values():
+        url = f"/api/data_sources/{agent['id']}/tools/{tool['id']}"
+        assert test_client.put(url, json={"is_enabled": False, "policy": "ask"}, headers=headers).status_code == 200
+        assert test_client.put(f"{url}/my_policy", json={"policy": "deny"}, headers=headers).status_code == 200
+    config = _saved(test_client, conn["id"], headers)["config"]
+    after = [_endpoint("browse_items"), _endpoint("twin_c", path="/twin"), _endpoint("twin_d", path="/twin"),
+             _endpoint("create_item", "POST")]
+    with _probe(_FakeApi(status=200)):
+        r = test_client.put(f"/api/connections/{conn['id']}", json={"config": {**config, "endpoints": after}},
+                            headers=headers)
+    assert r.status_code == 200, r.text
+
+    now = tools()
+    assert set(now) == {"browse_items", "twin_c", "twin_d", "create_item"}
+    renamed = now.pop("browse_items")
+    assert (renamed["is_enabled"], renamed["policy"], renamed["user_policy"]) == (False, "ask", "deny")
+    assert all(t["is_enabled"] and not t["has_overlay"] and t["user_policy"] is None for t in now.values())
+
+
+def _forget_authored_policies(alembic_config):
+    """Leave every tool as one saved before the endpoint's policy was recorded."""
+    from sqlalchemy import create_engine, select
+    from app.models.connection_tool import ConnectionTool
+
+    table = ConnectionTool.__table__
+    engine = create_engine(alembic_config.get_main_option("sqlalchemy.url"))
+    with engine.begin() as conn:
+        for row in conn.execute(select(table.c.id, table.c.metadata_json)).all():
+            kept = {k: v for k, v in (row.metadata_json or {}).items() if k in ("method", "path")}
+            conn.execute(table.update().where(table.c.id == row.id).values(metadata_json=kept))
+    engine.dispose()
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("saved_before", [False, True])
+def test_the_latest_policy_of_a_custom_api_tool_stands(
+    saved_before, test_client, alembic_config, create_custom_api_connection, create_domain_from_connection,
+    create_user, login_user, whoami,
+):
+    """The endpoint's Allow and the connection's Tools tab write one policy. A
+    rename, another edit or a refresh is not a choice of policy: a later,
+    locked Deny stays. Changing the endpoint's own setting is one."""
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    conn = create_custom_api_connection(
+        endpoints=[{**_endpoint("list_items"), "confirm": False}], user_token=token, org_id=org_id)
+    agent = create_domain_from_connection(name="Items", connection_id=conn["id"], user_token=token, org_id=org_id)
+    config = _saved(test_client, conn["id"], headers)["config"]
+
+    def state():
+        [tool] = test_client.get(f"/api/data_sources/{agent['id']}/tools", headers=headers).json()
+        return tool["name"], tool["policy_locked"], tool["effective_policy"]
+
+    def save(**endpoint):
+        with _probe(_FakeApi(status=200)):
+            r = test_client.put(f"/api/connections/{conn['id']}", headers=headers,
+                                json={"config": {**config, "endpoints": [{**_endpoint("browse_items"), **endpoint}]}})
+        assert r.status_code == 200, r.text
+
+    def refresh():
+        with _probe(_FakeApi(status=200)):
+            r = test_client.post(f"/api/connections/{conn['id']}/refresh-tools", headers=headers)
+        assert r.status_code == 200, r.text
+
+    assert state() == ("list_items", False, "allow")
+    [tool] = test_client.get(f"/api/data_sources/{agent['id']}/tools", headers=headers).json()
+    r = test_client.put(f"/api/connections/{conn['id']}/tools/{tool['id']}", headers=headers,
+                        json={"policy": "deny", "policy_locked": True})
+    assert r.status_code == 200, r.text
+    if saved_before:
+        _forget_authored_policies(alembic_config)
+        refresh()
+        assert state() == ("list_items", True, "deny")
+        _forget_authored_policies(alembic_config)
+
+    save(confirm=False)
+    assert state() == ("browse_items", True, "deny")
+    save(confirm=False, description="Items, newest first")
+    refresh()
+    assert state() == ("browse_items", True, "deny")
+
+    save(confirm=True)
+    assert state() == ("browse_items", True, "ask")
+    save(confirm=False)
+    assert state() == ("browse_items", True, "allow")
+
+
+@pytest.mark.e2e
+def test_a_policy_edit_on_a_tool_saved_before_it_was_recorded_applies(
+    test_client, alembic_config, create_custom_api_connection, create_user, login_user, whoami, get_connection_tools,
+):
+    """The first edit after the upgrade is recognised as one."""
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    conn = create_custom_api_connection(
+        endpoints=[{**_endpoint("list_items"), "confirm": False}], user_token=token, org_id=org_id)
+    config = _saved(test_client, conn["id"], headers)["config"]
+    _forget_authored_policies(alembic_config)
+    with _probe(_FakeApi(status=200)):
+        r = test_client.put(f"/api/connections/{conn['id']}", headers=headers,
+                            json={"config": {**config, "endpoints": [{**_endpoint("list_items"), "confirm": True}]}})
+    assert r.status_code == 200, r.text
+    [tool] = get_connection_tools(connection_id=conn["id"], user_token=token, org_id=org_id)
+    assert tool["policy"] == "ask"
