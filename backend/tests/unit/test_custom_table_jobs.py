@@ -569,7 +569,9 @@ async def test_a_refresh_asked_for_over_a_dead_run_starts_and_the_callers_rows_s
     async with async_session_maker() as db:
         connection = await db.get(Connection, world.ids.connection)
         table = await db.get(ConnectionTable, world.ids.table)
-        queued = await world.service.submit(db, connection, table)
+        # The dead run's own retry must not come due before this refresh is queued.
+        with patch.object(jobs, "RETRY_DELAYS", (3600.0, 3600.0)):
+            queued = await world.service.submit(db, connection, table)
         assert table.name == "orders_copy" and connection.name == "Source"
     assert queued["id"] != dead and not queued.get("already_running")
     rows = await world.settled(2)
