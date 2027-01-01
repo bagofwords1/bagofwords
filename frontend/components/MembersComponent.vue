@@ -88,7 +88,7 @@
             <div class="flex items-center gap-2 ms-auto">
                 <UDropdown
                     v-if="useCan('update_organization_members') && availableRoles.length"
-                    :items="[availableRoles.map(r => ({ label: r.label, click: () => bulkAddRole(r.id) }))]"
+                    :items="[availableRoles.map(r => ({ label: r.label, click: () => askBulkAdd('role', r) }))]"
                     :popper="{ placement: 'bottom-start' }"
                 >
                     <UButton color="gray" variant="outline" size="xs" icon="i-heroicons-shield-check" trailing-icon="i-heroicons-chevron-down-20-solid" :loading="bulkBusy">
@@ -97,7 +97,7 @@
                 </UDropdown>
                 <UDropdown
                     v-if="canManageGroups && groups.length"
-                    :items="[groups.map(g => ({ label: g.name, click: () => bulkAddGroup(g.id) }))]"
+                    :items="[groups.map(g => ({ label: g.name, click: () => askBulkAdd('group', g) }))]"
                     :popper="{ placement: 'bottom-start' }"
                 >
                     <UButton color="gray" variant="outline" size="xs" icon="i-heroicons-user-group" trailing-icon="i-heroicons-chevron-down-20-solid" :loading="bulkBusy">
@@ -441,6 +441,43 @@
             </div>
         </div>
     </div>
+
+    <!-- Bulk add: a role or group changes what every selected person can
+         reach, so it names them and asks first. -->
+    <UModal :model-value="!!bulkAdd" :prevent-close="bulkBusy" @update:model-value="(open: boolean) => { if (!open) bulkAdd = null }">
+        <UCard v-if="bulkAdd" data-testid="bulk-add-confirm">
+            <template #header>
+                <h3 class="text-lg font-semibold">
+                    {{ $t(bulkAdd.kind === 'role' ? 'settings.members.bulkConfirmRoleTitle' : 'settings.members.bulkConfirmGroupTitle', { name: bulkAdd.label }) }}
+                </h3>
+            </template>
+            <div class="space-y-3 text-sm text-ink-2">
+                <p
+                    v-if="bulkAdd.fullAccess"
+                    class="px-3 py-2 rounded-md border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950 dark:text-amber-300"
+                    data-testid="bulk-add-admin-warning"
+                >
+                    {{ $t('settings.members.bulkConfirmAdminWarning') }}
+                </p>
+                <div>
+                    <div class="font-medium text-ink" data-testid="bulk-add-count">{{ $t('settings.members.bulkConfirmPeople', { n: bulkAdd.targets.length }) }}</div>
+                    <ul class="mt-1">
+                        <li v-for="m in bulkAdd.targets.slice(0, 8)" :key="m.id" class="truncate"><bdi>{{ memberLabel(m) }}</bdi></li>
+                        <li v-if="bulkAdd.targets.length > 8" class="text-ink-muted">{{ $t('settings.members.bulkConfirmMore', { n: bulkAdd.targets.length - 8 }) }}</li>
+                    </ul>
+                </div>
+                <p v-if="bulkAdd.already" class="text-ink-muted" data-testid="bulk-add-already">{{ $t('settings.members.bulkConfirmAlready', { n: bulkAdd.already }) }}</p>
+            </div>
+            <template #footer>
+                <div class="flex justify-end gap-3">
+                    <UButton color="gray" variant="ghost" :disabled="bulkBusy" @click="bulkAdd = null">{{ $t('common.cancel') }}</UButton>
+                    <UButton :color="bulkAdd.fullAccess ? 'red' : 'blue'" :loading="bulkBusy" data-testid="bulk-add-confirm-button" @click="confirmBulkAdd">
+                        {{ $t(bulkAdd.kind === 'role' ? 'settings.members.bulkAddRole' : 'settings.members.bulkAddGroup') }}
+                    </UButton>
+                </div>
+            </template>
+        </UCard>
+    </UModal>
 
     <!-- Invite Modal -->
     <UModal v-model="revokeModalOpen" :prevent-close="revokingSessions">
@@ -850,7 +887,7 @@ const members = ref<Member[]>([])
 const searchQuery = ref('')
 const toast = useToast()
 const isLoading = ref(true)
-const availableRoles = ref<{ id: string; name: string; label: string }[]>([])
+const availableRoles = ref<{ id: string; name: string; label: string; fullAccess: boolean }[]>([])
 const groups = ref<GroupData[]>([])
 const groupMemberships = ref<Record<string, string[]>>({}) // groupId -> userIds
 const groupPendingMemberships = ref<Record<string, string[]>>({}) // groupId -> membershipIds
@@ -1120,59 +1157,77 @@ async function refreshAfterBulk() {
     await Promise.all([loadGroups(), loadUsagePolicies()])
 }
 
-async function bulkAddRole(roleId: string) {
+// What a bulk add would do, shown for confirmation before anything changes.
+interface BulkAdd {
+    kind: 'role' | 'group'
+    id: string
+    label: string
+    fullAccess: boolean
+    targets: Member[]   // who changes
+    already: number     // selected, and have it already
+}
+const bulkAdd = ref<BulkAdd | null>(null)
+
+function memberLabel(m: Member): string {
+    return m.user?.name || m.user?.email || m.email || ''
+}
+
+function hasAlready(m: Member, kind: BulkAdd['kind'], id: string): boolean {
+    if (kind === 'role') return (m.roles || []).some(r => r.id === id && (!r.source || r.source === 'direct'))
+    const userId = m.user_id || m.user?.id
+    return userId
+        ? (groupMemberships.value[id] || []).includes(userId)
+        : (groupPendingMemberships.value[id] || []).includes(m.id)
+}
+
+function askBulkAdd(kind: BulkAdd['kind'], item: { id: string; name: string; label?: string; fullAccess?: boolean }) {
+    const selected = selectedMembers()
+    const label = item.label || item.name
+    const targets = selected.filter(m => !hasAlready(m, kind, item.id))
+    if (!targets.length) {
+        toast.add({ title: t('settings.members.bulkNothingToAdd', { name: label }), color: 'blue' })
+        return
+    }
+    bulkAdd.value = { kind, id: item.id, label, fullAccess: !!item.fullAccess, targets, already: selected.length - targets.length }
+}
+
+async function confirmBulkAdd() {
+    const plan = bulkAdd.value
+    if (!plan || bulkBusy.value) return
+    const isRole = plan.kind === 'role'
+    const failed = t(isRole ? 'settings.members.failedToUpdateRoles' : 'groupsManager.failedToAddMember')
     bulkBusy.value = true
     try {
         let ok = 0
         let firstError: unknown = null
-        for (const m of selectedMembers()) {
+        for (const m of plan.targets) {
             const userId = m.user_id || m.user?.id
-            const principalType = userId ? 'user' : 'membership'
-            const principalId = userId || m.id
-            const already = (m.roles || []).some(r => r.id === roleId && (!r.source || r.source === 'direct'))
-            if (already) continue
-            const { error } = await useMyFetch(`/organizations/${organizationId}/role-assignments`, {
-                method: 'POST',
-                body: { role_id: roleId, principal_type: principalType, principal_id: principalId },
-            })
+            const { error } = isRole
+                ? await useMyFetch(`/organizations/${organizationId}/role-assignments`, {
+                    method: 'POST',
+                    body: { role_id: plan.id, principal_type: userId ? 'user' : 'membership', principal_id: userId || m.id },
+                })
+                : await useMyFetch(`/organizations/${organizationId}/groups/${plan.id}/members`, {
+                    method: 'POST',
+                    body: userId ? { user_id: userId } : { membership_id: m.id },
+                })
             // 409 (already assigned) is fine; surface other errors once.
             if (!error.value || (error.value as any)?.statusCode === 409) ok++
             else firstError = firstError || error.value
         }
         await refreshAfterBulk()
-        toast.add({ title: t('settings.members.rolesUpdated'), description: `${ok}/${selectedIds.value.length}`, color: firstError ? 'amber' : 'green' })
-        if (firstError) toast.add({ title: getErrorMessage(firstError, t('settings.members.failedToUpdateRoles')), color: 'red' })
+        toast.add({
+            title: t(isRole ? 'settings.members.rolesUpdated' : 'groupsManager.toastMemberAdded'),
+            description: `${ok}/${plan.targets.length}`,
+            color: firstError ? 'amber' : 'green',
+        })
+        if (firstError) toast.add({ title: getErrorMessage(firstError, failed), color: 'red' })
         clearSelection()
     } catch (e: any) {
-        toast.add({ title: e?.data?.detail || t('settings.members.failedToUpdateRoles'), color: 'red' })
+        toast.add({ title: getErrorMessage(e, failed), color: 'red' })
     } finally {
         bulkBusy.value = false
-    }
-}
-
-async function bulkAddGroup(groupId: string) {
-    bulkBusy.value = true
-    try {
-        let ok = 0
-        let firstError: unknown = null
-        for (const m of selectedMembers()) {
-            const userId = m.user_id || m.user?.id
-            const body = userId ? { user_id: userId } : { membership_id: m.id }
-            const { error } = await useMyFetch(`/organizations/${organizationId}/groups/${groupId}/members`, {
-                method: 'POST',
-                body,
-            })
-            if (!error.value || (error.value as any)?.statusCode === 409) ok++
-            else firstError = firstError || error.value
-        }
-        await refreshAfterBulk()
-        toast.add({ title: t('groupsManager.toastMemberAdded'), description: `${ok}/${selectedIds.value.length}`, color: firstError ? 'amber' : 'green' })
-        if (firstError) toast.add({ title: getErrorMessage(firstError, t('groupsManager.failedToAddMember')), color: 'red' })
-        clearSelection()
-    } catch (e: any) {
-        toast.add({ title: e?.data?.detail || t('groupsManager.failedToAddMember'), color: 'red' })
-    } finally {
-        bulkBusy.value = false
+        bulkAdd.value = null
     }
 }
 
@@ -1213,7 +1268,10 @@ async function loadAvailableRoles() {
     try {
         const { data } = await useMyFetch(`/organizations/${organizationId}/roles`)
         if (data.value) {
-            availableRoles.value = (data.value as any[]).map((r) => ({ id: r.id, name: r.name, label: cap(r.name) }))
+            availableRoles.value = (data.value as any[]).map((r) => ({
+                id: r.id, name: r.name, label: cap(r.name),
+                fullAccess: (r.permissions || []).includes('full_admin_access'),
+            }))
         }
     } catch (e) {
         // Roles endpoint may not be available yet (backward compat)

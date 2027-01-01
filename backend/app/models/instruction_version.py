@@ -28,6 +28,9 @@ class InstructionVersion(BaseSchema):
     # Instruction status at time of version (draft/published/archived)
     status = Column(String(50), nullable=True, default='published')
     
+    # 'instruction' | 'skill'. Compared next to content_hash, which predates it.
+    kind = Column(String(50), nullable=True)
+
     # Loading behavior for AI context
     load_mode = Column(String(20), default='always')  # 'always' | 'intelligent' | 'disabled'
 
@@ -68,9 +71,9 @@ class InstructionVersion(BaseSchema):
     instruction = relationship("Instruction", back_populates="versions", lazy="raise")
     created_by_user = relationship("User", foreign_keys=[created_by_user_id], lazy="raise")
     
-    # Composite index for efficient version lookups
+    # One row per number: two edits saved at once never share one.
     __table_args__ = (
-        Index('ix_instruction_versions_instruction_version', 'instruction_id', 'version_number'),
+        Index('ix_instruction_versions_instruction_version', 'instruction_id', 'version_number', unique=True),
     )
     
     def __repr__(self):

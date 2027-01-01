@@ -426,13 +426,17 @@ const dashWarning = ref<InstanceType<typeof EntityDashboardsWarning> | null>(nul
 // agents, or the saved query leaving "published". A rename or a description
 // does not (load_entity still finds it by its old name).
 function changesWhatDashboardsRead(status: string): 'edit' | 'unpublish' | null {
+  if ((props.detail as any)?.status === 'published' && status !== 'published') return 'unpublish'
+  return definitionChanged() ? 'edit' : null
+}
+
+// The stored result answers the code, parameters and agents it ran with.
+function definitionChanged(): boolean {
   const d: any = props.detail || {}
-  if (d.status === 'published' && status !== 'published') return 'unpublish'
   const ids = (d.data_sources || []).map((x: any) => x.id).sort().join(',')
   const params = JSON.stringify(cleanParamSpecs(Array.isArray(d.parameters) ? d.parameters : []))
-  if (code.value !== savedCode.value || [...selectedIds.value].sort().join(',') !== ids
-      || JSON.stringify(cleanParamSpecs(paramSpecs.value)) !== params) return 'edit'
-  return null
+  return code.value !== savedCode.value || [...selectedIds.value].sort().join(',') !== ids
+    || JSON.stringify(cleanParamSpecs(paramSpecs.value)) !== params
 }
 
 async function onSave() {
@@ -485,10 +489,11 @@ async function onSave() {
       // Status is only offered to entity managers; leaving it out keeps the
       // owner tier from being refused for a field they never saw.
       if (canCreateEntities.value) body.status = status
+      const rerun = definitionChanged()
       const { data, error } = await useMyFetch<any>(`/api/entities/${props.entityId}`, { method: 'PUT', body })
       if (error.value) throw error.value
-      if (code.value !== savedCode.value) {
-        // Refresh the snapshot with the new code; the save stands either way.
+      if (rerun) {
+        // Until it runs again, readers get no rows. The save stands either way.
         warnIfRunFailed(await runAfterSave(props.entityId))
       }
       emit('saved', data.value)

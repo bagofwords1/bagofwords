@@ -59,6 +59,39 @@ def test_page_and_document_asks_are_recognised():
         assert build_ask_kinds(m) == {"doc"}, m
 
 
+def test_hebrew_words_are_matched_whole():
+    """A word that only contains a noun or a verb of a build ask is not one:
+    "עמודות" are columns, not pages."""
+    for m in (
+        "צור תרשים עם שתי עמודות: חודש והכנסות",
+        "הכן טבלה עם עמודה לכל אזור",
+        "כתוב לי את מספר ההזמנות בכל עמודה",
+        "בנה גרף לפי עמודת הסכום",
+        "הכן תרשים לפי דפוס הקנייה",
+        "מה ההבנה שלך לגבי הדוח?",
+        "לצורך הדוח, כמה לקוחות יש?",
+        "מה כתובת הדף?",
+    ):
+        assert build_ask_kinds(m) == set(), m
+    for m, kinds in (
+        ("בנה עמוד מכירות", {"page"}),
+        ("תבנה לי את העמוד", {"page"}),
+        ("צור שני עמודים: מכירות והחזרות", {"page"}),
+        ("הכן דף נחיתה עם עמודות לפי אזור", {"page"}),
+        ("בנה דפים לכל אזור", {"page"}),
+        ("תיצור דשבורדים לכל אזור", {"page"}),
+        ("בנה לוח מחוונים למכירות", {"page"}),
+        ("תיצור אפליקציית מעקב", {"page"}),
+        ("הכן דוחות חודשיים", {"doc"}),
+        ("תכין דו\"ח רבעוני", {"doc"}),
+        ("תכין דו״ח רבעוני", {"doc"}),
+        ("נתח את הנתונים ותכין מסמך", {"doc"}),
+        ("תכיני סיכום ותבני דשבורד", {"page", "doc"}),
+        ("בנה דשבורד והדוח יבוא אחר כך", {"page", "doc"}),
+    ):
+        assert build_ask_kinds(m) == kinds, m
+
+
 def test_questions_and_how_to_are_not_build_asks():
     for m in NOT_BUILDS:
         assert build_ask_kinds(m) == set(), m

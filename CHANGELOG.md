@@ -1,5 +1,22 @@
 # Release Notes
 
+## Version 0.0.672 (January 1, 2027)
+- Added a run's folder, focus and used agents to the trace (#2422)
+- Added "Trust Server Certificate" for SQL Server (#2422) — off by default
+- Added a confirmation before giving a role to several members (#2422)
+- Added a choice when someone else changed the instruction you are editing (#2422)
+- Fixed instructions saved at the same moment undoing each other (#2422)
+- Fixed an edited saved query returning its old rows (#2422)
+- Fixed mentions so they follow each person's own access (#2422)
+- Fixed a picked agent being dropped when it needs sign-in first (#2422)
+- Fixed sub-agents missing the rules of their folder (#2422)
+- Fixed the Monitoring agent filter changing the agents of the next chat (#2422)
+- Fixed a description being lost when creating an agent (#2422)
+- Fixed straight quotes turning curly in answers (#2422)
+- Fixed "Tables reloaded" shown when the reload failed (#2422)
+- Fixed the count in "All instructions" (#2422)
+- Fixed deleting a folder over the API without saying what it holds (#2422) — send `mode=keep` or `mode=contents`
+
 ## Version 0.0.671 (January 1, 2027)
 - Fixed the tool approval card disappearing after a page refresh (#2417)
 - Fixed agents disappearing from the list when only tool connections were left on them (#2418)

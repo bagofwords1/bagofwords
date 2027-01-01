@@ -361,3 +361,60 @@ def test_an_owners_personal_run_reports_the_values_it_ran_with(test_client, worl
     assert run.json()["run_scope"] == "personal"
     assert run.json()["applied_params"] == {"year": 2030}, "this run's values, not the snapshot's"
     assert run.json()["data"]["rows"][0]["year"] == 2030
+
+
+DAY_SPEC = {"name": "day", "type": "string", "source": "input", "default": None, "required": False}
+SECRET = "salary_table"
+
+
+def _value_query(test_client, world, raises):
+    """A saved query of text parameters whose code fails like ``raises`` says."""
+    code = ("from datetime import datetime\n"
+            "def generate_df(ds_clients, excel_files, params):\n    import pandas as pd\n"
+            f"    day, region = params.get('day'), params.get('region')\n    if day or region:\n        {raises}\n"
+            "    return pd.DataFrame({'day': [day]})")
+    resp = test_client.post(
+        "/api/entities/global",
+        json={"type": "model", "title": "By day", "slug": f"day-{uuid.uuid4().hex[:8]}", "code": code, "data": {},
+              "status": "published", "parameters": [DAY_SPEC, {**DAY_SPEC, "name": "region"}],
+              "data_source_ids": [world["ds_public"]["id"]]},
+        headers=_hdr(world["admin"]["token"], world["org_id"]),
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()["id"]
+
+
+NAMED, UNNAMED, HIDDEN = "entity.value_format_named", "entity.value_format", "entity.run_failed"
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("raises,expected", [
+    # PostgreSQL quotes the value; the message names the parameter, never the query.
+    (f"""raise ValueError('date/time field value out of range: "' + day + '" LINE 1: select * from {SECRET}')""", NAMED),
+    (f"""raise ValueError('invalid input syntax for type date: "' + day + '" in {SECRET}')""", NAMED),
+    ("datetime.strptime(day, '%Y/%m/%d')", NAMED),
+    # SQL Server does not say which value.
+    (f"raise ValueError('Conversion failed when converting date and/or time from character string. {SECRET}')", UNNAMED),
+    # Not about a value's format: the owner's problem, still without its text.
+    (f"raise ValueError('relation {SECRET} does not exist')", HIDDEN),
+], ids=["pg-range", "pg-syntax", "strptime", "mssql", "other"])
+def test_a_value_of_the_wrong_format_is_named_without_the_query(test_client, world, raises, expected):
+    eid = _value_query(test_client, world, raises)
+    resp = test_client.post(f"/api/entities/{eid}/run", json={"params": {"day": "2026-02-31", "region": "EU"}},
+                            headers=_hdr(world["member"]["token"], world["org_id"]))
+    body = resp.json()
+    assert (resp.status_code, body["error_code"]) == (422, expected), resp.text
+    assert body["params"] == ({"name": "day"} if expected == NAMED else {})
+    assert SECRET not in resp.text
+
+
+@pytest.mark.e2e
+def test_a_format_failure_with_no_typed_value_is_the_owners(test_client, world):
+    """The reader typed nothing (or only a number): nothing of theirs to check."""
+    eid = _entity(test_client, world["admin"]["token"], world["org_id"], [world["ds_public"]["id"]])["id"]
+    h = _hdr(world["admin"]["token"], world["org_id"])
+    broken = "def generate_df(ds_clients, excel_files, params):\n    raise ValueError('invalid input syntax for type date: \"x\"')"
+    assert test_client.put(f"/api/entities/{eid}", json={"code": broken}, headers=h).status_code == 200
+    resp = test_client.post(f"/api/entities/{eid}/run", json={"params": {"year": 2020}},
+                            headers=_hdr(world["member"]["token"], world["org_id"]))
+    assert resp.json()["error_code"] == HIDDEN, resp.text

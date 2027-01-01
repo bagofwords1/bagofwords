@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -7,7 +7,7 @@ from app.schemas.data_source_schema import DataSourceSchema, DataSourceMinimalSc
 from app.schemas.instruction_label_schema import InstructionLabelSchema
 from app.schemas.instruction_reference_schema import InstructionReferenceSchema, InstructionReferenceCreate
 from app.schemas.user_schema import UserSchema
-from app.schemas.base import UTCDatetime
+from app.schemas.base import NonBlankStr, UTCDatetime
 
 class InstructionStatus(str, Enum):
     DRAFT = "draft"
@@ -99,7 +99,18 @@ class InstructionBase(BaseModel):
     catalog_key: Optional[str] = None
     catalog_version: Optional[str] = None
 
+# What a write may send. InstructionBase keeps plain strings: it also reads
+# rows stored before these were checked.
+StatusIn = Literal["draft", "published", "archived"]
+KindIn = Literal["instruction", "skill"]
+LoadModeIn = Literal["always", "intelligent", "disabled"]
+
+
 class InstructionCreate(InstructionBase):
+    text: NonBlankStr
+    status: StatusIn = "published"
+    kind: KindIn = "instruction"
+    load_mode: LoadModeIn = "always"
     data_source_ids: Optional[List[str]] = []  # Empty list means applies to all data sources
     references: Optional[List[InstructionReferenceCreate]] = []
     label_ids: Optional[List[str]] = []  # Optional labels applied to this instruction
@@ -115,10 +126,10 @@ class InstructionMarkdownDraft(BaseModel):
     category: str
 
 class InstructionUpdate(BaseModel):
-    text: Optional[str] = None
-    status: Optional[str] = None
+    text: Optional[NonBlankStr] = None
+    status: Optional[StatusIn] = None
     category: Optional[str] = None
-    kind: Optional[str] = None  # 'instruction' | 'skill'
+    kind: Optional[KindIn] = None
     private_status: Optional[str] = None
     global_status: Optional[str] = None
     is_seen: Optional[bool] = None
@@ -129,7 +140,7 @@ class InstructionUpdate(BaseModel):
     label_ids: Optional[List[str]] = None
 
     # Unified Instructions System fields
-    load_mode: Optional[str] = None  # 'always' | 'intelligent' | 'disabled'
+    load_mode: Optional[LoadModeIn] = None
     title: Optional[str] = None
     description: Optional[str] = None
     applicable_modes: Optional[List[str]] = None      # None = no change; [] = all modes
@@ -139,13 +150,18 @@ class InstructionUpdate(BaseModel):
     # Build targeting - if set, update within this existing build instead of creating new one
     target_build_id: Optional[str] = None
 
+    # The version the edit started from (its `current_version_id`). When the
+    # instruction has moved on since, the save is refused with 409
+    # `instruction.changed`. Omitted = save over whatever is there.
+    base_version_id: Optional[str] = None
+
 
 class InstructionBulkUpdate(BaseModel):
     """Schema for bulk updating multiple instructions"""
     ids: List[str]  # List of instruction IDs to update
     # Updates to apply to all selected instructions
-    status: Optional[str] = None  # 'draft' | 'published' | 'archived'
-    load_mode: Optional[str] = None  # 'always' | 'intelligent' | 'disabled'
+    status: Optional[StatusIn] = None
+    load_mode: Optional[LoadModeIn] = None
     set_label_ids: Optional[List[str]] = None  # Replace all labels (empty list = clear labels)
     add_label_ids: Optional[List[str]] = None  # Labels to add
     remove_label_ids: Optional[List[str]] = None  # Labels to remove

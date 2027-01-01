@@ -36,6 +36,8 @@ class InstructionVersionSchema(BaseModel):
     structured_data: Optional[Dict[str, Any]] = None
     formatted_content: Optional[str] = None
     
+    kind: Optional[str] = None
+
     # Loading behavior
     load_mode: str = 'always'
     

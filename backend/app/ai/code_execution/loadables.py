@@ -290,6 +290,7 @@ def _record_saved_query(result: Dict, entity, mode: str, *, params: Optional[dic
     entry = {
         "id": str(entity.id),
         "title": entity.title or "",
+        "agent_ids": [str(ds.id) for ds in entity.data_sources or []],
         "mode": mode,
         "refreshed_at": refreshed.replace(tzinfo=timezone.utc).isoformat()
         if refreshed is not None and refreshed.tzinfo is None

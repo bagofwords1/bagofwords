@@ -485,6 +485,8 @@ class DataSourceCreate(DataSourceBase):
     connection_ids: Optional[List[str]] = None  # Multiple connections
     
     # Domain-specific fields
+    # What the agent is for: the line the model reads in its agent list.
+    description: Optional[str] = None
     generate_summary: bool = False
     generate_conversation_starters: bool = False
     generate_ai_rules: bool = False

@@ -124,10 +124,10 @@
 
                 <!-- Agent list -->
                 <div class="max-h-52 overflow-y-auto">
-                  <AgentFolderChoices :agents="listAgents" :selected="activeSelection" @select="ids => selectAgents(ids)">
+                  <AgentFolderChoices :agents="listAgents" :selected="activeSelection" @select="choose">
                     <template #agent="{agent: a, parentPath}">
                       <button
-                    @click="toggleAgent(a.id)"
+                    @click="toggle(a.id)"
                     :class="[
                       'w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-start transition-colors',
                       isSelected(a.id) ? 'bg-indigo-50 dark:bg-indigo-950' : 'hover:bg-gray-50 dark:hover:bg-gray-800'
@@ -207,8 +207,8 @@ const props = withDefaults(defineProps<{
   // Nav mode: render as a left-nav item. Dropdown opens on hover, clicking the
   // trigger goes to the Agents explorer, and clicking an agent deep-links to it.
   nav?: boolean
-  // Offer only the agents the monitoring console may report on, and read the
-  // selection through that set. The /console/* endpoints are scoped the same
+  // Offer only the agents the monitoring console may report on, and read and
+  // change the console's own filter, never the chat selection. The /console/* endpoints are scoped the same
   // way, so listing an agent the user can merely *use* would produce a filter
   // the API rejects.
   consoleScope?: boolean
@@ -258,6 +258,8 @@ const {
   consoleAgents,
   consoleSelectedAgents,
   consoleAgentName,
+  selectConsoleAgents,
+  toggleConsoleAgent,
   toggleAgent,
   isAgentSelected,
   selectAgents,
@@ -271,8 +273,8 @@ const {
 // membership list `initAgent` fetches. No-op for scoped managers.
 onMounted(() => { if (props.consoleScope) initConsoleAgents() })
 
-// The agents this instance offers, and how it reads the shared selection. In
-// `consoleScope` mode both narrow to the console's scope; otherwise this is the
+// The agents this instance offers, and the selection it shows. In
+// `consoleScope` mode both are the console's own; otherwise this is the
 // plain composable state and the component behaves exactly as before.
 const permissionsLoaded = usePermissionsLoaded()
 const listAgents = computed(() => props.consoleScope ? consoleAgents.value : agents.value)
@@ -284,13 +286,11 @@ const isSelected = (id: string) => props.consoleScope ? activeSelection.value.in
 // up until permissions land — otherwise a scoped selector flashes "No agents".
 const isLoading = computed(() => loading.value || (props.consoleScope && !permissionsLoaded.value))
 
-// "All agents" clears the selection. In scoped mode only the in-scope ids are
-// dropped, so a selection made in the chat context survives leaving monitoring.
-const selectAll = () => {
-  if (!props.consoleScope) return clearSelection()
-  const scoped = new Set<string>(activeSelection.value)
-  selectAgents([...selectedAgents.value].filter(id => !scoped.has(id)))
-}
+// In scoped mode this is a filter of the monitoring pages only; the agents the
+// user chats with are never touched.
+const choose = (ids: string[]) => props.consoleScope ? selectConsoleAgents(ids) : selectAgents(ids)
+const toggle = (id: string) => props.consoleScope ? toggleConsoleAgent(id) : toggleAgent(id)
+const selectAll = () => props.consoleScope ? selectConsoleAgents([]) : clearSelection()
 
 // Connect (user credentials / OAuth) affordance for user_required agents.
 const { connectingId, needsUserConnection, startConnect, asCredentialsModalSource } = useDataSourceConnect()

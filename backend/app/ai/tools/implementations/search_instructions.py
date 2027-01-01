@@ -4,7 +4,7 @@ Used primarily by the knowledge harness phase to check for duplicate or related
 instructions before creating new ones. Also available in training mode.
 """
 
-from typing import AsyncIterator, Dict, Any, Type
+from typing import AsyncIterator, Dict, Any, List, Type
 from pydantic import BaseModel
 import logging
 
@@ -12,6 +12,7 @@ from app.models.report import report_folder_ids
 from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas.search_instructions import (
+    AgentNotSearched,
     SearchInstructionsInput,
     SearchInstructionsOutput,
     SearchInstructionsItem,
@@ -172,6 +173,31 @@ async def _load_pending_edits(db, live_text_by_id: dict, current_build_id=None) 
         return {}
 
 
+async def _agents_outside(db, organization, user, requested, searched) -> List[AgentNotSearched]:
+    """The requested agents a session's search did not cover. ``searched`` None
+    is an unscoped session: it covered everything. An agent is named only to
+    someone who can open it."""
+    if not requested or searched is None:
+        return []
+    covered = {str(i) for i in searched}
+    outside = [i for i in dict.fromkeys(str(r) for r in requested) if i not in covered]
+    if not outside:
+        return []
+    from sqlalchemy import select
+    from sqlalchemy.orm import lazyload
+    from app.core.permission_resolver import user_can_access_data_source
+    from app.models.data_source import DataSource
+
+    rows = (await db.execute(
+        select(DataSource).options(lazyload("*")).where(
+            DataSource.id.in_(outside), DataSource.organization_id == str(organization.id),
+            DataSource.deleted_at.is_(None))
+    )).scalars().all()
+    names = {str(ds.id): ds.name for ds in rows
+             if await user_can_access_data_source(db, str(user.id), str(organization.id), ds)}
+    return [AgentNotSearched(id=i, name=names.get(i)) for i in outside]
+
+
 class SearchInstructionsTool(Tool):
     """Search/list existing instructions to find duplicates or related entries
     before creating or editing instructions.
@@ -291,9 +317,10 @@ class SearchInstructionsTool(Tool):
             categories = [data.category] if data.category else None
 
             # --- Session-scoped modes: forced report scope ---------------------
-            # The agent-supplied data_source_ids are IGNORED — the scope is the
+            # The agent-supplied data_source_ids never widen it — the scope is the
             # report's data sources (mirroring what the instruction catalog
-            # advertises). Without a report context the tool refuses rather than
+            # advertises); the ones outside it are named in the result, so "found
+            # nothing" is not read as "that agent has no such instruction". Without a report context the tool refuses rather than
             # searching org-wide.
             #
             # Training is bound the same way chat is. It used to fall through to
@@ -330,6 +357,9 @@ class SearchInstructionsTool(Tool):
                     )
                     return
                 effective_ds_ids = scope_ds_ids
+            not_searched = (
+                await _agents_outside(db, organization, user, data.data_source_ids, effective_ds_ids)
+                if session_scoped else [])
 
             folder_id = report_folder_ids(runtime_ctx.get("report")) if session_scoped else None
             session_filter = {"session_scope": True, "folder_id": folder_id} if session_scoped else {}
@@ -553,6 +583,14 @@ class SearchInstructionsTool(Tool):
                 )
             if chat_mode and search_items:
                 msg = f"{msg}. Results are snippets — call read_instruction with an id for full text."
+            outside_note = ""
+            if not_searched:
+                names = ", ".join(f"{a.name} ({a.id})" if a.name else a.id for a in not_searched)
+                outside_note = (
+                    f"NOT searched: {names} - outside this session. Nothing is known about instructions "
+                    "there; do not say there are none. To search one, add that agent to this session first"
+                )
+                msg = f"{msg}. {outside_note}"
             if pattern_errors:
                 msg = f"{msg}. Invalid regex(es) skipped: {'; '.join(pattern_errors)}"
 
@@ -560,12 +598,14 @@ class SearchInstructionsTool(Tool):
                 success=True,
                 instructions=search_items,
                 total=total,
+                agents_not_searched=not_searched,
                 message=msg,
             )
 
             summary = (
                 f"Found {len(search_items)} instruction(s) matching "
                 f"query={queries} category='{data.category or ''}'"
+                + (f". {outside_note}." if outside_note else "")
             )
 
             output_dict = output.model_dump()

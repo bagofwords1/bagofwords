@@ -87,6 +87,67 @@ def test_folder_report_resolves_current_sources(test_client, bootstrap_admin, sq
     assert asyncio.run(roster()) == [agent["id"]]
 
 
+@pytest.mark.e2e
+def test_a_folder_shared_below_a_hidden_one_belongs_to_the_picked_folder(
+    test_client, bootstrap_admin, invite_user_to_org, sqlite_data_source
+):
+    """Fleet / Nordics (limited) / Ferries / Night, with Fleet and Ferries
+    shared: picking Fleet reaches Ferries and what is under it, and never
+    Nordics itself, its agent or its name."""
+    import asyncio
+
+    from app.ai.tools.implementations.agent_focus_common import resolve_run_agents
+    from app.dependencies import async_session_maker
+    from app.models.organization import Organization
+    from app.models.report import Report
+    from app.models.user import User
+
+    admin = bootstrap_admin("branch")
+    org = admin["org_id"]
+    pat, stranger = (invite_user_to_org(org_id=org, admin_token=admin["token"]) for _ in range(2))
+
+    def request(actor, method, path, body=None, status=200):
+        response = test_client.request(method, "/api/" + path, json=body, headers={
+            "Authorization": "Bearer " + actor["token"], "X-Organization-Id": str(org)})
+        assert response.status_code == status, response.text
+        return response.json()
+
+    folders, agents, parent = {}, {}, None
+    for name in ["Fleet", "Nordics", "Ferries", "Night"]:
+        parent = folders[name] = request(admin, "POST", "folders", {"name": name, "parent_id": parent})["id"]
+        agents[name] = sqlite_data_source(name=f"{name} agent", user_token=admin["token"], org_id=org)["id"]
+        request(admin, "PUT", f"folders/items/agent/{agents[name]}/placement", {"parent_id": parent})
+    request(admin, "PUT", f"folders/{folders['Nordics']}/share",
+            {"principal_type": "user", "principal_id": admin["user_id"], "role": "Manager"})
+    request(admin, "PUT", f"folders/{folders['Nordics']}/inheritance", {"limited_access": True})
+    for actor, shared in [(pat, ["Fleet", "Ferries"]), (stranger, ["Fleet"])]:
+        for name in shared:
+            request(admin, "PUT", f"folders/{folders[name]}/share",
+                    {"principal_type": "user", "principal_id": actor["user_id"], "role": "Viewer"})
+
+    def roster(actor, folder):
+        created = request(actor, "POST", "reports", {"agent_folder_id": folders[folder]})
+        assert "Nordics" not in str(created)
+
+        async def resolve():
+            async with async_session_maker() as db:
+                report = await db.get(Report, created["id"])
+                await db.refresh(report, ["data_sources"])
+                sources = await resolve_run_agents(
+                    db, await db.get(Organization, org), await db.get(User, actor["user_id"]), report)
+                return {name for name, aid in agents.items() if aid in {str(a.id) for a in sources}}
+
+        return asyncio.run(resolve())
+
+    assert roster(pat, "Fleet") == {"Fleet", "Ferries", "Night"}
+    assert roster(pat, "Ferries") == {"Ferries", "Night"}
+    # Without the share below it, the hidden folder hides the whole branch.
+    assert roster(stranger, "Fleet") == {"Fleet"}
+    assert roster(admin, "Fleet") == set(agents)
+    # The hidden folder cannot be picked.
+    request(pat, "POST", "reports", {"agent_folder_id": folders["Nordics"]}, 403)
+
+
 def test_folder_role_roster_at_scale(test_client, env, llm, invite_user_to_org, sqlite_data_source):
     """Inspect actual planner prompts before and after a branch stops inheriting."""
     import re
@@ -687,3 +748,36 @@ def test_folder_list_is_scoped_to_grants_unless_show_all(test_client, bootstrap_
     assert set(rows) & everything == everything
     assert rows[private_child]["parent_id"] == private
     assert set(listed(member, show_all=True)) & everything == {shared, shared_child}
+
+
+def test_deleting_a_folder_that_is_not_empty_says_what_it_holds(test_client, bootstrap_admin, sqlite_data_source):
+    admin = bootstrap_admin("holds")
+    headers = {"Authorization": "Bearer " + admin["token"], "X-Organization-Id": admin["org_id"]}
+
+    def call(method, path, **body):
+        return test_client.request(method, "/api/" + path, json=body or None, headers=headers)
+
+    def made(path, **body):
+        r = call("POST", path, **body)
+        assert r.is_success, r.text
+        return r.json()["id"]
+
+    def holds():
+        r = call("DELETE", f"folders/{home}")
+        assert r.status_code == 409 and r.json()["error_code"] == "folder.not_empty", r.text
+        return {k: v for k, v in r.json()["params"].items() if v}
+
+    home = made("folders", name="Ops")
+    suite = made(f"folders/{home}/knowledge/evals", name="Checks")
+    assert holds() == {"evals": 1}
+    child = made("folders", name="Child", parent_id=home)
+    rule = made(f"folders/{home}/knowledge/instructions", title="Rule", text="Net of refunds.")
+    agent = sqlite_data_source(name="Ferries", user_token=admin["token"], org_id=admin["org_id"])["id"]
+    assert call("PUT", f"folders/items/agent/{agent}/placement", parent_id=home).is_success
+    assert holds() == {"evals": 1, "folders": 1, "instructions": 1, "agents": 1}
+
+    for path in (f"folders/{child}", f"instructions/{rule}", f"tests/suites/{suite}"):
+        assert call("DELETE", path).is_success, path
+    assert holds() == {"agents": 1}
+    assert call("PUT", f"folders/items/agent/{agent}/placement", parent_id=None).is_success
+    assert call("DELETE", f"folders/{home}").status_code == 204

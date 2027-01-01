@@ -12,6 +12,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.permissions_decorator import requires_permission, check_resource_permissions, require_org_permission
+from app.schemas.base import checked_update
 from app.schemas.query_params import PageOffset
 from app.services.instruction_service import InstructionService
 from app.services.instruction_markdown_service import MAX_MARKDOWN_BYTES, parse_instruction_markdown
@@ -113,6 +114,11 @@ class ScopedInstructionCreate(InstructionCreate):
 
 class ScopedInstructionUpdate(InstructionUpdate):
     folder_ids: list[str] | None = None
+    # Checked against the stored row (checked_update).
+    text: str | None = None
+    status: str | None = None
+    kind: str | None = None
+    load_mode: str | None = None
 
 
 # CREATE INSTRUCTIONS
@@ -980,6 +986,7 @@ async def update_instruction(
         db, current_user, organization, existing,
         allow_owner=instruction.folder_ids is None and instruction.data_source_ids is None,
     )
+    update = checked_update(InstructionUpdate, instruction.model_dump(exclude_unset=True, exclude={"folder_ids"}), existing)
     folder_ids = instruction.folder_ids
     if folder_ids is not None:
         folder_ids = list(dict.fromkeys(folder_ids))
@@ -993,10 +1000,10 @@ async def update_instruction(
         if agents or not remaining_folders:
             await require_scope_authority(db, current_user, organization, agents)
     if instruction.applicable_channels:
-        instruction.applicable_channels = await validate_instruction_channels(
+        update.applicable_channels = await validate_instruction_channels(
             db, organization.id, instruction.applicable_channels, instruction_id)
     updated_instruction = await instruction_service.update_instruction(
-        db, instruction_id, InstructionUpdate(**instruction.model_dump(exclude_unset=True, exclude={"folder_ids"})),
+        db, instruction_id, update,
         organization, current_user, target_folder_ids=folder_ids
     )
     if updated_instruction is None:

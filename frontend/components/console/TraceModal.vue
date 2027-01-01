@@ -461,10 +461,7 @@
 
                                 <!-- Overview: prompt + assessment (judge) + context -->
                                 <template v-if="selectedItem.id === 'overview'">
-                                    <p v-if="traceData?.folder_names?.length || traceData?.folder_name || traceData?.used_agents?.length" class="mb-2 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                                        <UIcon name="i-heroicons-folder" /><span>{{ traceData.folder_names?.join(' · ') || traceData.folder_name }}</span>
-                                        <span v-for="name in traceData.used_agents" :key="name" class="rounded bg-gray-100 px-2 dark:bg-gray-800">{{ name }}</span>
-                                    </p>
+                                    <TraceScope :trace="traceData" class="mb-3" />
                                     <!-- User prompt -->
                                     <div class="text-2xs uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-1">{{ $t('traceModal.userPrompt') }}</div>
                                     <pre v-text-dir.align class="text-xs text-gray-900 dark:text-gray-100 font-sans whitespace-pre-wrap break-words" style="unicode-bidi: plaintext; text-align: start;">{{ traceData?.head_prompt_snippet || '—' }}</pre>
@@ -861,6 +858,7 @@ import { MarkdownRender } from 'markstream-vue'
 import { stripCitations } from '~/composables/useCitations'
 import RenderTable from '../RenderTable.vue'
 import ContextBrowser from './ContextBrowser.vue'
+import TraceScope from './TraceScope.vue'
 import GenericTool from '../tools/GenericTool.vue'
 import CreateWidgetTool from '../tools/CreateWidgetTool.vue'
 import CreateDataTool from '../tools/CreateDataTool.vue'
@@ -1026,6 +1024,8 @@ interface AgentExecutionTraceResponse {
     folder_names?: string[]
     folder_name?: string
     used_agents?: string[]
+    focus_start?: string[] | null
+    focus_end?: string[] | null
     agent_execution: any
     completion_blocks: CompletionBlockV2[]
     models?: RunModelUsage[]
