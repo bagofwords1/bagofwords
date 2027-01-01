@@ -232,7 +232,7 @@ async def test_partial_text_read_points_the_model_at_grep(
     the conversation does not have."""
     token, uid, org_id = _admin(create_user, login_user, whoami)
     ds = _agent(create_data_source, token, org_id)
-    file_id = _upload_to_agent(test_client, token, org_id, ds["id"], "devices.yaml", _catalogue("x_event", n=800))
+    file_id = _upload_to_agent(test_client, token, org_id, ds["id"], "devices.yaml", _catalogue("x_event", n=3000))
     report = create_report(title="c", user_token=token, org_id=org_id, data_sources=[ds["id"]])
 
     db, _, ctx = await _run_view(report["id"], uid, org_id)

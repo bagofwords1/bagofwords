@@ -133,7 +133,7 @@ def _model_view(observation):
 
 
 def _escaped(text):
-    return json.dumps(text)[1:-1]
+    return json.dumps(text, ensure_ascii=False)[1:-1]
 
 
 @pytest.fixture
