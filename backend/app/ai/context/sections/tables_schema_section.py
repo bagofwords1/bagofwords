@@ -216,6 +216,14 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
     # status codes read. The description is the only place that does, and
     # `Table.description` is not persisted with the catalog.
     "mecm": ("description",),
+    # SolarWindsClient: `kind` tells an entity from an alert definition and
+    # from the client's own `timeline`. `description` holds what an entity is
+    # for, its navigation properties, an alert's meaning and how to read it.
+    "solarwinds": ("kind", "description"),
+    # XplgClient: `kind` tells a log from a monitor, saved search or
+    # dashboard. `description` holds the scope to search a log by and the
+    # search behind the others. Neither client's is persisted elsewhere.
+    "xplg": ("kind", "description"),
     # TeradataClient: the primary index is Teradata's distribution key and the
     # cheapest join path; `kind` says view vs table. Neither is in the name.
     "teradata": ("kind", "primary_index", "primary_index_unique"),
@@ -252,6 +260,19 @@ _TABLE_META_KEYS: dict[str, tuple[str, ...]] = {
 # writer (`client.description`); how to NAME things in the answer has to be
 # said where the planner reads the schema.
 _PRESENTATION_NOTES: dict[str, str] = {
+    # Not wording but order of work: splitting an outage into narrow checks
+    # before reading the timeline loses the change on a neighbouring device.
+    "solarwinds": (
+        "Any question about an outage, an alert's cause or \"what changed\": your FIRST query loads the "
+        "whole `timeline` table for the hours around it, all devices, not the failing object's own events, "
+        "which show only the symptom. It holds events, alerts, who changed what and the changed "
+        "configuration lines, in UTC. Read it back from the first symptom, then test hypotheses, and give "
+        "each sub-agent the relevant rows."
+    ),
+    "xplg": (
+        "`monitors`, `saved_searches`, `dashboards`, `logs` and the other plain names here are tables of the "
+        "customer's XPLG server: query them like any table. They are not this product's own monitoring."
+    ),
     "qvd_sample": (
         "Tables with a <qvd_sample> entry (or kept_rows on their index item) hold only the "
         "first kept_rows rows of their QVD file (in file order), out of total_rows. Counts, "

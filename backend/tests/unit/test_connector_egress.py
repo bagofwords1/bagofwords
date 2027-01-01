@@ -90,6 +90,8 @@ CASES = [
     ("appdynamics", lambda u: _client("appdynamics_client", "AppDynamicsClient")(controller_url=u, username="u", password="p", account_name="a")),
     # The optional Analytics Events Service: a second origin with its own session.
     ("appdynamics_events", lambda u: _client("appdynamics_events", "AppDynamicsEventsClient")(events_service_url=u, account_name="a", api_key="k"), _adql_query),
+    ("solarwinds", lambda u: _client("solarwinds_client", "SolarWindsClient")(host=_https(u), username="u", password="p"), None, NAME),
+    ("xplg", lambda u: _client("xplg_client", "XplgClient")(url=u)),
     ("spectrum", lambda u: _client("spectrum_client", "SpectrumClient")(url=u, username="u", password="p")),
     ("timbr", lambda u: _client("timbr_client", "TimbrClient")(host=u, ontology="o", api_key="k")),
     ("timbr_a2a", lambda u: _client("timbr_a2a_client", "TimbrA2aClient")(host=u, ontology="o", api_key="k")),

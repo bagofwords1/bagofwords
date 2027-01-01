@@ -1705,6 +1705,94 @@ class ZabbixConfig(BaseModel):
     )
 
 
+# SolarWinds Platform (Orion)
+class SolarWindsUserPassCredentials(BaseModel):
+    username: str = Field(
+        ...,
+        title="Username",
+        description="A SolarWinds account. Read rights are enough, and the connection sees only what the account sees. Write a Windows account as DOMAIN\\user.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    password: str = Field(..., title="Password", description="", json_schema_extra={"ui:type": "password"})
+
+
+class SolarWindsConfig(BaseModel):
+    host: str = Field(
+        ...,
+        title="Server",
+        description="The main SolarWinds Platform server, e.g. orion.acme.com.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    port: int = Field(
+        17774,
+        ge=1,
+        le=65535,
+        title="API Port",
+        description="17778 on 2022.4 and earlier.",
+        json_schema_extra={"ui:type": "number"},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description="Verify the server's TLS certificate. SolarWinds installs a self-signed one: add it to the trust store, or turn this off on a trusted network.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    max_entities: int = Field(
+        500,
+        ge=0,
+        le=3000,
+        title="Max Entities",
+        description="How many entities to list as tables. Alerts, nodes, events and the other main ones are always listed, then those that hold data. The rest can still be queried by name.",
+        json_schema_extra={"ui:type": "number"},
+    )
+
+
+# XPLG (XpoLog)
+class XplgNoAuthCredentials(BaseModel):
+    # An XPLG server with its security turned off (the default) has no login.
+    class Config:
+        extra = "allow"
+
+
+class XplgUserPassCredentials(BaseModel):
+    username: str = Field(
+        ...,
+        title="Username",
+        description="An XPLG user who can view the folders to be queried.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    password: str = Field(..., title="Password", description="", json_schema_extra={"ui:type": "password"})
+
+
+class XplgConfig(BaseModel):
+    url: str = Field(
+        ...,
+        title="XPLG URL",
+        description="The address of the XPLG web console, e.g. https://xplg.acme.com:30443.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description="Verify the server's TLS certificate. Disable only for self-signed certificates.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    server_timezone: str = Field(
+        "UTC",
+        title="Server Time Zone",
+        description="Time zone of the XPLG server, e.g. UTC or Europe/Berlin. Test Connection warns when it looks wrong.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    max_sampled_logs: int = Field(
+        50,
+        ge=0,
+        le=1000,
+        title="Max Sampled Logs",
+        description="How many of the busiest logs to read a few events from, to find their fields and values. All logs are listed either way.",
+        json_schema_extra={"ui:type": "number"},
+    )
+
+
 # VMware Aria Operations (vRealize Operations / VCF Operations)
 class AriaOperationsUserPassCredentials(BaseModel):
     username: str = Field(

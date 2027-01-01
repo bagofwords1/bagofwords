@@ -410,7 +410,9 @@ async def test_a_due_detach_waits_for_the_tool_to_finish_its_setup(wakes, button
 
     if button:  # "Run in background" pressed during setup
         async def press():
-            await asyncio.sleep(0.1)
+            # A loaded machine can take longer than any fixed sleep to register the call.
+            while bg.registry.get(te.id) is None:
+                await asyncio.sleep(0.01)
             bg.registry.get(te.id).detach_event.set()
         pressing = asyncio.create_task(press())
     wait_s = 200 if button else 0

@@ -126,6 +126,11 @@ from app.schemas.data_sources.configs import (
     ZabbixUserPassCredentials,
     AppDynamicsConfig,
     AppDynamicsUserPassCredentials,
+    SolarWindsConfig,
+    SolarWindsUserPassCredentials,
+    XplgConfig,
+    XplgNoAuthCredentials,
+    XplgUserPassCredentials,
     AriaOperationsConfig,
     AriaOperationsUserPassCredentials,
     VCenterConfig,
@@ -1518,6 +1523,36 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             "userpass": AuthVariant(title="Username + Password", schema=BrocadeCredentials, scopes=["system", "user"]),
         }),
         client_path="app.data_sources.clients.brocade_client.BrocadeClient",
+        version="beta",
+        requires_license="enterprise",
+    ),
+    "solarwinds": DataSourceRegistryEntry(
+        type="solarwinds",
+        category="infra",
+        title="SolarWinds Platform (Orion)",
+        description="Investigate incidents across everything SolarWinds monitors: nodes, interfaces, applications, alerts, events, topology, configuration changes and metric history, with read-only SWQL. Simulator-verified; customer validation required.",
+        config_schema=SolarWindsConfig,
+        credentials_auth=AuthOptions(default="userpass", by_auth={
+            # SWIS takes HTTP Basic only. Per-user scope = each member's own
+            # SolarWinds login, so its account limitations apply.
+            "userpass": AuthVariant(title="Username / Password", schema=SolarWindsUserPassCredentials, scopes=["system", "user"]),
+        }),
+        # Dynamic resolution would derive "SolarwindsClient".
+        client_path="app.data_sources.clients.solarwinds_client.SolarWindsClient",
+        version="beta",
+        requires_license="enterprise",
+    ),
+    "xplg": DataSourceRegistryEntry(
+        type="xplg",
+        category="infra",
+        title="XPLG (XpoLog)",
+        description="Log management and analytics. Search and aggregate logs, and reuse the monitors, saved searches and dashboards the team built on them.",
+        config_schema=XplgConfig,
+        credentials_auth=AuthOptions(default="userpass", by_auth={
+            "userpass": AuthVariant(title="Username / Password", schema=XplgUserPassCredentials, scopes=["system", "user"]),
+            "none": AuthVariant(title="No Auth (XPLG security off)", schema=XplgNoAuthCredentials, scopes=["system"]),
+        }),
+        client_path="app.data_sources.clients.xplg_client.XplgClient",
         version="beta",
         requires_license="enterprise",
     ),

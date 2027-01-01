@@ -44,6 +44,12 @@ test('a folder-scoped instruction shows its folder, not "All agents"', async ({ 
   });
   const globalInst = await create({ title: `Global rule ${tag}`, text: globalText });
 
+  // The agent selection is stored per user, and every spec shares this admin. A
+  // parallel spec that leaves an agent selected would filter the folder rule out.
+  await page.route('**/api/users/me/default_agents', (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: { data_source_ids: [], agent_folder_ids: [] } })
+    : route.continue());
+
   try {
     await page.goto('/settings/instructions', { waitUntil: 'commit' });
     const search = page.getByPlaceholder('Search instructions...');

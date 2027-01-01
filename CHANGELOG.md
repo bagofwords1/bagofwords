@@ -7,6 +7,8 @@
 - Added limits for watches in AI Settings (#2387) — on by default, at most every minute, every hour when shared, and 10 automatic prompt runs a day
 - Added "Save Query" to citation previews (#2387)
 - Fixed a security vulnerability in a backend dependency: upgraded `pyarrow` to 26.0.1 (CVE-2026-111497) (#2388)
+- Added XPLG (XpoLog) as a read-only data source for logs, monitors, saved searches and dashboards (#2410) — beta
+- Added SolarWinds Platform (Orion) as a read-only data source for nodes, alerts, events, metrics and changes (#2410) — beta
 
 ## Version 0.0.669 (December 30, 2026)
 - Added SAP Business One as a read-only data source, with a shared account or each member's own sign-in (#2375)

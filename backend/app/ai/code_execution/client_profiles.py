@@ -222,6 +222,9 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("powerbi_client", "PowerBIClient", f"{_MDX}, powerbi_client.py:2636"),
     _refused("infor_epm_client", "InforEpmClient", f"{_MDX}, infor_epm_client.py:466"),
     _refused("prometheus_client", "PrometheusClient", "PromQL with no declared renderer, prometheus_client.py:431"),
+    _refused("solarwinds_client", "SolarWindsClient",
+             "SWQL with no declared renderer; the client binds its own @name through a JSON spec, solarwinds_client.py:340"),
+    _refused("xplg_client", "XplgClient", "XPLG search text with no declared renderer, xplg_client.py:507"),
     _refused("loki_client", "LokiClient", "LogQL with no declared renderer, loki_client.py:206"),
     _refused("tempo_client", "TempoClient", "TraceQL with no declared renderer, tempo_client.py:208"),
     _refused("aws_cloudwatch_client", "AwsCloudWatchClient",
@@ -310,6 +313,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_DISPATCH}: management commands refused, azure_data_explorer_client.py:125"),
     _exempt("aws_cost_client", "AwsCostClient", f"{_DISPATCH}: get_, list_ and describe_ operations only, aws_cost_client.py:159"),
     _exempt("zabbix_client", "ZabbixClient", f"{_DISPATCH}: <object>.get methods only, zabbix_client.py:362"),
+    _exempt("solarwinds_client", "SolarWindsClient",
+            f"{_DISPATCH}: SELECT only, no credential property (solarwinds_client.py:352), and the only URL is the "
+            "SWIS Query endpoint, solarwinds_client.py:266"),
     _exempt("xmla_base", "XmlaClient", f"{_DISPATCH}: read verbs only, configured catalog only, xmla_base.py:477"),
     _exempt("analysis_services_client", "AnalysisServicesClient",
             f"{_DISPATCH}: read verbs only, configured catalog only, analysis_services_client.py:716"),
@@ -349,6 +355,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("loki_client", "LokiClient",
             f"{_LANGUAGE}: LogQL to /loki/api/v1/query and /loki/api/v1/query_range only, every request a GET, "
             "loki_client.py:243"),
+    _exempt("xplg_client", "XplgClient",
+            f"{_LANGUAGE}: XPLG searches to the search endpoints (xplg_client.py:372, xplg_client.py:385); every other "
+            "request reads a fixed path, xplg_client.py:507"),
     _exempt("tempo_client", "TempoClient",
             f"{_LANGUAGE}: TraceQL to the search and metrics endpoints, or a hex trace ID, every request a GET, "
             "tempo_client.py:238"),
