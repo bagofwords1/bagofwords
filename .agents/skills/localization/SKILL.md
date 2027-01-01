@@ -11,9 +11,8 @@ Authoritative deep-dive: `docs/i18n.md`. This skill is the working map.
 
 Catalogs live at the repo root: `locales/{en,es,he,fr,sv,ar,ru,de,pt,it}.json`
 (10 locales). `en` is the **authoritative** catalog — its key set and ordering
-define the shape; the target is **identical key structure** in every catalog.
-`es` and `he` are the actively maintained translations; the other seven are
-known to lag behind `en` (run the sync check below to see current drift).
+define the shape, and every other catalog must have **identical key structure**
+(CI enforces it, see the sync check below).
 `he` is the RTL reference — anything RTL must work for Hebrew; `ar` is also
 RTL (plugin whitelists `he/ar/fa/ur`).
 
@@ -81,27 +80,10 @@ Use named interpolation (`t('key', { name })`) — never concatenation; word
 order varies by language. Locale-reactive label/option arrays in
 `<script setup>` must be wrapped in `computed(() => [...])`.
 
-Run the sync check before and after your change — the catalogs have known
-pre-existing drift, so the rule is: **your diff must not increase any
-`missing`/`extra` count** (and should reduce them where cheap):
+Run the sync check before you push; CI runs it on every pull request:
 
 ```bash
-python3 - <<'EOF'
-import json, pathlib
-def flatten(d, p=''):
-    out = set()
-    for k, v in d.items():
-        f = f'{p}.{k}' if p else k
-        out |= flatten(v, f) if isinstance(v, dict) else {f}
-    return out
-cats = {f.stem: flatten(json.loads(f.read_text())) for f in pathlib.Path('locales').glob('*.json')}
-en = cats.pop('en')
-for loc, keys in sorted(cats.items()):
-    missing, extra = en - keys, keys - en
-    print(f'{loc}: missing={len(missing)} extra={len(extra)}')
-    for k in sorted(missing)[:10]: print(f'  - {k}')
-print(f'en: {len(en)} keys')
-EOF
+python3 tools/check_locales.py
 ```
 
 **Adding a locale**: create `locales/<code>.json` mirroring `en.json`'s full
@@ -117,7 +99,7 @@ Hebrew screenshot per the **ui-evidence** skill.
 
 ## Pitfalls that recur
 
-- Adding a key to `en.json` only → sync check fails for the other 9 catalogs.
+- Adding a key to `en.json` only → the sync check, and CI, fail for the other 9.
 - Hard-coded literals in toasts/`confirm()`/script-side strings — every
   user-facing string comes from the catalog.
 - Keying CSS-class maps on localized labels — key on canonical identifiers.

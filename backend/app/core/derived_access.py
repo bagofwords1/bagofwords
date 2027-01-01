@@ -35,7 +35,7 @@ async def visible_data_source_ids(
     Return the set of data_source IDs the user can at least `view`.
 
     - full_admin_access → all DS in the org
-    - Otherwise → DS where user has the `view` resource grant, plus public DS
+    - Otherwise → DS the user was added to (any grant or membership), plus public DS
     """
     resolved = await resolve_permissions(db, str(user.id), str(organization.id))
 
@@ -46,21 +46,21 @@ async def visible_data_source_ids(
         )
         return {str(r[0]) for r in result.all()}
 
-    # Public data sources are visible to any org member
-    public_result = await db.execute(
-        select(DataSource.id).where(
-            DataSource.organization_id == organization.id,
-            DataSource.is_public.is_(True),
+    # Public agents, plus every agent the user was added to: the same answer
+    # runs and the agent picker use. "Can query" on an agent is a membership
+    # whose grant lists no permissions, so a grant's emptiness never means "no
+    # access". A grant can outlive its agent, so only agents that still exist
+    # in the organization count.
+    from app.core.permission_resolver import get_accessible_data_source_ids
+
+    _, member_ids = await get_accessible_data_source_ids(db, str(user.id), str(organization.id))
+    rows = await db.execute(
+        select(DataSource.id, DataSource.is_public).where(
+            DataSource.organization_id == organization.id, DataSource.deleted_at.is_(None),
         )
     )
-    visible: set[str] = {str(r[0]) for r in public_result.all()}
-
-    # Plus any DS the user has any grant on (any per-DS permission implies view)
-    for (rtype, rid), perms in resolved.resource_permissions.items():
-        if rtype == "data_source" and perms:
-            visible.add(str(rid))
-
-    return visible
+    members = {str(i) for i in member_ids}
+    return {str(i) for i, is_public in rows.all() if is_public or str(i) in members}
 
 
 async def can_view_report(

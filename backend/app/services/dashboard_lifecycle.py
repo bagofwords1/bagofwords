@@ -593,9 +593,10 @@ async def delete_dashboard(db, artifact: Artifact, user, organization, request=N
     ).values(deleted_at=now))
     await db.commit()
 
-    from app.services.dashboard_refresh import remove_job
+    from app.core.scheduler import drop_job_async
+    from app.services.dashboard_refresh import job_id
 
-    remove_job(str(artifact.id))
+    await drop_job_async(job_id(str(artifact.id)))
     details = {"title": artifact.title, "mode": artifact.mode, "was_published": was_published,
                "was_shared": was_shared, "had_schedule": had_schedule}
     try:

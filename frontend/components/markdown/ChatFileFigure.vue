@@ -11,7 +11,7 @@
          plain stand-in names the file and the page instead. -->
     <FilePreview
       v-if="canView"
-      :kind="(source.file.kind as 'pdf' | 'image')"
+      :kind="(source.file.kind as 'pdf' | 'image' | 'model')"
       :file-id="source.file.fileId"
       :image-file-ids="source.file.imageFileIds"
       :target-page="page"
@@ -49,6 +49,7 @@
 import { computed, inject } from 'vue'
 import FilePreview from '~/components/FilePreview.vue'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
+import { isViewableFileKind } from '~/composables/useCitations'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{ node: any }>()
@@ -64,7 +65,7 @@ const page = computed<number | null>(() => {
 })
 // File previews authorize as the signed-in reader; a shared link has none.
 const canView = computed(() => !!ctx?.canViewFiles
-  && (source.value?.file?.kind === 'pdf' || source.value?.file?.kind === 'image')
+  && isViewableFileKind(source.value?.file?.kind)
   && !!source.value?.file?.fileId)
 </script>
 

@@ -108,3 +108,55 @@ def test_a_failed_test_of_a_shared_connection_still_turns_the_agent_off(test_cli
     # And a passing test turns it back on.
     assert _test(test_client, w, "admin").get("success") is True
     assert _run(_agent_active(w["ds"]["id"])) is True
+
+
+@pytest.mark.e2e
+def test_the_login_a_member_saves_on_an_agent_is_the_one_its_test_uses(
+    monkeypatch, test_client, create_user, login_user, whoami, invite_user_to_org,
+):
+    """Saving on the agent and testing on the agent (or its connection) must
+    read the same place; a wrong password must fail, and a member who saved
+    nothing must not be tested with the shared login."""
+    from app.data_sources.clients.postgresql_client import PostgresqlClient
+
+    used = []
+
+    def _connect(self):
+        used.append(self.user)
+        ok = (self.user, self.password) in {("svc", "svc-pw"), ("dana", "dana-pw")}
+        return {"success": ok, "message": "Connected" if ok else "password authentication failed"}
+
+    monkeypatch.setattr(PostgresqlClient, "test_connection", _connect)
+    monkeypatch.setattr(PostgresqlClient, "get_schemas", lambda self, *a, **k: [])
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
+    member = invite_user_to_org(org_id=org_id, admin_token=token)
+    theirs = {"Authorization": f"Bearer {member['token']}", "X-Organization-Id": org_id}
+    agent = test_client.post("/api/data_sources", headers=headers, json={
+        "name": "orders", "type": "postgresql", "is_public": True, "auth_policy": "user_required",
+        "config": {"host": "db.example", "port": 5432, "database": "d"},
+        "credentials": {"user": "svc", "password": "svc-pw"}})
+    assert agent.status_code == 200, agent.text
+    agent_id, connection_id = agent.json()["id"], agent.json()["connections"][0]["id"]
+
+    def _tests():
+        used.clear()
+        a = test_client.get(f"/api/data_sources/{agent_id}/test_connection", headers=theirs)
+        b = test_client.post(f"/api/connections/{connection_id}/test-my-credentials", headers=theirs)
+        return a.json().get("success"), b.json().get("success")
+
+    def _save(password):
+        r = test_client.post(f"/api/data_sources/{agent_id}/my-credentials", headers=theirs, json={
+            "auth_mode": "userpass", "credentials": {"user": "dana", "password": password}})
+        assert r.status_code == 200, r.text
+
+    assert _tests() == (False, False)
+    assert used == []
+    _save("dana-pw")
+    assert _tests() == (True, True)
+    assert used == ["dana", "dana"]
+    _save("wrong")
+    assert _tests() == (False, False)
+    assert set(used) == {"dana"}

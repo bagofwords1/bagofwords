@@ -4,12 +4,11 @@
 
 import json
 
-from cryptography.fernet import Fernet
+from app.core.crypto import at_rest_cipher
 from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import relationship
 
 from app.models.base import Base, BaseSchema
-from app.settings.config import settings
 
 DESTINATIONS = ("datadog", "splunk", "sentinel", "s3", "gcs", "cloudwatch", "https", "syslog")
 STATES = ("active", "inactive", "error", "invalid")
@@ -63,12 +62,12 @@ class AuditLogStream(BaseSchema):
 
     def set_secrets(self, values: dict) -> None:
         clean = {k: v for k, v in (values or {}).items() if v not in (None, "")}
-        self.secrets = Fernet(settings.bow_config.encryption_key).encrypt(json.dumps(clean).encode()).decode() if clean else None
+        self.secrets = at_rest_cipher().encrypt(json.dumps(clean).encode()).decode() if clean else None
 
     def get_secrets(self) -> dict:
         if not self.secrets:
             return {}
-        return json.loads(Fernet(settings.bow_config.encryption_key).decrypt(self.secrets.encode()).decode())
+        return json.loads(at_rest_cipher().decrypt(self.secrets.encode()).decode())
 
 
 class AuditExportState(Base):

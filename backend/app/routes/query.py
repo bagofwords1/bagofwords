@@ -65,6 +65,7 @@ async def _require_query_owner(db, query_id: str, current_user, organization) ->
         select(Query).options(lazyload("*")).where(
             Query.id == str(query_id),
             Query.organization_id == str(organization.id),
+            Query.deleted_at.is_(None),
         )
     )).scalar_one_or_none()
     if q is None:
@@ -130,6 +131,7 @@ async def _require_query_read(db, query_id: str, current_user, organization) -> 
         select(Query).options(lazyload("*")).where(
             Query.id == str(query_id),
             Query.organization_id == str(organization.id),
+            Query.deleted_at.is_(None),
         )
     )).scalar_one_or_none()
     if q is None or not await _can_read_query(db, q, current_user, organization):

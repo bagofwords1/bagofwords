@@ -80,6 +80,9 @@ class _Provider:
             step = provider.planner_step(index)
             if step[0] == "fail":
                 raise RuntimeError(step[1])
+            if step[0] == "cut":  # the stream just ends, without a stop event
+                yield TextDeltaEvent(text=step[1])
+                return
             if step[0] == "tool":
                 tid = f"tu_{uuid.uuid4().hex[:8]}"
                 events = [ToolUseStartEvent(id=tid, name=step[1]),

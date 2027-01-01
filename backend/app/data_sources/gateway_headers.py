@@ -67,11 +67,9 @@ class GatewayHeaderError(ValueError):
 
 
 def _fernet():
-    from cryptography.fernet import Fernet
+    from app.core.crypto import at_rest_cipher
 
-    from app.settings.config import settings
-
-    return Fernet(settings.bow_config.encryption_key)
+    return at_rest_cipher()
 
 
 def is_sealed(value: Any) -> bool:

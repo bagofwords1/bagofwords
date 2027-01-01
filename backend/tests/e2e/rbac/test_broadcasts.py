@@ -1075,6 +1075,14 @@ def test_the_next_send_is_on_the_right_weekday_in_the_org_timezone(cast, test_cl
     nxt = datetime.fromisoformat(r.json()["broadcast"]["schedule"]["next_run_at"]).astimezone(ZoneInfo("Asia/Jerusalem"))
     assert (nxt.day, nxt.hour) == (10, 6)
 
+    # A schedule that cannot run is refused and the current one stays.
+    for cron in ("not a cron", "61 8 * * *", "0 8 31 2 *"):
+        r = test_client.put(f"/api/broadcasts/{bid}/schedule", json={"cron": cron, "mode": "saved"},
+                            headers=_h(c["admin"]["token"], c["org"]))
+        assert r.status_code == 400, (cron, r.text)
+    r = test_client.get(f"/api/broadcasts/{bid}", headers=_h(c["admin"]["token"], c["org"]))
+    assert r.json()["broadcast"]["schedule"]["cron"] == "0 6 10 * *"
+
 
 @pytest.mark.e2e
 def test_the_details_say_whether_the_conversation_opens_for_this_person(cast, test_client):
@@ -1632,3 +1640,11 @@ def test_an_open_card_does_not_let_others_approve(cast, test_client, revise):
     c = cast()
     out, _ = _draft(c, revise)
     assert _approve(test_client, c, out["run_id"], who="plain").status_code in (403, 404)
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("token", ["\U0001F600", "\u00e9", "abc", ""])
+def test_a_mangled_unsubscribe_link_gets_the_invalid_link_page(test_client, token):
+    r = test_client.get(f"/api/broadcasts/unsubscribe/{uuid.uuid4()}", params={"t": token})
+    assert r.status_code == 400
+    assert r.headers["content-type"].startswith("text/html")

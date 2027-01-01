@@ -219,8 +219,17 @@ async def can_read_knowledge_scope(db, report, org, user, rights, *, archived=fr
                     if unseen:
                         refused = await InstructionContextBuilder(db, org, user)._get_user_inaccessible_table_ids(unseen)
                         tables.update({t: t in refused for t in unseen})
-                    if any(tables[t] for t in table_ids):
-                        return False
+                    # The rule a run loads by (_filter_instructions_by_table_
+                    # accessibility): one reachable table is enough. Asking for
+                    # all of them locked authors out after their first question.
+                    for v in source_versions:
+                        refs = {
+                            str(ref["object_id"])
+                            for ref in v.references_json or []
+                            if isinstance(ref, dict) and ref.get("object_type") == "datasource_table" and ref.get("object_id")
+                        }
+                        if refs and all(tables[t] for t in refs):
+                            return False
     return True
 
 

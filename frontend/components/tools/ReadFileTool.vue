@@ -21,7 +21,7 @@
       <div v-if="showVisualPreview && toolHeaderExpanded" class="mb-2 w-full min-w-0">
         <!-- Inline frame stays compact; the side panel is the full-size view. -->
         <FilePreview
-          v-if="preview.kind === 'pdf' || preview.kind === 'image'"
+          v-if="['pdf', 'image', 'model'].includes(preview.kind)"
           :kind="preview.kind"
           :file-id="preview.file_id"
           :image-file-ids="preview.image_file_ids"
@@ -227,7 +227,7 @@ const showVisualPreview = computed(() => {
   // text-only card they had before previews existed.
   if (props.readonly) return preview.value.kind === 'table'
   if (isDerivedGallery.value && !galleryOpen.value) return false
-  return ['pdf', 'image', 'table'].includes(preview.value.kind)
+  return ['pdf', 'image', 'model', 'table'].includes(preview.value.kind)
 })
 
 const imageModal = ref<any>(null)

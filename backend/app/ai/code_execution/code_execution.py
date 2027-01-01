@@ -19,6 +19,7 @@ import contextlib
 from dataclasses import dataclass
 from typing import Dict, Any, Tuple, List, Optional, Callable, FrozenSet
 
+from app.utils.jsonable import bytes_columns_as_text
 from app.ai.http.safe_client import SafeHttpClient
 from app.ai.data_visibility import allow_llm_see_data, cut_before_value, names_only_structure, redact_error_text
 from app.ai.code_execution.sandbox.config import MODE_INPROCESS, SandboxLimits, sandbox_mode
@@ -3268,6 +3269,7 @@ class StreamingCodeExecutor:
             if len(df) > MAX_ROWS:
                 raise ValueError("BOW output exceeds 10,000 rows; narrow or aggregate before saving")
             row_limit_disabled = True  # materialize the complete bounded result
+        df = bytes_columns_as_text(df)
         titles = df.attrs.get(COLUMN_TITLES_ATTR) if isinstance(df.attrs, dict) else None
         titles = titles if isinstance(titles, dict) else {}
         columns, used = [], set()

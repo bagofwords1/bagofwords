@@ -1,5 +1,8 @@
-import pytest
+import asyncio
 import uuid
+from datetime import datetime, timedelta
+
+import pytest
 
 
 @pytest.mark.e2e
@@ -1017,3 +1020,51 @@ def test_claim_pending_invite_survives_race_and_preserves_pending_writes(
             assert len(rows) == 1  # still exactly one live row
 
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize("email", [None, "", "   ", "not-an-address", "two@at@test.com", "a" * 250 + "@test.com"],
+                         ids=["missing", "empty", "spaces", "no-domain", "two-ats", "oversized"])
+def test_invite_needs_a_valid_email(test_client, create_user, login_user, whoami, email):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    url = f"/api/organizations/{org_id}/members"
+    hdr = {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
+
+    resp = test_client.post(url, json={"organization_id": org_id, "email": email, "role": "member"}, headers=hdr)
+
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["error_code"] == "membership.email_invalid"
+    assert len(test_client.get(url, headers=hdr).json()) == 1
+    # A company's internal domain is a valid address.
+    ok = test_client.post(
+        url, json={"organization_id": org_id, "email": f"{uuid.uuid4().hex[:8]}@corp.local", "role": "member"},
+        headers=hdr)
+    assert ok.status_code == 200, ok.text
+
+
+@pytest.mark.parametrize("blank", ["", None], ids=["empty", "missing"])
+def test_invite_without_an_email_admits_nobody(test_client, create_user, login_user, whoami, blank):
+    from app.dependencies import async_session_maker
+    from app.models.membership import Membership
+
+    user = create_user()
+    org_id = whoami(login_user(user["email"], user["password"]))["organizations"][0]["id"]
+    token = uuid.uuid4().hex
+
+    # The API no longer creates such an invite; older ones are still stored.
+    async def _store():
+        async with async_session_maker() as db:
+            db.add(Membership(
+                organization_id=org_id, email=blank, role="member", invite_token=token,
+                invite_expires_at=datetime.utcnow() + timedelta(days=1)))
+            await db.commit()
+
+    asyncio.run(_store())
+    person = {"name": "Passer By", "email": f"{uuid.uuid4().hex[:8]}@test.com", "password": "test123"}
+
+    refused = test_client.post("/api/auth/register", json={**person, "invite_token": token})
+
+    assert refused.status_code == 400, refused.text
+    login = test_client.post("/api/auth/jwt/login", data={"username": person["email"], "password": "test123"})
+    assert login.status_code == 400

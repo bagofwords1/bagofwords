@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import re
 from typing import Dict, Iterable, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 
@@ -246,9 +247,11 @@ async def report_citation_sources(db, report_id: Optional[str], text: Optional[s
 # Agent tools whose result is a file the answer can cite (frontend mirror:
 # isFileReadCall in useCitations.ts): a file the agent read, whose cited pages
 # count, and the files a sandbox run saved, which nothing read — a page cited
-# on one of those is not trusted until a read of the same file joins it.
+# on one of those is not trusted until a read of the same file joins it. A
+# browser screenshot is a picture, so it has no pages either.
 FILE_READ_TOOLS = ("read_file",)
 SANDBOX_RUN_TOOLS = ("run_in_sandbox",)
+SCREENSHOT_TOOLS = ("browser_vision",)
 _ID_RE = re.compile(r"^[0-9A-Za-z-]{8,64}$")
 
 
@@ -277,10 +280,27 @@ def sandbox_artifacts(result: Optional[dict]) -> List[Tuple[str, str]]:
     return out
 
 
+def screenshot_file(result: Optional[dict]) -> Optional[Tuple[str, str]]:
+    """``(file id, name)`` of a browser screenshot, named after the page it
+    shows (its title, else its host), or None when nothing was captured."""
+    result = result if isinstance(result, dict) else {}
+    file_id = str(result.get("screenshot_file_id") or "")
+    if not _ID_RE.match(file_id):
+        return None
+    name = str(result.get("title") or "").strip()
+    if not name:
+        try:
+            name = urlsplit(str(result.get("url") or "")).hostname or ""
+        except ValueError:
+            name = ""
+    return file_id, name
+
+
 async def report_file_sources(db, report_id: Optional[str]) -> Dict[str, Dict[str, str]]:
     """``{"aliases": {id: canonical id}, "names": {canonical id: file name},
-    "read": {canonical id: canonical id}}`` for every file the agent read or a
-    sandbox run saved in this report (``read`` holds the ones that were read):
+    "read": {canonical id: canonical id}}`` for every file the agent read, a
+    sandbox run saved or a browser screenshot captured in this report (``read``
+    holds the ones that were read):
     each read is reachable by any id a citation may use (see file_read_ids),
     and all of them lead to one id per file, so one file is one footnote."""
     if not report_id:
@@ -293,7 +313,7 @@ async def report_file_sources(db, report_id: Optional[str]) -> Dict[str, Dict[st
         .join(AgentExecution, AgentExecution.id == ToolExecution.agent_execution_id)
         .where(
             AgentExecution.report_id == str(report_id),
-            ToolExecution.tool_name.in_(FILE_READ_TOOLS + SANDBOX_RUN_TOOLS),
+            ToolExecution.tool_name.in_(FILE_READ_TOOLS + SANDBOX_RUN_TOOLS + SCREENSHOT_TOOLS),
             ToolExecution.status == "success",
         )
     )).all()
@@ -301,8 +321,9 @@ async def report_file_sources(db, report_id: Optional[str]) -> Dict[str, Dict[st
     names: Dict[str, str] = {}
     read: set = set()
     for tool_name, arguments, result in rows:
-        if tool_name in SANDBOX_RUN_TOOLS:
-            for file_id, name in sandbox_artifacts(result):
+        if tool_name in SANDBOX_RUN_TOOLS + SCREENSHOT_TOOLS:
+            shot = screenshot_file(result) if tool_name in SCREENSHOT_TOOLS else None
+            for file_id, name in ([shot] if shot else sandbox_artifacts(result)):
                 canonical = aliases.setdefault(file_id, file_id)
                 if name and not names.get(canonical):
                     names[canonical] = name

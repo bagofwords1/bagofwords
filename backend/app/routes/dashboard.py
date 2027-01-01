@@ -17,6 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.query_params import INT_MAX, PageNumber, VersionNumber
 from app.services import protected_dashboard
 from app.core.auth import current_user, current_user_optional
 from app.core.embed_auth import viewer_optional
@@ -137,7 +138,7 @@ async def get_published_dashboard(
 @router.get("/d/{ref}/draft", response_model=DraftDashboardSchema)
 async def get_draft_dashboard(
     ref: str,
-    version: int | None = Query(None, ge=1, description="A version number to preview (collab01)"),
+    version: int | None = Query(None, ge=1, le=INT_MAX, description="A version number to preview (collab01)"),
     draft: str | None = Query(None, max_length=120, description="A named draft's slug; none: the implicit draft"),
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),
@@ -217,7 +218,7 @@ def _range(name: str, start: datetime | None, end: datetime | None) -> None:
 
 
 def dashboard_list_query(
-    page: int = Query(1, ge=1),
+    page: PageNumber = 1,
     limit: int = Query(15, ge=1, le=100),
     filter: str = Query("my", pattern="^(my|shared)$"),
     search: str | None = Query(None, max_length=200),
@@ -1260,7 +1261,7 @@ async def create_dashboard_chat_completion(
 @router.get("/d/{ref}/chat/completions")
 async def get_dashboard_chat_completions(
     ref: str,
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=1000),
     before: str | None = None,
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(viewer_optional),
@@ -1445,7 +1446,7 @@ async def get_draft_content(
     request: Request,
     response: Response,
     ref: str,
-    version: int | None = Query(None, ge=1),
+    version: VersionNumber | None = None,
     draft: str | None = Query(None, max_length=120),
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),
@@ -1463,7 +1464,7 @@ async def get_draft_content(
 @router.get("/d/{ref}/draft/queries")
 async def list_draft_queries(
     ref: str,
-    version: int | None = Query(None, ge=1),
+    version: VersionNumber | None = None,
     draft: str | None = Query(None, max_length=120),
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),
@@ -1505,7 +1506,7 @@ async def _draft_queries(db, version):
 async def get_draft_step(
     ref: str,
     query_id: str,
-    version: int | None = Query(None, ge=1),
+    version: VersionNumber | None = None,
     draft: str | None = Query(None, max_length=120),
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),
@@ -1556,7 +1557,7 @@ async def _draft_step(db, artifact, version, query, user):
 @router.get("/d/{ref}/draft/queries_with_steps")
 async def list_draft_queries_with_steps(
     ref: str,
-    version: int | None = Query(None, ge=1),
+    version: VersionNumber | None = None,
     draft: str | None = Query(None, max_length=120),
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),
@@ -1583,7 +1584,7 @@ async def run_draft_query(
     ref: str,
     query_id: str,
     payload: QueryRunRequest,
-    version: int | None = Query(None, ge=1),
+    version: VersionNumber | None = None,
     draft: str | None = Query(None, max_length=120),
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),

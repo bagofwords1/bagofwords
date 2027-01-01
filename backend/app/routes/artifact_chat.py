@@ -9,7 +9,7 @@ member, and operate on the viewer's own hidden chat report
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, lazyload
@@ -162,7 +162,7 @@ async def create_chat_completion(
 @router.get("/r/{report_id}/chat/completions")
 async def get_chat_completions(
     report_id: str,
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=1000),
     before: str | None = None,
     db: AsyncSession = Depends(get_async_db),
     user: User = Depends(current_user),

@@ -120,9 +120,9 @@ async def _seed(args) -> None:
             judged = rnd.random() < 0.7
             uc = Completion(prompt={"content": prompt}, completion={"content": ""}, role="user", message_type="user_message",
                             report_id=report_id, user_id=user_id, created_at=created, external_platform=platform,
-                            response_score=rnd.choice([1, 2, 3, 4, 4, 5, 5]) if judged else 4,
-                            instructions_effectiveness=rnd.choice([1, 2, 3, 4, 4, 5]) if judged else 4,
-                            context_effectiveness=rnd.choice([2, 3, 4, 4, 5]) if judged else 4)
+                            response_score=rnd.choice([1, 2, 3, 4, 4, 5, 5]) if judged else None,
+                            instructions_effectiveness=rnd.choice([1, 2, 3, 4, 4, 5]) if judged else None,
+                            context_effectiveness=rnd.choice([2, 3, 4, 4, 5]) if judged else None)
             db.add(uc)
             await db.flush()
             sc = Completion(prompt={"content": ""}, completion={"content": "done"}, role="system", parent_id=uc.id,

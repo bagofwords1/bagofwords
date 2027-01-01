@@ -2632,7 +2632,7 @@
     }
    },
    "r": {
-    "body": "#1780a691f4a343ae",
+    "body": "#c876d31a3c743e92",
     "status": 200
    },
    "r_artifact_detail": {
@@ -2669,7 +2669,7 @@
     }
    },
    "report": {
-    "body": "#c7b89562cf2b9878",
+    "body": "#68b31b39649c538f",
     "status": 200
    },
    "scheduled_prompt_runs": {},
@@ -2983,7 +2983,7 @@
     }
    },
    "r": {
-    "body": "#7728de7880760cc4",
+    "body": "#a3270d01cd3a7738",
     "status": 200
    },
    "r_artifact_detail": {
@@ -3020,7 +3020,7 @@
     }
    },
    "report": {
-    "body": "#73255898e860bde9",
+    "body": "#7e8acb9a663e43db",
     "status": 200
    },
    "scheduled_prompt_runs": {},
@@ -3102,7 +3102,7 @@
     }
    },
    "r": {
-    "body": "#a86fc445c0a7b254",
+    "body": "#9a77ec9a8c4bacac",
     "status": 200
    },
    "r_artifact_detail": {
@@ -3139,7 +3139,7 @@
     }
    },
    "report": {
-    "body": "#e049fa538d6da156",
+    "body": "#83d38d2118e566cf",
     "status": 200
    },
    "scheduled_prompt_runs": {},
@@ -9527,7 +9527,7 @@
     }
    },
    "r": {
-    "body": "#e7c8b82dbd4b0a74",
+    "body": "#5eaa9ed420f9dce8",
     "status": 200
    },
    "r_artifact_detail": {
@@ -9564,7 +9564,7 @@
     }
    },
    "report": {
-    "body": "#7b6b7be621090af1",
+    "body": "#4dacc8008f9c1ccc",
     "status": 200
    },
    "scheduled_prompt_runs": {},
@@ -10656,8 +10656,8 @@
      "status": 404
     },
     "viz_refs/q_deleted#default_step": {
-     "body": "#000c215168c60cb7",
-     "status": 200
+     "body": "#08170aae73223de4",
+     "status": 404
     },
     "viz_refs/q_live": {
      "body": "#2d413344b86fd664",
@@ -10735,8 +10735,8 @@
    "thumbnails": {},
    "viz_detail": {
     "viz_refs/q_deleted/viz": {
-     "body": "#d6b169783a653d84",
-     "status": 200
+     "body": "#7a0fe9babb84b5e9",
+     "status": 404
     },
     "viz_refs/q_live/viz": {
      "body": "#3ef81a15c5d67c22",

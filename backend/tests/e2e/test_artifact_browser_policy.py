@@ -554,3 +554,73 @@ def test_browser_policy_distinguishes_app_from_dashboard_chat(
     ctx = _run(_runtime_context(report["id"], user_id, org_id))
     ctx["platform_context"] = {"surface": surface}
     assert _run(browser_policy(ctx, artifact_id)).artifact_preview is allowed
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("supports_vision", [True, False], ids=["vision", "no-vision"])
+def test_url_screenshot_is_always_saved_but_only_shown_to_vision_models(
+    monkeypatch, create_connection, create_domain_from_connection, create_user,
+    login_user, whoami, create_report, supports_vision,
+):
+    import base64
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    import playwright.async_api
+    from app.ai.tools.implementations import browser_vision
+    from app.ai.tools.implementations._browser_common import BrowserSessionManager
+    from app.models.file import File
+
+    report, _token, org_id, user_id = _new_owner(
+        create_user, login_user, whoami, create_report,
+        create_connection=create_connection,
+        create_domain_from_connection=create_domain_from_connection,
+        with_browser=True,
+    )
+    png = b"\x89PNG\r\n\x1a\n" + uuid.uuid4().bytes
+
+    # Only the browser itself is faked; access checks and file storage are real.
+    page = MagicMock(url="https://allowed.example.test/dashboard")
+    page.screenshot = AsyncMock(return_value=png)
+    page.title = AsyncMock(return_value="Dashboard")
+    page.add_style_tag = AsyncMock()
+    context = MagicMock(new_page=AsyncMock(return_value=page), route=AsyncMock(),
+                        route_web_socket=AsyncMock(), add_init_script=AsyncMock(), close=AsyncMock())
+    browser = MagicMock(new_context=AsyncMock(return_value=context), close=AsyncMock())
+    driver = MagicMock(stop=AsyncMock())
+    driver.chromium.launch = AsyncMock(return_value=browser)
+    monkeypatch.setattr(playwright.async_api, "async_playwright",
+                        lambda: MagicMock(start=AsyncMock(return_value=driver)))
+    manager = BrowserSessionManager()
+    monkeypatch.setattr(browser_vision, "session_manager", manager)
+    monkeypatch.setattr("app.ai.tools.implementations._browser_policy.session_manager", manager)
+
+    async def screenshot():
+        ctx = await _runtime_context(report["id"], user_id, org_id)
+        ctx["model"] = SimpleNamespace(supports_vision=supports_vision)
+        session = await manager.open(report["id"], ["https://allowed.example.test/**"], False, runtime_ctx=ctx)
+        try:
+            async with async_session_maker() as db:
+                events = [event async for event in browser_vision.BrowserVisionTool().run_stream(
+                    {"session_id": session.session_id}, {**ctx, "db": db})]
+            payload = events[-1].payload
+            async with async_session_maker() as db:
+                saved = await db.get(File, payload["output"]["screenshot_file_id"])
+            return payload, saved
+        finally:
+            await manager.close_report(report["id"])
+
+    payload, saved = _run(screenshot())
+    observation = payload["observation"]
+
+    assert payload["output"]["success"] is True
+    assert observation["screenshot_file_id"] == str(saved.id)
+    assert Path(saved.path).read_bytes() == png
+    if supports_vision:
+        assert [base64.b64decode(image["data"]) for image in observation["images"]] == [png]
+        assert "browser_extract" not in observation["summary"]
+    else:
+        assert "images" not in observation
+        # The model is pointed at the tool that does work for it.
+        assert "browser_extract" in observation["summary"]

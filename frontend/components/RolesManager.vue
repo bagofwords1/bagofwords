@@ -375,7 +375,8 @@ const props = defineProps<{
 
 // ── Role helpers ─────────────────────────────────────────────────────────
 
-const defaultMemberRole = ref('member')
+// Only full admins may read it; empty marks no role as the default.
+const defaultMemberRole = ref(useCan('full_admin_access') ? 'member' : '')
 const isOrgDefaultRole = (role: RoleData) => role.name === defaultMemberRole.value
 const isFullAdminRole = (role: RoleData) => !!role.permissions?.includes(FULL_ADMIN)
 // The built-in `member` / `app_user` role (or an org's override of it):
@@ -939,6 +940,7 @@ async function deleteRole(role: RoleData) {
 }
 
 async function loadDefaultMemberRole() {
+    if (!useCan('full_admin_access')) return
     try {
         const { data } = await useMyFetch('/organization/default-member-role')
         const role = (data.value as any)?.role

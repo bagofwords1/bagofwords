@@ -477,7 +477,9 @@ const props = defineProps<{
     sharedTask?: any
 }>()
 
-const emit = defineEmits(['saved', 'deleted'])
+// keep-report: true as a new task starts being saved to the report, false if
+// that failed. Until then the report holds nothing.
+const emit = defineEmits(['saved', 'deleted', 'keep-report'])
 
 const isOpen = defineModel<boolean>({ default: false })
 const isSaving = ref(false)
@@ -942,10 +944,13 @@ async function persistScheduledPrompt(
             body,
         })
     }
-    return await useMyFetch(`/api/reports/${props.reportId}/scheduled-prompts`, {
+    emit('keep-report', true)
+    const res = await useMyFetch(`/api/reports/${props.reportId}/scheduled-prompts`, {
         method: 'POST',
         body,
     })
+    if ((res as any).error?.value) emit('keep-report', false)
+    return res
 }
 
 async function saveScheduledPrompt(prompt: { content: string; mentions?: any[]; mode?: string; model_id?: string; reasoning_effort?: string | null }) {

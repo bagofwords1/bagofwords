@@ -5,7 +5,7 @@
             <p class="text-sm text-amber-800/90 dark:text-amber-300/90 mt-1.5">{{ $t('settings.pii.enterpriseBody') }}</p>
         </div>
 
-        <SettingsLoading v-else-if="loading" />
+        <SettingsLoading v-else-if="loading || deleting" />
 
         <div v-else-if="!policy" data-testid="pii-policy-missing">
             <p class="text-sm text-ink-muted">{{ $t('settings.pii.policyNotFound') }}</p>
@@ -36,7 +36,7 @@
                          data-testid="pii-delete-policy" @click="showDelete = true">{{ $t('settings.pii.deletePolicy') }}</UButton>
             </div>
             <p class="mt-2 text-sm text-ink-muted leading-relaxed" data-testid="pii-policy-used-by">
-                {{ usedBy }}<template v-if="isDefault"> {{ $t('settings.pii.defaultPolicyNote') }}</template>
+                {{ [usedBy, isDefault ? $t('settings.pii.defaultPolicyNote') : ''].filter(Boolean).join(' ') }}
             </p>
 
             <div v-if="!pii.enabled" class="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 dark:bg-amber-950/40 dark:border-amber-900/60 px-4 py-3 text-sm text-amber-800 dark:text-amber-300"
@@ -58,8 +58,8 @@
 
                         <div v-if="group.rows.length" class="bow-table-card divide-y divide-line-subtle">
                             <div v-for="row in group.rows" :key="row.id" data-testid="pii-rule-row" :data-rule="row.id"
-                                 class="flex items-center justify-between gap-4 px-5 py-3">
-                                <div class="min-w-0">
+                                 class="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                                <div class="min-w-0 flex-1">
                                     <div class="text-sm font-medium text-ink truncate">{{ row.name }}</div>
                                     <div v-if="!enabled(row)" class="text-xs text-ink-muted">{{ $t('settings.pii.ruleOff') }}</div>
                                     <div v-else-if="row.sample" class="text-xs text-ink-muted font-mono truncate" dir="ltr" data-testid="pii-rule-example">
@@ -71,26 +71,25 @@
                                         <template v-if="row.termCount">{{ $t('settings.pii.termCount', { n: row.termCount }, row.termCount) }}</template>
                                     </div>
                                 </div>
-                                <div class="flex items-center gap-3 shrink-0">
-                                    <template v-if="enabled(row)">
-                                        <UInput
-                                            v-if="action(row) === 'replace'"
-                                            :model-value="replacement(row)"
-                                            @update:model-value="setRuleOption(policy, row.kind, row.id, 'replacement', $event)"
-                                            @blur="save"
-                                            :aria-label="$t('settings.pii.replacement')" dir="ltr"
-                                            size="sm" class="w-40" input-class="font-mono text-xs" :placeholder="row.replacement" />
-                                        <PiiActionHint v-else-if="action(row) === 'pseudonymize'" :action="action(row)" />
-                                        <USelect
-                                            :model-value="action(row)"
-                                            @update:model-value="setRuleOption(policy, row.kind, row.id, 'action', $event); save()"
-                                            :options="actionOptions" :aria-label="$t('settings.pii.modelSees')"
-                                            data-testid="pii-rule-action" size="sm" class="w-44" />
-                                    </template>
-                                    <UToggle
-                                        :model-value="enabled(row)" :aria-label="row.name" data-testid="pii-rule-toggle"
-                                        @update:model-value="setRuleOption(policy, row.kind, row.id, 'enabled', $event); save()" />
+                                <!-- On a phone: the switch stays beside the name, the choices go under it -->
+                                <div v-if="enabled(row)" class="order-last sm:order-none w-full sm:w-auto flex items-center gap-3 sm:shrink-0">
+                                    <UInput
+                                        v-if="action(row) === 'replace'"
+                                        :model-value="replacement(row)"
+                                        @update:model-value="setRuleOption(policy, row.kind, row.id, 'replacement', $event)"
+                                        @blur="save"
+                                        :aria-label="$t('settings.pii.replacement')" dir="ltr"
+                                        size="sm" class="flex-1 min-w-0 sm:flex-none sm:w-40" input-class="font-mono text-xs" :placeholder="row.replacement" />
+                                    <PiiActionHint v-else-if="action(row) === 'pseudonymize'" :action="action(row)" class="flex-1 min-w-0 sm:flex-none" />
+                                    <USelect
+                                        :model-value="action(row)"
+                                        @update:model-value="setRuleOption(policy, row.kind, row.id, 'action', $event); save()"
+                                        :options="actionOptions" :aria-label="$t('settings.pii.modelSees')"
+                                        data-testid="pii-rule-action" size="sm" class="flex-1 min-w-0 sm:flex-none sm:w-44" />
                                 </div>
+                                <UToggle
+                                    :model-value="enabled(row)" :aria-label="row.name" data-testid="pii-rule-toggle" class="shrink-0"
+                                    @update:model-value="setRuleOption(policy, row.kind, row.id, 'enabled', $event); save()" />
                             </div>
                         </div>
                     </div>
@@ -135,13 +134,13 @@
                         </SettingsRow>
                         <template v-if="detector.available">
                             <SettingsRow :label="$t('settings.pii.detectorErrorLabel')" :description="$t('settings.pii.detectorErrorDesc')">
-                                <USelect v-model="policy.on_detector_error" :options="detectorErrorOptions" size="sm" class="w-64"
+                                <USelect v-model="policy.on_detector_error" :options="detectorErrorOptions" size="sm" class="w-40 sm:w-64"
                                          data-testid="pii-detector-error" @update:model-value="save" />
                             </SettingsRow>
                             <SettingsRow v-for="entity in enabledEntities" :key="entity.id"
                                          :label="$t('settings.pii.sensitivityFor', { name: $t(`settings.pii.entities.${entity.id}`) })"
                                          :description="$t('settings.pii.sensitivityDesc')">
-                                <USelect :model-value="sensitivity(entity.id)" :options="sensitivityOptions(entity.id)" size="sm" class="w-64"
+                                <USelect :model-value="sensitivity(entity.id)" :options="sensitivityOptions(entity.id)" size="sm" class="w-40 sm:w-64"
                                          data-testid="pii-sensitivity"
                                          @update:model-value="setRuleOption(policy, 'detector', entity.id, 'min_score', Number($event)); save()" />
                             </SettingsRow>
@@ -180,8 +179,8 @@ const { t } = useI18n()
 const route = useRoute()
 const { hasFeature } = useEnterprise()
 const {
-    pii, loading, builtinRules, detector, policyLabel, providersOf,
-    ruleOption, ruleEnabled, ruleAction, setRuleOption, deletePolicy, load, save, preview,
+    pii, loading, providersState, builtinRules, detector, policyLabel, providersOf,
+    ruleOption, ruleEnabled, ruleAction, setRuleOption, deletePolicy, snapshotPolicies, load, save, preview,
 } = usePiiSettings()
 
 const policyId = computed(() => String(route.params.policy))
@@ -191,7 +190,7 @@ const label = computed(() => policyLabel(policyId.value))
 const policyProviders = computed(() => providersOf(policyId.value))
 const usedBy = computed(() => policyProviders.value.length
     ? t('settings.pii.usedBy', { providers: policyProviders.value.map(p => p.name).join(', ') })
-    : t('settings.pii.usedByNone'))
+    : providersState.value === 'ok' ? t('settings.pii.usedByNone') : '')
 
 // --- the rules list ---
 interface Row { kind: PiiRuleKind; id: string; name: string; replacement: string; sample?: string; patternCount?: number; termCount?: number }
@@ -339,12 +338,19 @@ const sensitivityOptions = (id: string) => {
 
 // --- delete ---
 const showDelete = ref(false)
+const deleting = ref(false)
 const confirmDelete = async () => {
     showDelete.value = false
-    const id = policyId.value
-    await navigateTo('/settings/pii')
-    deletePolicy(id)
-    save()
+    const restore = snapshotPolicies()
+    deleting.value = true
+    deletePolicy(policyId.value)
+    // Leave only once the server has stored it: the list reads it again.
+    if (await save()) {
+        await navigateTo('/settings/pii')
+    } else {
+        restore()
+        deleting.value = false
+    }
 }
 
 // --- live preview ---

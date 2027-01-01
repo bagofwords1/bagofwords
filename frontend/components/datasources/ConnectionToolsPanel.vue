@@ -2,6 +2,8 @@
   <div class="space-y-5" data-testid="connection-tools-panel">
     <p class="text-xs text-ink-muted">{{ t('connectionTools.intro') }}</p>
 
+    <p v-if="OWN_KEY_TYPES.includes(connectionType || '')" class="text-xs text-ink-muted" data-testid="connection-tools-own-key">{{ t('connectionTools.ownKeyOnly') }}</p>
+
     <Spinner v-if="loading" class="w-5 h-5 mx-auto" />
     <p v-else-if="loadError" role="alert" class="text-xs text-red-600">{{ loadError }}</p>
     <p v-else-if="!tools.length" class="text-xs text-ink-muted">{{ t('connectionTools.empty') }}</p>
@@ -143,7 +145,9 @@ const BUILTIN_READS: Record<string, string[]> = {
 }
 // Built-in connectors whose opt-in reads need no extra sign-in permission
 // (Windows sign-in: nothing to grant), so the hint must not promise one.
-const NO_SCOPE_TYPES = ['exchange_onprem']
+const NO_SCOPE_TYPES = ['exchange_onprem', 'freshdesk']
+// Built-in connectors whose write tools run only with each person's own key.
+const OWN_KEY_TYPES = ['freshdesk']
 
 const tools = ref<Tool[]>([])
 const loading = ref(false)

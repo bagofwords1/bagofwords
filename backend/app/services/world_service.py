@@ -278,8 +278,8 @@ class WorldService:
         direct = (full_view or mine) and self.report_rights.has_org_permission("view_reports")
         if direct:
             url = f"/reports/{report.id}"
-        elif report.conversation_share_token and report.conversation_visibility != "none":
-            url = f"/c/{report.conversation_share_token}"
+        elif report.conversation_visibility in ("internal", "shared"):
+            url = f"/c/{report.id}"
         else:
             return None
         return self.node("report", report.id, report.title, url=url, expandable=direct, mine=mine)

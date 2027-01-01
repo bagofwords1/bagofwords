@@ -39,8 +39,10 @@ async def get_organization_settings(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization)
 ):
-    """Get all settings for the organization"""
-    return await settings_service.get_settings(db, organization, current_user)
+    """The organization's settings. The response has the same fields for every
+    caller; without manage_settings the admin-only ones hold their built-in
+    defaults instead of the organization's values."""
+    return await settings_service.get_settings_for_caller(db, organization, current_user)
 
 @router.put("/organization/settings", response_model=OrganizationSettingsSchema)
 @requires_permission('manage_settings')

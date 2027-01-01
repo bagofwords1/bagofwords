@@ -68,6 +68,8 @@ from app.schemas.data_sources.configs import (
     ConfluenceDcConfig,
     ConfluenceDcTokenCredentials,
     ConfluenceDcUserPassCredentials,
+    FreshdeskConfig,
+    FreshdeskCredentials,
     JiraDcConfig,
     JiraDcTokenCredentials,
     JiraDcUserPassCredentials,
@@ -75,6 +77,8 @@ from app.schemas.data_sources.configs import (
     TeamcenterUserPassCredentials,
     TeamcenterKerberosCredentials,
     TeamcenterKerberosDelegatedCredentials,
+    SolidworksPdmConfig,
+    SolidworksPdmCredentials,
     SharePointOnpremKerberosCredentials,
     ExchangeOnpremConfig,
     ExchangeOnpremNtlmCredentials,
@@ -126,6 +130,11 @@ from app.schemas.data_sources.configs import (
     ZabbixUserPassCredentials,
     AppDynamicsConfig,
     AppDynamicsUserPassCredentials,
+    SolarWindsConfig,
+    SolarWindsUserPassCredentials,
+    XplgConfig,
+    XplgNoAuthCredentials,
+    XplgUserPassCredentials,
     AriaOperationsConfig,
     AriaOperationsUserPassCredentials,
     VCenterConfig,
@@ -1107,6 +1116,25 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.servicenow_client.ServiceNowClient",
         version="beta",
     ),
+    "freshdesk": DataSourceRegistryEntry(
+        type="freshdesk",
+        category="services",
+        title="Freshdesk",
+        description=(
+            "Analyze support tickets, response and resolution times, satisfaction and time spent as live tables, and "
+            "let the agent read a ticket or the knowledge base. Optional tools add a note, update, create or reply "
+            "to a ticket, each as the person asking, with their own API key."
+        ),
+        config_schema=FreshdeskConfig,
+        credentials_auth=AuthOptions(
+            default="api_key",
+            by_auth={
+                "api_key": AuthVariant(title="API key", schema=FreshdeskCredentials, scopes=["system", "user"]),
+            },
+        ),
+        client_path="app.data_sources.clients.freshdesk_client.FreshdeskClient",
+        version="beta",
+    ),
     "jira_dc": DataSourceRegistryEntry(
         type="jira_dc",
         category="services",
@@ -1129,6 +1157,38 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.jira_dc_client.JiraDcClient",
         requires_license="enterprise",
         version="beta",
+    ),
+    "solidworks_pdm": DataSourceRegistryEntry(
+        type="solidworks_pdm",
+        category="services",
+        title="SOLIDWORKS PDM",
+        description=(
+            "Search a SOLIDWORKS PDM Professional vault: files, data card variables, bills of materials, where-used, "
+            "history and workflow states, and read the models, drawings and documents in it (read-only, live). "
+            "PDM permissions apply; one shared vault user or each member's own."
+        ),
+        setup_guide=[
+            SetupStep(
+                title="Check that the PDM Web API Server is installed",
+                body="It is part of SOLIDWORKS PDM Professional 2024 or later and runs on IIS, separately from Web2. Opening this address should show the server's version.",
+                code="https://pdm.example.com/api/version/webapi",
+                language="text",
+            ),
+            SetupStep(
+                title="Create a vault user for Bag of Words",
+                body="In the PDM Administration tool, add a user with read permission on the folders and workflow states the agent may see. Members can also sign in with their own vault user.",
+            ),
+        ],
+        config_schema=SolidworksPdmConfig,
+        credentials_auth=AuthOptions(
+            default="userpass",
+            by_auth={
+                "userpass": AuthVariant(title="SOLIDWORKS PDM username and password", schema=SolidworksPdmCredentials,
+                                        scopes=["system", "user"]),
+            },
+        ),
+        client_path="app.data_sources.clients.solidworks_pdm_client.SolidworksPdmClient",
+        requires_license="enterprise",
     ),
     "teamcenter": DataSourceRegistryEntry(
         type="teamcenter",
@@ -1518,6 +1578,36 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
             "userpass": AuthVariant(title="Username + Password", schema=BrocadeCredentials, scopes=["system", "user"]),
         }),
         client_path="app.data_sources.clients.brocade_client.BrocadeClient",
+        version="beta",
+        requires_license="enterprise",
+    ),
+    "solarwinds": DataSourceRegistryEntry(
+        type="solarwinds",
+        category="infra",
+        title="SolarWinds Platform (Orion)",
+        description="Investigate incidents across everything SolarWinds monitors: nodes, interfaces, applications, alerts, events, topology, configuration changes and metric history, with read-only SWQL. Simulator-verified; customer validation required.",
+        config_schema=SolarWindsConfig,
+        credentials_auth=AuthOptions(default="userpass", by_auth={
+            # SWIS takes HTTP Basic only. Per-user scope = each member's own
+            # SolarWinds login, so its account limitations apply.
+            "userpass": AuthVariant(title="Username / Password", schema=SolarWindsUserPassCredentials, scopes=["system", "user"]),
+        }),
+        # Dynamic resolution would derive "SolarwindsClient".
+        client_path="app.data_sources.clients.solarwinds_client.SolarWindsClient",
+        version="beta",
+        requires_license="enterprise",
+    ),
+    "xplg": DataSourceRegistryEntry(
+        type="xplg",
+        category="infra",
+        title="XPLG (XpoLog)",
+        description="Log management and analytics. Search and aggregate logs, and reuse the monitors, saved searches and dashboards the team built on them.",
+        config_schema=XplgConfig,
+        credentials_auth=AuthOptions(default="userpass", by_auth={
+            "userpass": AuthVariant(title="Username / Password", schema=XplgUserPassCredentials, scopes=["system", "user"]),
+            "none": AuthVariant(title="No Auth (XPLG security off)", schema=XplgNoAuthCredentials, scopes=["system"]),
+        }),
+        client_path="app.data_sources.clients.xplg_client.XplgClient",
         version="beta",
         requires_license="enterprise",
     ),

@@ -52,6 +52,7 @@ from app.data_sources.clients._document_text import (
     extract_document_text_from_bytes,
 )
 from app.data_sources.clients._bi_file_text import is_bi_ext
+from app.data_sources.clients._cad_file import is_cad_ext
 from app.data_sources.clients._file_source_common import (
     CONTENT_INDEX_MODES,
     EXCEL_EXTS,
@@ -472,7 +473,8 @@ class ObjectStoreClient(DataSourceClient):
                 # A BI app file's size is mostly its data (the outline is
                 # small), so its source may run past the text cap — up to the
                 # connection's file cap, else a bound on the download.
-                source_cap = (self.max_file_bytes or _BI_GREP_SOURCE_CAP) if is_bi_ext(_ext(key)) else cap
+                source_cap = (self.max_file_bytes or _BI_GREP_SOURCE_CAP) if (
+                    is_bi_ext(_ext(key)) or is_cad_ext(_ext(key))) else cap
                 if size > source_cap:
                     raise ScanStopped("too_large")
                 data = body.read(source_cap + 1)

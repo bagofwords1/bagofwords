@@ -269,6 +269,10 @@ class GoogleProfileSyncConfig(BaseModel):
 
 
 class OrganizationSettingsConfig(BaseModel):
+    # Every member can read these through GET /organization/settings, except the
+    # keys in ADMIN_ONLY_CONFIG_KEYS (organization_settings_service.py). Add a new
+    # key there unless the app needs it for people who do not manage settings.
+
     # General (workspace) settings
     class GeneralConfig(BaseModel):
         ai_analyst_name: str = "AI Analyst"
@@ -412,7 +416,12 @@ class OrganizationSettingsConfig(BaseModel):
     show_world: FeatureConfig = FeatureConfig(value=False, name="World view", description="Show a switch on the Agents page that opens World: a map of the agents, knowledge, sources and work that connect your organization. Each user sees only what they can access.", is_lab=False, editable=True)
     enable_voice_input: FeatureConfig = FeatureConfig(value=False, name="Voice input", description="Show a microphone button in the chat composer so users can dictate a prompt. Transcription runs in the user's browser (Chrome, Edge and Safari); audio never reaches this server, but the browser vendor's speech service may process it.", is_lab=False, editable=True)
     enable_file_upload: FeatureConfig = FeatureConfig(value=True, name="Allow file upload", description="Allow users to upload spreadsheets and documents (xls/pdf) and push their content to the LLM", is_lab=False, editable=True)
-    enable_llm_judgement: FeatureConfig = FeatureConfig(value=True, name="Enable LLM Judge", description="Enable LLM to judge the quality of the analysis and user queries", is_lab=False, editable=True)
+    enable_llm_judgement: FeatureConfig = FeatureConfig(value=True, name="Enable LLM Judge", description="After each answer, check in the background whether it did what was asked, is supported by the data and followed the instructions. Answers with a problem are checked a second time by a chat model that explains it.", is_lab=False, editable=True)
+    # The judge's models ("" = automatic) and how many answers without a
+    # problem get a second look anyway; see app/services/run_judge_service.py.
+    judge_first_model_id: FeatureConfig = FeatureConfig(value="", name="Judge: first check", description="The model that checks every answer. Automatic uses the default decision model, or else the small default model.", is_lab=False, editable=True)
+    judge_second_model_id: FeatureConfig = FeatureConfig(value="", name="Judge: second look", description="The chat model that double-checks answers with a possible problem and explains it. Automatic uses the small default model.", is_lab=False, editable=True)
+    judge_recheck_percent: FeatureConfig = FeatureConfig(value=2, name="Judge: recheck passing answers", description="Percent of answers without a problem that get a second look anyway, to catch what the first check misses. 0 to 100.", is_lab=False, editable=True)
     suggest_instructions: FeatureConfig = FeatureConfig(value=True, name="Autogenerate instructions", description="Automatically generate instructions following clarifications provided by the user", is_lab=False, editable=True)
     enable_follow_ups: FeatureConfig = FeatureConfig(value=True, name="Follow-up suggestions", description="After each answer in the web app, suggest a few follow-up questions the user can ask next. Generated on the small/default model.", is_lab=False, editable=True)
     auto_suggest_evals: FeatureConfig = FeatureConfig(value=True, name="Auto-suggest evals", description="When a manage-evals user upvotes a response that produced data, the knowledge harness drafts an eval test case (judge + tool calls) into the org's drafts suite for review.", is_lab=False, editable=True)
@@ -607,6 +616,14 @@ class OrganizationSettingsConfig(BaseModel):
     broadcast_send_window: FeatureConfig = FeatureConfig(value="", name="Send window (UTC)", description="Hours scheduled broadcasts may send, as HH-HH in UTC (e.g. 07-19). Empty sends at any time. Sends approved outside the window wait for it.", is_lab=False, editable=True)
     broadcast_retention_days: FeatureConfig = FeatureConfig(value=180, name="Keep broadcast deliveries (days)", description="Days each recipient's message and data are kept for audit and replies.", is_lab=False, editable=True)
     broadcast_require_source_access: FeatureConfig = FeatureConfig(value=True, name="Recipients must have access to the data", description="Skip recipients who have no access to the agents the broadcast's data comes from. Turn off to send data to people who cannot query it themselves.", is_lab=False, editable=True)
+    # Watches: a query checked on a schedule against a rule (app/services/watch_service.py).
+    enable_watches: FeatureConfig = FeatureConfig(value=True, name="Watches", description="Let people watch a query on a schedule and be told, or have a prompt run, when its result matches a rule. Each check runs as its owner.", is_lab=False, editable=True)
+    watch_min_interval_minutes: FeatureConfig = FeatureConfig(value=1, name="Shortest watch interval (minutes)", description="How often a watch may check at most.", is_lab=False, editable=True)
+    watch_max_active_per_user: FeatureConfig = FeatureConfig(value=20, name="Active watches per person", description="Maximum watches one person can have on at once.", is_lab=False, editable=True)
+    watch_shared_min_interval_minutes: FeatureConfig = FeatureConfig(value=60, name="Shortest shared watch interval (minutes)", description="How often a shared watch may check at most. Everyone who turns it on runs their own check.", is_lab=False, editable=True)
+    watch_max_people_per_shared: FeatureConfig = FeatureConfig(value=50, name="People per shared watch", description="Maximum people who can turn on one shared watch.", is_lab=False, editable=True)
+    watch_max_runs_per_day: FeatureConfig = FeatureConfig(value=10, name="Automatic prompt runs per day", description="Maximum times in 24 hours a watch starts its prompt by itself, counting the other watches that run in the same conversation. After that its owner is still told, and can run the prompt.", is_lab=False, editable=True)
+    watch_history_days: FeatureConfig = FeatureConfig(value=90, name="Keep watch history (days)", description="Days each check of a watch is kept.", is_lab=False, editable=True)
     allow_report_webhooks: FeatureConfig = FeatureConfig(value=True, name="Report Webhooks", description="Allow external systems (GitHub, Jira, generic services) to send events to reports via inbound webhooks. Master switch for the whole feature.", is_lab=False, editable=True)
     max_webhooks: FeatureConfig = FeatureConfig(value=20, name="Max webhooks", description="Maximum number of active inbound webhooks per organization.", is_lab=False, editable=True)
     # Webhook delivery limits per organization, per sliding minute / hour,

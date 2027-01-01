@@ -91,6 +91,23 @@ export function detailText(detail: unknown): string | null {
   return null
 }
 
+/**
+ * The readable text of a FastAPI validation `detail` (a list of `{loc, msg}`),
+ * or null when it is not one. Names the field and the reason only, never the
+ * echoed input value. Pure, so it is unit-tested without an i18n context.
+ */
+export function validationText(detail: unknown): string | null {
+  if (!Array.isArray(detail)) return null
+  const messages = detail.slice(0, 5)
+    .filter(item => item && typeof item.msg === 'string' && item.msg)
+    .map((item) => {
+      const field = (Array.isArray(item.loc) ? item.loc : []).filter((part: unknown) => part !== 'body').join('.')
+      const reason = item.msg.replace(/^Value error,\s*/, '')
+      return field ? `${field}: ${reason}` : reason
+    })
+  return messages.length ? messages.join('; ') : null
+}
+
 export function useErrorMessage() {
   const { t, te } = useI18n()
 
@@ -123,15 +140,9 @@ export function useErrorMessage() {
     const localized = catalogMessage(payload, t, te)
     if (localized) return localized
     // Fall back to server-provided English string, then caller fallback, then generic.
-    const serverText = detailText(payload.detail)
-    if (serverText) return serverText
     // FastAPI validation responses are arrays, not localized AppError envelopes.
-    // Include only the field path and message, never echoed input values.
-    if (Array.isArray(payload.detail)) {
-      const messages = payload.detail.slice(0, 5).filter(item => item && typeof item.msg === 'string')
-        .map(item => `${(item.loc || []).filter(part => part !== 'body').join('.')}: ${item.msg}`)
-      if (messages.length) return messages.join('; ')
-    }
+    const serverText = detailText(payload.detail) ?? validationText(payload.detail)
+    if (serverText) return serverText
     if (typeof payload.message === 'string' && payload.message) return payload.message
     if (fallback) return fallback
     return t('errors.generic')

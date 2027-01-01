@@ -63,7 +63,7 @@
                 <form @submit.prevent="createAccount" class="space-y-4">
                     <div>
                         <label class="block text-xs font-medium text-ink-2 mb-1">{{ $t('serviceAccounts.colName') }}</label>
-                        <UInput v-model="form.name" required placeholder="CI Pipeline" />
+                        <UInput v-model="form.name" required maxlength="255" placeholder="CI Pipeline" />
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-ink-2 mb-1">{{ $t('serviceAccounts.description') }}</label>
@@ -82,7 +82,7 @@
                     </div>
                     <div class="flex justify-end gap-2 pt-2">
                         <UButton variant="ghost" type="button" @click="showCreateModal = false">{{ $t('common.cancel') }}</UButton>
-                        <UButton type="submit" color="blue" :loading="saving">{{ $t('serviceAccounts.create') }}</UButton>
+                        <UButton type="submit" color="blue" :loading="saving" :disabled="!form.name.trim()">{{ $t('serviceAccounts.create') }}</UButton>
                     </div>
                 </form>
             </div>
@@ -91,10 +91,18 @@
         <!-- Keys / detail modal -->
         <UModal v-model="showKeysModal" :ui="{ width: 'sm:max-w-2xl' }">
             <div class="p-5" v-if="activeAccount">
-                <div class="flex items-center justify-between mb-4">
-                    <h3 class="text-base font-semibold">{{ activeAccount.name }} — {{ $t('serviceAccounts.apiKeys') }}</h3>
-                    <UButton color="blue" variant="solid" size="xs" icon="i-heroicons-plus" @click="createKey">{{ $t('serviceAccounts.newKey') }}</UButton>
-                </div>
+                <h3 class="text-base font-semibold mb-4">{{ activeAccount.name }} — {{ $t('serviceAccounts.apiKeys') }}</h3>
+                <form class="flex gap-2 mb-4" @submit.prevent="createKey">
+                    <UInput
+                        v-model="keyName"
+                        class="flex-1 min-w-0"
+                        maxlength="255"
+                        :placeholder="$t('serviceAccounts.keyNamePlaceholder')"
+                        :aria-label="$t('serviceAccounts.keyNamePlaceholder')"
+                        data-testid="service-account-key-name"
+                    />
+                    <UButton type="submit" color="blue" icon="i-heroicons-plus" :disabled="!keyName.trim()" :loading="creatingKey">{{ $t('serviceAccounts.newKey') }}</UButton>
+                </form>
 
                 <!-- Newly-minted key (shown once) -->
                 <div v-if="newKey" class="mb-4 p-3 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
@@ -126,7 +134,7 @@
                             <td class="font-mono">{{ k.key_prefix }}…</td>
                             <td>{{ k.last_used_at ? _df.formatDateTime(k.last_used_at) : $t('serviceAccounts.never') }}</td>
                             <td class="text-end">
-                                <UButton size="xs" color="red" variant="ghost" icon="i-heroicons-trash" @click="revokeKey(k.id)" />
+                                <UButton size="xs" color="red" variant="ghost" icon="i-heroicons-trash" :aria-label="$t('common.delete')" @click="revokeKey(k)" />
                             </td>
                         </tr>
                         <tr v-if="!activeAccount.keys.length">
@@ -156,6 +164,7 @@ const organizationId = props.organization.id
 const { t } = useI18n()
 const _df = useFormatDate()
 const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
 
 const accounts = ref<ServiceAccount[]>([])
 const roles = ref<Role[]>([])
@@ -165,6 +174,8 @@ const showCreateModal = ref(false)
 const showKeysModal = ref(false)
 const activeAccount = ref<(ServiceAccount & { keys: ApiKeyRow[] }) | null>(null)
 const newKey = ref<string | null>(null)
+const keyName = ref('')
+const creatingKey = ref(false)
 const keyInput = ref<HTMLInputElement | null>(null)
 const form = ref<{ name: string; description: string; role_id: string | undefined }>({ name: '', description: '', role_id: undefined })
 
@@ -190,7 +201,7 @@ async function createAccount() {
     try {
         const { data, error } = await useMyFetch('/service_accounts', {
             method: 'POST',
-            body: { name: form.value.name, description: form.value.description || null, role_id: form.value.role_id || null },
+            body: { name: form.value.name.trim(), description: form.value.description || null, role_id: form.value.role_id || null },
         })
         if (error.value) throw error.value
         toast.add({ title: t('serviceAccounts.created'), color: 'green' })
@@ -199,7 +210,7 @@ async function createAccount() {
         // Open the detail modal so the admin can immediately mint a key.
         if (data.value) await openKeys(data.value as ServiceAccount)
     } catch (e: any) {
-        toast.add({ title: t('serviceAccounts.createFailed'), description: e?.data?.detail || String(e), color: 'red' })
+        toast.add({ title: t('serviceAccounts.createFailed'), description: getErrorMessage(e), color: 'red' })
     } finally {
         saving.value = false
     }
@@ -207,6 +218,7 @@ async function createAccount() {
 
 async function openKeys(sa: ServiceAccount) {
     newKey.value = null
+    keyName.value = ''
     const { data, error } = await useMyFetch(`/service_accounts/${sa.id}`)
     if (!error.value && data.value) {
         activeAccount.value = data.value as any
@@ -215,15 +227,19 @@ async function openKeys(sa: ServiceAccount) {
 }
 
 async function createKey() {
-    if (!activeAccount.value) return
+    const name = keyName.value.trim()
+    if (!activeAccount.value || !name || creatingKey.value) return
     const said = activeAccount.value.id
+    creatingKey.value = true
     const { data, error } = await useMyFetch(`/service_accounts/${said}/keys`, {
-        method: 'POST', body: { name: 'key' },
+        method: 'POST', body: { name },
     })
+    creatingKey.value = false
     if (error.value) {
-        toast.add({ title: t('serviceAccounts.keyFailed'), color: 'red' })
+        toast.add({ title: t('serviceAccounts.keyFailed'), description: getErrorMessage(error.value), color: 'red' })
         return
     }
+    keyName.value = ''
     const minted = (data.value as any).key
     // Refresh the keys list WITHOUT going through openKeys() — it resets
     // newKey, which would wipe the one-time secret before it can be shown.
@@ -238,22 +254,29 @@ async function createKey() {
 // Don't leak a previously-minted secret if the modal is reopened later.
 watch(showKeysModal, (open) => { if (!open) newKey.value = null })
 
-async function revokeKey(keyId: string) {
-    if (!activeAccount.value) return
-    await useMyFetch(`/service_accounts/${activeAccount.value.id}/keys/${keyId}`, { method: 'DELETE' })
-    await openKeys(activeAccount.value)
+// Runs one change and says whether it worked; the lists are re-read either way.
+async function change(path: string, options: Record<string, unknown>, done: string | null, failed: string) {
+    const { error } = await useMyFetch(`/service_accounts/${path}`, options)
+    if (error.value) toast.add({ title: failed, description: getErrorMessage(error.value), color: 'red' })
+    else if (done) toast.add({ title: done, color: 'green' })
     await loadAccounts()
+}
+
+async function revokeKey(key: ApiKeyRow) {
+    const account = activeAccount.value
+    if (!account || !confirm(t('serviceAccounts.confirmRevokeKey', { name: key.name }))) return
+    await change(`${account.id}/keys/${key.id}`, { method: 'DELETE' },
+        t('serviceAccounts.keyRevoked'), t('serviceAccounts.keyRevokeFailed'))
+    await openKeys(account)
 }
 
 async function setDisabled(sa: ServiceAccount, disabled: boolean) {
-    await useMyFetch(`/service_accounts/${sa.id}`, { method: 'PATCH', body: { disabled } })
-    await loadAccounts()
+    await change(sa.id, { method: 'PATCH', body: { disabled } }, null, t('serviceAccounts.updateFailed'))
 }
 
 async function deleteAccount(sa: ServiceAccount) {
-    await useMyFetch(`/service_accounts/${sa.id}`, { method: 'DELETE' })
-    toast.add({ title: t('serviceAccounts.deleted'), color: 'green' })
-    await loadAccounts()
+    if (!confirm(t('serviceAccounts.confirmDelete', { name: sa.name }))) return
+    await change(sa.id, { method: 'DELETE' }, t('serviceAccounts.deleted'), t('serviceAccounts.deleteFailed'))
 }
 
 function rowActions(sa: ServiceAccount) {

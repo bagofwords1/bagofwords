@@ -249,14 +249,21 @@ def test_create_scheduled_prompt_with_subscribers(
 
 
 @pytest.mark.e2e
-def test_create_scheduled_prompt_invalid_cron(
+@pytest.mark.parametrize("cron", ["bad cron", "61 * * * *", "0 25 * * *", "*/1 * * * * *", "0 0 31 2 *"])
+def test_invalid_cron_is_refused_before_anything_is_saved(
+    cron,
+    create_scheduled_prompt,
+    list_scheduled_prompts,
     create_report,
     create_user,
     login_user,
     whoami,
     test_client,
 ):
-    """Test that an invalid cron expression returns 400."""
+    """Creating or updating a task with a cron that cannot run is a 400 and
+    leaves what is stored, and its job, as they were."""
+    from app.core.scheduler import scheduler
+
     user = create_user()
     user_token = login_user(user["email"], user["password"])
     org_id = whoami(user_token)["organizations"][0]["id"]
@@ -269,10 +276,21 @@ def test_create_scheduled_prompt_invalid_cron(
     }
     response = test_client.post(
         f"/api/reports/{report['id']}/scheduled-prompts",
-        json={"prompt": {"content": "test"}, "cron_schedule": "bad cron"},
+        json={"prompt": {"content": "test"}, "cron_schedule": cron},
         headers=headers,
     )
     assert response.status_code == 400
+    assert list_scheduled_prompts(report_id=report["id"], user_token=user_token, org_id=org_id) == []
+
+    sp = create_scheduled_prompt(report["id"], cron_schedule="0 8 * * *", user_token=user_token, org_id=org_id)
+    job_before = str(scheduler.get_job(f"scheduled_prompt_{sp['id']}").trigger)
+    response = test_client.put(
+        f"/api/reports/{report['id']}/scheduled-prompts/{sp['id']}", json={"cron_schedule": cron}, headers=headers,
+    )
+    assert response.status_code == 400
+    [stored] = list_scheduled_prompts(report_id=report["id"], user_token=user_token, org_id=org_id)
+    assert stored["cron_schedule"] == "0 8 * * *"
+    assert str(scheduler.get_job(f"scheduled_prompt_{sp['id']}").trigger) == job_before
 
 
 # ============================================================================
@@ -509,3 +527,35 @@ def test_non_owner_cannot_list_scheduled_prompts(
         headers=headers,
     )
     assert response.status_code == 403
+
+
+@pytest.mark.e2e
+def test_deleting_a_task_wins_over_a_job_store_that_refuses(
+    create_scheduled_prompt, delete_scheduled_prompt, list_scheduled_prompts, create_report,
+    create_user, login_user, whoami, monkeypatch,
+):
+    """The task is deleted even while its job cannot be removed (a locked
+    SQLite); the job left behind starts nothing and removes itself."""
+    import asyncio
+    from sqlalchemy.exc import OperationalError
+    from app.core.scheduler import scheduler
+    from app.services.scheduled_prompt_service import scheduled_prompt_service
+
+    user = create_user()
+    user_token = login_user(user["email"], user["password"])
+    org_id = whoami(user_token)["organizations"][0]["id"]
+    report = create_report(title="SP locked", user_token=user_token, org_id=org_id)
+    sp = create_scheduled_prompt(report["id"], user_token=user_token, org_id=org_id)
+    job_id = f"scheduled_prompt_{sp['id']}"
+
+    def locked(*_a, **_k):
+        raise OperationalError("DELETE", {}, Exception("database is locked"))
+
+    with monkeypatch.context() as m:
+        m.setattr(scheduler, "remove_job", locked)
+        delete_scheduled_prompt(report["id"], sp["id"], user_token=user_token, org_id=org_id)
+    assert list_scheduled_prompts(report_id=report["id"], user_token=user_token, org_id=org_id) == []
+    assert scheduler.get_job(job_id) is not None
+
+    asyncio.run(scheduled_prompt_service.scheduled_run_prompt(sp["id"]))
+    assert scheduler.get_job(job_id) is None

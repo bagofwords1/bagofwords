@@ -26,7 +26,8 @@ class VisualizationService:
         return v
 
     async def get(self, db: AsyncSession, visualization_id: str) -> Optional[Visualization]:
-        stmt = select(Visualization).where(Visualization.id == str(visualization_id))
+        stmt = select(Visualization).where(
+            Visualization.id == str(visualization_id), Visualization.deleted_at.is_(None))
         res = await db.execute(stmt)
         return res.scalar_one_or_none()
 

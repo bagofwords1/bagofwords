@@ -17,6 +17,7 @@ from app.models.llm_provider import LLMProvider
 from app.models.model_training import ModelTrainingRun
 from app.models.organization import Organization
 from app.models.user import User
+from app.schemas.query_params import PageOffset
 from app.services.model_training import comparisons, scope, service, tinker
 from app.services.model_training.schema import TinkerConnection, TrainingConnection
 
@@ -208,7 +209,7 @@ async def examples(
     run_id: str,
     q: str = Query("", max_length=200),
     split: Literal["", "train", "validation", "test"] = "",
-    offset: int = Query(0, ge=0),
+    offset: PageOffset = 0,
     limit: int = Query(20, ge=1, le=50),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),

@@ -484,3 +484,26 @@ def test_connect_required_still_passes_through_the_preview(browse_agent, test_cl
     r = test_client.get(content, params={"file_id": "x.txt"}, headers=headers)
     assert r.status_code == 403
     assert "Connect your account" in r.json()["detail"]
+
+
+@pytest.mark.e2e
+def test_cad_preview_serves_a_picture_or_a_3d_model(preview_agent, test_client):
+    from tests.fixtures.cad_files import PNG, solidworks_part, step_box
+
+    content, headers, root = preview_agent
+    (root / "Finance" / "Bracket.SLDPRT").write_bytes(solidworks_part({"PartNo": "1"}))
+    (root / "Finance" / "box.step").write_bytes(step_box())
+    (root / "Finance" / "bad.step").write_bytes(b"ISO-10303-21;\nnot really")
+    (root / "Legal" / "secret.step").write_bytes(step_box())
+
+    def get(file_id):
+        return test_client.get(content, params={"file_id": file_id, "format": "cad"}, headers=headers)
+
+    picture = get("Finance/Bracket.SLDPRT")
+    assert (picture.status_code, picture.content) == (200, PNG)
+    model = get("Finance/box.step")
+    assert model.status_code == 200 and model.content[:4] == b"glTF"
+    assert model.headers["content-type"] == "model/gltf-binary"
+    assert get("Finance/bad.step").status_code == 422
+    assert get("Finance/notes.txt").status_code == 400
+    assert get("Legal/secret.step").status_code in (400, 403, 404)

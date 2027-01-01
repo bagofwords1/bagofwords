@@ -370,3 +370,44 @@ test('a folder Evals row works like an agent Evals group', async ({page}) => {
   await tree.getByText('How many admissions this month?', {exact:true}).click()
   await expect(page.getByText('Edit test case', {exact:true})).toBeVisible()
 })
+
+test('draft folder evals are promoted from the editor and in bulk', async ({page}) => {
+  await page.goto('/agents')
+  const name = 'Draft evals ' + Date.now()
+  await createFolder(page, name)
+  const headers = await apiHeaders(page)
+  const folders = await (await page.request.get('/api/folders', {headers})).json()
+  const folderId = folders.folders.find((f: any) => f.name === name).id
+  const evals = `/api/folders/${folderId}/knowledge/evals`
+  const suite = await (await page.request.post(evals, {headers, data: {name: 'Draft suite'}})).json()
+  for (const content of ['First draft?', 'Second draft?', 'Third draft?']) {
+    const made = await (await page.request.post(`${evals}/${suite.id}/cases`, {
+      headers, data: {name: content, prompt_json: {content}, expectations_json: {spec_version: 1, rules: []}},
+    })).json()
+    const drafted = await page.request.patch(`/api/tests/cases/${made.id}/status`, {headers, data: {status: 'draft'}})
+    expect(drafted.ok()).toBeTruthy()
+  }
+  await page.reload()
+  await expandFolder(page, name)
+  const tree = agentsTree(page)
+  await tree.getByRole('button', {name:'Evals', exact:true, expanded:false}).click()
+  await tree.getByText('Draft suite', {exact:true}).click()
+  const badges = tree.getByText('Draft', {exact:true})
+  await expect(badges).toHaveCount(3)
+
+  await tree.getByText('First draft?', {exact:true}).click()
+  await expect(page.getByTestId('eval-draft-badge')).toBeVisible()
+  await page.getByTestId('eval-promote').click()
+  await expect(page.getByTestId('eval-promote')).toHaveCount(0)
+  await expect(badges).toHaveCount(2)
+
+  // The table promotes only the drafts among the ticked tests, and the tree follows.
+  await tree.getByRole('button', {name:'Evals', exact:true}).last().click()
+  await expect(page.locator('tr[data-case-id]')).toHaveCount(3)
+  await page.locator('thead input[type=checkbox]').check()
+  await page.getByTestId('promote-selected').click()
+  await expect(page.getByTestId('promote-selected')).toHaveCount(0)
+  await expect(badges).toHaveCount(0)
+  const cases = await (await page.request.get(`${evals}/${suite.id}/cases`, {headers})).json()
+  expect(cases.map((c: any) => c.status)).toEqual(['active', 'active', 'active'])
+})

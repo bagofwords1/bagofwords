@@ -65,6 +65,7 @@ PARENT_SCOPED: Dict[str, Tuple[str, ...]] = {
     "ScheduledPrompt": ("Report",),
     "TextWidget": ("Report",),
     "Widget": ("Report",),
+    "WatchCheck": ("Watch",),
     "Visualization": ("Query",),
     # agent executions
     "ContextSnapshot": ("AgentExecution",),

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import List, Optional
 
 from sqlalchemy import select, update
@@ -13,13 +14,13 @@ from app.models.report import Report
 from app.models.user import User
 from app.models.organization import Organization
 from app.schemas.scheduled_prompt_schema import ScheduledPromptCreate, ScheduledPromptUpdate
-from app.core.scheduler import scheduler, cron_dow_to_apscheduler, claim_scheduled_run
+from app.core.scheduler import (
+    claim_scheduled_run, cron_fields, drop_job, drop_job_async, put_job, scheduler, validate_cron, write_jobs_async,
+)
 from app.services.notification_service import notification_service
 from app.services.scheduled_task_naming import synced_report_title, task_display_name
 from app.settings.config import settings
 from app.core.telemetry import telemetry
-
-from apscheduler.jobstores.base import JobLookupError
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,11 @@ def _apply_schedule(sp: ScheduledPrompt, cron_schedule: Optional[str], run_once_
         sp.run_once_at = run_once_at
         sp.cron_schedule = ONE_TIME_CRON
     elif cron_schedule is not None:
-        if _parse_cron_expression(cron_schedule) is None:
+        try:
+            valid = validate_cron(cron_schedule) is not None
+        except ValueError:
+            valid = False
+        if not valid:
             raise HTTPException(status_code=400, detail="Invalid cron schedule")
         sp.cron_schedule = cron_schedule
         sp.run_once_at = None
@@ -85,20 +90,10 @@ def _org_timezone_for_report(report_id) -> Optional[str]:
 
 
 def _parse_cron_expression(cron_expression: str) -> Optional[dict]:
-    """Parse a cron expression into APScheduler kwargs. Supports 5 or 6 fields."""
-    if not cron_expression:
-        return None
-    if isinstance(cron_expression, str) and cron_expression.strip().lower() in {"none", "null", "false"}:
-        return None
-
-    parts = cron_expression.split()
-    if len(parts) == 6:
-        second, minute, hour, day, month, day_of_week = parts
-        return {'second': second, 'minute': minute, 'hour': hour, 'day': day, 'month': month, 'day_of_week': cron_dow_to_apscheduler(day_of_week)}
-    elif len(parts) == 5:
-        minute, hour, day, month, day_of_week = parts
-        return {'minute': minute, 'hour': hour, 'day': day, 'month': month, 'day_of_week': cron_dow_to_apscheduler(day_of_week)}
-    else:
+    """A stored cron as APScheduler kwargs; None for no schedule or a malformed one."""
+    try:
+        return cron_fields(cron_expression)
+    except ValueError:
         return None
 
 
@@ -134,6 +129,8 @@ class ScheduledPromptService:
                 status_code=403,
                 detail="You need the update_reports permission to manage scheduled tasks",
             )
+        from app.services.report_lifecycle import assert_live
+        assert_live(report)
 
     async def _ensure_can_manage_prompt(
         self, db: AsyncSession, sp: ScheduledPrompt, current_user: User, organization: Organization,
@@ -209,7 +206,7 @@ class ScheduledPromptService:
         # Register the cron job only when the schedule is live — a task created
         # paused must not fire (update_scheduled_prompt registers it on resume).
         if sp.is_active:
-            self._register_job(sp)
+            await self.sync_jobs([sp])
 
         logger.info(f"Created scheduled prompt {sp.id} for report {report_id}")
         try:
@@ -298,10 +295,7 @@ class ScheduledPromptService:
         await db.commit()
         await db.refresh(sp)
 
-        # Re-register or remove job
-        self._remove_job(sp.id)
-        if sp.is_active:
-            self._register_job(sp)
+        await self.sync_jobs([sp])
 
         logger.info(f"Updated scheduled prompt {sp.id}")
         return sp
@@ -317,7 +311,7 @@ class ScheduledPromptService:
         await self._ensure_can_manage_prompt(db, sp, current_user, organization)
         sp.deleted_at = datetime.utcnow()
         await db.commit()
-        self._remove_job(sp.id)
+        await self.sync_jobs([sp])
         logger.info(f"Deleted scheduled prompt {sp.id}")
 
     async def list_scheduled_prompts(
@@ -563,6 +557,8 @@ class ScheduledPromptService:
             # A manual "Run now" (force) runs even while the schedule is paused;
             # an automated cron fire respects the is_active flag.
             if not sp or sp.deleted_at or (not sp.is_active and not force):
+                # The row is what counts: a job left behind stops here.
+                await drop_job_async(self._job_id(scheduled_prompt_id))
                 return
 
             # A one-time task is consumed by its first run, scheduled or "Run
@@ -576,7 +572,7 @@ class ScheduledPromptService:
                     .values(is_active=False)
                 )
                 await db.commit()
-                self._remove_job(sp.id)
+                await drop_job_async(self._job_id(sp.id))
                 if consumed.rowcount == 0 and not force:
                     return
                 sp.is_active = False
@@ -599,6 +595,14 @@ class ScheduledPromptService:
             if not report:
                 logger.error(f"Scheduled prompt {sp.id}: report {sp.report_id} not found")
                 return
+            from app.services.report_lifecycle import is_deleted
+            if is_deleted(report):
+                # Its report was deleted: the task went with it.
+                logger.warning(f"Scheduled prompt {sp.id}: report {sp.report_id} is deleted; removing the task.")
+                sp.deleted_at = datetime.utcnow()
+                await db.commit()
+                await drop_job_async(self._job_id(sp.id))
+                return
 
             organization = await db.get(Organization, report.organization_id)
             if not organization:
@@ -617,7 +621,7 @@ class ScheduledPromptService:
                 )
                 sp.is_active = False
                 await db.commit()
-                self._remove_job(sp.id)
+                await drop_job_async(self._job_id(sp.id))
                 return
 
             # Someone's own copy of a shared task runs only while the task
@@ -779,7 +783,7 @@ class ScheduledPromptService:
             sp.is_active = False
             sp.deleted_at = datetime.utcnow()
             await db.commit()
-            self._remove_job(sp.id)
+            await drop_job_async(self._job_id(sp.id))
             return False, None, None
         if not sp.agent_folder_ids and not sp.data_source_ids:
             return True, None, None
@@ -903,54 +907,106 @@ class ScheduledPromptService:
 
     async def register_all_jobs(self):
         """Re-register APScheduler jobs for all active scheduled prompts. Call on app startup."""
-        from app.dependencies import async_session_maker
+        prompts = await self._scheduled_rows()
+        for sp in prompts:
+            await write_jobs_async(self._write_job, self._job_id(sp.id), sp)
+        try:
+            await self._drop_orphan_jobs({self._job_id(sp.id) for sp in prompts})
+        except Exception:
+            # Never keeps the server from starting: an orphan stops at its next fire.
+            logger.exception("Could not check for scheduled prompt jobs without a task")
+        logger.info(f"Registered {len(prompts)} scheduled prompt jobs on startup")
 
-        async with async_session_maker() as db:
-            result = await db.execute(
-                select(ScheduledPrompt)
-                .filter(ScheduledPrompt.is_active == True)
-                .filter(ScheduledPrompt.deleted_at == None)
-            )
-            prompts = result.scalars().all()
-
-            # A one-time run missed for longer than the grace window is dropped,
-            # not run late: deactivate it so it stops being re-registered.
-            cutoff = datetime.utcnow() - ONE_TIME_MISFIRE_GRACE
-            expired = [sp for sp in prompts if sp.run_once_at is not None and sp.run_once_at < cutoff]
-            for sp in expired:
-                sp.is_active = False
-                self._remove_job(sp.id)
-                logger.warning(f"Scheduled prompt {sp.id}: one-time run at {sp.run_once_at} was missed; deactivating")
-            if expired:
-                await db.commit()
-                prompts = [sp for sp in prompts if sp not in expired]
-
-            for sp in prompts:
-                try:
-                    self._register_job(sp)
-                    logger.info(f"Re-registered job for scheduled prompt {sp.id}")
-                except Exception as e:
-                    logger.error(f"Failed to register job for scheduled prompt {sp.id}: {e}")
-
-            logger.info(f"Registered {len(prompts)} scheduled prompt jobs on startup")
+    async def reconcile_jobs(self) -> None:
+        """On the leader, every few minutes: jobs without an active task go
+        (one kept firing when its removal failed), tasks without a job get it
+        back. A job that is there is left as it is, so a due fire is not moved."""
+        present = await asyncio.to_thread(self._present_job_ids)
+        prompts = await self._scheduled_rows()
+        for sp in prompts:
+            if self._job_id(sp.id) not in present and await write_jobs_async(
+                    self._write_job, self._job_id(sp.id), sp):
+                logger.info(f"Scheduled prompt {sp.id}: missing job restored")
+        await self._drop_orphan_jobs({self._job_id(sp.id) for sp in prompts}, present)
 
     # ---- Internal helpers ----
 
-    def _register_job(self, sp: ScheduledPrompt):
+    async def _scheduled_rows(self) -> list:
+        """The tasks that should have a job. A one-time run missed for longer
+        than the grace window is dropped, not run late: it is deactivated here
+        so it stops being registered."""
+        from app.dependencies import async_session_maker
+
+        async with async_session_maker() as db:
+            prompts = (await db.execute(
+                select(ScheduledPrompt)
+                .filter(ScheduledPrompt.is_active == True)  # noqa: E712
+                .filter(ScheduledPrompt.deleted_at == None)  # noqa: E711
+            )).scalars().all()
+            cutoff = datetime.utcnow() - ONE_TIME_MISFIRE_GRACE
+            expired = {sp.id for sp in prompts if sp.run_once_at is not None and sp.run_once_at < cutoff}
+            for sp in prompts:
+                if sp.id in expired:
+                    sp.is_active = False
+                    logger.warning(f"Scheduled prompt {sp.id}: one-time run at {sp.run_once_at} was missed; deactivating")
+            if expired:
+                await db.commit()
+            return [self._job_view(sp) for sp in prompts if sp.id not in expired]
+
+    async def _drop_orphan_jobs(self, wanted: set, present: Optional[set] = None) -> None:
+        if present is None:
+            present = await asyncio.to_thread(self._present_job_ids)
+        orphans = present - wanted
+        if not orphans:
+            return
+        # A task saved since `wanted` was read is not an orphan.
+        from app.dependencies import async_session_maker
+        ids = [job_id[len(self._job_id("")):] for job_id in orphans]
+        async with async_session_maker() as db:
+            live = set((await db.execute(
+                select(ScheduledPrompt.id).where(
+                    ScheduledPrompt.id.in_(ids), ScheduledPrompt.is_active == True,  # noqa: E712
+                    ScheduledPrompt.deleted_at.is_(None)))).scalars().all())
+        orphans = [self._job_id(i) for i in ids if i not in live]
+        if orphans and await drop_job_async(*orphans):
+            logger.info(f"Removed {len(orphans)} scheduled prompt jobs without an active task")
+
+    def _present_job_ids(self) -> set:
+        return {job.id for job in scheduler.get_jobs() if job.id.startswith(self._job_id(""))}
+
+    @staticmethod
+    def _job_view(sp: ScheduledPrompt) -> SimpleNamespace:
+        """What a job is made of, readable from another thread (the row's
+        session is not)."""
+        return SimpleNamespace(id=str(sp.id), report_id=sp.report_id, run_once_at=sp.run_once_at,
+                               cron_schedule=sp.cron_schedule)
+
+    async def sync_jobs(self, sps: list) -> None:
+        """Make each task's job match its row. Call after the commit."""
+        views = [(self._job_view(sp), bool(sp.is_active) and sp.deleted_at is None) for sp in sps]
+        for view, live in views:
+            await write_jobs_async(self._write_job if live else self._drop_view, self._job_id(view.id), view)
+
+    def _write_job(self, _job_id: str, view) -> None:
+        self._register_job(view)
+
+    def _drop_view(self, job_id: str, _view) -> None:
+        drop_job(job_id)
+
+    def _register_job(self, sp):
+        """The task's job, added or replaced (none for a cron that is not one)."""
         if sp.run_once_at is not None:
             # An absolute instant, so no org timezone is involved.
-            scheduler.add_job(
-                func=self.scheduled_run_prompt,
-                trigger='date',
+            put_job(
+                self._job_id(sp.id), self.scheduled_run_prompt, 'date',
                 run_date=sp.run_once_at.replace(tzinfo=timezone.utc),
-                id=self._job_id(sp.id),
                 args=[sp.id],
-                replace_existing=True,
                 misfire_grace_time=int(ONE_TIME_MISFIRE_GRACE.total_seconds()),
             )
             return
         cron_params = _parse_cron_expression(sp.cron_schedule)
         if cron_params is None:
+            drop_job(self._job_id(sp.id))
             return
         # Fire the cron in the org's timezone when configured (UTC/server-local
         # fallback otherwise). The job re-registers on update/restart, so a later
@@ -958,20 +1014,7 @@ class ScheduledPromptService:
         tz = _org_timezone_for_report(sp.report_id)
         if tz:
             cron_params = {**cron_params, 'timezone': tz}
-        scheduler.add_job(
-            func=self.scheduled_run_prompt,
-            trigger='cron',
-            id=self._job_id(sp.id),
-            args=[sp.id],
-            replace_existing=True,
-            **cron_params,
-        )
-
-    def _remove_job(self, sp_id: str):
-        try:
-            scheduler.remove_job(job_id=self._job_id(sp_id))
-        except JobLookupError:
-            pass
+        put_job(self._job_id(sp.id), self.scheduled_run_prompt, 'cron', args=[sp.id], **cron_params)
 
     async def _get_or_404(self, db: AsyncSession, sp_id: str) -> ScheduledPrompt:
         result = await db.execute(

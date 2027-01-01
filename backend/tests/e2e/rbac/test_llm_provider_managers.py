@@ -234,6 +234,36 @@ def test_manager_cannot_change_org_wide_settings(cast, method, path, kw):
     assert r.status_code == 403, f"{method} {path}: {r.status_code} {r.text}"
 
 
+@pytest.mark.e2e
+def test_manager_reads_which_pii_policy_a_provider_gets_but_not_its_rules(cast, monkeypatch):
+    """The provider list names each provider's PII policy; what a policy
+    catches is for settings managers."""
+    from app.ee import license as ee_license  # PII protection is a licensed feature
+    info = ee_license.LicenseInfo(licensed=True, tier="enterprise", org_name="pii-tests", features=["pii_protection"])
+    monkeypatch.setattr(ee_license, "get_license_info", lambda force_refresh=False: info)
+    c = cast
+    r = c.call(c.admin, "PUT", "organization/settings", json={"config": {"pii_protection": {
+        "enabled": True,
+        "custom_rules": [{"id": "staff", "name": "Staff number", "patterns": ["STAFF-[0-9]+"], "replacement": "[STAFF]"}],
+        "policies": {"default": {"name": "Default"}, "strict": {"name": "Strict", "mode": "block"}},
+        "provider_policies": {c.pa: "strict"},
+    }}})
+    assert r.status_code == 200, r.text
+
+    def pii(actor):
+        return c.call(actor, "GET", "organization/settings").json()["config"]["pii_protection"]
+
+    assert pii(c.admin)["custom_rules"], "the admin reads the rules"
+    manager = pii(c.alice)
+    assert manager["enabled"] is True
+    assert manager["provider_policies"] == {c.pa: "strict"}
+    assert manager["policies"]["strict"]["name"] == "Strict"
+    assert manager["policies"]["strict"].get("mode") != "block"
+    assert not manager.get("custom_rules")
+    member = pii(c.fiona)
+    assert not member["enabled"] and not member["provider_policies"] and "strict" not in member["policies"]
+
+
 def _fill(v, fill):
     if isinstance(v, str):
         return v.format(**fill)

@@ -245,3 +245,23 @@ def test_rename_route_is_permission_gated():
         route.endpoint, "required_permission", None
     )
     assert perm == "manage_llm", f"expected manage_llm gate, got {perm!r}"
+
+
+@pytest.mark.e2e
+def test_a_deleted_model_is_not_found_by_its_id(create_user, login_user, whoami, test_client):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
+    provider_id = _run(_seed_provider_with_models(
+        org_id, provider_type="custom", is_preset=False,
+        models=[{"name": "Mine", "model_id": "mine", "is_custom": True}]))
+    model = _find([m for m in test_client.get("/api/llm/models", headers=headers).json()
+                   if m["provider"]["id"] == provider_id], "mine")
+    base = f"/api/llm/models/{model['id']}"
+    assert test_client.get(f"{base}/context_profile", headers=headers).status_code == 200
+
+    assert test_client.delete(base, headers=headers).status_code == 200
+
+    assert test_client.get(f"{base}/context_profile", headers=headers).status_code == 404
+    assert test_client.post(f"{base}/set_default", headers=headers).status_code == 404

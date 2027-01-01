@@ -1143,6 +1143,45 @@
         "body_deleted": "החיבור \"{connection}\" נמחק. הרענון הבא של הדשבורד ייכשל.",
         "title_several": "\"{dashboard}\" משתמש בחיבורים שהוסרו",
         "body_several": "החיבורים {connections} שהדשבורד משתמש בהם הוסרו. הרענון הבא שלו ייכשל; הפרטים מפרטים כל אחד."
+      },
+      "answer_problem": {
+        "title": "אותה בעיה בכמה תשובות",
+        "title_not_completed": "תשובות משאירות חלק מהבקשה ללא מענה",
+        "title_not_grounded": "תשובות לא נתמכות בנתונים",
+        "title_ignored_instruction": "תשובות מתעלמות מהנחיה",
+        "title_wrong_data": "תשובות משתמשות בנתונים שגויים",
+        "title_bad_question": "הסוכן שואל שאלות מיותרות",
+        "title_missing_context": "לסוכן חסר קונטקסט",
+        "title_user_corrected": "משתמשים מתקנים את התשובות",
+        "title_custom": "השאלה שלכם לשופט מצאה בעיה",
+        "body": "השופט אישר זאת ב-{n} תשובות בשבוע האחרון."
+      },
+      "watch_tripped": {
+        "title": "{name}: התנאי התקיים",
+        "body": "{value}. במעקב אחר: {rule}."
+      },
+      "watch_reminder": {
+        "title": "{name}: התנאי עדיין מתקיים",
+        "body": "{value}. במעקב אחר: {rule}."
+      },
+      "watch_normal": {
+        "title": "{name} חזר לשגרה",
+        "body": "{value}."
+      },
+      "watch_problem": {
+        "title": "לא ניתן לבדוק את {name}",
+        "body": "3 הבדיקות האחרונות לא החזירו תשובה. הבדיקות ימשיכו כרגיל, ונודיע לך כשהן יחזרו לעבוד."
+      },
+      "watch_no_data": {
+        "title": "אין נתונים עבור {name}",
+        "body": "ב-3 הבדיקות האחרונות לא היה מה להשוות. הבדיקות ימשיכו כרגיל."
+      },
+      "watch_run_done": {
+        "title": "{name}: הפרומפט הסתיים"
+      },
+      "share_watch": {
+        "title": "{actor} שיתף/ה איתך מעקב",
+        "body": "הפעלת „{name}” תשלח לך הודעה כשהתנאי מתקיים."
       }
     },
     "checkin": {
@@ -1170,7 +1209,8 @@
       "history": "שינויים קודמים",
       "historyEntry": "{added} נוספו · {removed} הוסרו · {modified} השתנו",
       "showDetails": "פרטים",
-      "hideDetails": "הסתרת פרטים"
+      "hideDetails": "הסתרת פרטים",
+      "openInDiagnosis": "פתיחה באבחון"
     },
     "diff": {
       "addedTables": "טבלאות שנוספו",
@@ -1294,7 +1334,8 @@
         "stepNone": "#. אם אין חיבור שיש בו אותן, תגיד לי: אל תנחש תחליף."
       }
     },
-    "filterBroadcasts": "שידורים"
+    "filterBroadcasts": "שידורים",
+    "filterWatches": "מעקבים"
   },
   "reviewFeed": {
     "title": "סקירה",
@@ -1323,7 +1364,6 @@
     "chipSuggestions": "הצעות",
     "chipSchema": "סכימה",
     "chipSlow": "איטיות",
-    "chipLowConfidence": "ביטחון נמוך",
     "typeSuggestion": "הצעה",
     "typeSchema": "שינוי סכימה",
     "typeSlow": "שאילתה איטית",
@@ -1357,8 +1397,15 @@
       "errorLine": "{q}: {error}",
       "generic": "עבור על השיחות האחרונות עם הסוכן והצע הנחיות שישפרו את התשובות שלו.",
       "schemaUnnamed": "הסכמה של החיבור של הסוכן השתנתה. עבור על ההנחיות והשאילתות השמורות של הסוכן שמתייחסות לטבלאות או לעמודות שהשתנו, והצע עדכונים כדי שהתשובות יישארו נכונות.",
-      "more": "- …ועוד {n} שינויים"
-    }
+      "more": "- …ועוד {n} שינויים",
+      "answerProblem": "השופט אישר את אותה בעיה בכמה תשובות של הסוכן הזה: {problem}.\n{examples}\n\nמצאו את הסיבה והציעו הנחיות שימנעו אותה.",
+      "answerProblemGeneric": "השופט אישר את אותה בעיה ב-{n} תשובות של הסוכן הזה: {problem}. עברו על שיחות אחרונות, מצאו את הסיבה והציעו הנחיות שימנעו אותה.",
+      "answerProblemFix": "תיקון מוצע: {fix}"
+    },
+    "chipAnswerProblems": "בעיות בתשובות",
+    "typeAnswerProblem": "בעיה בתשובות",
+    "suggestedFix": "תיקון מוצע:",
+    "noExamples": "אין דוגמאות שאפשר לפתוח."
   },
   "auth": {
     "signIn": "התחברות",
@@ -1418,6 +1465,7 @@
     "invalidResetLink": "קישור האיפוס אינו תקף. בקשו איפוס סיסמה חדש.",
     "passwordsDoNotMatch": "הסיסמאות אינן תואמות",
     "passwordTooShort": "הסיסמה חייבת להיות באורך של 6 תווים לפחות",
+    "sessionEnded": "החיבור שלך הסתיים. יש להתחבר מחדש כדי להמשיך.",
     "invalidResetToken": "אסימון האיפוס אינו תקף או שפג תוקפו. בקשו איפוס סיסמה חדש.",
     "resetFailed": "אירעה שגיאה באיפוס הסיסמה. נסו שוב.",
     "verifyEmail": "אימות דוא״ל",
@@ -1455,6 +1503,13 @@
     "searchAgentFolders": "חיפוש סוכנים ותיקיות…",
     "expandDirectory": "הרחבת {name}",
     "collapseDirectory": "כיווץ {name}",
+    "selectedCount": "נבחרו ({count})",
+    "resetToAuto": "חזרה לאוטומטי",
+    "undoRemove": "ביטול",
+    "removeFromScope": "הסרת {name}",
+    "addBackToScope": "הוספת {name} מחדש",
+    "selectedInside": "נבחרו: {count}",
+    "viaFolder": "דרך {name}",
     "placeholderDefault": "בקשו נתונים, דשבורדים או ניתוח מעמיק",
     "thinking": "חושב",
     "working": "עובד",
@@ -1630,10 +1685,7 @@
     "subtitle": "עיון וניהול הדוחות שלכם",
     "newReport": "דוח חדש",
     "searchPlaceholder": "חיפוש דוחות…",
-    "archive": "העברה לארכיון",
-    "archiveSelected": "העברת המסומנים לארכיון",
-    "archiveConfirm": "האם אתם בטוחים שברצונכם להעביר דוח זה לארכיון?",
-    "archiveConfirmBulk": "להעביר לארכיון {count} דוחות שנבחרו?",
+    "deleteSelected": "מחיקת המסומנים",
     "dashboardLabel": "דשבורד",
     "conversationLabel": "שיחה",
     "dashboardPrivate": "דשבורד (פרטי)",
@@ -1699,7 +1751,8 @@
       "createdByTrigger": "נוצר על ידי טריגר",
       "createdBySchedule": "נוצר על ידי משימה מתוזמנת",
       "viaHostApp": "התחילה ב-{name} (הטמעה)",
-      "viaOauthApp": "התחילה דרך {name}"
+      "viaOauthApp": "התחילה דרך {name}",
+      "createdByWatch": "נוצר על ידי מעקב"
     },
     "pagination": {
       "showing": "מציג {from} עד {to} מתוך {total} דוחות",
@@ -1709,12 +1762,11 @@
     "toasts": {
       "starFailed": "עדכון הכוכב נכשל",
       "failedFetch": "נכשלה שליפת הדוחות",
-      "archived": "הדוח הועבר לארכיון",
-      "archivedDesc": "הדוח הועבר לארכיון בהצלחה",
-      "archivedBulk": "דוחות הועברו לארכיון",
-      "archivedBulkDesc": "{count} דוחות הועברו לארכיון",
-      "archiveFailed": "ההעברה לארכיון נכשלה",
-      "archiveBulkFailed": "ההעברה לארכיון של הדוחות שנבחרו נכשלה",
+      "deleted": "הדוח נמחק",
+      "deletedBulk": "הדוחות נמחקו",
+      "deletedBulkDesc": "{count} דוחות נמחקו",
+      "deleteFailed": "מחיקת הדוח נכשלה",
+      "deleteBulkFailed": "מחיקת הדוחות שנבחרו נכשלה",
       "createFailed": "יצירת הדוח נכשלה"
     },
     "myReports": "הדוחות שלי",
@@ -1741,12 +1793,14 @@
       "rename": "Rename",
       "star": "Add to favorites",
       "unstar": "Remove from favorites",
-      "delete": "Delete"
+      "delete": "מחיקה"
     },
     "renameTitle": "Rename report",
     "renamePlaceholder": "Report title",
-    "deleteTitle": "Delete report?",
-    "deleteBody": "This will permanently delete this report. This action cannot be undone.",
+    "deleteTitle": "למחוק את הדוח?",
+    "deleteBody": "הדוח ייעלם מכל הרשימות והקישור לשיחה יפסיק לעבוד. המשימות המתוזמנות וה-webhooks שלו ייעצרו. דשבורדים שפורסמו יישארו זמינים. לא ניתן לשחזר אותו לאחר מכן.",
+    "deleteBulkTitle": "למחוק {count} דוחות שנבחרו?",
+    "deleteBulkBody": "הדוחות ייעלמו מכל הרשימות והקישורים לשיחות יפסיקו לעבוד. המשימות המתוזמנות וה-webhooks שלהם ייעצרו. דשבורדים שפורסמו יישארו זמינים. לא ניתן לשחזר אותם לאחר מכן.",
     "viewAll": "View all",
     "trainingEmptyTitle": "מפגש האימון החל.",
     "trainingEmptyTipLabel": "איך זה עובד:",
@@ -2157,6 +2211,8 @@
     "closeSidebar": "סגור סרגל צד",
     "loadingReport": "טוען דוח…",
     "reportNotFound": "הדוח לא נמצא",
+    "reportDeletedTitle": "הדוח הזה נמחק",
+    "reportDeletedBody": "השיחה סגורה והקישור אליה כבר לא פעיל. דשבורדים שפורסמו ממנה נשארים זמינים.",
     "editRefusedTitle": "אי אפשר לערוך את הדשבורד כרגע",
     "editRefusedBody": "אין לך גישה לשיחה שבה הוא נערך. אפשר לבקש ממנהל המערכת לבדוק את ההרשאות שלך.",
     "backToDashboard": "חזרה לדשבורד",
@@ -2725,6 +2781,7 @@
       "notStarted": "ריצת ההערכה לא התחילה",
       "pass": "{count} עברו",
       "fail": "{count} נכשלו",
+      "error": "{count} עם שגיאה",
       "stop": "עצור",
       "stopping": "עוצר…",
       "stopTitle": "עצור את הריצה (גם עוצר את לולאת הסוכן)",
@@ -4105,7 +4162,8 @@
     "removeDomainAria": "הסר דומיין",
     "toastAddDomain": "הוסף לפחות דומיין אחד לפני ההפעלה",
     "toastSaved": "מדיניות ההרשמה נשמרה",
-    "toastFailed": "השמירה נכשלה"
+    "toastFailed": "השמירה נכשלה",
+    "loadFailed": "לא ניתן היה לטעון את מדיניות ההרשמה."
   },
   "settings": {
     "title": "הגדרות",
@@ -5125,6 +5183,14 @@
         "rate_limits": {
           "title": "מגבלות קצב פרומפטים",
           "description": "כמה פרומפטים כל משתמש יכול לשלוח. לכל משתמש מכסה משלו."
+        },
+        "judge": {
+          "title": "שופט LLM",
+          "description": "בודק כל תשובה אחרי שנשלחה. המשתמשים אף פעם לא מחכים לו."
+        },
+        "watches": {
+          "title": "מעקבים",
+          "description": "שאילתות שנבדקות לפי לוח זמנים ומודיעות כשכלל מתקיים"
         }
       },
       "llmAccessWarning": "שינוי הגדרה זו משפיע על פרטיות הנתונים. תידרש אישור.",
@@ -5180,8 +5246,8 @@
           "description": "מאפשר למשתמשים לערוך ולהריץ את הקוד שה-LLM יצר"
         },
         "enable_llm_judgement": {
-          "name": "הפעל שיפוט LLM",
-          "description": "מאפשר ל-LLM לשפוט את איכות הניתוח ואת שאילתות המשתמשים"
+          "name": "בדיקת תשובות",
+          "description": "אחרי כל תשובה, בדיקה ברקע אם היא עשתה את מה שהתבקש, נתמכת בנתונים ופעלה לפי ההנחיות."
         },
         "suggest_instructions": {
           "name": "יצירת הנחיות אוטומטית",
@@ -5662,6 +5728,46 @@
         "enable_bow_help": {
           "name": "עזרה על BOW",
           "description": "מאפשר לסוכן לענות על שאלות על BOW עצמו — איך לעשות משהו, מה המשמעות של הגדרה או הרשאה — מתוך התיעוד שמגיע עם הגרסה הזו. רק באפליקציית הרשת, בצ'אט ובאימון; לעולם לא ב-Slack, ב-Teams, ב-WhatsApp, בדוא״ל או באפליקציות מוטמעות."
+        },
+        "judge_first_model_id": {
+          "name": "בדיקה ראשונה",
+          "description": "המודל שבודק כל תשובה. במצב אוטומטי נעשה שימוש במודל ההחלטות שמוגדר כברירת מחדל, ואם אין כזה, במודל הקטן שמוגדר כברירת מחדל."
+        },
+        "judge_second_model_id": {
+          "name": "בדיקה שנייה",
+          "description": "רצה רק על תשובות עם בעיה אפשרית, כדי לאשר אותה ולהסביר את הסיבה. במצב אוטומטי נעשה שימוש במודל הקטן שמוגדר כברירת מחדל."
+        },
+        "judge_recheck_percent": {
+          "name": "בדיקה חוזרת גם של תשובות תקינות (%)",
+          "description": "מדגם אקראי של תשובות ללא בעיה מקבל גם הוא בדיקה שנייה, כדי לתפוס מה שהבדיקה הראשונה פספסה. 0 מכבה את זה."
+        },
+        "enable_watches": {
+          "name": "מעקבים",
+          "description": "מאפשר לעקוב אחר שאילתה לפי לוח זמנים ולקבל הודעה, או להריץ פרומפט, כשהתוצאה עומדת בכלל. כל בדיקה רצה בשם המשתמש ואינה משתמשת במודל."
+        },
+        "watch_min_interval_minutes": {
+          "name": "מרווח מינימלי (דקות)",
+          "description": "הזמן הקצר ביותר בין בדיקות של מעקב."
+        },
+        "watch_max_active_per_user": {
+          "name": "מעקבים פעילים לאדם",
+          "description": "מספר המעקבים המרבי שיכולים לפעול בו-זמנית לאדם אחד."
+        },
+        "watch_shared_min_interval_minutes": {
+          "name": "מרווח מינימלי למעקב משותף (דקות)",
+          "description": "הזמן הקצר ביותר בין בדיקות של מעקב משותף. אצל כל מי שמפעיל אותו רצה בדיקה נפרדת."
+        },
+        "watch_max_people_per_shared": {
+          "name": "אנשים למעקב משותף",
+          "description": "מספר האנשים המרבי שיכולים להפעיל מעקב משותף אחד."
+        },
+        "watch_history_days": {
+          "name": "שמירת היסטוריית מעקבים (ימים)",
+          "description": "כל בדיקה נמחקת אחרי מספר הימים הזה."
+        },
+        "watch_max_runs_per_day": {
+          "name": "הרצות אוטומטיות של פרומפט ביום",
+          "description": "כמה פעמים לכל היותר מעקב מריץ את הפרומפט שלו לבד ב-24 שעות. מעקבים שרצים באותה שיחה נספרים יחד. מעבר לזה הבעלים עדיין מקבל התראה ויכול להריץ בעצמו."
         }
       },
       "retention": {
@@ -6470,7 +6576,9 @@
         "iban": "IBAN (מודולו 97)",
         "il_id": "תעודת זהות ישראלית",
         "aba": "מספר ניתוב בנקאי בארה״ב (ABA)"
-      }
+      },
+      "providersNoAccess": "נדרשת ההרשאה \"{permission}\" כדי לראות ולבחור מדיניות לספקים.",
+      "providersLoadFailed": "לא ניתן היה לטעון את ספקי ה-LLM, ולכן המדיניות שלהם אינה מוצגת."
     },
     "piiTab": "הגנת מידע אישי",
     "adminPages": {
@@ -6622,6 +6730,37 @@
         "teams": "Microsoft Teams",
         "google_chat": "Google Chat",
         "email": "אימייל"
+      }
+    },
+    "judge": {
+      "automatic": "אוטומטי",
+      "automaticNow": "אוטומטי ({model})",
+      "automaticNone": "אוטומטי (אין מודל זמין)",
+      "decisionModel": "מודל החלטות",
+      "modelsLoadFailed": "לא ניתן היה לטעון את המודלים.",
+      "builtin": {
+        "title": "בדיקות מובנות",
+        "description": "נשאלות על כל תשובה."
+      },
+      "questions": {
+        "title": "השאלות שלכם",
+        "titleHarness": "שאלות לשופט",
+        "descriptionOrg": "שאלות כן או לא שהשופט שואל גם הן על כל תשובה. כן פירושו בעיה.",
+        "descriptionHarness": "שאלות כן או לא שהשופט שואל גם הן על תשובות שניתנו עם ה-Harness הזה. כן פירושו בעיה.",
+        "add": "הוספת שאלה",
+        "editTitle": "עריכת שאלה",
+        "empty": "עדיין אין שאלות.",
+        "fromOrganization": "מהארגון שלכם",
+        "limitReached": "אפשר להגדיר עד {n} שאלות.",
+        "question": "שאלה",
+        "placeholder": "האם ניתנה תחזית ללא הסתייגות?",
+        "hint": "נסחו אותה כך ש\"כן\" פירושו שמשהו לא בסדר.",
+        "yesWhen": "כן כאשר",
+        "optional": "(אופציונלי)",
+        "yesWhenPlaceholder": "התשובה חוזה מספרים עתידיים ולא אומרת עד כמה הם לא ודאיים",
+        "changedHint": "שינוי השאלה יוצר שאלה חדשה. תוצאות קודמות נשארות עם הניסוח הישן.",
+        "loadFailed": "לא ניתן היה לטעון את השאלות",
+        "saveFailed": "לא ניתן היה לשמור את השאלה"
       }
     }
   },
@@ -7340,6 +7479,8 @@
     "sampleAdded": "נתוני הדוגמה נוספו",
     "sampleAddedDesc": "מסד הנתונים לדוגמה נוסף בהצלחה.",
     "sampleAddedNamed": "{name} נוסף בהצלחה.",
+    "sampleFailed": "לא ניתן היה להוסיף את נתוני הדוגמה",
+    "sampleFailedNamed": "{name} לא נוסף. נסו שוב.",
     "sampleDataFallback": "נתוני דוגמה",
     "connectedSuccess": "החיבור בוצע בהצלחה",
     "connectionFailed": "החיבור נכשל",
@@ -7961,7 +8102,7 @@
       "search_file": "חיפוש בתוך קבצים",
       "system_status": "בדיקת מצב המערכת"
     },
-    "networkDirIndexDescription": "במצב חי הקבצים נקראים לפי הצורך. רשימת הקבצים שומרת שמות, גדלים ותאריכים. המצבים מילות מפתח וטקסט מלא שומרים גם את הנתונים שפוענחו מקובצי PCAP, QVD ויומני אירועים של Windows ‏(EVTX) לצורך שאילתות SQL. מצב טקסט מלא יוצר אינדקס של תוכן המסמכים לחיפוש. ברענון מעובדים הקבצים שהשתנו.",
+    "networkDirIndexDescription": "במצב חי הקבצים נקראים לפי הצורך. רשימת הקבצים שומרת שמות, גדלים ותאריכים. המצבים מילות מפתח וטקסט מלא שומרים גם את הנתונים שפוענחו מקובצי PCAP, CAD, QVD ויומני אירועים של Windows ‏(EVTX) לצורך שאילתות SQL. מצב טקסט מלא יוצר אינדקס של תוכן המסמכים לחיפוש. ברענון מעובדים הקבצים שהשתנו.",
     "sshSetup": {
       "title": "אימות זהות השרת",
       "hint": "יש להשוות את טביעת האצבע למידע ממנהל השרת או מרישומי SSH מהימנים. קבלת מפתח אינה מאמתת אותו.",
@@ -8219,6 +8360,7 @@
     "license.enterprise_required": "התכונה דורשת רישיון ארגוני.",
     "locale.invalid": "השפה אינה מופעלת",
     "report.not_found": "הדוח לא נמצא",
+    "report.deleted": "הדוח הזה נמחק",
     "completion.not_found": "ההודעה לא נמצאה",
     "rewind.target_not_found": "ההודעה הזו כבר לא נמצאת בשיחה",
     "rewind.invalid_target": "אפשר לחזור לאחור רק להודעה ששלחתם",
@@ -8229,6 +8371,10 @@
     "entity.access_rule_refused": "נחסם על ידי כללי הגישה: {reason}",
     "user.not_found": "המשתמש לא נמצא",
     "membership.not_found": "החברות לא נמצאה",
+    "membership.email_invalid": "יש להזין כתובת אימייל תקינה",
+    "role.name_taken": "כבר קיים תפקיד בשם ”{name}”.",
+    "group.name_taken": "כבר קיימת קבוצה בשם ”{name}”.",
+    "service_account.name_taken": "כבר קיים חשבון שירות בשם ”{name}”.",
     "role.not_found": "התפקיד לא נמצא",
     "role.app_user_no_workspace": "תפקיד משתמש האפליקציה לא יכול לכלול גישה ל-workspace או הרשאות מנהל מלאות. כדי לתת למישהו גישה ל-workspace, שנו את התפקיד שלו.",
     "group.not_found": "הקבוצה לא נמצאה",
@@ -8358,6 +8504,8 @@
     "connection.jira_login_rejected": "Jira לא קיבל את אסימון הגישה האישי או את פרטי ההתחברות, ולכן הם לא נשמרו. בדקו אותם, או צרו אסימון חדש ב-Jira תחת פרופיל > אסימוני גישה אישיים.",
     "connection.jira_login_captcha": "Jira דורש CAPTCHA לחשבון הזה אחרי ניסיונות התחברות שנכשלו, ולכן הפרטים לא נשמרו. התחברו פעם אחת ל-Jira בדפדפן כדי לשחרר את החסימה, או השתמשו באסימון גישה אישי.",
     "connection.teamcenter_login_rejected": "Teamcenter לא קיבל את מזהה המשתמש והסיסמה, ולכן הם לא נשמרו. בדקו אותם, כולל הקבוצה או התפקיד אם האתר שלכם דורש אותם.",
+    "connection.solidworks_pdm_login_rejected": "SOLIDWORKS PDM לא קיבל את שם המשתמש והסיסמה, ולכן הם לא נשמרו. בדקו אותם ונסו שוב.",
+    "connection.freshdesk_key_rejected": "Freshdesk לא קיבל את מפתח ה-API הזה, ולכן הוא לא נשמר. העתיקו אותו שוב מהגדרות הפרופיל ב-Freshdesk.",
     "access_request.disabled": "בקשות גישה כבויות בארגון הזה.",
     "access_request.not_allowed": "הגלריה הזו אינה זקוקה לבקשת גישה.",
     "access_request.already_has_access": "כבר יש לך גישה לגלריה הזו.",
@@ -8466,7 +8614,28 @@
     "secret.name_taken": "כבר קיים סוד בשם הזה",
     "secret.name_invalid": "יש להשתמש באותיות לטיניות גדולות, ספרות וקו תחתון, ולהתחיל באות, למשל STRIPE_API_KEY",
     "secret.value_invalid": "יש להזין ערך לסוד",
-    "secret.access_invalid": "אי אפשר לשתף את הסוד הזה בצורה הזו"
+    "secret.access_invalid": "אי אפשר לשתף את הסוד הזה בצורה הזו",
+    "judge.question_not_found": "השאלה לא נמצאה",
+    "judge.question_limit": "אפשר להגדיר כאן עד {limit} שאלות",
+    "watch.not_found": "המעקב הזה כבר לא קיים.",
+    "watch.disabled": "המעקבים כבויים בארגון הזה.",
+    "watch.limit": "אפשר להחזיק עד {count} מעקבים פעילים. יש להשהות אחד קודם.",
+    "watch.interval_min": "המרווח המינימלי הוא {minutes} דקות.",
+    "watch.schedule_invalid": "יש לבחור שעה יומית או מרווח.",
+    "watch.prompt_missing": "יש לכתוב את הפרומפט להרצה.",
+    "watch.agents_invalid": "אין לך אפשרות להשתמש באחד הסוכנים האלה.",
+    "watch.query_withheld": "אי אפשר לעקוב אחר התוצאה הזו.",
+    "watch.query_files": "אי אפשר לעקוב אחר שאילתה שקוראת קבצים שהועלו, כי הקבצים לא משתנים.",
+    "watch.query_steps": "אי אפשר לעקוב אחר שאילתה שמבוססת על תוצאה אחרת. אפשר לבקש בצ'אט שאילתה אחת שמחזירה את התוצאה הזו.",
+    "watch.no_access": "אין לך גישה לנתונים שהמעקב הזה בודק.",
+    "watch.shared_edit": "רק מי ששיתף את המעקב הזה יכול לשנות אותו.",
+    "watch.shared_full": "{count} אנשים כבר משתמשים במעקב הזה, וזה המספר המרבי.",
+    "watch.admin_shares": "רק מנהל יכול לשתף מעקב.",
+    "watch.not_tripped": "התנאי של המעקב לא התקיים, ולכן אין מה להריץ.",
+    "watch.prompt_started": "הפרומפט כבר רץ עבור הפעם הזו.",
+    "watch.trip_over": "התנאי התקיים שוב מאז. פתחו את המעקב כדי להריץ את הפרומפט עבור הפעם האחרונה.",
+    "watch.busy": "הבדיקה מתבצעת עכשיו. אפשר לנסות שוב עוד רגע.",
+    "watch.report_invalid": "הפרומפט יכול לרוץ רק בשיחה שלך."
   },
   "email": {
     "dashboardShare": {
@@ -9241,6 +9410,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "נדרשת הרשאה לניהול בדיקות איכות. אפשר לבקש גישה ממנהל המערכת.",
     "totalTestCases": "סך מקרי בדיקה",
     "totalTestRuns": "סך הרצות בדיקה",
     "lastTestResult": "תוצאה אחרונה",
@@ -9252,6 +9422,12 @@
       "title": "בדיקות",
       "search": "חיפוש בדיקות...",
       "runSelected": "הרצת נבחרות",
+      "promote": "הפעלה",
+      "promoteSelected": "הפעלת נבחרות ({n})",
+      "toastPromoted": "הבדיקה הופעלה",
+      "toastPromotedMany": "{n} בדיקות הופעלו",
+      "toastPromotePartial": "הופעלו {done} מתוך {total} בדיקות",
+      "toastPromoteFailed": "ההפעלה נכשלה",
       "addNew": "בדיקה חדשה",
       "empty": "לא נמצאו בדיקות",
       "deleteConfirm": "למחוק את מקרה הבדיקה? לא ניתן לבטל פעולה זו.",
@@ -9410,7 +9586,6 @@
       "chip_failed_queries": "שאילתות שנכשלו",
       "chip_negative_feedback": "משוב שלילי",
       "chip_low_confidence": "ביטחון נמוך",
-      "chip_low_coverage": "כיסוי נמוך",
       "chip_slow": "איטיות",
       "chip_expensive": "יקרות",
       "chip_retried": "ניסיונות חוזרים",
@@ -9482,7 +9657,16 @@
       "removedApp": "אפליקציה שהוסרה",
       "triedAgent": "נוסה ולא נזקף לריצה: {failed} מתוך {calls} קריאות נכשלו או חזרו ריקות",
       "pivotFolder": "הצג ריצות מהתיקייה הזאת",
-      "triedAgentNoFailure": "לא נרשמו קריאות שנכשלו או חזרו ריקות. הסוכן הזה לא נזקף לריצה."
+      "triedAgentNoFailure": "לא נרשמו קריאות שנכשלו או חזרו ריקות. הסוכן הזה לא נזקף לריצה.",
+      "chip_needs_attention": "דורש טיפול",
+      "chip_not_grounded": "לא נתמך בנתונים",
+      "chip_ignored_instruction": "התעלמות מהנחיה",
+      "chip_missing_context": "חסר קונטקסט",
+      "chip_user_corrected": "המשתמש תיקן",
+      "problemsInRuns": "בעיות בהרצות האלה",
+      "problemTitle": "סינון ל-{n} ההרצות האלה. בדיקה שנייה אישרה {confirmed}.",
+      "colJudge": "שופט",
+      "pivotJudge": "הצגת הרצות עם התוצאה הזו"
     },
     "title": "ניטור",
     "tabExplore": "סקירה",
@@ -9538,24 +9722,28 @@
     "cards": {
       "messages": "הודעות",
       "queries": "שאילתות",
-      "accuracy": "דיוק",
-      "accuracyTooltip": "דיוק כולל כפי שנשפט על ידי ה-LLM",
       "judgeDisabled": "סוכן ה-LLM Judge כבוי",
-      "instructionCoverage": "כיסוי הנחיות",
-      "instructionCoverageTooltip": "ציון שופט ה-AI למידת כיסוי ההנחיות על התגובות (סולם 20-100)",
       "contextCoverage": "כיסוי קונטקסט",
       "contextCoverageTooltip": "ציון שופט ה-AI לכיסוי ולרלוונטיות הקונטקסט (0-100)",
       "responseQuality": "איכות תגובה",
       "responseQualityTooltip": "ציון שופט ה-AI לאיכות התגובה הכללית (0-100)",
       "feedbacks": "משובים",
       "activeUsers": "משתמשים פעילים",
-      "na": "לא זמין"
+      "na": "לא זמין",
+      "taskCompleted": "המשימה הושלמה",
+      "taskCompletedTooltip": "מתוך התשובות שהשופט בדק, כמה נתנו למשתמש את כל מה שביקש",
+      "followedInstructions": "פעל לפי ההנחיות",
+      "followedInstructionsTooltip": "מתוך התשובות שהיו להן הנחיה או בקשה מפורשת, כמה פעלו לפיה"
     },
     "charts": {
-      "performanceTitle": "מדדי ביצועים",
-      "performanceSubtitle": "מגמות דיוק ויעילות",
+      "performanceTitle": "בדיקות תשובות לאורך זמן",
+      "performanceSubtitle": "מה השופט מצא בתשובות של כל יום",
       "activityTitle": "פעילות לאורך זמן",
-      "activitySubtitle": "מגמות הודעות ושאילתות"
+      "activitySubtitle": "מגמות הודעות ושאילתות",
+      "performanceEmpty": "עדיין אין תשובות שנבדקו",
+      "performanceEmptyHint": "התוצאות יופיעו כאן אחרי שהשופט יבדוק תשובה בתקופה הזו.",
+      "coverageEarlier": "כיסוי הנחיות (השופט הקודם)",
+      "newJudge": "תחילת השופט החדש"
     },
     "overview": {
       "timePeriod": "טווח זמן",
@@ -9586,7 +9774,64 @@
       "groups": "קבוצה אחת | {count} קבוצות",
       "sortViews": "הנצפים ביותר",
       "sortLastViewed": "נצפו לאחרונה",
-      "draftsNote": "טיוטה אחת שלא פורסמה נספרת אך אינה מופיעה ברשימה | {count} טיוטות שלא פורסמו נספרות אך אינן מופיעות ברשימה"
+      "draftsNote": "טיוטה אחת שלא פורסמה נספרת אך אינה מופיעה ברשימה | {count} טיוטות שלא פורסמו נספרות אך אינן מופיעות ברשימה",
+      "colTotalViews": "סך הצפיות",
+      "colAgents": "סוכנים",
+      "colSources": "מקורות",
+      "tables": "טבלה אחת | {count} טבלאות",
+      "files": "קובץ אחד | {count} קבצים",
+      "noSources": "אין",
+      "notRecorded": "לא תועדו",
+      "partlyRecorded": "תועדו חלקית",
+      "source": "מקור",
+      "anySource": "כל המקורות",
+      "searchSources": "חיפוש טבלאות וקבצים",
+      "clearSource": "ניקוי סינון המקור",
+      "usedBy": "דשבורד אחד משתמש ב-{name} | {count} דשבורדים משתמשים ב-{name}",
+      "openDetails": "פרטים על {name}",
+      "tabDetails": "פרטים",
+      "openDashboard": "פתיחת הדשבורד",
+      "lastPublished": "פורסם לאחרונה",
+      "byPerson": "{date}, על ידי {name}",
+      "signedInViewers": "צופים מחוברים",
+      "viewsPerViewer": "צפיות לצופה",
+      "viewsPerViewerHint": "צפיות של משתמשים מחוברים חלקי מספרם",
+      "lastViewedAt": "נצפה לאחרונה: {when}",
+      "neverViewed": "מעולם לא נצפה",
+      "seeAnalytics": "לנתוני הצפייה",
+      "kindTable": "טבלה",
+      "kindFile": "קובץ",
+      "originUpload": "הועלה ל-BOW",
+      "originCreated": "נוצר ב-BOW",
+      "mayRead": "ייתכן שנקרא",
+      "mayReadHint": "השאילתה קיבלה את הקובץ הזה יחד עם אחרים. ייתכן שהיא לא משתמשת בו.",
+      "tableGone": "כבר לא בטבלאות של הסוכן",
+      "fileGone": "קובץ שנמחק",
+      "columnsUsed": "עמודות: {names}",
+      "dashboardCount": "דשבורד אחד | {count} דשבורדים",
+      "showUsers": "הצגת הדשבורדים שמשתמשים ב-{name}",
+      "statement": "השאילתה בפרסום האחרון",
+      "savedQueries": "שאילתה שמורה: {names}",
+      "readsNothing": "לא קורא טבלה או קובץ",
+      "noTableFound": "השאילתה לא מזכירה טבלה של הסוכן",
+      "noQueries": "אין שאילתות בדשבורד הזה",
+      "notRecordedTitle": "המקורות לא תועדו",
+      "sourcesFailed": "טעינת המקורות נכשלה",
+      "viewsPerDay": "צפיות ביום",
+      "viewsPerWeek": "צפיות בשבוע",
+      "busiest": "שיא: {date}, {count}",
+      "viewSplit": "{signedIn} של מחוברים, {anonymous} אנונימיות",
+      "insideReport": "{count} מתוך הדוח שלו",
+      "noViews": "אין צפיות בתקופה הזו",
+      "visitsTotal": "הביקורים נספרים מהביקור הראשון של כל אדם, ולא רק בתקופה שנבחרה.",
+      "reasons": {
+        "slides": "מצגת שפורסמה קפואה: השאילתות שלה לא רצות, ולכן מה שהן קוראות לא מתועד.",
+        "per_viewer": "השאילתות רצות לכל צופה בנפרד ולא בפרסום, ולכן מה שהן קוראות לא מתועד.",
+        "failed": "השאילתה נכשלה בפרסום האחרון ושמרה על הנתונים הקודמים, ולכן מה שהיא קוראת לא תועד.",
+        "viewer_input": "השאילתה ממתינה לערך מהצופה, ולכן אינה רצה בפרסום.",
+        "saved_query": "הטבלאות שמאחורי שאילתה שמורה לא מתועדות כאן.",
+        "older": "הוא פורסם לפני שהמקורות תועדו. פרסום מחדש יתעד אותם."
+      }
     }
   },
   "mcp": {
@@ -10292,7 +10537,8 @@
     "scheduledTab": "מתוזמנים",
     "triggersTab": "טריגרים",
     "scheduledDescription": "משימות חוזרות שרצות לפי לוח זמנים.",
-    "broadcastsTab": "שידורים"
+    "broadcastsTab": "שידורים",
+    "watchesTab": "מעקבים"
   },
   "sharedTasks": {
     "enrolledCount": "{n} הפעילו",
@@ -10567,6 +10813,13 @@
     "never": "אף פעם",
     "noKeys": "אין עדיין מפתחות.",
     "keyFailed": "לא ניתן ליצור מפתח",
+    "confirmDelete": "למחוק את חשבון השירות ”{name}”? מפתחות ה-API שלו יפסיקו לעבוד מיד. לא ניתן לבטל פעולה זו.",
+    "deleteFailed": "לא ניתן למחוק את חשבון השירות",
+    "updateFailed": "לא ניתן לעדכן את חשבון השירות",
+    "keyNamePlaceholder": "שם המפתח, לדוגמה: ייצוא לילי",
+    "confirmRevokeKey": "לבטל את המפתח ”{name}”? כל מה שמשתמש בו יפסיק לעבוד מיד. לא ניתן לבטל פעולה זו.",
+    "keyRevoked": "המפתח בוטל",
+    "keyRevokeFailed": "לא ניתן לבטל את המפתח",
     "manageKeys": "נהל מפתחות",
     "enable": "הפעל",
     "disable": "השבת",
@@ -10577,6 +10830,7 @@
   "chatSummary": {
     "empty": "אין פריטים עדיין",
     "scheduledTasks": "משימות מתוזמנות",
+    "watches": "מעקבים",
     "broadcasts": "שידורים",
     "broadcastSent": "{sent} מתוך {total} נשלחו",
     "artifacts": "ארטיפקטים",
@@ -10649,7 +10903,10 @@
     "zoom": "גודל תצוגה",
     "zoomIn": "הגדלה",
     "zoomOut": "הקטנה",
-    "zoomReset": "התאמה לרוחב"
+    "zoomReset": "התאמה לרוחב",
+    "modelFailed": "תצוגת תלת-ממד אינה זמינה לקובץ זה",
+    "modelLabel": "מודל תלת-ממדי של {name}",
+    "modelReset": "איפוס התצוגה"
   },
   "entityForm": {
     "title": "כותרת",
@@ -12145,6 +12402,7 @@
     "parts": {
       "instructions": "הנחיות",
       "queries": "שאילתות שמורות",
+      "evals": "בדיקות איכות",
       "access": "הרשאות"
     },
     "choices": {
@@ -12164,12 +12422,16 @@
         "copy": "עותקים משלו של השאילתות שפורסמו",
         "none": "הסוכן החדש יתחיל בלי שאילתות שמורות"
       },
+      "evals": {
+        "copy": "עותקים משלו, כולל טיוטות. הרצות קודמות לא מועתקות",
+        "none": "הסוכן החדש יתחיל בלי בדיקות איכות משלו"
+      },
       "access": {
         "same": "אותם אנשים ואותן הרשאות",
         "only_me": "רק לך. אפשר לשתף אחר כך"
       }
     },
-    "footnote": "בדיקות איכות, רשימות, שיחות ודשבורדים לא משוכפלים. הסוכן החדש מתחיל בשלב \"באימון\" (או בפיתוח, אם הסוכן הזה בפיתוח).",
+    "footnote": "רשימות, שיחות ודשבורדים לא משוכפלים. הסוכן החדש מתחיל בשלב \"באימון\" (או בפיתוח, אם הסוכן הזה בפיתוח).",
     "submit": "שכפול",
     "cloning": "משכפל…",
     "nameTaken": "כבר יש סוכן בשם הזה.",
@@ -12178,6 +12440,9 @@
     "linkPending": "להנחיות האלה יש שינויים שממתינים לאישור, ולכן עדיין אי אפשר לשתף אותן. אפשר לאשר או לדחות את השינויים קודם, או להעתיק את ההנחיות במקום.",
     "queriesSkipped": "לא הועתקו, כי הן משתמשות גם בסוכנים שאין לך הרשאה ליצור בהם שאילתות: {names}",
     "queriesToCheck": "הועתקו, אבל ייתכן שהקוד עדיין פונה אל {agent}. כדאי לבדוק: {names}",
+    "evalsSkipped": "בדיקות איכות שלא הועתקו, כי הן בודקות גם סוכנים שאין לך הרשאה לנהל את בדיקות האיכות שלהם: {count}.",
+    "evalsDrafted": "בדיקות איכות שהועתקו כטיוטה, כי הן בודקות גם סוכנים אחרים: {names}.",
+    "evalsToCheck": "בדיקות איכות שהועתקו, אבל ייתכן שהן עדיין מחפשות את {agent} בקוד. כדאי לבדוק: {names}.",
     "notInFolder": "אין לך הרשאת ניהול על התיקייה של {name}, ולכן הסוכן החדש נוצר ברמה העליונה.",
     "pendingHidden": "לא הועתקו כי אין לך הרשאה לראות אותן: {count} הנחיות שממתינות לאישור.",
     "pendingNotShared": "לא שותפו כי עדיין לא אושרו: {count} הנחיות.",
@@ -12325,6 +12590,7 @@
   "connectionTools": {
     "tab": "כלים",
     "intro": "בחרו מה סוכנים יכולים לעשות במערכת הזו. סוכנים ומשתמשים יכולים להחמיר כלי, אבל לעולם לא להקל מעבר להגדרה נעולה כאן.",
+    "ownKeyOnly": "כלים שמשנים משהו פועלים רק עם המפתח האישי של כל אדם, אף פעם לא עם המפתח המשותף. לשם כך יש לדרוש אימות משתמש בחיבור הזה.",
     "empty": "לחיבור הזה עדיין אין כלים.",
     "loadFailed": "לא ניתן היה לטעון את הכלים.",
     "saveFailed": "לא ניתן היה לשמור את השינוי.",
@@ -13588,5 +13854,345 @@
         "code": "נמסר לקוד"
       }
     }
+  },
+  "judge": {
+    "title": "שופט",
+    "earlier": "השופט הקודם",
+    "earlierHint": "התשובה הזו קיבלה ציון לפני הבדיקות הנוכחיות.",
+    "withheld": "שיחה פרטית: מוצגים רק שמות הבעיות.",
+    "status": {
+      "passed": "תקין",
+      "flagged": "בעיה אפשרית",
+      "confirmed": "בעיה",
+      "unconfirmed": "לא אושר",
+      "not_scored": "לא נבדק"
+    },
+    "statusHint": {
+      "flagged": "הבדיקה הראשונה מצאה בעיה אפשרית. אף בדיקה שנייה לא אישרה אותה.",
+      "unconfirmed": "הבדיקה הראשונה מצאה בעיה אפשרית, אבל הבדיקה השנייה לא הסכימה."
+    },
+    "verdict": {
+      "confirmed": "אושר",
+      "rejected": "לא אושר",
+      "unsure": "לא ודאי",
+      "none": "ללא בדיקה שנייה"
+    },
+    "issues": {
+      "not_completed": "לא הושלם",
+      "not_grounded": "לא נתמך בנתונים",
+      "ignored_instruction": "התעלמות מהנחיה",
+      "wrong_data": "נתונים שגויים",
+      "bad_question": "שאלה מיותרת",
+      "missing_context": "חסר קונטקסט",
+      "user_corrected": "המשתמש תיקן",
+      "custom": "שאלה מותאמת אישית"
+    },
+    "checks": {
+      "completed": "המשימה הושלמה",
+      "grounded": "הטענות תואמות לתוצאות",
+      "followed_instructions": "פעל לפי ההנחיות",
+      "right_data": "טבלאות, מסננים ומדדים נכונים",
+      "asked_well": "צדק כששאל או סירב",
+      "missing_context": "חסר קונטקסט",
+      "reaction": "תגובת המשתמש",
+      "custom": "שאלה מותאמת אישית"
+    },
+    "checkHints": {
+      "completed": "התשובה נתנה למשתמש את מה שביקש.",
+      "grounded": "כל מספר וטענה נתמכים בתוצאות הצעדים.",
+      "followed_instructions": "הבקשות המפורשות של המשתמש וההנחיות הרלוונטיות קוימו.",
+      "right_data": "נעשה שימוש בטבלאות, בחיבורים, במסננים, בתאריכים ובהגדרות המדדים הנכונים.",
+      "asked_well": "כשהסוכן שאל שאלה או סירב, זה היה נחוץ.",
+      "missing_context": "הגדרה, טבלה או הנחיה שהסוכן נזקק לה הייתה חסרה, ולכן נאלץ לנחש.",
+      "reaction": "מה ההודעה הבאה של המשתמש אומרת על התשובה, למשל שהיא הייתה שגויה."
+    },
+    "causes": {
+      "missing_context": "חסר קונטקסט",
+      "wrong_instruction": "הנחיה שגויה או לא ברורה",
+      "wrong_data_choice": "בחירת נתונים שגויה",
+      "tool_failure": "צעד נכשל",
+      "model_mistake": "טעות של המודל",
+      "unclear_request": "בקשה לא ברורה"
+    },
+    "answers": {
+      "answered": "כן",
+      "partial": "חלקית",
+      "unanswered": "לא",
+      "supported": "כן",
+      "unsupported": "לא",
+      "no_claims": "אין טענות לבדיקה",
+      "followed": "כן",
+      "ignored": "לא",
+      "none_apply": "אין הנחיה רלוונטית",
+      "right": "כן",
+      "wrong": "לא",
+      "no_data": "לא נעשה שימוש בנתונים",
+      "did_not_ask": "לא שאל",
+      "yes": "כן",
+      "no": "לא",
+      "corrects": "תיקן את התשובה",
+      "frustrated": "מתוסכל",
+      "satisfied": "מרוצה",
+      "none": "ללא תגובה"
+    },
+    "reasons": {
+      "run_failed": {
+        "title": "ההרצה נכשלה לפני שניתנה תשובה",
+        "hint": "אין תשובה לבדוק. אפשר למצוא הרצות שנכשלו לפי השגיאה."
+      },
+      "stopped": {
+        "title": "ההרצה נעצרה",
+        "hint": "אין תשובה גמורה לבדוק."
+      },
+      "no_answer": {
+        "title": "ההרצה הסתיימה ללא תשובה",
+        "hint": "אין טקסט לבדוק."
+      },
+      "no_model": {
+        "title": "אף מודל לא יכול היה לבדוק את התשובה",
+        "hint": "הוסיפו מודל, או בחרו מודל לשופט בהגדרות ה-AI."
+      },
+      "judge_failed": {
+        "title": "הבדיקה לא הסתיימה",
+        "hint": "המודל של השופט נכשל או החזיר תשובה שאי אפשר להשתמש בה."
+      }
+    },
+    "sureHint": "מידת הוודאות של הבדיקה הראשונה",
+    "cause": "סיבה",
+    "fix": "תיקון",
+    "openStep": "פתיחת הצעד: {step}",
+    "openNext": "פתיחת הפרומפט הבא",
+    "passedOne": "בדיקה אחת עברה",
+    "passedMany": "{n} בדיקות עברו",
+    "quality": "איכות {n}/5",
+    "answerSure": "{answer}, {percent}",
+    "issuesOne": "בעיה אחת",
+    "issuesMany": "{n} בעיות",
+    "turnsWithProblemsOne": "אחת עם בעיה",
+    "turnsWithProblemsMany": "{n} עם בעיות",
+    "checkedBy": "נבדק על ידי {model}",
+    "doubleChecked": "נבדק פעמיים",
+    "doubleCheckedBy": "בדיקה שנייה על ידי {model}",
+    "sampled": "נבחר באקראי לבדיקה שנייה"
+  },
+  "watches": {
+    "description": "קבלת הודעה כשהנתונים עומדים בכלל שהגדרת.",
+    "new": "מעקב חדש",
+    "edit": "עריכת מעקב",
+    "create": "יצירת מעקב",
+    "watching": "במעקב",
+    "empty": "אין עדיין מעקבים",
+    "emptyDescription": "מעקב בודק שאילתה לפי לוח זמנים ומודיע לך כשהתוצאה עומדת בכלל.",
+    "search": "חיפוש מעקבים…",
+    "noMatch": "לא נמצאו מעקבים תואמים.",
+    "loadFailed": "לא ניתן לטעון את המעקבים שלך",
+    "saveFailed": "לא ניתן לשמור את המעקב",
+    "everyone": "של כולם",
+    "mine": "שלי",
+    "everyoneHint": "מעקבים של אנשים אחרים. הערכים שלהם נשארים פרטיים.",
+    "offByAdmin": "המעקבים כבויים בארגון הזה.",
+    "status": {
+      "waiting": "טרם נבדק",
+      "normal": "תקין",
+      "tripped": "התנאי התקיים",
+      "no_data": "אין נתונים",
+      "error": "לא ניתן לבדוק",
+      "paused": "מושהה",
+      "draft": "לא הופעל"
+    },
+    "title": "כותרת",
+    "titlePlaceholder": "הזמנות יומיות",
+    "pickSource": "אחרי מה לעקוב",
+    "pickSourcePlaceholder": "בחירת שאילתה שמורה",
+    "pickSourceHint": "אפשר גם ללחוץ על „יצירת מעקב” בכל תוצאה בשיחה.",
+    "noSaved": "אין עדיין שאילתות שמורות. אפשר ללחוץ על „יצירת מעקב” בתוצאה בשיחה, או לתאר את המעקב בצ'אט.",
+    "running": "השאילתה רצה…",
+    "tellMeWhen": "להודיע לי כאשר",
+    "matchAll": "כל התנאים",
+    "matchAny": "לפחות אחד מהתנאים",
+    "sameRow": "באותה שורה צריך להתקיים: {match}",
+    "sameTotals": "צריך להתקיים: {match}",
+    "anyRows": "השאילתה מחזירה שורות כלשהן",
+    "addCondition": "הוספת תנאי",
+    "removeCondition": "הסרת תנאי",
+    "column": "עמודה",
+    "columnType": "סוג העמודה",
+    "type": {
+      "number": "מספר",
+      "text": "טקסט",
+      "date": "תאריך",
+      "bool": "כן/לא"
+    },
+    "condition": "תנאי",
+    "value": "ערך",
+    "op": {
+      "lt": "מתחת ל-",
+      "gt": "מעל",
+      "eq": "הוא",
+      "ne": "אינו",
+      "contains": "מכיל",
+      "not_contains": "אינו מכיל",
+      "older_than": "ישן מ-",
+      "before": "לפני",
+      "after": "אחרי",
+      "is_true": "נכון",
+      "is_false": "לא נכון"
+    },
+    "unit": {
+      "hours": "שעות",
+      "days": "ימים"
+    },
+    "rule": {
+      "has_rows": "שורות כלשהן",
+      "and": "וגם",
+      "or": "או",
+      "lt": "{c} מתחת ל-{v}",
+      "gt": "{c} מעל {v}",
+      "eq": "{c} הוא {v}",
+      "ne": "{c} אינו {v}",
+      "contains": "{c} מכיל {v}",
+      "not_contains": "{c} אינו מכיל {v}",
+      "older_than_hours": "{c} ישן מ-{v} שעות",
+      "older_than_days": "{c} ישן מ-{v} ימים",
+      "before": "{c} לפני {v}",
+      "after": "{c} אחרי {v}",
+      "is_true": "{c} נכון",
+      "is_false": "{c} לא נכון"
+    },
+    "valueIs": "{column} הוא {value}",
+    "emptyValue": "ריק",
+    "oneRow": "שורה אחת תואמת",
+    "manyRows": "{count} שורות תואמות",
+    "latestValue": "ערך אחרון",
+    "wouldTrip": "התנאי כבר מתקיים, ולכן כבר בבדיקה הראשונה תישלח התראה.",
+    "queryFailed": "השאילתה לא רצה, ולכן עדיין אי אפשר לעקוב אחריה.",
+    "noColumns": "השאילתה לא החזירה עמודות שאפשר לעקוב אחריהן.",
+    "fixedDates": "השאילתה משתמשת בתאריכים קבועים, ולכן ייתכן שהתוצאה תפסיק להשתנות.",
+    "fixInChat": "תיקון בצ'אט",
+    "fixPrompt": "יש לשכתב את השאילתה של „{title}” עם תאריכים יחסיים להיום במקום תאריכים קבועים, ואז להגדיר עליה מעקב.",
+    "needElse": "צריך משהו אחר?",
+    "describeInChat": "אפשר לתאר בצ'אט",
+    "describePrompt": "יש להגדיר מעקב על „{title}” שיודיע לי כאשר ",
+    "describeNew": "יש להגדיר מעקב שיודיע לי כאשר ",
+    "editPrompt": "יש לשנות את המעקב „{title}”: ",
+    "check": "בדיקה",
+    "daily": "יומי",
+    "interval": "מרווח",
+    "everyDay": "כל יום",
+    "weekdays": "ימי חול",
+    "setDays": "ימים מסוימים",
+    "at": "בשעה",
+    "every": "כל",
+    "minutes": "דקות",
+    "hours": "שעות",
+    "shortest": "המרווח המינימלי הוא {n} דקות.",
+    "timezone": "אזור זמן: {tz}",
+    "whenItTrips": "כשהתנאי מתקיים",
+    "notifyMe": "להודיע לי",
+    "runPrompt": "להריץ פרומפט",
+    "notifyHint": "הערך יישלח להתראות שלך, וגם ב-Slack, ב-Teams או במייל.",
+    "promptHint": "רץ בשמך עם השורות התואמות, פעם אחת בכל פעם שהתנאי מתקיים.",
+    "prompt": "פרומפט",
+    "agents": "סוכנים",
+    "promptMissing": "יש לכתוב את הפרומפט להרצה.",
+    "autoRun": "הרצה אוטומטית של הפרומפט",
+    "autoRunOnHint": "רץ בשמך בכל פעם שהתנאי מתקיים.",
+    "autoRunOffHint": "תישלח אליך התראה עם הכפתור „הרצת הפרומפט”.",
+    "moreOptions": "אפשרויות נוספות",
+    "rows": "לבדוק",
+    "rowsLatest": "את השורה האחרונה",
+    "rowsAny": "את כל אחת מהשורות",
+    "rowsSum": "את הסכום של כל השורות",
+    "rowsAvg": "את הממוצע של כל השורות",
+    "tripAfter": "התנאי ייחשב כמתקיים אחרי",
+    "checksInARow": "בדיקות רצופות",
+    "tellNormal": "להודיע לי כשהמצב חוזר לשגרה",
+    "remindEvery": "להזכיר לי כל",
+    "whileTripped": "שעות כל עוד התנאי מתקיים",
+    "start": "התחלת מעקב",
+    "discard": "ביטול",
+    "discarded": "בוטל. אין מעקב פעיל.",
+    "started": "המעקב „{title}” פועל",
+    "saved": "המעקב נשמר",
+    "restartNote": "שינוי הכלל מתחיל את המעקב מחדש.",
+    "back": "מעקבים",
+    "pause": "השהיה",
+    "resume": "חידוש",
+    "checkNow": "בדיקה עכשיו",
+    "delete": "מחיקה",
+    "deleteConfirm": "למחוק את המעקב ואת ההיסטוריה שלו?",
+    "deleteSharedConfirm": "למחוק את המעקב המשותף? הוא יפסיק לפעול אצל כל מי שהפעיל אותו.",
+    "removeCopyConfirm": "לכבות את המעקב עבורך? ההיסטוריה שלו תימחק.",
+    "deleted": "המעקב נמחק",
+    "editInChat": "עריכה בצ'אט",
+    "lastChecks": "{column}, {n} הבדיקות האחרונות",
+    "limit": "סף {value}",
+    "trips": "מתי התנאי התקיים",
+    "noTrips": "התנאי עדיין לא התקיים.",
+    "checks": "בדיקות",
+    "checked": "מועד הבדיקה",
+    "result": "תוצאה",
+    "setup": "הגדרות",
+    "query": "שאילתה",
+    "ruleLabel": "כלל",
+    "openSource": "פתיחת השיחה",
+    "openRun": "פתיחת הסשן",
+    "runNow": "הרצת הפרומפט",
+    "runningNow": "הפרומפט רץ",
+    "lastChecked": "נבדק {time}",
+    "nextCheck": "הבדיקה הבאה: {time}",
+    "trippedSince": "התנאי התקיים {time}",
+    "neverChecked": "הבדיקה הראשונה עדיין לא רצה.",
+    "problem": {
+      "column_missing": "השאילתה כבר לא מחזירה עמודה שהכלל משתמש בה.",
+      "column_type": "הסוג של עמודה שהכלל משתמש בה השתנה.",
+      "access_lost": "כבר אין לך גישה לנתונים האלה.",
+      "query_failed": "השאילתה נכשלה.",
+      "other": "הבדיקה האחרונה לא החזירה תשובה. הבדיקות ימשיכו כרגיל.",
+      "share_ended": "המעקב כבר לא משותף איתך.",
+      "timeout": "השאילתה ארכה יותר מדי זמן."
+    },
+    "share": "שיתוף",
+    "shared": "משותף",
+    "shareTitle": "שיתוף {title}",
+    "shareWho": "מי יכול להפעיל",
+    "sharePrivate": "המעקב הזה בשימושך בלבד.",
+    "shareNote": "אצל האחרים המעקב כבוי בהתחלה. כל אחד מפעיל אותו בעצמו, והוא נבדק לפי הרשאות הגישה שלו ומודיע רק לו.",
+    "sharePromptNote": "הפרומפט רץ אוטומטית רק אצלך. כל השאר מקבלים התראה עם הכפתור „הרצת הפרומפט”, ויכולים להפעיל הרצה אוטומטית לעצמם.",
+    "shareStopNote": "השמירה תפסיק את השיתוף. המעקב יכבה אצל כל השאר וההיסטוריה שלהם תימחק.",
+    "peopleCount": "{n} הפעילו",
+    "sharedBy": "שותף על ידי {name}",
+    "ownerOnly": "רק {name} יכול/ה לשנות את המעקב.",
+    "runsAt": "נבדק בשעה",
+    "resetTime": "חזרה ל-{time}",
+    "updatedBadge": "עודכן",
+    "turnOn": "הפעלה עבורי",
+    "turnOff": "כיבוי עבורי",
+    "offForYou": "כבוי עבורך",
+    "inviteLine": "{actor} שיתף/ה איתך את המעקב {title}",
+    "noAccess": "אי אפשר להפעיל את המעקב, כי אין לך גישה לנתונים שלו.",
+    "duplicate": "שכפול כשלי",
+    "duplicateHelp": "ייווצר מעקב משלך שאפשר לשנות. הוא יהיה מושהה עד שתפעילו אותו.",
+    "duplicateStop": "לכבות את המשותף, כדי לא לקבל כל הודעה פעמיים",
+    "duplicated": "שוכפל. המעקב מושהה עד שתפעילו אותו.",
+    "copyTitle": "{title} (העותק שלי)",
+    "proposed": "{title}, מוכן להפעלה",
+    "changedInChat": "עודכן: {title}",
+    "pausedInChat": "הושהה: {title}",
+    "resumedInChat": "חודש: {title}",
+    "deletedInChat": "נמחק: {title}",
+    "settingUp": "מגדיר מעקב",
+    "gone": "המעקב הזה כבר לא קיים.",
+    "open": "פתיחה באוטומציות",
+    "editAction": "עריכה",
+    "eventTitle": "{title}: התנאי התקיים",
+    "by": "על ידי {name}",
+    "everyHour": "כל שעה",
+    "rowsMatching": "שורות תואמות",
+    "runsIn": "איפה רץ",
+    "runsHere": "השיחה „{title}”",
+    "runsNew": "סשן חדש בכל פעם",
+    "runsHereShared": "אנשים אחרים יכולים לפתוח את השיחה הזאת, ולכן יראו מה נמצא.",
+    "runLimit": "הפרומפט כבר רץ {n} פעמים ב-24 השעות האחרונות, ולכן לא רץ אוטומטית."
   }
 }

@@ -174,11 +174,12 @@ def test_the_live_stream_of_a_tab_that_went_quiet_is_closed():
         live = hub.subscribe("scope-1", user, "tab-live")
         gone = hub.subscribe("scope-1", user, "tab-gone")
         nobody = hub.subscribe("scope-1", user, None)
+        # Stop the hub's own watcher: a tick of it running beside this one claims
+        # some of the checks, and is cancelled before it finishes them.
+        hub._task.cancel()
         for sub in (live, gone, nobody):
             sub.opened_at = old  # past the moment a new stream is given to send its first heartbeat
         await hub._tick()
-        if hub._task:
-            hub._task.cancel()
         return live, gone, nobody, hub
 
     live, gone, nobody, hub = _run(go())

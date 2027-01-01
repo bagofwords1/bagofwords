@@ -41,6 +41,8 @@ _NOT_LOADABLE = {
     "pdf", "docx", "pptx", "eml", "msg", "png", "jpg", "jpeg", "gif", "webp",
     # BI app definitions (Qlik / Tableau): read_file renders their outline.
     "qvf", "tds", "tdsx", "twb", "twbx",
+    # CAD files: read_file renders their outline too.
+    "sldprt", "sldasm", "slddrw", "step", "stp",
 }
 
 

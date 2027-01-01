@@ -29,6 +29,7 @@ from sqlalchemy.engine import URL
 from app.ai.prompt_formatters import Table, TableFormatter
 from app.data_sources import db2_dialect
 from app.data_sources.clients import _db2_catalog as catalog
+from app.data_sources.clients._connect_timeout import CONNECT_TIMEOUT_SECONDS
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients.progress import IndexingCancelled, discovery_progress
 from app.data_sources.engine_pool import get_engine
@@ -124,14 +125,14 @@ class Db2Client(DataSourceClient):
         return path
 
     def _connect_args(self) -> dict:
-        extra: dict = {}
+        extra: dict = {"ConnectTimeout": CONNECT_TIMEOUT_SECONDS}
         if self.ssl:
             extra["SECURITY"] = "SSL"
             if self.ssl_ca:
                 extra["SSLServerCertificate"] = self._ca_file()
         if self._schemas:
             extra["CURRENTSCHEMA"] = self._schemas[0]
-        return {"dsn_extra": extra} if extra else {}
+        return {"dsn_extra": extra}
 
     @staticmethod
     def _require_driver():

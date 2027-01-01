@@ -146,6 +146,38 @@ async def get_user_conn_cred_row(
     return res.scalars().first()
 
 
+async def get_user_agent_login_row(
+    db: AsyncSession, connection: Connection, user, data_source_id: str | None = None
+):
+    """The login the user saved on an agent that uses this connection
+    (``/data_sources/{id}/my-credentials``), or None. ``data_source_id`` asks
+    for that agent's login only.
+
+    Runs read this row before the connection-level one, so anything answering
+    "does my login work?" has to read it too. A Kerberos SSO row is no login:
+    the identity behind it is derived and re-verified, never read back."""
+    from app.models.domain_connection import domain_connection
+    from app.models.user_data_source_credentials import UserDataSourceCredentials
+
+    query = (
+        select(UserDataSourceCredentials)
+        .join(domain_connection, domain_connection.c.data_source_id == UserDataSourceCredentials.data_source_id)
+        .where(
+            domain_connection.c.connection_id == str(connection.id),
+            UserDataSourceCredentials.user_id == str(user.id),
+            UserDataSourceCredentials.is_active == True,  # noqa: E712
+            UserDataSourceCredentials.auth_mode != KERBEROS_SSO_MODE,
+        )
+        .order_by(
+            UserDataSourceCredentials.is_primary.desc(),
+            UserDataSourceCredentials.updated_at.desc(),
+        )
+    )
+    if data_source_id:
+        query = query.where(UserDataSourceCredentials.data_source_id == str(data_source_id))
+    return (await db.execute(query)).scalars().first()
+
+
 class UserCredentialIndex:
     """One user's credential rows for a whole list of agents, loaded up front.
 

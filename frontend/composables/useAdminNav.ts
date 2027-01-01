@@ -103,12 +103,16 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 ]
 
 // The title, description and width for the page at `path` (+ `?tab=`).
-export function resolveAdminPage(path: string, tab?: string) {
+// `visibleItems` (useAdminNav) are the pages this person may open: a sub-page
+// they may not see falls back to their first one, as the page body does.
+export function resolveAdminPage(path: string, tab?: string, visibleItems: AdminNavItem[] = ADMIN_NAV_ITEMS) {
   const name = path.replace(/^\/settings\/?/, '').split('/')[0] || ''
   const item = ADMIN_NAV_ITEMS.find(i => i.name === name)
   if (!item) return null
   if (item.children?.length) {
-    const child = item.children.find(c => c.key === tab) || item.children[0]
+    const visible = visibleItems.find(i => i.name === name)?.children
+    const children = visible?.length ? visible : item.children
+    const child = children.find(c => c.key === tab) || children[0]
     return { key: `${item.name}:${child.key}`, label: child.label, description: child.description, width: child.width }
   }
   return { key: item.name, label: item.label, description: item.description, width: item.width || 'wide' }

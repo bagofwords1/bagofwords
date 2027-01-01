@@ -17,6 +17,12 @@ test('a folder-scoped instruction shows its folder, not "All agents"', async ({ 
   expect(orgId, 'admin user should belong to an organization').toBeTruthy();
   const headers = { Authorization: auth, 'X-Organization-Id': orgId };
 
+  // The list follows the user's agent scope; start from Auto, whatever is saved.
+  const scope = await page.request.put('/api/users/me/default_agents', {
+    headers, data: { data_source_ids: [], agent_folder_ids: [] },
+  });
+  expect(scope.ok(), `reset agent scope failed: ${scope.status()}`).toBeTruthy();
+
   const tag = Date.now().toString(36);
   const folderName = `Scope folder ${tag}`;
   const folderRes = await page.request.post('/api/folders', { headers, data: { name: folderName, parent_id: null } });
@@ -37,6 +43,12 @@ test('a folder-scoped instruction shows its folder, not "All agents"', async ({ 
     title: `Folder rule ${tag}`, text: folderText, owner_folder_id: folder.id, folder_ids: [folder.id],
   });
   const globalInst = await create({ title: `Global rule ${tag}`, text: globalText });
+
+  // The agent selection is stored per user, and every spec shares this admin. A
+  // parallel spec that leaves an agent selected would filter the folder rule out.
+  await page.route('**/api/users/me/default_agents', (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: { data_source_ids: [], agent_folder_ids: [] } })
+    : route.continue());
 
   try {
     await page.goto('/settings/instructions', { waitUntil: 'commit' });

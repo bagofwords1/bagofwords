@@ -25,6 +25,7 @@ from app.ee.audit.streams.envelope import build_envelope
 from app.errors import AppError, ErrorCode
 from app.models.user import User
 from app.models.organization import Organization
+from app.schemas.query_params import OpenDatetime, PageNumber
 
 EXPORT_MAX_ROWS = 100_000
 CSV_COLUMNS = [
@@ -39,14 +40,14 @@ router = APIRouter(prefix="/enterprise/audit", tags=["enterprise", "audit"])
 @require_enterprise(feature="audit_logs")
 @requires_permission("view_audit_logs")
 async def list_audit_logs(
-    page: int = Query(1, ge=1),
+    page: PageNumber = 1,
     page_size: int = Query(50, ge=1, le=100),
     action: Optional[str] = Query(None),
     resource_type: Optional[str] = Query(None),
     resource_id: Optional[str] = Query(None),
     user_id: Optional[str] = Query(None),
-    start_date: Optional[datetime] = Query(None),
-    end_date: Optional[datetime] = Query(None),
+    start_date: Optional[OpenDatetime] = Query(None),
+    end_date: Optional[OpenDatetime] = Query(None),
     search: Optional[str] = Query(None),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
@@ -218,8 +219,8 @@ async def export_audit_logs(
     resource_type: Optional[str] = Query(None),
     resource_id: Optional[str] = Query(None),
     user_id: Optional[str] = Query(None),
-    start_date: Optional[datetime] = Query(None),
-    end_date: Optional[datetime] = Query(None),
+    start_date: Optional[OpenDatetime] = Query(None),
+    end_date: Optional[OpenDatetime] = Query(None),
     search: Optional[str] = Query(None),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),

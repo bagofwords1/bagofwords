@@ -22,7 +22,7 @@ from app.models.user import User
 from typing import List, TYPE_CHECKING
 from sqlalchemy.orm import selectinload
 from fastapi import HTTPException
-from app.errors import AppError
+from app.errors import AppError, ErrorCode
 from sqlalchemy import delete, update
 from app.services.llm_service import LLMService
 from app.services.test_suite_service import TestSuiteService
@@ -59,7 +59,6 @@ class OrganizationService:
     async def create_organization(self, db: AsyncSession, organization_data: OrganizationCreate, current_user: User) -> OrganizationSchema:
 
         from app.core.instance_admin import additional_organization_refusal, organization_count
-        from app.errors import ErrorCode
         from sqlalchemy.exc import IntegrityError
 
         # The first organization of a deployment is free for any signed-in
@@ -463,6 +462,14 @@ class OrganizationService:
         membership exists to resolve) passes ``False``.
         """
         org_id = str(membership_data.organization_id)
+        # Normalize the invite email to lowercase so it reliably matches the email
+        # an SSO/OIDC provider returns at login (Entra/Okta casing is out of our control).
+        membership_data.email = (membership_data.email or "").strip().lower() or None
+        # An invite is bound to its address: without one, anyone holding the link
+        # could use it. Only a direct add by user id has no email.
+        if membership_data.email or not membership_data.user_id:
+            if not self._is_invitable_email(membership_data.email):
+                raise AppError.bad_request(ErrorCode.MEMBERSHIP_EMAIL_INVALID, "Enter a valid email address")
         role_ids = list(dict.fromkeys(membership_data.role_ids or []))
         group_ids = list(dict.fromkeys(membership_data.group_ids or []))
 
@@ -487,10 +494,6 @@ class OrganizationService:
         # if it is, add user_id to membership and remove email
         # then, check if user (or email) already maps to a membership in this organization
         # if it does, raise an error
-        # Normalize the invite email to lowercase so it reliably matches the email
-        # an SSO/OIDC provider returns at login (Entra/Okta casing is out of our control).
-        if membership_data.email:
-            membership_data.email = membership_data.email.strip().lower()
         from app.services.member_attributes import normalize_custom_attributes
         membership_data.custom_attributes = normalize_custom_attributes(membership_data.custom_attributes) or None
         membership_exists = await self._is_email_already_in_organization(db, membership_data.email, membership_data.organization_id)
@@ -521,7 +524,6 @@ class OrganizationService:
             target = await db.get(User, str(membership_data.user_id))
         if target is not None and not is_self(target):
             if is_instance_admin_account(target) and not getattr(current_user, "is_superuser", False):
-                from app.errors import ErrorCode
                 raise AppError.forbidden(
                     ErrorCode.ORGANIZATION_MEMBER_INSTANCE_ADMIN,
                     "This account is an instance administrator. Only an instance "
@@ -834,16 +836,19 @@ class OrganizationService:
         except Exception:
             logger.warning("Failed to deactivate scheduled prompts for removed member", exc_info=True)
 
+        try:
+            from app.services.watch_service import pause_for_departed
+            await pause_for_departed(db, organization_id, user_id)
+        except Exception:
+            logger.warning("Failed to pause watches for removed member", exc_info=True)
+
         await db.commit()
 
         # Drop the cron jobs after the DB state is committed. Import locally to
         # avoid a module-level dependency on the scheduler from org management.
-        for sp_id in sp_ids:
-            try:
-                from app.services.scheduled_prompt_service import scheduled_prompt_service
-                scheduled_prompt_service._remove_job(sp_id)
-            except Exception:
-                logger.warning(f"Failed to remove cron job for scheduled prompt {sp_id}", exc_info=True)
+        from app.core.scheduler import drop_job_async
+        from app.services.scheduled_prompt_service import scheduled_prompt_service
+        await drop_job_async(*(scheduled_prompt_service._job_id(sp_id) for sp_id in sp_ids))
         try:
             from app.services.wait_service import wait_service
             wait_service.cancel_waits_for_user(str(user_id), str(organization_id))
@@ -902,7 +907,6 @@ class OrganizationService:
           silently dropped. Any other name is rejected.
         """
         from app.models.role import Role
-        from app.errors import ErrorCode
         from app.core.permission_resolver import resolve_assignable_system_role
         from sqlalchemy import or_
 
@@ -953,7 +957,6 @@ class OrganizationService:
         if not group_ids:
             return []
         from app.ee.license import has_feature
-        from app.errors import ErrorCode
         from app.services.rbac_service import rbac_service
 
         if not has_feature("custom_roles"):
@@ -1312,7 +1315,12 @@ class OrganizationService:
     # ------------------------------------------------------------------
 
     MEMBERSHIP_IMPORT_MAX_ROWS = 1000
-    _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    # Looser than EmailStr on purpose: internal domains (corp.local) are valid here.
+    _EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+    @classmethod
+    def _is_invitable_email(cls, email: Optional[str]) -> bool:
+        return bool(email) and len(email) <= 254 and cls._EMAIL_RE.fullmatch(email) is not None
 
     async def import_members(
         self,
@@ -1388,7 +1396,7 @@ class OrganizationService:
                 ))
                 summary.errors += 1
                 continue
-            if not self._EMAIL_RE.match(email):
+            if not self._is_invitable_email(email):
                 report_rows.append(MembershipImportRow(
                     row=idx, email=email, status="error", error="Invalid email format",
                 ))

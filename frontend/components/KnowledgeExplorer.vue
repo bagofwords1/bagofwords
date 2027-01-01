@@ -640,7 +640,9 @@
           <div class="flex items-center gap-2 px-6 py-3 border-b border-gray-100 dark:border-gray-800">
             <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-ink-muted shrink-0" />
             <span class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ evalCaseView.caseId ? $t('agentsPage.editTest') : $t('agentsPage.newTest') }}</span>
+            <span v-if="evalEditorRef?.isDraft" data-testid="eval-draft-badge" class="shrink-0 inline-flex items-center px-1.5 h-5 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium">Draft</span>
             <div class="ms-auto flex items-center gap-2">
+              <UButton v-if="evalEditorRef?.canPromote" data-testid="eval-promote" :loading="evalEditorRef?.isPromoting" color="green" variant="soft" size="xs" icon="i-heroicons-check-badge" @click="() => evalEditorRef?.promote()">{{ $t('evals.tests.promote') }}</UButton>
               <UButton :loading="evalEditorRef?.isSaving" :disabled="evalEditorRef?.initialLoading" color="blue" size="xs" @click="() => evalEditorRef?.save()">{{ $t('agentsPage.saveTest') }}</UButton>
               <UButton :loading="evalEditorRef?.isRunning" :disabled="evalEditorRef?.initialLoading" color="blue" variant="soft" size="xs" @click="() => evalEditorRef?.runNow()">{{ $t('agentsPage.saveAndRun') }}</UButton>
               <button class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70 shrink-0" @click="closeEvalCase"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
@@ -660,6 +662,7 @@
               @close="closeEvalCase"
               @created="onEvalCaseSaved"
               @updated="onEvalCaseSaved"
+              @promoted="c => setEvalCaseStatus(c.id, c.status)"
             />
           </div>
         </template>
@@ -2177,6 +2180,13 @@ const openNewEvalCase = (scope: string, suiteId: string) => {
 const onEvalCaseSaved = async () => {
   if (evalCaseView.value) await loadEvalTree(evalCaseView.value.scope, { force: true })
 }
+// A case can be listed under more than one scope (its agent, a linked folder).
+const setEvalCaseStatus = (caseId: string, status: string) => {
+  const patch = (list: EvalCase[]) => list.map(c => String(c.id) === String(caseId) ? { ...c, status } : c)
+  evalTree.value = Object.fromEntries(Object.entries(evalTree.value).map(([scope, st]) =>
+    [scope, { ...st, cases: patch(st.cases), unfiled: patch(st.unfiled) }]))
+}
+provide('evalCaseStatusChanged', setEvalCaseStatus)
 const evalCasePromptOf = (c: EvalCase) => (c?.prompt_json?.content || '').trim() || t('agentsPage.untitledTest')
 
 // file preview
@@ -2533,8 +2543,8 @@ const panelAgent = computed(() => panelView.value ? agents.value.find(a => a.id 
 const panelConnections = computed(() => {
   const a = panelAgent.value as any
   // Tool providers plus built-in connectors with actions (Outlook, Teams,
-  // Exchange): the agent owner sets this agent's rule for each action here.
-  return (a?.connections || []).filter((c: any) => ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'exchange_onprem'].includes(c.type))
+  // Exchange, Freshdesk): the agent owner sets this agent's rule for each action here.
+  return (a?.connections || []).filter((c: any) => ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'exchange_onprem', 'freshdesk'].includes(c.type))
 })
 const openPanel = (kind: 'tables' | 'tools' | 'files' | 'instructions' | 'queries' | 'lists' | 'evals' | 'settings', agentId: string) => {
   clearRightPane()

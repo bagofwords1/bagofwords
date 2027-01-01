@@ -20,7 +20,9 @@ from app.schemas.service_account_schema import (
     ServiceAccountDetail, ServiceAccountRoleSummary, ServiceAccountKeyCreate,
 )
 from app.services.api_key_service import ApiKeyService
+from app.services.rbac_service import assert_name_available
 from app.core.permission_resolver import resolve_permissions, FULL_ADMIN
+from app.errors import ErrorCode
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +164,8 @@ class ServiceAccountService:
         else:
             role = await self._default_member_role(db, org.id)
         await self._assert_creator_can_grant(db, creator, org.id, role)
+        await assert_name_available(
+            db, ServiceAccount, org.id, data.name, ErrorCode.SERVICE_ACCOUNT_NAME_TAKEN)
 
         # 1. Backing users row — cannot log in (is_active=False), API-key auth
         #    bypasses that check.
@@ -217,7 +221,9 @@ class ServiceAccountService:
     ) -> ServiceAccountResponse:
         sa = await self._get_sa_or_404(db, org.id, sa_id)
 
-        if data.name is not None:
+        if data.name is not None and data.name != sa.name:
+            await assert_name_available(
+                db, ServiceAccount, org.id, data.name, ErrorCode.SERVICE_ACCOUNT_NAME_TAKEN, exclude_id=sa.id)
             sa.name = data.name
             # keep the backing user's display name in sync (used in attribution)
             backing = await db.get(User, sa.user_id)

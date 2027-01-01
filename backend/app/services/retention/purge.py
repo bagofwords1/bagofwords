@@ -125,6 +125,8 @@ POLICY: dict[tuple[str, str], str] = {
     ("context_snapshots", "agent_execution_id"): DELETE,
     ("email_delivery_claims", "agent_execution_id"): DELETE,
     ("execution_exposed_agents", "execution_id"): DELETE,
+    ("run_judgements", "agent_execution_id"): DELETE,
+    ("run_judge_checks", "agent_execution_id"): DELETE,
     ("folder_execution_agents", "execution_id"): DELETE,
     ("notes", "agent_execution_id"): NULL,
     ("sub_agent_waves", "parent_execution_id"): NULL,

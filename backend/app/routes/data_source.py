@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.dependencies import get_async_db, release_request_db
-from typing import Literal, Optional, List, Union
+from typing import Optional, List, Union
 
 from pydantic import BaseModel
 
@@ -16,6 +16,7 @@ from app.models.data_source_connection_setting import DataSourceConnectionSettin
 from app.core.auth import current_user
 from app.models.organization import Organization
 from app.dependencies import get_current_organization
+from app.schemas.query_params import ClampedLimit, PageNumber, PageOffset
 from app.services.custom_query_service import is_accelerable_type
 from app.services.data_source_service import DataSourceService
 from app.schemas.data_source_schema import DataSourceCreate, DataSourceSchema, DataSourceUpdate, DataSourceMembershipCreate, DataSourceListItemSchema
@@ -357,7 +358,7 @@ async def get_data_source_full_schema(
     data_source_id: str,
     with_stats: bool = Query(False),
     # Pagination params (optional - if not provided, returns legacy list response)
-    page: Optional[int] = Query(None, ge=1, description="Page number (1-indexed)"),
+    page: Optional[PageNumber] = None,
     page_size: Optional[int] = Query(None, ge=1, le=500, description="Items per page (max 500)"),
     schema_filter: Optional[str] = Query(None, description="Comma-separated schema names to filter"),
     connection_filter: Optional[str] = Query(None, description="Comma-separated connection IDs to filter"),
@@ -651,8 +652,9 @@ async def remove_data_source_member(
     data_source_id: str,
     principal_id: str,
     http_request: Request,
-    principal_type: Literal["user", "group", "role"] = Query(
-        "user", description="Kind of member to remove; defaults to user for older clients."
+    # Not limited to today's kinds: a row stored with any other must stay removable.
+    principal_type: str = Query(
+        "user", description="Kind of member to remove (user, group or role); defaults to user for older clients."
     ),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
@@ -1104,8 +1106,8 @@ async def list_connection_conversations(
 async def list_connection_files(
     data_source_id: str,
     connection_id: str,
-    limit: int = 200,
-    offset: int = 0,
+    limit: ClampedLimit = 200,
+    offset: PageOffset = 0,
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -1186,7 +1188,7 @@ async def search_connection_files(
     data_source_id: str,
     connection_id: str,
     q: str,
-    limit: int = 20,
+    limit: ClampedLimit = 20,
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -1289,7 +1291,7 @@ async def get_connection_file_content(
     connection_id: str,
     request: Request,
     file_id: str = Query(..., min_length=1),
-    format: str = Query("raw", pattern="^(raw|table|pdf)$"),
+    format: str = Query("raw", pattern="^(raw|table|pdf|cad)$"),
     sheet: Optional[str] = None,
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
@@ -1303,13 +1305,20 @@ async def get_connection_file_content(
     copied into BOW (unlike read_file's viewer, which keeps the original as a
     File). `format=table` returns the first rows of a CSV / Excel file as CSV
     text; `format=pdf` converts a Word / PowerPoint document to PDF with
-    LibreOffice — the converter read_file's vision fallback uses.
+    LibreOffice — the converter read_file's vision fallback uses. `format=cad`
+    returns what a browser can draw of a CAD file: the 3D model (GLB) of a STEP
+    file, the picture saved in a SOLIDWORKS file.
     """
     from app.services.connection_service import ConnectionService
     from app.data_sources.clients._file_source_common import FileTooLargeError, GlobScopeError
     from app.ai.tools.implementations._file_tool_common import (
         _PREVIEW_MAX_BYTES, audit_file_access_denied, read_source_bytes,
     )
+    from app.routes.file import CAD_PREVIEW_MAX_BYTES, cad_preview_or_http_error
+
+    # Only the picture of a CAD file reaches the browser, so the source may be
+    # larger than a document that is sent whole.
+    max_bytes = CAD_PREVIEW_MAX_BYTES if format == "cad" else _PREVIEW_MAX_BYTES
 
     conn = await _attached_connection(db, data_source_id, connection_id, organization)
     try:
@@ -1328,7 +1337,7 @@ async def get_connection_file_content(
     try:
         # max_bytes lets the client reject an oversize file from its reported
         # size, before downloading it.
-        content, name, mime = await read_source_bytes(client, file_id, max_bytes=_PREVIEW_MAX_BYTES)
+        content, name, mime = await read_source_bytes(client, file_id, max_bytes=max_bytes)
     except GlobScopeError as e:
         # Off-glob AND root/prefix escapes (ScopeEscapeError) — both audited,
         # and neither echoes the requested path back.
@@ -1345,7 +1354,7 @@ async def get_connection_file_content(
 
     # Backstop for readers that report no size up front (OneNote pages,
     # Google-native exports).
-    if len(content) > _PREVIEW_MAX_BYTES:
+    if len(content) > max_bytes:
         raise HTTPException(status_code=413, detail="File is too large to preview.")
 
     try:
@@ -1379,6 +1388,9 @@ async def get_connection_file_content(
             # LibreOffice missing (a dev machine) or the document would not convert.
             raise HTTPException(status_code=422, detail="This document can't be previewed on this server.")
         content, name, mime = converted, f"{name.rsplit('.', 1)[0]}.pdf", "application/pdf"
+
+    if format == "cad":
+        content, name, mime = await cad_preview_or_http_error(content, name)
 
     from app.routes.file import _content_disposition
     import mimetypes
@@ -1512,9 +1524,9 @@ async def clone_data_source(
 ):
     """Create a new agent from this one: the same connections, tables, tool
     policies, prompts and files, plus its instructions copied, shared or left
-    out, its published saved queries copied or left out, and either the same
-    people or only the caller. One transaction: nothing is created if any part
-    fails.
+    out, its published saved queries and its evals copied or left out, and
+    either the same people or only the caller. One transaction: nothing is
+    created if any part fails.
 
     Needs ``manage`` on this agent and the right to build an agent on its
     connections (the same check as creating one)."""

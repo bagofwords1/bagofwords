@@ -6,11 +6,11 @@ read_file output into the LLM-friendly shape expected by the tool's schema.
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
 import os
-import uuid
 from typing import Any, Dict, Optional, Tuple
 
 import aiofiles
@@ -19,6 +19,7 @@ from app.services import storage
 import pandas as pd
 from sqlalchemy import select
 
+from app.core.path_safety import stored_filename
 from app.data_sources.clients.base import Capability, DataSourceClient
 from app.data_sources.clients._file_source_common import storage_safe_name
 from app.data_sources.clients._office_convert import (
@@ -56,6 +57,8 @@ FILE_SOURCE_TYPES = {
     "jira_dc",
     # Siemens Teamcenter: tables plus documents attached to items (live; same rule as servicenow).
     "teamcenter",
+    # SOLIDWORKS PDM: tables plus the vault's files (live; same rule).
+    "solidworks_pdm",
     # Qlik QVD files: QVD tables plus the Qlik app (.qvf) files its paths
     # match, read as app-definition outlines (live; same rule as servicenow).
     "qvd",
@@ -789,6 +792,13 @@ _ATTACHABLE_BY_EXT = {
     # connector .eml/.msg) — their text render is what the model reads.
     "eml": "message/rfc822",
     "msg": "application/vnd.ms-outlook",
+    # CAD files: their outline is what the model reads; the original is kept
+    # so the UI can show the 3D model or the saved picture.
+    "stp": "model/step",
+    "step": "model/step",
+    "sldprt": "application/vnd.solidworks.part",
+    "sldasm": "application/vnd.solidworks.assembly",
+    "slddrw": "application/vnd.solidworks.drawing",
     # Rendered page images / picture files — materialized so they get a file id
     # (referenceable in later turns and visible in the UI).
     "png": "image/png",
@@ -1183,7 +1193,7 @@ async def attach_drive_file_to_session(
             # open fails on a missing subdir. Flatten for storage; keep
             # `filename` (the display name) intact.
             safe_name = filename.replace("/", "_").replace("\\", "_")
-            unique_filename = f"{uuid.uuid4()}_{safe_name}"
+            unique_filename = stored_filename(safe_name)
             path = f"uploads/files/{unique_filename}"
             async with aiofiles.open(path, "wb") as fh:
                 await fh.write(content_bytes)
@@ -1227,7 +1237,7 @@ async def attach_drive_file_to_session(
         # Best-effort raw preview, same as upload path.
         try:
             from app.services.file_preview import generate_file_preview
-            db_file.preview = generate_file_preview(db_file)
+            db_file.preview = await asyncio.to_thread(generate_file_preview, db_file)
             db.add(db_file)
             await db.commit()
         except Exception as e:

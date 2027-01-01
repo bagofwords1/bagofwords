@@ -483,11 +483,11 @@ async def check_settings(db, artifact, changes: dict, *, current_user: User, org
     cron = changes.get("cron_schedule")
     unschedule = cron is not None and (not cron.strip() or cron.strip().lower() in {"none", "null", "false"})
     if cron is not None and not unschedule:
-        from app.services.dashboard_refresh import parse_cron
+        from app.core.scheduler import validate_cron
 
         try:
-            parse_cron(cron)
-        except Exception:
+            validate_cron(cron)
+        except ValueError:
             raise AppError.bad_request(ErrorCode.VALIDATION, "Invalid schedule")
         # Published or not (phase 8): before publishing the schedule refreshes
         # the draft, as a conversation's does today.
@@ -573,12 +573,13 @@ async def set_settings(db, artifact, changes: dict, *, current_user: User, organ
 
             fire_and_forget.spawn(refresh_as_identity(str(artifact.id)))
     if cron is not None:
-        from app.services.dashboard_refresh import org_timezone, register_job
+        from app.services.dashboard_refresh import org_timezone, sync_job
 
-        register_job(str(artifact.id), artifact.cron_schedule, await org_timezone(db, artifact.organization_id))
+        await sync_job(str(artifact.id), artifact.cron_schedule, await org_timezone(db, artifact.organization_id))
     if drop_retry:
-        from app.services.dashboard_refresh_retry import remove_job as remove_retry_job
-        remove_retry_job(str(artifact.id))
+        from app.core.scheduler import drop_job_async
+        from app.services.dashboard_refresh_retry import job_id as retry_job_id
+        await drop_job_async(retry_job_id(str(artifact.id)))
     await _audit(db, organization, current_user, artifact, "dashboard.settings_changed",
                  {k: v for k, v in changes.items() if v is not None})
     return await read_settings(db, artifact, organization)

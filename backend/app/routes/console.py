@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db, get_current_organization, release_request_db
+from app.schemas.query_params import BoundedDatetime, ClampedLimit, PageNumber, PageOffset, TzOffsetMinutes
 from app.services.console_service import ConsoleService
 from app.models.user import User
 from app.models.organization import Organization
@@ -10,7 +11,7 @@ from app.core.decision_visibility import may_see_decision_detail
 from app.core.permissions_decorator import requires_permission
 from app.ee.license import require_enterprise
 from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageMetrics, TableJoinsHeatmap, ToolUsageMetrics, LLMUsageMetrics, CostMetrics, CostBreakdownPage
-from app.schemas.dashboard_monitoring_schema import DashboardMonitoringPage, DashboardReach, DashboardSort
+from app.schemas.dashboard_monitoring_schema import DashboardLineage, DashboardMonitoringPage, DashboardReach, DashboardSort, DashboardSourcesPage
 from typing import Literal, Optional
 from datetime import datetime
 import logging
@@ -55,8 +56,8 @@ async def get_console_metrics_comparison(
 
 @router.get("/console/recent-widgets")
 async def get_recent_widgets(
-    offset: int = 0,
-    limit: int = 10,
+    offset: PageOffset = 0,
+    limit: int = Query(10, ge=1, le=1000),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -185,7 +186,7 @@ async def get_cost_breakdown(
     ),
     search: Optional[str] = Query(None, max_length=200, description="Case-insensitive match on the row's name (or a user's email)."),
     limit: Optional[int] = Query(None, ge=1, le=200, description="Page size. Omit to get every matching row, e.g. for an export."),
-    offset: int = Query(0, ge=0),
+    offset: PageOffset = 0,
     params: MetricsQueryParams = Depends(),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -238,8 +239,8 @@ async def get_trace_data(
 @router.get("/console/agent_executions/summaries", response_model=AgentExecutionSummariesResponse)
 async def get_agent_execution_summaries(
     params: MetricsQueryParams = Depends(),
-    page: int = 1,
-    page_size: int = 20,
+    page: PageNumber = 1,
+    page_size: int = Query(20, ge=1, le=1000),
     filter: Optional[str] = None,
     tool_name: Optional[str] = None,
     prompt_search: Optional[str] = None,
@@ -281,11 +282,11 @@ from app.services.diagnosis.service import (  # noqa: E402
 
 def _diag_params(
     q: str = "",
-    start: Optional[datetime] = None,
-    end: Optional[datetime] = None,
-    tz: int = 0,
+    start: Optional[BoundedDatetime] = None,
+    end: Optional[BoundedDatetime] = None,
+    tz: TzOffsetMinutes = 0,
     cursor: Optional[str] = None,
-    limit: int = 25,
+    limit: ClampedLimit = 25,
     sort: str = "created",
     dir: str = "desc",
     include: Optional[str] = None,
@@ -384,14 +385,15 @@ async def diagnosis_fields(
 @router.get("/console/dashboards", response_model=DashboardMonitoringPage)
 @requires_permission("full_admin_access")
 async def get_dashboards_overview(
-    start_date: Optional[datetime] = Query(None, description="First day (UTC) of the period; omit for all time."),
-    end_date: Optional[datetime] = Query(None, description="Last day (UTC) of the period, included."),
+    start_date: Optional[BoundedDatetime] = Query(None, description="First day (UTC) of the period; omit for all time."),
+    end_date: Optional[BoundedDatetime] = Query(None, description="Last day (UTC) of the period, included."),
     data_source_ids: Optional[str] = Query(None, description="Comma-separated: only dashboards using any of these agents."),
     reach: DashboardReach = "all",
     search: Optional[str] = Query(None, max_length=200, description="Matches the title or the owner."),
+    source: Optional[str] = Query(None, max_length=600, description="Only dashboards reading this table or file: a key of /console/dashboards/sources."),
     sort: DashboardSort = "views",
     limit: Optional[int] = Query(None, ge=1, le=200, description="Page size. Omit to get every matching row, e.g. for an export."),
-    offset: int = Query(0, ge=0),
+    offset: PageOffset = 0,
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
@@ -404,8 +406,58 @@ async def get_dashboards_overview(
 
     _result = await dashboards_page(
         db, current_user, organization, start=start_date, end=end_date,
-        agent_ids=tuple(i for i in (data_source_ids or "").split(",") if i),
-        reach=reach, search=search, sort=sort, limit=limit, offset=offset,
+        agent_ids=_agent_ids(data_source_ids), reach=reach, search=search, sort=sort, limit=limit, offset=offset,
+        source=source, with_sources=True,
     )
+    await release_request_db(db)
+    return _result
+
+
+def _agent_ids(data_source_ids: Optional[str]) -> tuple[str, ...]:
+    return tuple(i for i in (data_source_ids or "").split(",") if i)
+
+
+@router.get("/console/dashboards/sources", response_model=DashboardSourcesPage)
+@requires_permission("full_admin_access")
+async def get_dashboards_sources(
+    data_source_ids: Optional[str] = Query(None, description="Comma-separated: only dashboards using any of these agents."),
+    search: Optional[str] = Query(None, max_length=200, description="Matches the table, file or connection name."),
+    limit: int = Query(50, ge=1, le=200),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """The tables and files the organization's published dashboards read, most used first."""
+    from app.services import dashboard_monitoring, dashboard_sources
+
+    where = await dashboard_monitoring.listed_dashboards(db, current_user, organization, _agent_ids(data_source_ids))
+    _result = await dashboard_sources.list_sources(db, where, search=search, limit=limit)
+    await release_request_db(db)
+    return _result
+
+
+@router.get("/console/dashboards/{artifact_id}/sources", response_model=DashboardLineage)
+@requires_permission("full_admin_access")
+async def get_dashboard_sources(
+    artifact_id: str,
+    data_source_ids: Optional[str] = Query(None, description="Comma-separated: counts the other dashboards of these agents only."),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """What one published dashboard reads: each of its queries with the
+    tables, columns and files behind it and the statements it ran at the last
+    publish."""
+    from sqlalchemy import select
+
+    from app.models.artifact import Artifact
+    from app.services import dashboard_monitoring, dashboard_sources
+
+    listed = await dashboard_monitoring.listed_dashboards(db, current_user, organization)
+    artifact = (await db.execute(select(Artifact).where(Artifact.id == artifact_id, *listed))).scalar_one_or_none()
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+    where = await dashboard_monitoring.listed_dashboards(db, current_user, organization, _agent_ids(data_source_ids))
+    _result = await dashboard_sources.dashboard_sources(db, artifact, where)
     await release_request_db(db)
     return _result

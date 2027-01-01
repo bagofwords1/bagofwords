@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import List, Literal, Optional
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+from typing import Annotated, List, Literal, Optional
 
 
 # --- Roles ---
@@ -100,17 +100,25 @@ class RoleSchema(BaseModel):
 
 # --- Groups ---
 
+# Same limit as a SCIM group's displayName.
+GroupName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+
+
 class GroupCreate(BaseModel):
-    name: str
+    name: GroupName
     description: Optional[str] = None
 
 
 class GroupUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[GroupName] = None
     description: Optional[str] = None
 
 
-class GroupSchema(GroupCreate):
+class GroupSchema(BaseModel):
+    # Not GroupCreate: a directory or an older version may have stored a name
+    # the input rules refuse, and it must still be listed.
+    name: str
+    description: Optional[str] = None
     id: str
     external_id: Optional[str] = None
     external_provider: Optional[str] = None
@@ -192,7 +200,9 @@ class ResourceGrantUpdate(BaseModel):
 
 
 class ResourceGrantSchema(ResourceGrantCreate):
-    principal_type: Literal["user", "group", "role"]
+    # "user" | "group" | "role". Read as stored: one odd row must not fail the
+    # whole listing, which is also how an admin finds it to remove it.
+    principal_type: str
     id: str
     organization_id: str
 

@@ -2575,8 +2575,16 @@ function openImagePreview(file: any) {
     }
 }
 
+// Escape closes what is open first; it stops the run only when nothing is.
+// Overlays may close before the event reaches the window, so what is open is
+// read on the way down (capture) and acted on once they had their say.
+let escapeHasOverlay = false
+function noteOverlays(e: KeyboardEvent) {
+    if (e.key === 'Escape') escapeHasOverlay = isOverlayOpen()
+}
+
 function handleEscKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return
+    if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || escapeHasOverlay) return
     if (props.latestInProgressCompletion && !props.isStopping) {
         e.preventDefault()
         emit('stopGeneration')
@@ -2609,6 +2617,7 @@ onMounted(async () => {
     // Listen for prompt prefill events
     window.addEventListener('prompt:prefill', handlePromptPrefill)
     window.addEventListener('default-model:changed', onDefaultModelChanged)
+    window.addEventListener('keydown', noteOverlays, true)
     window.addEventListener('keydown', handleEscKey)
 
     await loadModels()
@@ -2641,6 +2650,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     window.removeEventListener('prompt:prefill', handlePromptPrefill)
     window.removeEventListener('default-model:changed', onDefaultModelChanged)
+    window.removeEventListener('keydown', noteOverlays, true)
     window.removeEventListener('keydown', handleEscKey)
     if (compactRO) { compactRO.disconnect(); compactRO = null }
     closeMore()
@@ -2701,6 +2711,9 @@ defineExpose({
     refreshFiles: () => fileUploadRef.value?.refresh?.(),
     // Expose current state for external save (e.g. ScheduledPromptModal)
     getText: () => text.value,
+    // The draft page picks a dashboard before any prompt is sent: the same
+    // report a send would create, with no message in it.
+    createEmptyReport: () => postReport(buildSubmitPayload()),
     getMode: () => mode.value,
     // Return the payload-ready model id: the 'auto' sentinel maps to null so
     // the backend router engages. Returning the raw sentinel makes callers
@@ -2794,6 +2807,59 @@ watch([() => props.initialModel, models], ([newModel, list]) => {
 
 const router = useRouter()
 
+// The new report's row, from everything picked in the box. Throws a readable message.
+async function postReport(payload: ReturnType<typeof buildSubmitPayload>) {
+    // Project context comes from the route (a project page, or the draft
+    // page's ?project=), and the picker overrides it once the user has
+    // touched it — including a deliberate "No project", which has to clear
+    // the inherited id rather than fall back to it.
+    const body: Record<string, any> = {
+        title: 'untitled report',
+        files: successfullyUploadedFiles.value?.map((file: any) => file.id) || [],
+        // Persist the picker's mode on the report itself. The query
+        // param below only shapes the FIRST completion; without this
+        // the report loads as chat and the picker snaps back.
+        mode: payload.mode,
+        ...newReportPayload(selectedDataSources.value?.map((ds: any) => String(ds.id)) || []),
+        ...(folderScope.value.length ? {agent_folder_ids: folderScope.value, data_sources: selectedDataSources.value.map(ds => ds.id)} : {}),
+        ...(selectedHarness.value ? { harness_id: selectedHarness.value } : {})
+    }
+    // And the model, for exactly the same reason the mode is here: the query
+    // param steers the first completion only, so without this the report row
+    // keeps a null override and the picker snaps back to the user/org default
+    // as soon as we navigate. Auto is null — no override to store, the
+    // backend router resolves it per run — so omit the key entirely rather
+    // than sending an empty string, which is the update route's "clear it"
+    // sentinel and means nothing on create.
+    if (props.broadcastDelivery?.id) body.broadcast_delivery_id = props.broadcastDelivery.id
+    if (payload.model_id) body.model_id = payload.model_id
+    if (payload.reasoning_effort) body.reasoning_effort = payload.reasoning_effort
+    if (payload.permission_mode) body.permission_mode = payload.permission_mode
+    if (projectExplicitlyPicked.value) {
+        if (currentProject.value?.id) body.project_id = currentProject.value.id
+        else delete body.project_id
+    }
+    const response = await useMyFetch('/reports', {
+        method: 'POST',
+        body: JSON.stringify(body)
+    })
+    const err = (response as any)?.error?.value
+    if (err) {
+        // FastAPI's `detail` is a string for our own HTTPExceptions but a
+        // list of objects for a validation error — only show the readable
+        // kind, otherwise the toast would read "[object Object]".
+        const detail = err?.data?.detail
+        throw new Error(
+            (typeof detail === 'string' && detail)
+            || err?.message
+            || t('prompt.createReportFailed')
+        )
+    }
+    const data = (response as any)?.data?.value as any
+    if (!data?.id) throw new Error(t('prompt.createReportFailed'))
+    return data
+}
+
 async function createReport() {
     try {
         if (!text.value.trim()) {
@@ -2807,54 +2873,7 @@ async function createReport() {
         // Let the draft page show the prompt right away; creating the report
         // and opening it takes a few round-trips before the answer streams.
         emit('reportCreating', { text: payload.text, mentions: payload.mentions, files: payload.files })
-        // Project context comes from the route (a project page, or the draft
-        // page's ?project=), and the picker overrides it once the user has
-        // touched it — including a deliberate "No project", which has to clear
-        // the inherited id rather than fall back to it.
-        const body: Record<string, any> = {
-            title: 'untitled report',
-            files: successfullyUploadedFiles.value?.map((file: any) => file.id) || [],
-            // Persist the picker's mode on the report itself. The query
-            // param below only shapes the FIRST completion; without this
-            // the report loads as chat and the picker snaps back.
-            mode: payload.mode,
-            ...newReportPayload(selectedDataSources.value?.map((ds: any) => String(ds.id)) || []),
-            ...(folderScope.value.length ? {agent_folder_ids: folderScope.value, data_sources: selectedDataSources.value.map(ds => ds.id)} : {}),
-            ...(selectedHarness.value ? { harness_id: selectedHarness.value } : {})
-        }
-        // And the model, for exactly the same reason the mode is here: the query
-        // param steers the first completion only, so without this the report row
-        // keeps a null override and the picker snaps back to the user/org default
-        // as soon as we navigate. Auto is null — no override to store, the
-        // backend router resolves it per run — so omit the key entirely rather
-        // than sending an empty string, which is the update route's "clear it"
-        // sentinel and means nothing on create.
-        if (props.broadcastDelivery?.id) body.broadcast_delivery_id = props.broadcastDelivery.id
-        if (payload.model_id) body.model_id = payload.model_id
-        if (payload.reasoning_effort) body.reasoning_effort = payload.reasoning_effort
-        if (payload.permission_mode) body.permission_mode = payload.permission_mode
-        if (projectExplicitlyPicked.value) {
-            if (currentProject.value?.id) body.project_id = currentProject.value.id
-            else delete body.project_id
-        }
-        const response = await useMyFetch('/reports', {
-            method: 'POST',
-            body: JSON.stringify(body)
-        })
-        const err = (response as any)?.error?.value
-        if (err) {
-            // FastAPI's `detail` is a string for our own HTTPExceptions but a
-            // list of objects for a validation error — only show the readable
-            // kind, otherwise the toast would read "[object Object]".
-            const detail = err?.data?.detail
-            throw new Error(
-                (typeof detail === 'string' && detail)
-                || err?.message
-                || t('prompt.createReportFailed')
-            )
-        }
-        const data = (response as any)?.data?.value as any
-        if (!data?.id) throw new Error(t('prompt.createReportFailed'))
+        const data = await postReport(payload)
         // The create response is the same ReportSchema the report page loads,
         // so hand it over: the page can draw the conversation at once instead
         // of a "Loading report" spinner while it fetches the row again.

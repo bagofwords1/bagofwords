@@ -26,7 +26,7 @@ from app.models.review_item import (
     STATUS_OPEN, STATUS_IN_PROGRESS, STATUS_RESOLVED, STATUS_DISMISSED, STATUS_SNOOZED,
     SEVERITY_INFO, DISPOSITION_NOTIFY,
     TYPE_INSTRUCTION_SUGGESTION, TYPE_SCHEMA_CHANGED, TYPE_SLOW_QUERY,
-    TYPE_LOW_CONFIDENCE, TYPE_QUERY_ERROR,
+    TYPE_ANSWER_PROBLEM, TYPE_LOW_CONFIDENCE, TYPE_QUERY_ERROR,
 )
 from app.models.notification import (
     RESOLUTION_RESOLVED, RESOLUTION_DISMISSED,
@@ -57,7 +57,7 @@ def actions_for(item: ReviewItem) -> List[Dict[str, Any]]:
             {"id": "review", "label": "Review", "kind": "nav", "primary": True},
             {"id": "run_eval", "label": "Run eval", "kind": "run_eval"},
         ]
-    elif t in (TYPE_SCHEMA_CHANGED, TYPE_LOW_CONFIDENCE, TYPE_QUERY_ERROR):
+    elif t in (TYPE_SCHEMA_CHANGED, TYPE_ANSWER_PROBLEM, TYPE_LOW_CONFIDENCE, TYPE_QUERY_ERROR):
         menu = [dict(train), {"id": "run_eval", "label": "Run eval", "kind": "run_eval"}]
     elif t == TYPE_SLOW_QUERY:
         menu = [dict(train)]
@@ -539,7 +539,8 @@ class ReviewService:
             return None
         out: Dict[str, Any] = {"agent_id": str(item.data_source_id) if item.data_source_id else None,
                                "type": item.type, "examples": []}
-        if not item.data_source_id or item.type not in (TYPE_LOW_CONFIDENCE, TYPE_SLOW_QUERY, TYPE_QUERY_ERROR):
+        if not item.data_source_id or item.type not in (TYPE_ANSWER_PROBLEM, TYPE_LOW_CONFIDENCE, TYPE_SLOW_QUERY,
+                                                         TYPE_QUERY_ERROR):
             return out
         from app.models.completion import Completion
         from app.models.agent_execution import AgentExecution
@@ -607,7 +608,35 @@ class ReviewService:
 
         examples: List[Dict[str, Any]] = []
         seen: set = set()
-        if item.type == TYPE_LOW_CONFIDENCE:
+        if item.type == TYPE_ANSWER_PROBLEM:
+            from app.core.decision_visibility import may_see_decision_detail
+            from app.services.review_producers import confirmed_problem_runs
+            subject = item.subject_json or {}
+            key = str(subject.get("check_key") or "")
+            pairs = [(c, run) for c, run in (await db.execute(
+                confirmed_problem_runs(ds_id, key, since, until + timedelta(minutes=5))
+                .order_by(AgentExecution.created_at.desc()).limit(limit * 4)
+            )).all() if run.report_id and await _can_see(run.report_id)]
+            # An organization's own question, and the explanations that give it
+            # away, are for the people who write them.
+            explained = True
+            if key.startswith("custom:") and pairs:
+                explained = await may_see_decision_detail(db, user, organization)
+                if explained:
+                    out["check"] = pairs[0][0].question
+            replies = (await db.execute(select(Completion).where(
+                Completion.id.in_({run.completion_id for _, run in pairs})))).scalars().all() if pairs else []
+            asked = await _questions(replies)
+            for c, run in pairs:
+                q = asked.get(str(run.completion_id), "")
+                if q and q not in seen:
+                    seen.add(q)
+                    examples.append({
+                        "question": q,
+                        **({"why": c.why, "quote": c.quote, "cause": c.cause, "fix": c.suggested_fix} if explained else {}),
+                        "report_id": str(run.report_id), "completion_id": str(run.completion_id),
+                    })
+        elif item.type == TYPE_LOW_CONFIDENCE:
             rows = (await db.execute(
                 select(Completion)
                 .join(assoc, assoc.c.report_id == Completion.report_id)

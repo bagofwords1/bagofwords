@@ -76,8 +76,10 @@ import Spinner from '~/components/Spinner.vue'
 import TruncatedLabel from '~/components/TruncatedLabel.vue'
 import DashboardThumbnail from '~/components/dashboards/DashboardThumbnail.vue'
 
-const props = defineProps<{ chartCount: number; reportId: string }>()
-const emit = defineEmits<{ (e: 'generate'): void; (e: 'brought', versionId: string | null): void }>()
+// reportId: the conversation it is brought into. A draft (/reports/new) has none
+// yet and passes ensureReport, which makes it once a dashboard is picked.
+const props = defineProps<{ chartCount: number; reportId?: string; ensureReport?: () => Promise<string | null> }>()
+const emit = defineEmits<{ (e: 'generate'): void; (e: 'brought', versionId: string | null, reportId: string, dashboardId: string): void }>()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -124,14 +126,16 @@ async function open(d: any) {
     if (opening.value) return
     opening.value = d.id
     try {
+        const reportId = props.reportId || await props.ensureReport?.()
+        if (!reportId) return
         const { data, error } = await useMyFetch(`/artifacts/${encodeURIComponent(d.id)}/bring`, {
-            method: 'POST', body: { report_id: props.reportId },
+            method: 'POST', body: { report_id: reportId },
         })
         if (error.value) {
             toast.add({ title: t('dashboardCollab.versions.bringFailed'), description: getErrorMessage(error.value), color: 'red' })
             return
         }
-        emit('brought', (data.value as any)?.version_id || null)
+        emit('brought', (data.value as any)?.version_id || null, reportId, String(d.id))
     } finally {
         opening.value = null
     }

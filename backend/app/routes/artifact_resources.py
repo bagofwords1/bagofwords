@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, Request, UploadFile, File as Upload, Query
 from fastapi.responses import Response, StreamingResponse
+from app.schemas.query_params import PageOffset
 from app.streaming.delivery import NO_BUFFER_HEADERS
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, func, delete, update
@@ -403,16 +404,17 @@ async def view(payload: ViewInput, service=Depends(visibility_access)):
 
 
 @router.get("/analytics")
-async def analytics(days: int = Query(default=30, ge=1, le=366), service=Depends(visibility_access)):
+async def analytics(days: int = Query(default=30, ge=1, le=3660), service=Depends(visibility_access)):
     admin = await _org_admin(service)
     if not admin and not service.owner and not await _dashboard_editor(service):
         fail("FORBIDDEN", "Only the report owner can inspect analytics", 403)
     since = (datetime.utcnow() - timedelta(days=days - 1)).date().isoformat()
     clause = (ArtifactViewDay.artifact_id == service.artifact.id, ArtifactViewDay.day >= since)
     total = await service.db.scalar(select(func.coalesce(func.sum(ArtifactViewDay.views), 0)).where(*clause))
-    viewers = await service.db.scalar(
-        select(func.count(func.distinct(ArtifactViewDay.viewer_hash))).where(*clause, ArtifactViewDay.viewer_hash != "")
-    )
+    signed_in_views, viewers = (await service.db.execute(
+        select(func.coalesce(func.sum(ArtifactViewDay.views), 0), func.count(func.distinct(ArtifactViewDay.viewer_hash)))
+        .where(*clause, ArtifactViewDay.viewer_hash != "")
+    )).one()
     daily = (
         await service.db.execute(
             select(ArtifactViewDay.day, func.sum(ArtifactViewDay.views))
@@ -431,6 +433,7 @@ async def analytics(days: int = Query(default=30, ge=1, le=366), service=Depends
     return {
         "views": total,
         "authenticatedViewers": viewers,
+        "signedInViews": signed_in_views,
         "daily": [{"date": str(day), "views": count} for day, count in daily],
         "surfaces": dict(surfaces),
         # Who the viewers are is for the organization's admins (GET /viewers).
@@ -440,7 +443,7 @@ async def analytics(days: int = Query(default=30, ge=1, le=366), service=Depends
 
 @router.get("/viewers", response_model=DashboardViewersPage)
 async def viewers(
-    limit: int = Query(default=10, ge=1, le=100), offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=10, ge=1, le=100), offset: PageOffset = 0,
     service=Depends(visibility_access),
 ):
     """Who opened the dashboard, by name: the organization's admins only, not

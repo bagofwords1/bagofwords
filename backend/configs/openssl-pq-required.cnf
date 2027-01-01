@@ -1,0 +1,32 @@
+# OpenSSL configuration that REFUSES classical TLS key exchange.
+#
+# By default the app offers the hybrid post-quantum group X25519MLKEM768 first
+# and falls back to a classical group when a server does not support it. With
+# this file loaded there is no fallback: a TLS handshake completes only with a
+# server that supports X25519MLKEM768, and fails otherwise.
+#
+# Use: set OPENSSL_CONF to this file's path in the environment the backend
+# starts with (it is read once, when the process first uses TLS), e.g.
+#
+#   OPENSSL_CONF=/app/backend/configs/openssl-pq-required.cnf   (the path in the Docker image)
+#
+# Before turning it on, list every host the deployment talks to (LLM
+# providers, data sources, identity providers, SMTP, audit streams) and check
+# them:
+#
+#   cd backend && python -m app.core.tls_pq_probe api.example.com db.internal:5432
+#
+# Every host that does not answer "hybrid" stops working. It applies to every
+# library in the process that reads OpenSSL's configuration, including ones
+# that bundle their own, older OpenSSL (some database drivers): those reject
+# the group name and fail to connect at all. Needs OpenSSL 3.5+.
+openssl_conf = openssl_init
+
+[openssl_init]
+ssl_conf = ssl_sect
+
+[ssl_sect]
+system_default = system_default_sect
+
+[system_default_sect]
+Groups = X25519MLKEM768

@@ -5,6 +5,7 @@
 // URL load). A stale response never overwrites a newer one.
 import { tryParse, type ParseResult, type QueryError } from '~/utils/diagnosisQuery'
 import { formatDurationMs } from '~/utils/formatDuration'
+import type { JudgeStatus } from '~/utils/judge'
 
 export interface Agent {
   id: string
@@ -42,7 +43,17 @@ export interface RunItem {
   tokens: number | null
   cost_usd: number | null
   cost_is_partial: boolean
-  judge: { confidence: number | null; instructions: number | null; context: number | null }
+  judge: {
+    confidence: number | null
+    /** Scores of the earlier judge; empty for runs the current one checked. */
+    instructions: number | null
+    context: number | null
+    status: JudgeStatus | null
+    version: number | null
+    /** Problems the judge found and did not take back. */
+    issues: string[]
+  }
+  user_reaction: string | null
   feedback: 'positive' | 'negative' | 'none'
   feedback_message: string | null
   eval: boolean
@@ -72,6 +83,7 @@ export interface ToolCall {
 
 export interface Bucket { bucket: string; total: number; matched: number; matched_errors: number }
 export interface ToolStat { tool: string; calls: number; errors: number; avg_ms: number | null }
+export interface Problem { issue: string; runs: number; confirmed: number }
 export interface Summary { matched: number; errors: number; users: number; cost_usd: number; p50_ms: number | null; unindexed: number }
 export interface Facet { value: string; label: string; count: number }
 export type Granularity = 'minute' | 'hour' | 'day' | 'week' | 'month'
@@ -141,6 +153,7 @@ export const useDiagnosisQuery = () => {
   const granularity = ref<Granularity>('day')
   const stepMinutes = ref<number | null>(null)
   const tools = ref<ToolStat[]>([])
+  const problems = ref<Problem[]>([])
   const canonical = ref('')
   const loading = ref(false)
   const loadingMore = ref(false)
@@ -210,6 +223,7 @@ export const useDiagnosisQuery = () => {
       granularity.value = body.histogram.granularity
       stepMinutes.value = body.histogram.step_minutes ?? null
       tools.value = body.tools
+      problems.value = body.problems ?? []
       canonical.value = body.query.canonical
       lastMs.value = Math.round(performance.now() - started)
     } finally {
@@ -269,7 +283,7 @@ export const useDiagnosisQuery = () => {
 
   return {
     text, committed, range, sort, dir,
-    items, nextCursor, total, totalInRange, summary, buckets, granularity, stepMinutes, tools, canonical,
+    items, nextCursor, total, totalInRange, summary, buckets, granularity, stepMinutes, tools, problems, canonical,
     loading, loadingMore, serverError, lastMs, parseError, tokens, tz,
     run, loadMore, facets, toolCalls, loadFields, fieldsMeta,
     setText, commit, setRange, setSort, refresh,

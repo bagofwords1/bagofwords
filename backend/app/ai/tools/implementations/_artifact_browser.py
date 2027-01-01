@@ -4,7 +4,7 @@ from __future__ import annotations
 import base64
 
 from app.ai.tools.implementations._artifact_refs import is_chart_error
-from app.ai.tools.implementations._browser_common import build_snapshot, mask_secrets_style, save_bytes, session_manager
+from app.ai.tools.implementations._browser_common import build_snapshot, mask_secrets_style, save_bytes, screenshot_answer_hint, session_manager
 from app.services.artifact_preview_service import ArtifactPreviewService, PreviewUnavailableError
 
 
@@ -156,7 +156,7 @@ async def run_artifact_operation(s, operation, data, ctx):
             evidence=evidence, evidence_id=preview.evidence_id, next_cursor=preview.cursor,
             verification_group_id=group_id,
         ).model_dump(exclude_none=True)
-        observation = {**output, "summary": data.title or "Checked artifact state"}
+        observation = {**output, "summary": (data.title or "Checked artifact state") + screenshot_answer_hint(screenshot_id, ctx)}
         if images:
             observation["images"] = images
         return {"output": output, "observation": observation}

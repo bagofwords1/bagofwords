@@ -139,6 +139,7 @@ import { useEnterprise } from '~/ee/composables/useEnterprise'
 const { updateOnboarding } = useOnboarding()
 const router = useRouter()
 const { t } = useI18n()
+const toast = useToast()
 async function skipForNow() { await updateOnboarding({ dismissed: true }); router.push('/') }
 
 const { isLicensed } = useEnterprise()
@@ -184,6 +185,9 @@ async function installDemo(demoId: string) {
     if (result?.success && result.data_source_id) {
       updateOnboarding({ current_step: 'schema_selected' as any })
       navigateTo(`/onboarding/data/${result.data_source_id}/schema`)
+    } else {
+      const name = demo_ds.value.find(d => d.id === demoId)?.name || t('data.sampleDataFallback')
+      toast.add({ title: t('data.sampleFailed'), description: t('data.sampleFailedNamed', { name }), color: 'red' })
     }
   } finally {
     installingDemo.value = null

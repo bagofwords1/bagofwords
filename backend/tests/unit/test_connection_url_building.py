@@ -67,8 +67,10 @@ def test_mysql_family_fields_stay_fields_and_local_files_are_never_served(
     assert kw["user"] == values["user"]
     assert kw["password"] == values["password"]
     assert kw["local_infile"] is False
-    # Nothing beyond the connection's own fields was derived from them.
-    assert set(kw) <= {"host", "port", "database", "user", "password", "local_infile", "client_flag"}
+    # Nothing beyond the connection's own fields was derived from them; the
+    # sign-in limit is the client's own, a constant.
+    assert kw["read_timeout"] == 30
+    assert set(kw) <= {"host", "port", "database", "user", "password", "local_infile", "client_flag", "read_timeout"}
 
 
 @pytest.mark.parametrize("field, value", [(f, v) for f in ("database", "user", "password") for v in HOSTILE]
@@ -88,7 +90,8 @@ def test_postgres_fields_stay_fields(monkeypatch, field, value):
     assert kw["dbname"] == values["database"]
     assert kw["user"] == values["user"]
     assert kw["password"] == values["password"]
-    assert set(kw) <= {"host", "port", "dbname", "user", "password", "sslmode"}
+    assert kw["connect_timeout"] == 30
+    assert set(kw) <= {"host", "port", "dbname", "user", "password", "sslmode", "connect_timeout"}
 
 
 def test_trino_fields_stay_fields(monkeypatch):
@@ -226,7 +229,8 @@ def test_mysql_options_that_redirect_or_touch_files_are_dropped(monkeypatch, opt
     assert kw["database"] == "shop" and kw["charset"] == "utf8mb4"
     assert kw["host"] == "db.example.test" and kw["port"] == 3306
     assert kw["local_infile"] is False
-    assert set(kw) <= {"host", "port", "database", "user", "password", "local_infile", "client_flag", "charset"}
+    assert set(kw) <= {"host", "port", "database", "user", "password", "local_infile", "client_flag", "charset",
+                       "read_timeout"}
 
 
 def test_mongodb_fields_cannot_add_uri_options():

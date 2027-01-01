@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 import asyncio
 import os
+from app.ai.run_errors import run_failure_text
 from app.ai.llm.pii.display import redact_prompt_display as _redact_prompt_display
 from fastapi.responses import StreamingResponse
 import json
@@ -384,7 +385,7 @@ class CompletionService:
             e = run_outcome["error"]
             if isinstance(e, HTTPException):
                 raise e
-            raise HTTPException(status_code=500, detail=f"Agent execution failed: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Agent execution failed: {run_failure_text(e)}")
         async with create_async_session_factory()() as s:
             return await self._build_v2_response(s, head_completion_id=head_completion_id, report_id=report_id)
 
@@ -806,6 +807,9 @@ class CompletionService:
                 status_code=403,
                 detail="This report is read-only for project collaborators. Fork it to continue the analysis.",
             )
+        # A deleted conversation takes no more turns, a person's or a machine's.
+        from app.services.report_lifecycle import assert_live
+        assert_live(report)
 
     async def create_completion(
         self,
@@ -1184,7 +1188,7 @@ class CompletionService:
                                     await recovery_session.execute(
                                         update(Completion)
                                         .where(Completion.id == _system_completion_id)
-                                        .values(status='error', completion={'content': f"Agent failed: {str(e)}", 'error': True})
+                                        .values(status='error', completion={'content': f"Agent failed: {run_failure_text(e)}", 'error': True})
                                     )
                                     await recovery_session.commit()
                             except Exception:
@@ -1303,10 +1307,10 @@ class CompletionService:
                     # str(e) alone can be empty (e.g. bare Exception subclasses) —
                     # keep the traceback, it's the only record of what killed the run.
                     logging.exception("Agent execution failed for report %s", report.id)
-                    await self._create_error_completion(db, head_completion, str(e))
+                    await self._create_error_completion(db, head_completion, run_failure_text(e))
                     if isinstance(e, HTTPException):
                         raise
-                    raise HTTPException(status_code=500, detail=f"Agent execution failed: {str(e)}")
+                    raise HTTPException(status_code=500, detail=f"Agent execution failed: {run_failure_text(e)}")
 
         except HTTPException as he:
             # Log the error and re-raise HTTP exceptions
@@ -1452,9 +1456,12 @@ class CompletionService:
             # `created_at < ts` cursor either skips those rows or re-serves the
             # same page forever. Bare ISO cursors (older clients) still work.
             try:
-                from datetime import datetime as _dt
+                from datetime import datetime as _dt, timezone as _tz
                 ts_part, _, before_id = before.partition('~')
                 before_dt = _dt.fromisoformat(ts_part)
+                if before_dt.tzinfo is not None:
+                    # Stored naive in UTC; PostgreSQL refuses to compare the two.
+                    before_dt = before_dt.astimezone(_tz.utc).replace(tzinfo=None)
                 if before_id:
                     conditions.append(
                         (Completion.created_at < before_dt)
@@ -3054,7 +3061,7 @@ class CompletionService:
                                 event="completion.error",
                                 completion_id=str(system_completion.id),
                                 data={
-                                    "error": str(e),
+                                    "error": run_failure_text(e),
                                     "error_type": type(e).__name__
                                 }
                             )
@@ -3088,7 +3095,7 @@ class CompletionService:
                                     await recovery_session.execute(
                                         update(Completion)
                                         .where(Completion.id == system_completion.id)
-                                        .values(status='error', completion={'content': f"Agent failed: {str(e)}", "error": True})
+                                        .values(status='error', completion={'content': f"Agent failed: {run_failure_text(e)}", "error": True})
                                     )
                                     await recovery_session.commit()
                             except Exception:
@@ -4260,13 +4267,13 @@ class CompletionService:
                         await event_queue.put(SSEEvent(
                             event="completion.error",
                             completion_id=system_id,
-                            data={"error": str(e), "error_type": type(e).__name__}
+                            data={"error": run_failure_text(e), "error_type": type(e).__name__}
                         ))
                     except Exception:
                         pass
                     try:
                         async with session_factory() as recovery_session:
-                            failure_content = {'content': f"Agent failed: {str(e)}", 'error': True}
+                            failure_content = {'content': f"Agent failed: {run_failure_text(e)}", 'error': True}
                             if authorization_preflight_failure:
                                 failure_content['error_type'] = 'authorization'
                             await recovery_session.execute(
@@ -4283,7 +4290,7 @@ class CompletionService:
                                     user_id=head.user_id,
                                     reason=(
                                         "The parent question wake failed before it could respond. "
-                                        f"The agent error was: {e}"
+                                        f"The agent error was: {run_failure_text(e)}"
                                     ),
                                 )
                     except Exception:

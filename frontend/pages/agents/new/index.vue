@@ -238,6 +238,8 @@ async function createAgentFromExistingConnection() {
 
     const result = response.data.value as any
     if (result?.id) {
+      // The creator now manages the agent: refresh per-agent permissions.
+      try { await useAuth().getSession() } catch {}
       // No connection, no tables to select: straight to the context step.
       navigateTo(noConnections ? `/agents/new/${result.id}/context` : `/agents/new/${result.id}/schema`)
     } else {

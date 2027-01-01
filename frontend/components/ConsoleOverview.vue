@@ -98,6 +98,8 @@ interface SimpleMetrics {
     instructions_effectiveness: number
     context_effectiveness: number
     response_quality: number
+    task_completed: number | null
+    followed_instructions: number | null
 }
 
 interface MetricChange {
@@ -139,6 +141,9 @@ interface PerformanceMetrics {
     context_effectiveness: TimeSeriesPointFloat[]
     response_quality: TimeSeriesPointFloat[]
     positive_feedback_rate: TimeSeriesPointFloat[]
+    task_completed: TimeSeriesPointFloat[]
+    followed_instructions: TimeSeriesPointFloat[]
+    judge_changed_on: string | null
 }
 
 interface TimeSeriesMetrics {

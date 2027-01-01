@@ -8,7 +8,7 @@ from app.core.workspace_access import is_open
 OPEN = [
     ("GET", "/api/users/whoami"), ("PATCH", "/api/users/me"), ("POST", "/api/auth/jwt/login"),
     ("POST", "/api/auth/jwt/logout"), ("GET", "/api/organizations"), ("GET", "/api/organization/locale"),
-    ("GET", "/api/organization/settings"), ("GET", "/api/apps"), ("POST", "/api/apps/access-request"),
+    ("GET", "/api/organization/settings"), ("GET", "/api/organization/theme"), ("GET", "/api/apps"), ("POST", "/api/apps/access-request"),
     ("GET", "/api/d/sales"), ("POST", "/api/d/sales/chat/completions"), ("GET", "/api/d/sales/previews/0"),
     ("POST", "/api/artifacts/a1/runtime/conversations"), ("GET", "/api/artifacts/a1/runtime/resources/x"),
     ("POST", "/api/artifacts/a1/access_requests"), ("GET", "/api/files/f1/embed"),
@@ -22,6 +22,7 @@ CLOSED = [
     ("GET", "/api/reports"), ("POST", "/api/reports"), ("GET", "/api/artifacts"), ("GET", "/api/artifacts/a1"),
     ("PUT", "/api/artifacts/a1/sharing"), ("POST", "/api/artifacts/a1/publish"), ("GET", "/api/data_sources"),
     ("POST", "/api/organizations"), ("PUT", "/api/organization/locale"), ("PUT", "/api/organization/settings"),
+    ("PUT", "/api/organization/theme"), ("DELETE", "/api/organization/theme/background"),
     ("GET", "/api/organization/members"), ("GET", "/api/organizations/o1/members"), ("GET", "/api/files/f1/content"),
     ("GET", "/api/notifications"), ("GET", "/api/users/me/default_model"), ("GET", "/api/users/u1/viewer_context"),
     ("POST", "/api/api_keys"), ("GET", "/api/mcp/tools"), ("GET", "/api/host_applications"),

@@ -209,7 +209,7 @@ async def whatsapp_webhook(
             expected = "sha256=" + hmac.new(
                 app_secret.encode("utf-8"), body, hashlib.sha256
             ).hexdigest()
-            if not signature or not hmac.compare_digest(expected, signature):
+            if not signature or not hmac.compare_digest(expected.encode(), signature.encode("utf-8", "replace")):
                 raise HTTPException(status_code=401, detail="Invalid signature")
 
         # Status-only payloads (delivered/read/sent) have no `messages`

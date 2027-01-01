@@ -447,3 +447,17 @@ def test_update_promote_to_global_requires_admin(test_client, prompts_world):
     )
     assert admin_promote.status_code == 200, admin_promote.text
     assert admin_promote.json()["scope"] == "global"
+
+
+@pytest.mark.parametrize("field", ["text", "mode", "scope", "is_starter"])
+def test_a_prompt_field_it_cannot_be_without_is_not_cleared(test_client, prompts_world, field):
+    created = _create_prompt(test_client, prompts_world, "admin", scope="private", ds_ids=[], text="keep me")
+    assert created.status_code == 200, created.text
+    prompt_id = created.json()["id"]
+
+    refused = _update_prompt(test_client, prompts_world, "admin", prompt_id, {field: None})
+    title_only = _update_prompt(test_client, prompts_world, "admin", prompt_id, {"title": None})
+
+    assert refused.status_code == 422, refused.text
+    assert title_only.status_code == 200, title_only.text
+    assert title_only.json()["text"] == "keep me"

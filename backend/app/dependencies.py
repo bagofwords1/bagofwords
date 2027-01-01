@@ -1,6 +1,8 @@
 from typing import AsyncGenerator
 from fastapi import Depends
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi_users import exceptions as fastapi_users_exceptions
 from fastapi_users.db import SQLAlchemyUserDatabase
 from app.settings.database import create_session_factory, create_async_session_factory, create_async_database_engine
 from app.models.user import User
@@ -84,6 +86,27 @@ async def release_request_db(db: AsyncSession) -> None:
         pass
 
 
+class UserDatabase(SQLAlchemyUserDatabase):
+    """Creates an account without committing it.
+
+    ``UserManager`` commits once the account's memberships are written too, so
+    a failure in between (a lock, a dropped connection) cannot leave an account
+    that belongs to no organization and can never register again.
+    """
+
+    async def create(self, create_dict):
+        user = self.user_table(**create_dict)
+        self.session.add(user)
+        try:
+            await self.session.flush()
+        except IntegrityError:
+            # Lost a race for the same address.
+            await self.session.rollback()
+            raise fastapi_users_exceptions.UserAlreadyExists() from None
+        await self.session.refresh(user)
+        return user
+
+
 async def get_user_db(session: AsyncSession = Depends(get_async_db)):
     # Share the request's main DB session (get_async_db) instead of opening a
     # second one via get_async_session. FastAPI caches get_async_db per request,
@@ -92,7 +115,7 @@ async def get_user_db(session: AsyncSession = Depends(get_async_db)):
     # out TWO connections from the same pool for its whole lifetime, halving
     # effective concurrency (the pool-exhaustion knee sat at ~pool_size/2). This
     # also lets release_request_db actually free the request's only connection.
-    yield SQLAlchemyUserDatabase(session, User, OAuthAccount)
+    yield UserDatabase(session, User, OAuthAccount)
 
 async def resolve_organization(request: Request, db: AsyncSession) -> Organization:
     """Resolve the request's organization from the X-Organization-Id header or

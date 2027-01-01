@@ -72,7 +72,6 @@ interface Report {
   user: { id: string; name?: string; email?: string }
   artifact_modes: string[]
   conversation_share_enabled: boolean
-  conversation_share_token?: string
   artifact_visibility?: string
   conversation_visibility?: string
   thumbnail_url?: string
@@ -121,8 +120,8 @@ const reportLink = computed(() => {
   if (hasArtifact.value) {
     return `/r/${props.report.id}`
   }
-  if (props.report.conversation_share_enabled && props.report.conversation_share_token) {
-    return `/c/${props.report.conversation_share_token}`
+  if (['internal', 'shared'].includes(props.report.conversation_visibility || '')) {
+    return `/c/${props.report.id}`
   }
   return `/r/${props.report.id}`
 })

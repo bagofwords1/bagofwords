@@ -12,10 +12,13 @@ exactly as before.
 import uuid
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.exc import OperationalError
 
+from app.models.membership import Membership
 from app.settings.config import settings as bow_settings
 from tests.e2e.org_isolation.identity_helpers import (
-    bootstrap_admin, feature, hdr, login, second_org_admin, whoami,
+    bootstrap_admin, feature, hdr, login, org_ids, register, second_org_admin, whoami,
 )
 
 URL = "/api/organization/signup-policy"
@@ -164,3 +167,23 @@ def test_single_organization_admin_edits_the_policy_as_before(test_client):
     assert saved.json() == {"enabled": True, "allowed_domains": [first, second], "auto_invite_role": "admin"}
     assert _put(test_client, admin, [first, _domain()]).status_code == 200
     assert _get(test_client, admin)["enabled"] is True
+
+
+def test_failed_domain_sign_up_leaves_no_account_and_can_be_retried(test_client):
+    admin = bootstrap_admin(test_client)
+    domain = _domain()
+    assert _put(test_client, admin, [domain]).status_code == 200
+    email = f"walkin@{domain}"
+
+    def _database_error(mapper, connection, membership):
+        raise OperationalError("INSERT INTO memberships", {}, Exception("connection lost"))
+
+    event.listen(Membership, "before_insert", _database_error)
+    try:
+        assert register(test_client, email).status_code == 500
+    finally:
+        event.remove(Membership, "before_insert", _database_error)
+    assert login(test_client, email).status_code == 400
+
+    assert register(test_client, email).status_code == 201
+    assert org_ids(test_client, login(test_client, email).json()["access_token"]) == {admin["org_id"]}

@@ -15,6 +15,7 @@ from app.ai.tools.schemas.file_tools import ReadDocumentInput, ReadFileInput, Re
 from app.data_sources.clients.base import Capability
 
 from app.data_sources.clients._bi_file_text import is_bi_ext
+from app.data_sources.clients._cad_file import STEP_EXTS, is_cad_ext
 from app.data_sources.clients._document_text import (
     DOC_EXTS,
     doc_text_is_usable,
@@ -39,6 +40,7 @@ from ._file_tool_common import (
     describe_file_connections,
     is_picture_name,
     persist_source_document,
+    read_source_bytes,
     render_file_images,
     render_file_payload,
     render_pdf_pages_images,
@@ -78,6 +80,10 @@ _TABULAR_DETAILS_MAX_CHARS = 8000
 # Defined here rather than imported: those modules pull in the whole connector
 # stack, and the tool must not depend on one connector to page another.
 _WINDOW_DEFAULT_LENGTH = 1024 * 1024
+
+# Largest CAD file fetched a second time just to show its picture. Assemblies
+# run well past the document preview cap, and only the picture is kept.
+_CAD_SOURCE_MAX_BYTES = 100 * 1024 * 1024
 
 
 def _is_native_window(obj: Any) -> bool:
@@ -376,6 +382,10 @@ def _build_preview(output: Dict[str, Any], *, preview_file_id: Optional[str],
         })
         return preview
 
+    if preview_file_id and _doc_ext(output.get("file_name") or "") in STEP_EXTS:
+        preview.update({"kind": "model", "file_id": preview_file_id, "mime": "model/step"})
+        return preview
+
     image_ids = output.get("image_file_ids") or []
     if image_ids:
         pages_total = preview["pages_total"]
@@ -389,7 +399,8 @@ def _build_preview(output: Dict[str, Any], *, preview_file_id: Optional[str],
             "truncated": bool(pages_total and len(image_ids) < pages_total),
             # A picture source stays "the picture" even when the id points at
             # a normalized re-encode; only document rasters count as derived.
-            "derived": not source_is_image,
+            # A CAD file's picture is the one its author saved in it.
+            "derived": not source_is_image and not is_cad_ext(_doc_ext(output.get("file_name") or "")),
         })
         return preview
 
@@ -442,6 +453,11 @@ class ReadFileTool(Tool):
                 "whether the offsets are bytes or characters; pass `next_cursor` "
                 "as the next offset; leave `length` out to get as much as fits). "
                 "For one specific PDF page, page_range is more precise. "
+                "CAD files read as an outline: SOLIDWORKS (.sldprt, .sldasm, .slddrw) "
+                "gives custom properties, material, components with quantities, saved "
+                "tables and feature dimensions, plus its saved picture; STEP (.step, "
+                ".stp) gives part names, structure and overall size, and the user can "
+                "turn it in 3D. "
                 "Binary files with no text return their size only. "
                 "Email files (.eml, .msg) read as headers + body + an "
                 "'Attachments' list; each attachment is a sub-file with its own "
@@ -987,8 +1003,10 @@ class ReadFileTool(Tool):
             prerendered is None and rendered.get("content_type") == "text"
             and _doc_ext(render_name) in DOC_EXTS
             # A BI app file's outline is the whole readable content; it has
-            # no pages to render for vision.
+            # no pages to render for vision. A CAD file's picture is always
+            # sent along with its outline (below).
             and not is_bi_ext(_doc_ext(render_name))
+            and not is_cad_ext(_doc_ext(render_name))
         ):
             garbled = doc_text_looks_garbled(rendered.get("text"))
             if data.as_images or garbled:
@@ -1044,6 +1062,15 @@ class ReadFileTool(Tool):
                     # it so the model doesn't treat it as a faithful read.
                     rendered["garbled"] = True
 
+        cad = None
+        if is_cad_ext(_doc_ext(render_name)) and rendered.get("content_type") == "text":
+            cad = await self._cad_views(
+                data, runtime_ctx, client, session_file=session_file, name=render_name, raw=source_raw)
+            if cad["size_mm"] and not data.sheet:
+                size = " x ".join(f"{v:.1f}" for v in cad["size_mm"])
+                head, _, rest = rendered["text"].partition("\n")
+                rendered["text"] = f"{head}\noverall size (X x Y x Z, approximate, measured on the 3D model): {size} mm\n{rest}"
+
         # Persist the file as a session attachment so the existing analysis
         # stack (inspect_data, read_excel_as_csv, create_data) can pick it up.
         # A session file is ALREADY in the space — echo its own id instead of
@@ -1064,7 +1091,9 @@ class ReadFileTool(Tool):
         # they stand. A text-extracted document is the gap: its session file is
         # a .txt derivative, so keep the original alongside it, reusing the
         # bytes the read already fetched.
-        if session_file is not None or rendered.get("content_type") == "binary":
+        if cad is not None:
+            preview_file_id = cad["model_file_id"]
+        elif session_file is not None or rendered.get("content_type") == "binary":
             preview_file_id = session_file_id
         elif _doc_ext(render_name) == "pdf":
             preview_file_id = await persist_source_document(
@@ -1085,7 +1114,9 @@ class ReadFileTool(Tool):
         # Extension dispatch uses the DISPLAY name (a session file's id is a
         # bare UUID that would never match _RENDERABLE_IMAGE_EXTS).
         image_pngs, pages_total = [], None
-        if prerendered is not None:
+        if cad is not None:
+            image_pngs = cad["vision_images"]
+        elif prerendered is not None:
             image_pngs, pages_total = prerendered
         elif rendered.get("content_type") == "binary":
             model = runtime_ctx.get("model")
@@ -1108,7 +1139,8 @@ class ReadFileTool(Tool):
                 note_path
                 or (getattr(client, "display_name", None) if session_file is not None else None)
             ),
-            attach_images=(session_file is None),
+            attach_images=(session_file is None and cad is None),
+            preview_image_ids=cad["image_file_ids"] if cad else None,
             summary_note=garble_note,
             source_is_image=is_picture_name(render_name),
             # Only when session_file_id holds the ORIGINAL bytes: a session file
@@ -1124,8 +1156,11 @@ class ReadFileTool(Tool):
         # renders — they're only valid for the caps of THIS call and would be
         # served verbatim to later calls asking for more (see the read-side
         # guard above).
+        # CAD reads are not cached: their picture / 3D file belongs to the
+        # report, and the outline takes milliseconds to read again.
         if (
             version
+            and cad is None
             and output.get("content_type") in ("text", "tabular", "json", "images")
             and not output.get("truncated")
         ):
@@ -1140,6 +1175,43 @@ class ReadFileTool(Tool):
             )
 
         yield ToolEndEvent(type="tool.end", payload={"output": output, "observation": observation})
+
+    async def _cad_views(self, data, runtime_ctx, client, *, session_file, name, raw) -> Dict[str, Any]:
+        """What a CAD read can show besides its outline: the saved picture of a
+        SOLIDWORKS file (for the user, and for a vision model), or the kept STEP
+        file the UI draws in 3D, with its measured size. Best effort: a file
+        with no picture or no solids still reads as text."""
+        views: Dict[str, Any] = {
+            "model_file_id": None, "image_file_ids": None, "vision_images": [], "size_mm": None}
+        try:
+            if raw is None:
+                raw, _, _ = await read_source_bytes(client, data.file_id, max_bytes=_CAD_SOURCE_MAX_BYTES)
+            if _doc_ext(name) in STEP_EXTS:
+                from app.data_sources.clients._step_model import step_model_async
+
+                model = await step_model_async(raw)
+                if model is not None:
+                    views["size_mm"] = model.size_mm
+                    views["model_file_id"] = await persist_source_document(
+                        runtime_ctx, client, data.file_id, connection_id=data.connection_id,
+                        session_file=session_file, raw_bytes=raw, raw_name=name)
+                return views
+            from app.data_sources.clients._cad_file import solidworks_preview_from_bytes
+
+            png = await asyncio.to_thread(solidworks_preview_from_bytes, raw)
+            if not png:
+                return views
+            leaf = str(name).replace("\\", "/").rsplit("/", 1)[-1]
+            picture = await attach_drive_file_to_session(
+                runtime_ctx, filename=f"{leaf}.png", content_bytes=png, mime_type="image/png",
+                connection_id=data.connection_id or None, source_ref=f"{data.file_id}#preview", analysis=False)
+            views["image_file_ids"] = [picture] if picture else None
+            model = runtime_ctx.get("model")
+            if model and getattr(model, "supports_vision", False) and allow_llm_see_data(runtime_ctx):
+                views["vision_images"] = [png]
+        except Exception as e:
+            logger.info("no CAD preview for %s: %s", data.file_id, e)
+        return views
 
     def _cite_hint(self, file_id: str, session_file_id: Optional[str], output: Dict[str, Any]) -> str:
         """How the answer cites this file (app/ai/citations.py), told where the
@@ -1223,7 +1295,7 @@ class ReadFileTool(Tool):
                         image_pngs, pages_total, cached, source_name=None,
                         attach_images=True, summary_note=None,
                         source_is_image=False, preview_file_id=None,
-                        byte_windows=False):
+                        preview_image_ids=None, byte_windows=False):
         """Assemble the tool output + observation from a rendered payload and any
         page images. Shared by the fresh-read and cache-hit paths so both emit an
         identical shape. Materializes page images as session files (unless the
@@ -1233,7 +1305,8 @@ class ReadFileTool(Tool):
         ``source_is_image`` says the SOURCE is a picture, not merely that it was
         rendered to one — see the image_file_ids fallback below.
         ``preview_file_id`` is the File id holding the ORIGINAL document, when
-        one was kept; it is what lets the UI show a .pdf rather than a render."""
+        one was kept; it is what lets the UI show a .pdf rather than a render.
+        ``preview_image_ids`` are pictures the caller already stored for the UI."""
         output = {"success": True, "connection_id": data.connection_id, "file_id": data.file_id}
         output.update({k: v for k, v in (rendered or {}).items() if k != "_pages"})
         if output.get("file_name") is None:
@@ -1304,6 +1377,9 @@ class ReadFileTool(Tool):
                 output["image_file_ids"] = file_ids
             if blocks:
                 observation_images = blocks
+
+        if preview_image_ids:
+            output["image_file_ids"] = preview_image_ids
 
         output["preview"] = _build_preview(
             output, preview_file_id=preview_file_id,
@@ -1433,7 +1509,9 @@ async def _persist_session_file(
         mime = "application/json"
     elif isinstance(payload, str):
         content = payload.encode("utf-8")
-        name = _materialized_name(file_id, "txt")
+        # An id that is not a file name (a PDM or drive id) would name the copy "106@3.txt".
+        leaf = payload_name(payload, "").rsplit("/", 1)[-1]
+        name = _materialized_name(leaf if leaf and "." not in file_id else file_id, "txt")
         mime = "text/plain"
     elif isinstance(payload, (bytes, bytearray)):
         content = bytes(payload)

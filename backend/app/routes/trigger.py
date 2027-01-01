@@ -13,6 +13,7 @@ from app.dependencies import get_async_db, get_current_organization
 from app.core.auth import current_user
 from app.models.user import User
 from app.models.organization import Organization
+from app.schemas.query_params import PageNumber
 from app.services.webhook_service import webhook_service
 from app.ee.audit.service import audit_service
 from app.schemas.webhook_schema import (
@@ -131,7 +132,7 @@ async def delete_trigger(
 @router.get("/triggers/{trigger_id}/runs", response_model=TriggerRunListResponse)
 async def get_trigger_runs(
     trigger_id: str,
-    page: int = Query(1, ge=1),
+    page: PageNumber = 1,
     limit: int = Query(20, ge=1, le=100),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),

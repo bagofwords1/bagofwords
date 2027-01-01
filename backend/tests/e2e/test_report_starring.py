@@ -194,3 +194,21 @@ def test_star_nonexistent_report_returns_404(
     org_id = whoami(token)["organizations"][0]["id"]
 
     star_report(str(uuid.uuid4()), user_token=token, org_id=org_id, expect_status=404)
+
+
+@pytest.mark.e2e
+@pytest.mark.per_request_loop  # the requests come from several threads
+def test_a_double_click_on_star_succeeds(create_report, create_user, login_user, whoami, test_client):
+    from concurrent.futures import ThreadPoolExecutor
+
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
+    for _ in range(3):
+        report = create_report(title="Star me", user_token=token, org_id=org_id, data_sources=[])
+        with ThreadPoolExecutor(6) as pool:
+            answers = list(pool.map(
+                lambda _: test_client.post(f"/api/reports/{report['id']}/star", headers=headers), range(6)))
+        assert [a.status_code for a in answers] == [200] * 6
+        assert all(a.json()["is_starred"] for a in answers)

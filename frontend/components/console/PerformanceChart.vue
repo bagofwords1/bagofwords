@@ -12,8 +12,8 @@
         <template #empty>
             <div class="flex items-center justify-center h-full">
                 <div class="text-center">
-                    <div class="text-ink-muted text-sm">No performance data available</div>
-                    <div class="text-ink-muted text-xs mt-1">No activity with performance metrics found</div>
+                    <div class="text-ink-muted text-sm">{{ $t('monitoring.charts.performanceEmpty') }}</div>
+                    <div class="text-ink-muted text-xs mt-1">{{ $t('monitoring.charts.performanceEmptyHint') }}</div>
                 </div>
             </div>
         </template>
@@ -30,9 +30,11 @@ import {
     TooltipComponent,
     GridComponent,
     LegendComponent,
+    MarkLineComponent,
 } from 'echarts/components'
 import type { EChartsOption, SeriesOption } from 'echarts'
 const { isJudgeEnabled } = useOrgSettings()
+const { t, locale } = useI18n()
 
 // Register ECharts components
 use([
@@ -42,6 +44,7 @@ use([
     TooltipComponent,
     GridComponent,
     LegendComponent,
+    MarkLineComponent,
 ])
 
 interface TimeSeriesPointFloat {
@@ -56,6 +59,11 @@ interface PerformanceMetrics {
     context_effectiveness: TimeSeriesPointFloat[]
     response_quality: TimeSeriesPointFloat[]
     positive_feedback_rate: TimeSeriesPointFloat[]
+    // Only the days that have judged answers.
+    task_completed: TimeSeriesPointFloat[]
+    followed_instructions: TimeSeriesPointFloat[]
+    /** The day the current judge took over, when both judges are in the range. */
+    judge_changed_on: string | null
 }
 
 interface Props {
@@ -65,32 +73,27 @@ interface Props {
 
 const props = defineProps<Props>()
 
+const dayLabel = (day: string) => {
+    // The server sends plain days; a Date of one is UTC midnight, the day
+    // before west of it.
+    const [y, m, d] = day.slice(0, 10).split('-').map(Number)
+    return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(new Date(y, m - 1, d))
+}
+
 const chartOptions = computed((): EChartsOption | null => {
-    if (!props.performanceMetrics) return null
+    const m = props.performanceMetrics
+    if (!m) return null
 
-    const accuracy = isJudgeEnabled.value ? props.performanceMetrics.accuracy : []
-    const instructionsEffectiveness = isJudgeEnabled.value ? (props.performanceMetrics.instructions_effectiveness || []) : []
+    const byDay = (points: TimeSeriesPointFloat[] | undefined, skipZero = false) =>
+        new Map((points || []).filter(p => !skipZero || p.value > 0).map(p => [p.date.slice(0, 10), p.value]))
+    const completed = byDay(m.task_completed)
+    const followed = byDay(m.followed_instructions)
+    // Scores of the earlier judge: days it scored nothing are sent as 0.
+    const coverage = byDay(m.instructions_effectiveness, true)
 
-    // Filter out data points where both accuracy and instructions effectiveness are 0
-    const filteredData = (accuracy as typeof props.performanceMetrics.accuracy).map((accuracyItem, index) => {
-        const instructionsItem = instructionsEffectiveness[index]
-        return {
-            date: accuracyItem.date,
-            accuracy: accuracyItem.value,
-            instructions: instructionsItem ? instructionsItem.value : 0
-        }
-    }).filter(item => item.accuracy > 0 || item.instructions > 0)
-
-    // If no data points remain after filtering, return null
-    if (filteredData.length === 0) return null
-
-    const dates = filteredData.map(item => {
-        const date = new Date(item.date)
-        return `${date.getMonth() + 1}/${date.getDate()}`
-    })
-
-    const accuracyData = filteredData.map(item => item.accuracy)
-    const instructionsEffectivenessData = filteredData.map(item => item.instructions)
+    const days = [...new Set([...completed.keys(), ...followed.keys(), ...coverage.keys()])].sort()
+    if (!days.length) return null
+    const dates = days.map(dayLabel)
 
     const numDates = dates.length
     let interval = 0
@@ -100,38 +103,33 @@ const chartOptions = computed((): EChartsOption | null => {
         interval = Math.floor(numDates / 6)
     }
 
-    const series: SeriesOption[] = [
-        {
-            name: 'Accuracy',
-            type: 'line',
-            data: accuracyData,
-            smooth: true,
-            showSymbol: false,
-            lineStyle: {
-                width: 3,
-                color: '#4ade80'
-            },
-            itemStyle: {
-                color: '#4ade80'
-            }
-        }
-    ]
+    const line = (name: string, values: Map<string, number>, color: string, type: 'solid' | 'dashed' = 'solid'): SeriesOption => ({
+        name,
+        type: 'line',
+        data: days.map(d => values.get(d) ?? null),
+        smooth: true,
+        connectNulls: true,
+        // A single day draws no line, so show its point.
+        showSymbol: values.size < 2,
+        lineStyle: { width: type === 'dashed' ? 2 : 3, color, type },
+        itemStyle: { color },
+    })
 
-    if (isJudgeEnabled.value) {
-        series.push({
-            name: 'Instruction Coverage',
-            type: 'line',
-            data: instructionsEffectivenessData,
-            smooth: true,
-            showSymbol: false,
-            lineStyle: {
-                width: 3,
-                color: '#3b82f6'
-            },
-            itemStyle: {
-                color: '#3b82f6'
-            }
-        } as SeriesOption)
+    const series: SeriesOption[] = []
+    if (completed.size) series.push(line(t('monitoring.cards.taskCompleted'), completed, '#4ade80'))
+    if (followed.size) series.push(line(t('monitoring.cards.followedInstructions'), followed, '#3b82f6'))
+    if (coverage.size) series.push(line(t('monitoring.charts.coverageEarlier'), coverage, '#9ca3af', 'dashed'))
+
+    // The two judges measure different things: mark the day one replaced the other.
+    const changedAt = m.judge_changed_on ? days.findIndex(d => d >= m.judge_changed_on!) : -1
+    if (changedAt >= 0) {
+        (series[0] as any).markLine = {
+            symbol: 'none',
+            silent: true,
+            lineStyle: { color: '#9ca3af', type: 'dashed', width: 1 },
+            label: { formatter: t('monitoring.charts.newJudge'), color: '#9ca3af', fontSize: 11, position: 'insideEndTop', rotate: 0 },
+            data: [{ xAxis: changedAt }],
+        }
     }
 
     return {
@@ -154,8 +152,8 @@ const chartOptions = computed((): EChartsOption | null => {
             formatter: (params: any) => {
                 let tooltip = `<div style="font-weight: 600; margin-bottom: 4px;">${params[0].axisValue}</div>`
                 params.forEach((param: any) => {
-                    const value = param.value
-                    const formattedValue = param.seriesName === 'Accuracy' ? `${value.toFixed(1)}%` : `${value.toFixed(1)}`
+                    if (param.value == null) return
+                    const formattedValue = `${Math.round(param.value)}%`
                     tooltip += `<div style="display: flex; align-items: center; margin-bottom: 2px;">
                         <span style="display: inline-block; width: 10px; height: 10px; background-color: ${param.color}; border-radius: 50%; margin-right: 8px;"></span>
                         <span style="margin-right: 8px;">${param.seriesName}:</span>
@@ -207,11 +205,7 @@ const chartOptions = computed((): EChartsOption | null => {
             axisLabel: {
                 color: '#666',
                 fontSize: 12,
-                formatter: (value: number) => {
-                    // For accuracy (percentage), show with %
-                    // For judge scores (0-100), show as score
-                    return value.toFixed(0)
-                }
+                formatter: (value: number) => `${value.toFixed(0)}%`
             },
             splitLine: {
                 show: true,

@@ -90,6 +90,8 @@ CASES = [
     ("appdynamics", lambda u: _client("appdynamics_client", "AppDynamicsClient")(controller_url=u, username="u", password="p", account_name="a")),
     # The optional Analytics Events Service: a second origin with its own session.
     ("appdynamics_events", lambda u: _client("appdynamics_events", "AppDynamicsEventsClient")(events_service_url=u, account_name="a", api_key="k"), _adql_query),
+    ("solarwinds", lambda u: _client("solarwinds_client", "SolarWindsClient")(host=_https(u), username="u", password="p"), None, NAME),
+    ("xplg", lambda u: _client("xplg_client", "XplgClient")(url=u)),
     ("spectrum", lambda u: _client("spectrum_client", "SpectrumClient")(url=u, username="u", password="p")),
     ("timbr", lambda u: _client("timbr_client", "TimbrClient")(host=u, ontology="o", api_key="k")),
     ("timbr_a2a", lambda u: _client("timbr_a2a_client", "TimbrA2aClient")(host=u, ontology="o", api_key="k")),
@@ -129,6 +131,7 @@ CASES = [
     ("confluence_dc", lambda u: _client("confluence_dc_client", "ConfluenceDcClient")(base_url=u, username="u", password="p", allow_http=True)),
     ("jira_dc", lambda u: _client("jira_dc_client", "JiraDcClient")(base_url=u, username="u", password="p", allow_http=True)),
     ("teamcenter", lambda u: _client("teamcenter_client", "TeamcenterClient")(base_url=u, username="u", password="p", allow_http=True)),
+    ("solidworks_pdm", lambda u: _client("solidworks_pdm_client", "SolidworksPdmClient")(base_url=u, vault="V", username="u", password="p", allow_http=True)),
     ("brocade", lambda u: _client("brocade_client", "BrocadeClient")(url=_https(u), username="u", password="p"), None, NAME),
     ("checkpoint", lambda u: _client("checkpoint_client", "CheckPointClient")(url=_https(u), username="u", password="p"), None, NAME),
     ("dell_ome", lambda u: _client("dell_ome_client", "DellOmeClient")(url=_https(u), username="u", password="p"), None, NAME),
@@ -138,6 +141,7 @@ CASES = [
     ("qlik_sense_onprem", lambda u: _client("qlik_sense_onprem_client", "QlikSenseOnPremClient")(server_url=_https(u), client_cert="c", client_key="k"), None, NAME),
     ("vcenter", lambda u: _client("vcenter_client", "VCenterClient")(host=NAME, username="u", password="p"), _open_rest_session, NAME),
     # Vendor hosts.
+    ("freshdesk", lambda u: _client("freshdesk_client", "FreshdeskClient")(subdomain="acme", api_key="k" * 20), None, "acme.freshdesk.com"),
     ("azure_cost", lambda u: _client("azure_cost_client", "AzureCostClient")(scope="subscriptions/s"), _azure_cost_request, "management.azure.com"),
     ("monday", lambda u: _client("monday_client", "MondayClient")(api_token="k"), None, "api.monday.com"),
     ("powerbi", lambda u: _client("powerbi_client", "PowerBIClient")(tenant_id="t", client_id="i", client_secret="s"), None, "login.microsoftonline.com"),

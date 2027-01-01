@@ -29,6 +29,7 @@
           <span v-else-if="activeRun" class="inline-flex items-center gap-1">
             <span class="text-green-600 dark:text-green-400 font-medium" dir="ltr">✓ {{ summary.passed }}/{{ summary.total }}</span>
             <span v-if="summary.failed" class="text-red-600 dark:text-red-400 font-medium">✗ {{ summary.failed }}</span>
+            <span v-if="summary.errors" class="text-amber-700 dark:text-amber-400 font-medium" :title="$t('evals.run.error', { n: summary.errors })">! {{ summary.errors }}</span>
           </span>
           <span v-else class="text-gray-700 dark:text-gray-300">{{ $t('agentsPage.runEval') }}</span>
         </button>
@@ -130,6 +131,7 @@
                   <span class="px-1.5 py-0.5 rounded border bg-slate-50 dark:bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-500/30">{{ $t('agentsPage.casesLabel') }}: {{ summary.total }}</span>
                   <span class="px-1.5 py-0.5 rounded border bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/30">{{ $t('agentsPage.passLabel') }}: {{ summary.passed }}</span>
                   <span class="px-1.5 py-0.5 rounded border bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/30">{{ $t('agentsPage.failLabel') }}: {{ summary.failed }}</span>
+                  <span v-if="summary.errors" class="px-1.5 py-0.5 rounded border bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30">{{ $t('evals.run.error', { n: summary.errors }) }}</span>
                   <span v-if="summary.inProgress" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30">
                     <UIcon name="i-heroicons-arrow-path" class="w-2.5 h-2.5 animate-spin" />{{ $t('agentsPage.runningLabel') }}: {{ summary.inProgress }}
                   </span>
@@ -211,14 +213,15 @@ const statusByCase = computed<Record<string, string>>(() => {
 const summary = computed(() => {
   const rs = results.value
   const passed = rs.filter((r: any) => r.status === 'pass').length
-  const failed = rs.filter((r: any) => r.status === 'fail' || r.status === 'error').length
+  const failed = rs.filter((r: any) => r.status === 'fail').length
+  const errors = rs.filter((r: any) => r.status === 'error').length
   const done = rs.filter((r: any) => TERMINAL.includes(r.status)).length
   // Total comes from what was launched, not from how many results exist yet —
   // results appear as the run creates them, so the denominator would otherwise
   // climb while the numerator does.
   const total = launchedCaseIds.value.length || rs.length
   return {
-    total, passed, failed, done,
+    total, passed, failed, errors, done,
     inProgress: Math.max(0, total - done),
     progressPercent: total > 0 ? Math.round((done / total) * 100) : 0,
   }

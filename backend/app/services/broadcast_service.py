@@ -427,9 +427,7 @@ class BroadcastService:
         if role == "edit":
             raise AppError.forbidden(ErrorCode.ACCESS_DENIED, "Only the owner can delete a broadcast.")
         b.deleted_at = _now()
-        if b.scheduled_prompt_id:
-            await self._remove_schedule(db, b)
-        await db.commit()
+        await self._remove_schedule(db, b)
         await self._audit(db, b, user, "broadcast.deleted", {})
 
     # ── collaborators / ownership ────────────────────────────────────────
@@ -2227,14 +2225,19 @@ class BroadcastService:
         svc = ScheduledPromptService()
         if not cron:
             await self._remove_schedule(db, b)
-            await db.commit()
             await db.refresh(b)
             return b
-        from apscheduler.triggers.cron import CronTrigger
+        from app.core.scheduler import validate_cron
         try:
-            CronTrigger.from_crontab(cron)
-        except Exception:
+            valid = validate_cron(cron) is not None
+        except ValueError:
+            valid = False
+        if not valid:
             raise AppError.bad_request(ErrorCode.BROADCAST_INVALID, "Invalid schedule.")
+        if mode == "agent":
+            # It would redo the analysis in the conversation it was made in.
+            from app.services.report_lifecycle import assert_live
+            assert_live(await self._report(db, b.report_id, b.organization_id))
         sp = await db.get(ScheduledPrompt, b.scheduled_prompt_id) if b.scheduled_prompt_id else None
         content = (f"Redo the analysis for the broadcast “{b.title}” and call run_broadcast with broadcast_id "
                    f"{b.id} and the new recipients step." if mode == "agent" else f"Broadcast: {b.title}")
@@ -2252,27 +2255,23 @@ class BroadcastService:
         b.scheduled_prompt_id = sp.id
         await db.commit()
         await db.refresh(sp)
-        try:
-            svc._register_job(sp)
-        except Exception:  # noqa: BLE001
-            logger.exception("broadcast: registering the schedule failed")
+        await svc.sync_jobs([sp])
         await db.refresh(b)
         return b
 
     async def _remove_schedule(self, db, b):
+        """Remove the broadcast's scheduled task, if any. Commits (the job goes
+        after the row)."""
         from app.models.scheduled_prompt import ScheduledPrompt
         from app.services.scheduled_prompt_service import ScheduledPromptService
-        if not b.scheduled_prompt_id:
-            return
-        sp = await db.get(ScheduledPrompt, b.scheduled_prompt_id)
+        sp = await db.get(ScheduledPrompt, b.scheduled_prompt_id) if b.scheduled_prompt_id else None
         if sp is not None:
             sp.is_active = False
             sp.deleted_at = _now()
-            try:
-                ScheduledPromptService()._remove_job(sp.id)
-            except Exception:  # noqa: BLE001
-                pass
         b.scheduled_prompt_id = None
+        await db.commit()
+        if sp is not None:
+            await ScheduledPromptService().sync_jobs([sp])
 
     async def report_brief(self, db, b, user) -> Optional[Dict[str, Any]]:
         """The conversation the broadcast lives in, and whether this person can
@@ -2430,7 +2429,9 @@ class BroadcastService:
             BroadcastDelivery.status == DELIVERY_SENT))).scalars().first()
 
     async def unsubscribe(self, db, delivery_id: str, token: str) -> bool:
-        if not hmac.compare_digest(self.unsubscribe_token(delivery_id), token or ""):
+        # As bytes: compare_digest refuses a str with non-ASCII characters,
+        # which a mail client that re-encodes links can produce.
+        if not hmac.compare_digest(self.unsubscribe_token(delivery_id).encode(), (token or "").encode("utf-8", "replace")):
             return False
         d = await db.get(BroadcastDelivery, str(delivery_id))
         if d is None or not d.email:

@@ -24,6 +24,7 @@ from app.schemas.entity_schema import (
     EntityPreviewPayload,
     EntityCodePreviewPayload,
 )
+from app.schemas.query_params import PageOffset
 from app.services.entity_service import EntityService, run_edits_definition as _run_edits_definition
 
 router = APIRouter(prefix="/entities", tags=["entities"])
@@ -416,7 +417,7 @@ async def list_entities(
     owner_id: Optional[str] = Query(None),
     data_source_id: Optional[str] = Query(None, description="Filter by single agent ID (deprecated, use data_source_ids)"),
     data_source_ids: Optional[str] = Query(None, description="Comma-separated agent IDs to filter by"),
-    skip: int = Query(0, ge=0),
+    skip: PageOffset = 0,
     limit: int = Query(100, ge=1, le=1000),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(current_user),

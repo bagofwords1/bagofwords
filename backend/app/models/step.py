@@ -3,7 +3,7 @@
 import logging
 
 from sqlalchemy import JSON, Column, ForeignKey, String, Text, event, inspect
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 
 from app.core.fire_and_forget import spawn
 from app.models.widget import Widget  # noqa: F401 — registers the mapper Step.widget resolves
@@ -51,6 +51,10 @@ class Step(BaseSchema):
     # The files the code was given, in order ({"ids": [...], "only": bool}), so
     # a rerun's `excel_files` match. Read through app.services.step_files.
     source_files = Column(JSON(none_as_null=True), nullable=True, default=None)
+    # The statements a published dashboard's copy ran at Publish ([] when it
+    # ran none), for admins (dashboard_sources). NULL: not recorded. Deferred:
+    # read by selecting the column, never by loading the step.
+    run_queries = deferred(Column(EncryptedJSON(none_as_null=True), nullable=True, default=None))
 
     # Nullable in the database since it was added; a published dashboard's
     # copies have no widget (dashfc02).

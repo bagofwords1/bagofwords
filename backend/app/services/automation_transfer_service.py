@@ -1,4 +1,4 @@
-"""Handing an automation to a new owner: a trigger, or a shared scheduled task.
+"""Handing an automation to a new owner: a trigger, a watch, or a shared scheduled task.
 
 An automation runs as its owner, on their access and quota, so a transfer
 changes nothing until the new owner accepts it. Asking is open to the owner
@@ -19,7 +19,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.automation_share import AUTOMATION_SCHEDULED_TASK, AUTOMATION_TRIGGER
+from app.models.automation_share import AUTOMATION_SCHEDULED_TASK, AUTOMATION_TRIGGER, AUTOMATION_WATCH
 from app.models.automation_transfer import (
     TRANSFER_ACCEPTED, TRANSFER_CANCELLED, TRANSFER_DECLINED, TRANSFER_PENDING, AutomationTransfer,
 )
@@ -28,7 +28,7 @@ from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
-TYPES = (AUTOMATION_TRIGGER, AUTOMATION_SCHEDULED_TASK)
+TYPES = (AUTOMATION_TRIGGER, AUTOMATION_SCHEDULED_TASK, AUTOMATION_WATCH)
 
 
 async def cancel_pending(db: AsyncSession, automation_type: str, automation_id: str, organization_id: str) -> None:
@@ -74,13 +74,25 @@ class AutomationTransferService:
             if task is None:
                 raise HTTPException(status_code=404, detail="Shared scheduled task not found")
             return task, (str(task.created_by) if task.created_by else None), task.title
-        raise HTTPException(status_code=400, detail="automation_type must be 'trigger' or 'scheduled_task'")
+        if automation_type == AUTOMATION_WATCH:
+            from app.models.watch import Watch
+            from app.services.watch_service import shared_watch_of
+            w = (await db.execute(select(Watch).where(
+                Watch.id == str(automation_id), Watch.organization_id == str(organization.id),
+                Watch.deleted_at.is_(None), Watch.is_draft.is_(False),
+            ))).scalar_one_or_none()
+            shared = await shared_watch_of(db, w) if w is not None else None
+            # A copy of a shared watch is not its person's to hand over.
+            if w is None or (shared is not None and str(shared.created_by) != str(w.user_id)):
+                raise HTTPException(status_code=404, detail="Watch not found")
+            return w, str(w.user_id), w.title
+        raise HTTPException(status_code=400, detail="automation_type must be 'trigger', 'scheduled_task' or 'watch'")
 
     async def _may_hand_over(self, db, automation_type, row, owner_id, user: User, organization) -> bool:
         from app.services.shared_scheduled_task_service import is_full_admin, is_owner
         if await is_full_admin(db, user, str(organization.id)):
             return True
-        if automation_type == AUTOMATION_TRIGGER:
+        if automation_type in (AUTOMATION_TRIGGER, AUTOMATION_WATCH):
             return owner_id == str(user.id)
         return await is_owner(db, row, user)
 
@@ -91,7 +103,9 @@ class AutomationTransferService:
         if target is None or not await principal_can_act_in_org(db, target, str(organization.id)):
             raise HTTPException(status_code=400, detail="The new owner must be an active member of this organization")
         # Sharing is an admin's act: whatever is shared needs an admin owner.
-        shared = automation_type == AUTOMATION_SCHEDULED_TASK or (getattr(row, "visibility", "private") or "private") != "private"
+        shared = (automation_type == AUTOMATION_SCHEDULED_TASK
+                  or (automation_type == AUTOMATION_WATCH and row.template_id is not None)
+                  or (getattr(row, "visibility", "private") or "private") != "private")
         if shared and not await is_full_admin(db, target, str(organization.id)):
             raise HTTPException(status_code=400, detail="Only an admin can own something that is shared. Stop sharing it first, or pick an admin.")
 
@@ -202,6 +216,9 @@ class AutomationTransferService:
         secret = None
         if t.automation_type == AUTOMATION_TRIGGER:
             t.dropped, secret = await self._take_trigger(db, row, t, user, organization)
+        elif t.automation_type == AUTOMATION_WATCH:
+            from app.services.shared_watch_service import shared_watch_service
+            t.dropped = await shared_watch_service.hand_over(db, row, user, organization)
         else:
             row.created_by = str(user.id)
             t.dropped = {}
@@ -298,7 +315,7 @@ class AutomationTransferService:
             return
         try:
             from app.services.inbox_service import inbox_service
-            tab = "triggers" if t.automation_type == AUTOMATION_TRIGGER else "scheduled"
+            tab = {AUTOMATION_TRIGGER: "triggers", AUTOMATION_WATCH: "watches"}.get(t.automation_type, "scheduled")
             await inbox_service.notify_users(
                 db, organization_id=str(t.organization_id), user_ids=user_ids,
                 source="share", type=ntype, title=title, body=body,

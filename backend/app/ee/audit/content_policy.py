@@ -21,12 +21,13 @@ _SECRET_KEY_RE = re.compile(
     r"credential|credentials|session[_-]?token|bearer|assertion|saml[_-]?response)($|_|-)",
     re.IGNORECASE,
 )
-# Values that are secrets whatever their key: JWTs, bearer strings, Fernet
-# tokens, AWS access keys, PEM blocks.
+# Values that are secrets whatever their key: JWTs, bearer strings, at-rest
+# tokens (Fernet and v2, app/core/crypto.py), AWS access keys, PEM blocks.
 _SECRET_VALUE_RES = (
     re.compile(r"^eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}$"),
     re.compile(r"^(Bearer|Splunk|Basic)\s+\S{8,}$", re.IGNORECASE),
     re.compile(r"^gAAAAA[A-Za-z0-9_-]{20,}={0,2}$"),
+    re.compile(r"^bw2\.[0-9a-f]{8}\.[A-Za-z0-9_-]{20,}$"),
     re.compile(r"^(AKIA|ASIA)[A-Z0-9]{16}$"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"^sk-[A-Za-z0-9_-]{16,}$"),

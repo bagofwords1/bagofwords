@@ -9,7 +9,7 @@
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
       <template v-if="status === 'running'"></template>
-      <template v-else-if="success"><span class="ms-1.5 inline-flex px-1.5 py-0.5 rounded-full text-chat-3 font-medium" :class="runStatusClass(runStatus)">{{ runStatus }}</span><span v-if="total > 0" class="ms-1.5 text-chat-3 text-gray-500 dark:text-gray-400"><span dir="ltr">{{ finished }} / {{ total }}</span><span v-if="passed > 0" class="ms-1 text-green-700">· {{ t('tools.getEvalRun.pass', { count: passed }) }}</span><span v-if="failed > 0" class="ms-1 text-red-700">· {{ t('tools.getEvalRun.fail', { count: failed }) }}</span></span></template>
+      <template v-else-if="success"><span class="ms-1.5 inline-flex px-1.5 py-0.5 rounded-full text-chat-3 font-medium" :class="runStatusClass(runStatus)">{{ runStatus }}</span><span v-if="total > 0" class="ms-1.5 text-chat-3 text-gray-500 dark:text-gray-400"><span dir="ltr">{{ finished }} / {{ total }}</span><span v-if="passed > 0" class="ms-1 text-green-700">· {{ t('tools.getEvalRun.pass', { count: passed }) }}</span><span v-if="failed > 0" class="ms-1 text-red-700">· {{ t('tools.getEvalRun.fail', { count: failed }) }}</span><span v-if="errors > 0" class="ms-1 text-amber-700 dark:text-amber-400">· {{ t('tools.runEval.error', { count: errors }) }}</span></span></template>
       <template v-else></template></div>
       <p v-if="message" class="mb-2 text-chat-3 text-ink-muted break-words">{{ message }}</p>
       
@@ -71,6 +71,7 @@ interface PolledRun {
   finished: number
   passed: number
   failed: number
+  errors: number
   cases: any[]
 }
 
@@ -105,6 +106,7 @@ const total = computed<number>(() => polled.value?.total ?? result.value?.total 
 const finished = computed<number>(() => polled.value?.finished ?? result.value?.finished ?? 0)
 const passed = computed<number>(() => polled.value?.passed ?? result.value?.passed ?? 0)
 const failed = computed<number>(() => polled.value?.failed ?? result.value?.failed ?? 0)
+const errors = computed<number>(() => polled.value?.errors ?? result.value?.errors ?? 0)
 const message = computed<string>(() => result.value?.message || '')
 const cases = computed<any[]>(() =>
   polled.value?.cases || (Array.isArray(result.value?.results) ? result.value.results : [])
@@ -157,7 +159,8 @@ async function pollRunOnce() {
       total: mapped.length || total.value,
       finished: mapped.filter(c => terminalCase.has(c.status)).length,
       passed: mapped.filter(c => c.status === 'pass').length,
-      failed: mapped.filter(c => c.status === 'fail' || c.status === 'error').length,
+      failed: mapped.filter(c => c.status === 'fail').length,
+      errors: mapped.filter(c => c.status === 'error').length,
       cases: mapped,
     }
     if (TERMINAL_RUN.has(run.status)) stopPolling()

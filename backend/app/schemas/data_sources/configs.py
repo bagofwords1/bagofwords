@@ -1705,6 +1705,94 @@ class ZabbixConfig(BaseModel):
     )
 
 
+# SolarWinds Platform (Orion)
+class SolarWindsUserPassCredentials(BaseModel):
+    username: str = Field(
+        ...,
+        title="Username",
+        description="A SolarWinds account. Read rights are enough, and the connection sees only what the account sees. Write a Windows account as DOMAIN\\user.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    password: str = Field(..., title="Password", description="", json_schema_extra={"ui:type": "password"})
+
+
+class SolarWindsConfig(BaseModel):
+    host: str = Field(
+        ...,
+        title="Server",
+        description="The main SolarWinds Platform server, e.g. orion.acme.com.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    port: int = Field(
+        17774,
+        ge=1,
+        le=65535,
+        title="API Port",
+        description="17778 on 2022.4 and earlier.",
+        json_schema_extra={"ui:type": "number"},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description="Verify the server's TLS certificate. SolarWinds installs a self-signed one: add it to the trust store, or turn this off on a trusted network.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    max_entities: int = Field(
+        500,
+        ge=0,
+        le=3000,
+        title="Max Entities",
+        description="How many entities to list as tables. Alerts, nodes, events and the other main ones are always listed, then those that hold data. The rest can still be queried by name.",
+        json_schema_extra={"ui:type": "number"},
+    )
+
+
+# XPLG (XpoLog)
+class XplgNoAuthCredentials(BaseModel):
+    # An XPLG server with its security turned off (the default) has no login.
+    class Config:
+        extra = "allow"
+
+
+class XplgUserPassCredentials(BaseModel):
+    username: str = Field(
+        ...,
+        title="Username",
+        description="An XPLG user who can view the folders to be queried.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    password: str = Field(..., title="Password", description="", json_schema_extra={"ui:type": "password"})
+
+
+class XplgConfig(BaseModel):
+    url: str = Field(
+        ...,
+        title="XPLG URL",
+        description="The address of the XPLG web console, e.g. https://xplg.acme.com:30443.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    verify_ssl: bool = Field(
+        True,
+        title="Verify SSL",
+        description="Verify the server's TLS certificate. Disable only for self-signed certificates.",
+        json_schema_extra={"ui:type": "boolean"},
+    )
+    server_timezone: str = Field(
+        "UTC",
+        title="Server Time Zone",
+        description="Time zone of the XPLG server, e.g. UTC or Europe/Berlin. Test Connection warns when it looks wrong.",
+        json_schema_extra={"ui:type": "string"},
+    )
+    max_sampled_logs: int = Field(
+        50,
+        ge=0,
+        le=1000,
+        title="Max Sampled Logs",
+        description="How many of the busiest logs to read a few events from, to find their fields and values. All logs are listed either way.",
+        json_schema_extra={"ui:type": "number"},
+    )
+
+
 # VMware Aria Operations (vRealize Operations / VCF Operations)
 class AriaOperationsUserPassCredentials(BaseModel):
     username: str = Field(
@@ -4700,6 +4788,77 @@ class ConfluenceDcUserPassCredentials(BaseModel):
         return value.strip()
 
 
+# Freshdesk (cloud help desk: tables, plus tools that read and act on one ticket).
+FRESHDESK_TABLES = (
+    "tickets", "conversations", "contacts", "companies", "agents", "groups", "products", "time_entries",
+    "satisfaction_ratings", "survey_answers", "ticket_fields",
+)
+
+
+def freshdesk_subdomain(value) -> str:
+    """``acme`` from what was typed: ``acme``, ``acme.freshdesk.com`` or any address of that account."""
+    text = str(value or "").strip().lower()
+    host = re.sub(r"^https?://", "", text).split("/", 1)[0]
+    name = host.removesuffix(".freshdesk.com")
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", name):
+        raise ValueError("Enter the Freshdesk subdomain: acme for acme.freshdesk.com. "
+                         "A custom support address does not work with the Freshdesk API.")
+    return name
+
+
+class FreshdeskConfig(BaseModel):
+    subdomain: str = Field(
+        ...,
+        title="Subdomain",
+        description=("The first part of your Freshdesk address: acme for acme.freshdesk.com. Use this address even if "
+                     "your help desk also has a custom one."),
+        json_schema_extra={"ui:type": "string"},
+    )
+    tables: Optional[str] = Field(
+        None,
+        title="Tables",
+        description=("Optional comma-separated subset of tables to expose. Leave blank for all: "
+                     + ", ".join(FRESHDESK_TABLES) + "."),
+        json_schema_extra={"ui:type": "string"},
+    )
+    max_rows: int = Field(
+        5000, ge=1, le=30000, title="Max rows",
+        description="Upper bound on rows one query returns. A result cut off here says so.",
+        json_schema_extra={"ui:type": "number"},
+    )
+
+    @field_validator("subdomain")
+    @classmethod
+    def _subdomain(cls, value):
+        return freshdesk_subdomain(value)
+
+    @field_validator("tables")
+    @classmethod
+    def _tables(cls, value):
+        names = [t.strip().lower() for t in re.split(r"[,\s]+", value or "") if t.strip()]
+        unknown = [t for t in names if t not in FRESHDESK_TABLES]
+        if unknown:
+            raise ValueError(f"Unknown Freshdesk table(s): {', '.join(unknown)}.")
+        return ", ".join(names) or None
+
+
+class FreshdeskCredentials(BaseModel):
+    """An agent's Freshdesk API key: it reads and acts as that agent."""
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    api_key: str = Field(..., min_length=1, title="API key",
+        description="In Freshdesk: your profile picture > Profile settings > View API key. It reads and acts as you.",
+        json_schema_extra={"ui:type": "password"})
+
+    @field_validator("api_key")
+    @classmethod
+    def _plain_key(cls, value):
+        value = value.strip()
+        if not re.fullmatch(r"[!-9;-~]{8,200}", value):
+            raise ValueError("Enter the API key exactly as Freshdesk shows it.")
+        return value
+
+
 # Jira Data Center / Server (on-prem issue tracker: tables + issues as documents, read-only, live).
 JIRA_DC_TABLES = (
     "issues", "issue_changelog", "issue_comments", "worklogs", "issue_links", "attachments",
@@ -5051,6 +5210,82 @@ class TeamcenterKerberosDelegatedCredentials(BaseModel):
         if not self.use_kerberos:
             raise ValueError("Kerberos must remain enabled for this authentication method.")
         return self
+
+
+class SolidworksPdmConfig(BaseModel):
+    base_url: str = Field(
+        ...,
+        title="PDM Web API URL",
+        description=(
+            "The address of the SOLIDWORKS PDM Web API Server (PDM Professional 2024 or later), with its port or site "
+            "path if it has one, e.g. https://pdm.example.com."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:order": 1},
+    )
+    vault: str = Field(
+        ..., min_length=1, max_length=128, title="Vault name",
+        description="The file vault's name, exactly as it appears in SOLIDWORKS PDM.",
+        json_schema_extra={"ui:type": "string", "ui:order": 2},
+    )
+    include_documents: bool = Field(
+        True, title="Read files",
+        description="Let the agent search and read the files in the vault: models, drawings, PDF, Office and text files.",
+        json_schema_extra={"ui:type": "boolean", "ui:order": 3},
+    )
+    verify_ssl: bool = Field(
+        True, title="Verify SSL",
+        description=(
+            "Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust: "
+            "the sign-in is then sent to a server that is not verified."
+        ),
+        json_schema_extra={"ui:type": "boolean", "ui:order": 4},
+    )
+    max_file_size_mb: int = Field(
+        100, ge=1, le=500, title="Max file size (MB)",
+        description="Files larger than this are not read.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 10},
+    )
+    max_rows: int = Field(
+        20000, ge=1, le=100000, title="Max rows per query",
+        description="Upper bound on the rows one query returns. The agent is told when more matched.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 11},
+    )
+    allow_http: bool = Field(
+        False, title="Allow HTTP (test labs only)",
+        description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for real deployments.",
+        json_schema_extra={"ui:type": "boolean", "ui:advanced": True, "ui:order": 12},
+    )
+
+    @field_validator("vault")
+    @classmethod
+    def _vault_name(cls, value):
+        value = value.strip()
+        if not value or value in (".", "..") or re.search(r"[/\\?#\x00-\x1f]", value):
+            raise ValueError("Enter the vault name exactly as it appears in SOLIDWORKS PDM.")
+        return value
+
+
+class SolidworksPdmCredentials(BaseModel):
+    """A SOLIDWORKS PDM vault user (the Web API's only sign-in)."""
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    username: str = Field(..., min_length=1, title="Username",
+        description="SOLIDWORKS PDM username. PDM's folder and state permissions for this user apply.",
+        json_schema_extra={"ui:type": "string"})
+    password: str = Field(..., min_length=1, title="Password", description="SOLIDWORKS PDM password.",
+        json_schema_extra={"ui:type": "password"})
+
+    @field_validator("username", "password")
+    @classmethod
+    def _not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("Enter a value, not only spaces.")
+        return value
+
+    @field_validator("username")
+    @classmethod
+    def _trim(cls, value):
+        return value.strip()
 
 
 # SharePoint Lists (Microsoft Graph — same auth as SharePoint, but surfaces
@@ -5531,7 +5766,7 @@ class NetworkDirConfig(BaseModel):
         title="Indexing",
         description=(
             "Live mode reads files on demand. File list stores names, sizes, and dates. "
-            "Keywords and Full text also store decoded PCAP, QVD and Windows event log (EVTX) data for SQL queries. "
+            "Keywords and Full text also store decoded PCAP, CAD, QVD and Windows event log (EVTX) data for SQL queries. "
             "Full text indexes document contents for search. Refresh processes changed files."
         ),
         json_schema_extra={

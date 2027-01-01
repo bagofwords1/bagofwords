@@ -19,7 +19,7 @@
       <!-- The same viewer read_file's cards use; `expanded` is its full-height
            reader mode, so it needs a sized box to fill. -->
       <div v-if="url" class="h-[65vh]">
-        <FilePreview :kind="kind === 'image' ? 'image' : 'pdf'" :src="url" :name="name" expanded />
+        <FilePreview :kind="kind === 'image' || kind === 'cad' ? 'image' : kind === 'model' ? 'model' : 'pdf'" :src="url" :name="name" expanded />
       </div>
       <template v-else-if="kind === 'table' && table">
         <div v-if="table.sheets.length > 1" class="flex items-center gap-1 mb-2 overflow-x-auto">
@@ -65,6 +65,8 @@ const emit = defineEmits<{ (e: 'ready'): void }>()
 // Mirrors the server's _PREVIEW_MAX_BYTES: past it the request would only 413,
 // after the server had already downloaded the whole file from the source.
 const MAX_PREVIEW_BYTES = 25 * 1024 * 1024
+// Mirrors CAD_PREVIEW_MAX_BYTES: only the drawn picture or model is sent.
+const MAX_CAD_BYTES = 100 * 1024 * 1024
 const MAX_TEXT_CHARS = 200_000
 const MAX_HTML_CHARS = 2_000_000
 // First thing in the srcdoc, so the parser puts it in the implied <head>.
@@ -72,7 +74,8 @@ const HTML_CSP = `<meta http-equiv="Content-Security-Policy" content="default-sr
 
 const name = computed(() => fileName(props.file))
 const kind = computed(() => previewKind(name.value, props.file.mime_type))
-const tooLarge = computed(() => (props.file.size ?? 0) > MAX_PREVIEW_BYTES)
+const isCad = computed(() => kind.value === 'cad' || kind.value === 'model')
+const tooLarge = computed(() => (props.file.size ?? 0) > (isCad.value ? MAX_CAD_BYTES : MAX_PREVIEW_BYTES))
 const webUrl = computed(() => (props.file.web_url && /^https?:\/\//i.test(props.file.web_url) ? props.file.web_url : null))
 
 const { t } = useI18n()
@@ -157,7 +160,7 @@ async function load(sheet?: string | null) {
       table.value = res.data.value as any
       return
     }
-    const res = await useMyFetch(endpoint(k === 'office' ? { format: 'pdf' } : {}), { method: 'GET', responseType: 'blob' as any })
+    const res = await useMyFetch(endpoint(k === 'office' ? { format: 'pdf' } : isCad.value ? { format: 'cad' } : {}), { method: 'GET', responseType: 'blob' as any })
     if (mine !== seq) return
     if (res.error.value) { await showError(res.error.value); return }
     const blob = res.data.value as Blob
@@ -171,6 +174,10 @@ async function load(sheet?: string | null) {
       }
       text.value = s.slice(0, MAX_TEXT_CHARS)
       truncatedAt.value = s.length > MAX_TEXT_CHARS ? MAX_TEXT_CHARS : null
+      return
+    }
+    if (k === 'model' || k === 'cad') {
+      url.value = URL.createObjectURL(new Blob([blob], { type: k === 'cad' ? 'image/png' : 'model/gltf-binary' }))
       return
     }
     // Type the blob ourselves from the extension: an iframe only ever gets a

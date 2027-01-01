@@ -28,11 +28,10 @@ from pathlib import Path
 from typing import Optional
 
 import duckdb
-from cryptography.fernet import Fernet
+from app.core.crypto import AtRestCipher, at_rest_cipher
 from filelock import FileLock, Timeout
 
 from app.errors import AppError
-from app.settings.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +39,8 @@ logger = logging.getLogger(__name__)
 _ARTIFACT_ROOT = Path(__file__).resolve().parent.parent.parent.parent / "uploads" / "fast"
 
 
-def _fernet() -> Fernet:
-    return Fernet(settings.bow_config.encryption_key)
+def _fernet() -> AtRestCipher:
+    return at_rest_cipher()
 
 
 def new_artifact_key() -> str:

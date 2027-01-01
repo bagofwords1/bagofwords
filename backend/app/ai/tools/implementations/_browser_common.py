@@ -186,7 +186,8 @@ def _canonical(s: str) -> str:
     scheme = (p.scheme or "").lower()
     host = (p.hostname or "").lower()
     port = f":{p.port}" if p.port else ""
-    path = p.path or ""
+    # Browsers request "/" for a bare HTTP(S) origin. Match patterns the same way.
+    path = p.path or ("/" if scheme in ("http", "https") else "")
     query = f"?{p.query}" if p.query else ""
     return f"{scheme}://{host}{port}{path}{query}"
 
@@ -1052,6 +1053,28 @@ async def save_bytes(runtime_ctx: Dict[str, Any], data: bytes, filename: str, co
     except Exception as e:
         logger.warning("browser: save file failed: %s", e)
         return None
+
+
+def screenshot_answer_hint(file_id: Optional[str], runtime_ctx: Dict[str, Any]) -> str:
+    """How the answer shows or cites a screenshot (app/ai/citations.py), told
+    where the model reads the result: the tool step is folded away in a finished
+    run, so without this the model says "here is the page" and shows nothing."""
+    if not file_id:
+        return ""
+    platform = (runtime_ctx.get("platform") or "").lower()
+    if platform == "whatsapp":
+        return (
+            f". The user has NOT received this screenshot (file_id {file_id}). If they asked to see the page, "
+            "call attach_file with that file_id (no connection_id)."
+        )
+    cite = f"cite a finding you read off it with {{{{cite:{file_id[:8]}}}}}"
+    if platform:  # a chat channel lists sources as footnotes and draws no figure
+        return f". The user does not see this screenshot. In your final answer, {cite}."
+    return (
+        ". The user does not see this screenshot. In your final chat answer (never in a doc or app), "
+        f"if they asked to see the page, show it with a line holding only {{{{show:{file_id[:8]}}}}}; {cite}. "
+        "Do not show a screenshot you took only for your own checks."
+    )
 
 
 _TABULAR_EXTS = {"csv", "tsv", "xlsx", "xls", "json"}

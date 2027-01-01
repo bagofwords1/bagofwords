@@ -14,6 +14,11 @@
           {{ $t('evals.run.back') }}
         </NuxtLink>
 
+        <div v-if="notFound" class="py-16 text-center text-sm text-ink-muted" data-testid="eval-run-not-found">
+          {{ $t('tools.getEvalRun.notFound') }}
+        </div>
+
+        <template v-else>
         <!-- Header -->
         <div class="flex flex-wrap items-start gap-3">
           <div class="min-w-0 flex-1">
@@ -166,6 +171,7 @@
           </div>
           <div v-if="caseRows.length === 0" class="px-3 py-6 text-center text-xs text-ink-muted">—</div>
         </div>
+        </template>
       </div>
     </div>
     <BuildExplorerModal v-model="showBuildModal" :build-id="buildModalId" />
@@ -217,6 +223,8 @@ type TimelineEntry =
   | { kind: 'error', text: string }
 
 const run = ref<TestRun | null>(null)
+// The run was deleted, never existed, or is not the reader's to see.
+const notFound = ref(false)
 const results = ref<TestResult[]>([])
 const suiteName = ref<string>('')
 const caseRows = ref<CaseRow[]>([])
@@ -330,6 +338,9 @@ async function refreshTimelines() {
 
 // ---- Load ---------------------------------------------------------------
 
+let runLoaded = () => {}
+const runKnown = new Promise<void>(resolve => { runLoaded = resolve })
+
 const load = async () => {
   try {
     const [runRes, resRes, modelsRes, dsRes] = await Promise.all([
@@ -339,6 +350,9 @@ const load = async () => {
       useMyFetch<any[]>(`/data_sources/active`),
     ])
     run.value = runRes.data.value as any
+    notFound.value = [403, 404].includes(Number((runRes.error.value as any)?.statusCode))
+    runLoaded()
+    if (notFound.value) return
     results.value = (resRes.data.value as any[]) || []
     models.value = (modelsRes.data.value as any[]) || []
     dataSources.value = (dsRes.data.value as any[]) || []
@@ -364,6 +378,8 @@ const load = async () => {
     await refreshTimelines()
   } catch (e) {
     console.error('Failed to load run', e)
+  } finally {
+    runLoaded()
   }
 }
 
@@ -671,6 +687,8 @@ onMounted(async () => {
   try {
     setTimeout(async () => {
       try {
+        await runKnown
+        if (notFound.value) return
         const raw: any = await useMyFetch(`/tests/runs/${runId.value}/stream`, { method: 'POST', stream: true } as any)
         const res: Response = (raw?.data?.value ?? raw?.data) as unknown as Response
         const reader = res?.body?.getReader?.()

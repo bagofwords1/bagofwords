@@ -158,6 +158,7 @@ class StopEvalRunTool(Tool):
                 total=int(summary.get("total") or 0),
                 passed=int(summary.get("passed") or 0),
                 failed=int(summary.get("failed") or 0),
+                errors=int(summary.get("errors") or 0),
                 message=f"Run {run.id} is now '{run.status}'.",
             )
             yield ToolEndEvent(

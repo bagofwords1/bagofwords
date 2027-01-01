@@ -222,6 +222,9 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("powerbi_client", "PowerBIClient", f"{_MDX}, powerbi_client.py:2636"),
     _refused("infor_epm_client", "InforEpmClient", f"{_MDX}, infor_epm_client.py:466"),
     _refused("prometheus_client", "PrometheusClient", "PromQL with no declared renderer, prometheus_client.py:431"),
+    _refused("solarwinds_client", "SolarWindsClient",
+             "SWQL with no declared renderer; the client binds its own @name through a JSON spec, solarwinds_client.py:340"),
+    _refused("xplg_client", "XplgClient", "XPLG search text with no declared renderer, xplg_client.py:507"),
     _refused("loki_client", "LokiClient", "LogQL with no declared renderer, loki_client.py:206"),
     _refused("tempo_client", "TempoClient", "TraceQL with no declared renderer, tempo_client.py:208"),
     _refused("aws_cloudwatch_client", "AwsCloudWatchClient",
@@ -237,19 +240,19 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("exchange_onprem_client", "ExchangeOnpremClient",
              "mail search text with no declared renderer, exchange_onprem_client.py:1147"),
     _refused("network_dir_client", "NetworkDirClient",
-             f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1244"),
-    _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
-    _refused("git_repo_client", "GitLabRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
-    _refused("git_repo_client", "BitbucketRepoClient", f"{_FILE}, inherited from network_dir_client.py:1244"),
+             f"{_FILE}, or DuckDB SQL over the indexed file tables with no declared renderer, network_dir_client.py:1261"),
+    _refused("git_repo_client", "GitHubRepoClient", f"{_FILE}, inherited from network_dir_client.py:1261"),
+    _refused("git_repo_client", "GitLabRepoClient", f"{_FILE}, inherited from network_dir_client.py:1261"),
+    _refused("git_repo_client", "BitbucketRepoClient", f"{_FILE}, inherited from network_dir_client.py:1261"),
     _refused("graph_drive_client", "OnedriveClient", f"{_FILE}, graph_drive_client.py:1524"),
     _refused("graph_drive_client", "SharepointClient", f"{_FILE}, graph_drive_client.py:1524"),
     _refused("graph_onenote_client", "OnenoteClient", f"{_FILE}, inherited from graph_drive_client.py:1524"),
     _refused("graph_mail_client", "GraphMailClient", f"{_FILE}, inherited from graph_drive_client.py:1524"),
     _refused("graph_teams_client", "GraphTeamsClient", f"{_FILE}, inherited from graph_drive_client.py:1524"),
     _refused("google_drive_client", "GoogleDriveClient", f"{_FILE}, google_drive_client.py:624"),
-    _refused("s3_client", "S3Client", f"{_FILE}, inherited from _object_store_common.py:867"),
-    _refused("gcs_client", "GCSClient", f"{_FILE}, inherited from _object_store_common.py:867"),
-    _refused("azure_blob_client", "AzureBlobClient", f"{_FILE}, inherited from _object_store_common.py:867"),
+    _refused("s3_client", "S3Client", f"{_FILE}, inherited from _object_store_common.py:871"),
+    _refused("gcs_client", "GCSClient", f"{_FILE}, inherited from _object_store_common.py:871"),
+    _refused("azure_blob_client", "AzureBlobClient", f"{_FILE}, inherited from _object_store_common.py:871"),
     # Query languages with no declared renderer; each client binds its own
     # placeholders through its keyword argument `parameters`.
     _refused("cassandra_client", "CassandraClient", "CQL with no declared renderer, cassandra_client.py:205"),
@@ -261,7 +264,9 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2931"),
     _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:588"),
     _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:619"),
+    _refused("freshdesk_client", "FreshdeskClient", f"{_JSON}, freshdesk_client.py:659"),
     _refused("teamcenter_client", "TeamcenterClient", f"{_JSON}, teamcenter_client.py:1347"),
+    _refused("solidworks_pdm_client", "SolidworksPdmClient", f"{_JSON}, solidworks_pdm_client.py:883"),
     _refused("qlik_sense_client", "QlikSenseClient", f"{_ID} (app), qlik_sense_client.py:559"),
     _refused("qlik_sense_onprem_client", "QlikSenseOnPremClient",
              f"{_ID} (app), the Engine query it shares with the cloud client, _qix_catalog.py:1158"),
@@ -310,6 +315,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             f"{_DISPATCH}: management commands refused, azure_data_explorer_client.py:125"),
     _exempt("aws_cost_client", "AwsCostClient", f"{_DISPATCH}: get_, list_ and describe_ operations only, aws_cost_client.py:159"),
     _exempt("zabbix_client", "ZabbixClient", f"{_DISPATCH}: <object>.get methods only, zabbix_client.py:362"),
+    _exempt("solarwinds_client", "SolarWindsClient",
+            f"{_DISPATCH}: SELECT only, no credential property (solarwinds_client.py:352), and the only URL is the "
+            "SWIS Query endpoint, solarwinds_client.py:266"),
     _exempt("xmla_base", "XmlaClient", f"{_DISPATCH}: read verbs only, configured catalog only, xmla_base.py:477"),
     _exempt("analysis_services_client", "AnalysisServicesClient",
             f"{_DISPATCH}: read verbs only, configured catalog only, analysis_services_client.py:716"),
@@ -349,6 +357,9 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("loki_client", "LokiClient",
             f"{_LANGUAGE}: LogQL to /loki/api/v1/query and /loki/api/v1/query_range only, every request a GET, "
             "loki_client.py:243"),
+    _exempt("xplg_client", "XplgClient",
+            f"{_LANGUAGE}: XPLG searches to the search endpoints (xplg_client.py:372, xplg_client.py:385); every other "
+            "request reads a fixed path, xplg_client.py:507"),
     _exempt("tempo_client", "TempoClient",
             f"{_LANGUAGE}: TraceQL to the search and metrics endpoints, or a hex trace ID, every request a GET, "
             "tempo_client.py:238"),
@@ -416,10 +427,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     # agent's selected tables. DuckDB parses agent text only on a locked
     # engine, and the query checks run before the query's own parse.
     _exempt("network_dir_client", "NetworkDirClient",
-            f"{_DISPATCH}: file name or JSON file spec read (network_dir_client.py:552), or one DuckDB SELECT "
+            f"{_DISPATCH}: file name or JSON file spec read (network_dir_client.py:557), or one DuckDB SELECT "
             "over the selected file tables: told from a file name by a parse on a locked engine "
-            "(network_dir_client.py:1269), then checked before it is parsed and run on a locked engine "
-            "(network_dir_client.py:1271)"),
+            "(network_dir_client.py:1286), then checked before it is parsed and run on a locked engine "
+            "(network_dir_client.py:1288)"),
     _exempt("graph_drive_client", "GraphDriveClient", f"{_SPEC}: file id or JSON file spec read by GET, graph_drive_client.py:567"),
     _exempt("google_drive_client", "GoogleDriveClient", f"{_SPEC}: file id read by GET, google_drive_client.py:161"),
     _exempt("gmail_mail_client", "GmailMailClient", f"{_SPEC}: message id or Gmail search by GET, gmail_mail_client.py:212"),
@@ -434,7 +445,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "through call_tool, not execute_query), exchange_onprem_client.py:1147"),
     # S3, Google Cloud Storage and Azure Blob: one object read by its key.
     _exempt("_object_store_common", "ObjectStoreClient",
-            f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:867"),
+            f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:871"),
     _exempt("documentum_client", "DocumentumClient", f"{_SPEC}: document id read by GET, documentum_client.py:296"),
     _exempt("sharepoint_onprem_client", "SharepointOnpremClient",
             f"{_SPEC}: file id read over bounded read-only HTTP, sharepoint_onprem_client.py:156"),
@@ -446,11 +457,19 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("jira_dc_client", "JiraDcClient",
             f"{_SPEC}: table spec mapped to GETs, JQL only to the search read API (jira_dc_client.py:571), "
             "jira_dc_client.py:619, every request one GET, _atlassian_dc_http.py:234"),
+    # Freshdesk: writes exist only as tools (call_tool, behind the tool policy), never through execute_query.
+    _exempt("freshdesk_client", "FreshdeskClient",
+            f"{_SPEC}: table and filters mapped to GETs, freshdesk_client.py:659, "
+            "each sent by _get or _list, freshdesk_client.py:446"),
     # Teamcenter: the spec picks a table; every request is one of the fixed read-only SOA
     # operations (queries, properties, transient BOM windows, read tickets), never caller text.
     _exempt("teamcenter_client", "TeamcenterClient",
             f"{_SPEC}: table spec mapped to the fixed read-only SOA operations, teamcenter_client.py:103, "
             "every call through that table, teamcenter_client.py:698, teamcenter_client.py:1347"),
+    # SOLIDWORKS PDM: the spec picks a table; every request is one of the fixed read operations.
+    _exempt("solidworks_pdm_client", "SolidworksPdmClient",
+            f"{_SPEC}: table spec mapped to the fixed read-only Web API calls, solidworks_pdm_client.py:81, "
+            "every call through that table, solidworks_pdm_client.py:451, solidworks_pdm_client.py:883"),
     # No text statement at all.
     _exempt("browser_client", "BrowserClient", "keyword-only API: execute_query(self, **kwargs), browser_client.py:79"),
     _exempt("tool_provider_base", "ToolProviderClient", "no execute_query text: defines none, tool_provider_base.py:9"),
