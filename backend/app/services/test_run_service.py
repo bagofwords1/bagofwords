@@ -84,7 +84,7 @@ from app.models.agent_execution import AgentExecution
 from app.services.test_evaluation_service import TestEvaluationService
 from app.ai.agents.judge.judge import Judge, eval_judge_model_allowed
 from app.models.organization import Organization
-from app.core.eval_results import summarize_results, unchecked_text
+from app.core.eval_results import nothing_judged, summarize_results, unchecked_text
 from app.core.exclusive import exclusive
 from app.errors import AppError, ErrorCode, reason_text
 
@@ -119,15 +119,6 @@ def _starting(organization_id: str):
     at the same moment all pass the "already running?" and limit checks before
     any of them has saved its run."""
     return exclusive(f"eval-run-start:{organization_id}")
-
-
-def check_count(rules: Optional[List[Dict[str, Any]]]) -> Optional[int]:
-    """How many checks a result's own copy of the rules holds; None when it has
-    no copy. A judge's model is a setting, not a check."""
-    if rules is None:
-        return None
-    targets = [(r or {}).get("target") or {} for r in rules]
-    return sum(1 for t in targets if (t.get("category"), t.get("field")) != ("judge", "model_id"))
 
 
 def prompt_file_ids(prompt: Optional[Dict[str, Any]]) -> List[str]:
@@ -414,7 +405,7 @@ class TestRunService:
             targets = [str(x) for x in (case.data_source_ids_json or [])]
             if targets:
                 agents = await self._live_targets(db, str(organization.id), targets)
-                await self._require_agent_access(db, current_user, case, agents)
+                await self._require_agent_access(current_user, case, agents)
             await self._case_files(db, str(organization.id), case.prompt_json, case_name=case.name)
             if not check_models:
                 continue
@@ -451,21 +442,23 @@ class TestRunService:
             raise first
         return ready, skipped
 
-    async def _require_agent_access(self, db: AsyncSession, current_user, case: TestCase, agents: List[Any]) -> None:
+    async def _require_agent_access(self, current_user, case: TestCase, agents: List[Any]) -> None:
         """The person starting the run is the one its cases query as: say up
         front which agent they can't query, instead of failing every case."""
         from app.models.connection import Connection
         from app.models.data_source import DataSource
         from sqlalchemy.orm import lazyload, selectinload
 
-        loaded = list(await db.scalars(
-            select(DataSource)
-            .options(lazyload("*"), selectinload(DataSource.connections).options(lazyload("*"), selectinload(Connection.user_credentials)))
-            .where(DataSource.id.in_([a.id for a in agents]))
-            .execution_options(populate_existing=True)
-        ))
-        _usable, skipped = await self.completions.data_source_service.filter_user_usable_data_sources(
-            db, loaded, current_user)
+        # A session of its own: in the caller's (the chat agent's), reading the
+        # agents this way would unload what it already holds of them.
+        async with create_async_session_factory()() as own:
+            loaded = list(await own.scalars(
+                select(DataSource)
+                .options(lazyload("*"), selectinload(DataSource.connections).options(lazyload("*"), selectinload(Connection.user_credentials)))
+                .where(DataSource.id.in_([a.id for a in agents]))
+            ))
+            _usable, skipped = await self.completions.data_source_service.filter_user_usable_data_sources(
+                own, loaded, current_user)
         if skipped:
             names = ", ".join(sorted(skipped))
             raise AppError.conflict(
@@ -930,7 +923,8 @@ class TestRunService:
 
     async def list_runs(self, db: AsyncSession, organization_id: str, current_user, suite_id: Optional[str] = None, status: Optional[str] = None, page: int = 1, limit: int = 20, data_source_id: Optional[str] = None, scope: Optional[str] = None, folder_id: Optional[str] = None, may_read=None) -> List[TestRun]:
         """Newest first. ``may_read(results)`` decides, from a run's results,
-        whether the caller may see it; it applies before the page is cut."""
+        whether the caller may see it; it applies before the page is cut, and
+        ``may_read.clause()`` leaves out in SQL most of what it would refuse."""
         # TestRun has no organization_id column — scope through the
         # results → cases → suites chain on EVERY branch. The unfiltered
         # branch used to be a bare select(TestRun), leaking other orgs' run
@@ -976,6 +970,9 @@ class TestRunService:
         if may_read is None:
             ids = [row.id for row in (await db.execute(id_stmt.offset((page - 1) * limit).limit(limit))).all()]
         else:
+            clause = may_read.clause()
+            if clause is not None:
+                id_stmt = id_stmt.where(clause)
             ids, at, chunk = [], 0, max(limit, 100)
             while len(ids) < page * limit:
                 batch = [row.id for row in (await db.execute(id_stmt.offset(at).limit(chunk))).all()]
@@ -1007,14 +1004,14 @@ class TestRunService:
             rows = (
                 await db.execute(
                     select(TestResult.run_id, TestResult.case_id, TestResult.status,
-                           TestResult.result_json[("spec", "rules")])
+                           TestResult.result_json["totals"])
                     .where(TestResult.run_id.in_(run_ids))
                 )
             ).all()
             by_run: Dict[str, List[Dict[str, Any]]] = {}
-            for run_id_v, case_id_v, status_v, rules in rows:
+            for run_id_v, case_id_v, status_v, totals in rows:
                 by_run.setdefault(str(run_id_v), []).append(
-                    {"case_id": str(case_id_v), "status": str(status_v or ""), "checks": check_count(rules)}
+                    {"case_id": str(case_id_v), "status": str(status_v or ""), "unchecked": nothing_judged(status_v, totals)}
                 )
             for r in runs:
                 r.case_results = by_run.get(str(r.id), [])  # transient, serialized by TestRunSchema
@@ -1360,12 +1357,14 @@ class TestRunService:
         await db.refresh(run)
 
         run_id, org_id, user_id = str(run.id), str(organization.id), str(current_user.id)
+        heartbeat = asyncio.create_task(self._keep_run_alive(create_async_session_factory(), run_id))
         try:
             return _with_skipped(run, skipped), await self._start_run_cases(
-                db, organization, current_user, run, cases, resolved_build_id,
+                db, organization, current_user, run, cases, resolved_build_id, heartbeat=heartbeat,
                 benchmark_model_id=benchmark_model_id, benchmark_harness_id=benchmark_harness_id,
             )
         except Exception as e:
+            heartbeat.cancel()
             await self._abort_run(db, run_id, org_id, user_id, e)
             raise
 
@@ -1395,7 +1394,8 @@ class TestRunService:
         trigger_reason: Optional[str], folder_id: Optional[str], roster: List[str], *, benchmark: bool = False,
     ) -> Optional[TestRun]:
         """The caller's run of exactly these cases on this build that is
-        executing right now, if any."""
+        executing right now, if any. A run from before one of them was edited
+        tests something else."""
         if not build_id:
             from app.core.main_build import resolve_main_build_id
             build_id = await resolve_main_build_id(db, str(organization.id))
@@ -1409,6 +1409,8 @@ class TestRunService:
                 continue
             if str(existing.build_id or "") != str(build_id or ""):
                 continue
+            if any(case.updated_at and case.updated_at > existing.created_at for case in cases):
+                continue
             prior = await db.execute(select(TestResult.case_id, TestResult.folder_id, TestResult.data_source_ids_json).where(
                 TestResult.run_id == str(existing.id)))
             if {cid: (fid, sorted(ids) if ids is not None else None) for cid, fid, ids in prior} == targets:
@@ -1417,7 +1419,7 @@ class TestRunService:
 
     async def _start_run_cases(
         self, db: AsyncSession, organization, current_user, run: TestRun, cases: List[TestCase],
-        resolved_build_id: Optional[str], *,
+        resolved_build_id: Optional[str], *, heartbeat: "asyncio.Task",
         benchmark_model_id: Optional[str], benchmark_harness_id: Optional[str],
     ) -> List[TestResult]:
         created_results: List[TestResult] = []
@@ -1541,6 +1543,7 @@ class TestRunService:
                 organization_id=str(organization.id),
                 user_id=str(current_user.id),
                 watches=watches,
+                heartbeat=heartbeat,
             )
         )
 
@@ -2048,12 +2051,13 @@ class TestRunService:
         organization_id: str,
         user_id: str,
         watches: List[Dict[str, Any]],
+        heartbeat: "asyncio.Task",
         evaluate: bool = True,
     ) -> None:
         """Background task of the process executing a run: drive every case to
-        a terminal TestResult, finalize the run, fire the wake."""
+        a terminal TestResult, finalize the run, fire the wake. ``heartbeat``
+        is beating since the first case was started; it ends here."""
         async_session = create_async_session_factory()
-        heartbeat = asyncio.create_task(self._keep_run_alive(async_session, str(run_id)))
         try:
             await asyncio.gather(
                 *[
@@ -2654,6 +2658,10 @@ class TestRunService:
             pending = list(await db.scalars(
                 select(TestResult.id).where(TestResult.run_id == run_id, TestResult.status == "init")
                 .order_by(TestResult.created_at.asc())))
+        if not pending:
+            return
+        # Before the first case: starting a long list of them takes time too.
+        heartbeat = asyncio.create_task(self._keep_run_alive(session_factory, run_id))
         for result_id in pending:
             # A session each: the rollback after one case's failed start
             # expires every object loaded in it.
@@ -2677,10 +2685,10 @@ class TestRunService:
                     ).values(status="error", failure_reason=f"Could not start the agent: {reason_text(e)}")
                         .execution_options(synchronize_session=False))
                     await db.commit()
-        if pending:
-            # Also without watches: cases that all failed to start still end the run.
-            spawn(self._watch_and_finalize(
-                run_id=run_id, organization_id=organization_id, user_id=user_id, watches=watches, evaluate=False))
+        # Also without watches: cases that all failed to start still end the run.
+        spawn(self._watch_and_finalize(
+            run_id=run_id, organization_id=organization_id, user_id=user_id, watches=watches, heartbeat=heartbeat,
+            evaluate=False))
 
     async def _start_result(
         self, db: AsyncSession, organization, current_user, run_id: str, build_id: Optional[str], result_id: str,

@@ -313,8 +313,7 @@ const runResults = computed<Record<string, { total: number; passed: number; fail
     // Per-case statuses come embedded in the listing (case_results).
     return Object.fromEntries(allRuns.value.map((r) => {
         const rows: any[] = (r as any).case_results || []
-        const { passed, failed, errors, stopped, unchecked, total } = countEvalResults(
-            rows.map(it => ({ ...it, unchecked: it.checks === 0 })))
+        const { passed, failed, errors, stopped, unchecked, total } = countEvalResults(rows)
         return [r.id, { total, passed, failed, error: errors, stopped, unchecked }]
     }))
 })
@@ -647,8 +646,8 @@ async function deleteCase(c: TestCaseRow) {
 
 // Reloaded rather than patched in, so a saved test sits where the next visit
 // will show it.
+// The editor can still be open on the case: saved, and its run refused.
 function onCaseSaved() {
-    selectedCaseId.value = ''
     loadCases(true)
     tree?.changed()
 }

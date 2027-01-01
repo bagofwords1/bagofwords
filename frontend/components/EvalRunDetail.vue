@@ -65,7 +65,7 @@
             <button type="button" class="w-full flex items-center gap-2 px-3 py-2.5 text-start hover:bg-gray-50/70 dark:hover:bg-gray-800/40" @click="toggleRow(row.result.id)">
               <span class="shrink-0 w-4 flex justify-center">
                 <Spinner v-if="row.result.status === 'in_progress'" class="w-3.5 h-3.5 text-ink-muted" />
-                <Icon v-else-if="row.result.status === 'pass'" :name="assertionCount(row) ? 'heroicons-check' : 'heroicons-minus-circle'" :class="['w-4 h-4', assertionCount(row) ? 'text-green-600' : 'text-ink-muted']" />
+                <Icon v-else-if="row.result.status === 'pass'" :name="isUnchecked(row) ? 'heroicons-minus-circle' : 'heroicons-check'" :class="['w-4 h-4', isUnchecked(row) ? 'text-ink-muted' : 'text-green-600']" />
                 <Icon v-else-if="row.result.status === 'fail'" name="heroicons-x-mark" class="w-4 h-4 text-red-500" />
                 <Icon v-else-if="row.result.status === 'error'" name="heroicons-exclamation-triangle" class="w-4 h-4 text-red-500" :title="row.result.failure_reason || ''" />
                 <Icon v-else :name="row.result.status === 'stopped' ? 'heroicons-stop-circle' : 'heroicons-clock'" class="w-4 h-4 text-gray-300 dark:text-gray-600" />
@@ -73,8 +73,8 @@
               <span v-text-dir class="text-sm text-gray-900 dark:text-white truncate">{{ row.case?.name || row.result.case_name || '—' }}</span>
               <span v-if="row.result.status === 'error' && row.result.failure_reason" v-text-dir data-testid="case-error-reason" class="min-w-0 truncate text-2xs text-red-500" :title="row.result.failure_reason">{{ row.result.failure_reason }}</span>
               <span class="ms-auto flex items-center gap-3 shrink-0 text-2xs text-ink-muted">
-                <span v-if="assertionCount(row)">{{ passedAssertions(row) }}/{{ assertionCount(row) }}</span>
-                <span v-else data-testid="case-no-checks" :title="$t('evals.run.noChecksHint')">{{ $t('evals.run.noChecks') }}</span>
+                <span v-if="assertionCount(row) && !isUnchecked(row)">{{ passedAssertions(row) }}/{{ assertionCount(row) }}</span>
+                <span v-else data-testid="case-no-checks" :title="assertionCount(row) ? undefined : $t('evals.run.noChecksHint')">{{ $t('evals.run.noChecks') }}</span>
                 <span>{{ caseDuration(row) }}</span>
                 <Icon name="heroicons-chevron-down" :class="['w-3.5 h-3.5 transition-transform', isRowExpanded(row.result.id) ? 'rotate-180' : '']" />
               </span>
@@ -189,6 +189,7 @@ import Spinner from '~/components/Spinner.vue'
 import BuildExplorerModal from '~/components/instructions/BuildExplorerModal.vue'
 import { MarkdownRender } from 'markstream-vue'
 import { stripCitations } from '~/composables/useCitations'
+import { evalOutcome } from '~/utils/evalResults'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -409,8 +410,9 @@ const prettyStatus = (status?: string) => {
   return status.replace('_', ' ')
 }
 
-// A case without rules ends as 'pass', but nothing was checked.
-const uncheckedCount = computed(() => caseRows.value.filter(row => row.result.status === 'pass' && !assertionCount(row)).length)
+// A case without rules, or whose rules were all skipped, ends as 'pass', but nothing was checked.
+const isUnchecked = (row: CaseRow) => evalOutcome(row.result) === 'no_checks'
+const uncheckedCount = computed(() => caseRows.value.filter(isUnchecked).length)
 const passCount = computed(() => results.value.filter(r => r.status === 'pass').length - uncheckedCount.value)
 const failCount = computed(() => results.value.filter(r => r.status === 'fail').length)
 const errorCount = computed(() => results.value.filter(r => r.status === 'error').length)
@@ -425,7 +427,7 @@ const derivedRunStatus = computed<'in_progress' | 'success' | 'fail' | 'error' |
     if (list.some(r => r.status === 'fail')) return 'fail'
     if (list.length > 0 && list.every(r => r.status === 'pass')) {
       // Nothing was checked, so nothing passed: not a green run.
-      return caseRows.value.length && caseRows.value.every(row => !assertionCount(row)) ? 'no_checks' : 'success'
+      return caseRows.value.length && caseRows.value.every(isUnchecked) ? 'no_checks' : 'success'
     }
     return (run.value?.status as any) || 'in_progress'
   } catch {

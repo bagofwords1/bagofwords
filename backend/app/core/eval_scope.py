@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable, Optional, Sequence, Tuple
 
-from sqlalchemy import String, cast, or_
+from sqlalchemy import String, cast, false, or_
 
 
 async def eval_agent_scope(db, user_id: str, org_id: str) -> Tuple[bool, set]:
@@ -201,6 +201,20 @@ def agent_scope_clause(column, data_source_id: Optional[str] = None, scope: Opti
     if scope == "global":
         return _targets_no_agent(column)
     return None
+
+
+def _targets_any(column, agent_ids):
+    """The row targets one of these agents: without it a per-agent manager has
+    no authority over the row. ``None`` (no narrowing) for a very long list."""
+    if len(agent_ids) > 100:
+        return None
+    return or_(false(), *(_targets_agent(column, a) for a in sorted(agent_ids)))
+
+
+def may_edit_clause(column, unscoped: bool, agent_ids):
+    """Leaves out, in SQL, most rows ``can_edit_case`` refuses: the org-wide ones
+    and those of other agents. What is left still needs that check."""
+    return None if unscoped else _targets_any(column, agent_ids)
 
 
 def holds_any_eval_authority(unscoped: bool, agent_ids: Sequence | set) -> bool:

@@ -1623,9 +1623,11 @@ async def _folder_eval_group(db, org_id: str, folder_id: str, authority) -> dict
     for case in await db.scalars(
         select(TestCase)
         .where(TestCase.suite_id.in_(list(cases)), TestCase.status == TEST_CASE_STATUS_ACTIVE,
-               TestCase.deleted_at.is_(None), TestCase.fixtures_json.is_(None))
+               TestCase.deleted_at.is_(None))
         .order_by(TestCase.created_at)
     ):
+        if case.fixtures_json:  # not in SQL: imported cases hold a JSON null
+            continue
         if (case.suite_id in own and not case.data_source_ids_json) or can_edit_case(case, *authority):
             cases[case.suite_id].append({"id": case.id, "name": case.name})
     return {

@@ -23,6 +23,14 @@ export function countEvalResults(results: any[]) {
   }
 }
 
+/** A build's eval badge: 'passed' only when every case got to its end and at
+    least one was verified, so never for a stopped run. */
+export function buildTestStatus(c: ReturnType<typeof countEvalResults>): 'pending' | 'passed' | 'failed' | undefined {
+  if (c.inProgress) return 'pending'
+  if (c.failed + c.errors) return 'failed'
+  return c.passed && !c.stopped ? 'passed' : undefined
+}
+
 /** The strip a finished background run leaves in its chat: how it ended, and its text. */
 export function evalRunEventOutcome(meta: any): 'success' | 'no_checks' | 'error' {
   if (meta?.total > 0 && meta.unchecked === meta.total) return 'no_checks'

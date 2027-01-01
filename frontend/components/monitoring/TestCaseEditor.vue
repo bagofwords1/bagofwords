@@ -1042,22 +1042,22 @@ function resetFormForCreate() {
 
 const folderCasesPath = computed(() => `/folders/${props.folderId}/knowledge/evals/${selectedSuiteIdLocal.value || props.suiteId}/cases`)
 
+// Both give back the whole saved case: a folder's endpoints answer with its
+// name only, and the next save builds on what this one sent.
 async function createCase(now: EditorState): Promise<any> {
   const suiteId = await ensureSuiteId()
-  const res: any = await useMyFetch(props.folderId ? folderCasesPath.value : `/api/tests/suites/${suiteId}/cases`, {
-    method: 'POST',
-    body: {
-      name: now.name || now.content.slice(0, 60),
-      prompt_json: {
-        content: now.content, model_id: now.model_id || undefined, reasoning_effort: now.reasoning_effort || undefined,
-        mentions: now.mentions, files: now.files,
-      },
-      expectations_json: { spec_version: 1, rules: now.rules },
-      data_source_ids_json: now.agents,
+  const body = {
+    name: now.name || now.content.slice(0, 60),
+    prompt_json: {
+      content: now.content, model_id: now.model_id || undefined, reasoning_effort: now.reasoning_effort || undefined,
+      mentions: now.mentions, files: now.files,
     },
-  })
+    expectations_json: { spec_version: 1, rules: now.rules },
+    data_source_ids_json: now.agents,
+  }
+  const res: any = await useMyFetch(props.folderId ? folderCasesPath.value : `/api/tests/suites/${suiteId}/cases`, { method: 'POST', body })
   if (res?.error?.value) throw res.error.value
-  return res.data.value
+  return { ...body, ...res.data.value }
 }
 
 // Sends only what was edited, so a save can't undo what this editor does not show.
@@ -1078,7 +1078,7 @@ async function updateCase(now: EditorState): Promise<any | null> {
   const id = persistedCaseId.value
   const res: any = await useMyFetch(props.folderId ? `${folderCasesPath.value}/${id}` : `/api/tests/cases/${id}`, { method: 'PATCH', body })
   if (res?.error?.value) throw res.error.value
-  return res.data.value
+  return { ...loadedCase.value, ...body, ...res.data.value }
 }
 
 /** Save what changed and return the case's id. Throws the server's refusal. */
@@ -1087,7 +1087,7 @@ async function persist(): Promise<string> {
   if (persistedCaseId.value) {
     const updated = await updateCase(now)
     if (updated) {
-      if (updated.prompt_json) loadedCase.value = { ...loadedCase.value, ...updated }
+      loadedCase.value = updated
       savedState.value = JSON.parse(JSON.stringify(now))
       emit('updated', updated)
     }

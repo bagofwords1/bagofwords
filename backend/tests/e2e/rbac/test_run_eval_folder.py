@@ -76,7 +76,7 @@ def world(test_client, bootstrap_admin, sqlite_data_source, create_llm_provider_
     def chat(folder_id=None):
         return api("POST", "reports", title="Evals", mode="training", agent_folder_id=folder_id)["id"]
 
-    return {"org": org, "user_id": admin["user_id"], "api": api, "chat": chat,
+    return {"org": org, "user_id": admin["user_id"], "token": admin["token"], "api": api, "chat": chat,
             "a": folder("Marketing"), "b": folder("Support")}
 
 
@@ -245,3 +245,27 @@ def test_search_finds_the_evals_of_folders_inside_the_conversations_folder(world
     assert _tool(world, SearchEvalsTool(), {"suite_id": b["suite"]}, chat) == set()
     world["api"]("PUT", f"folders/items/folder/{b['id']}/placement", parent_id=a["id"])
     assert _tool(world, SearchEvalsTool(), {"suite_id": b["suite"]}, chat) == {"Support 0", "Support 1"}
+
+
+def test_an_imported_suite_shows_its_evals_next_to_a_folders_instruction(world, import_suite_yaml):
+    a, api = world["a"], world["api"]
+    imported = import_suite_yaml("""
+name: Imported
+cases:
+  - name: From a file
+    prompt: {content: q}
+    expectations: {spec_version: 1, rules: []}
+  - name: With its own setup
+    prompt: {content: q}
+    expectations: {spec_version: 1, rules: []}
+    fixtures: {instructions: [{text: Only for the eval}]}
+""", user_token=world["token"], org_id=world["org"])
+    assert imported.status_code == 200, imported.text
+    api("PUT", f"folders/{a['id']}/knowledge/evals/{imported.json()['suite_id']}")
+    rule = api("POST", f"folders/{a['id']}/knowledge/instructions", title="Rule", text="Be brief")["id"]
+
+    [group] = api("GET", f"instructions/{rule}/resolved-evals")["groups"]
+
+    shown = {s["name"]: [c["name"] for c in s["cases"]] for s in group["suites"]}
+    # A case with fixtures can't run in a folder.
+    assert shown == {"Imported": ["From a file"], "Marketing suite": ["Marketing 0", "Marketing 1"]}

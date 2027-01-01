@@ -306,6 +306,7 @@ class TestCaseService:
         data_source_id: Optional[str] = None,
         scope: Optional[str] = None,
         case_filter=None,
+        case_clause=None,
     ) -> List[TestCase]:
         """List cases across suites with optional filters. Joins through TestSuite to enforce org scope.
 
@@ -315,7 +316,8 @@ class TestCaseService:
         ``data_source_id`` / ``scope`` narrow to one agent BEFORE the limit is
         applied, so the page is that agent's newest cases rather than the org's
         newest cases that happen to include it. ``case_filter`` (what the
-        caller may see) applies before the limit too, for the same reason.
+        caller may see) applies before the limit too, for the same reason;
+        ``case_clause`` leaves out in SQL most of what it would refuse.
         """
         # Ensure suites belong to org when filtering
         if suite_ids:
@@ -340,6 +342,8 @@ class TestCaseService:
         agent_clause = agent_scope_clause(TestCase.data_source_ids_json, data_source_id, scope)
         if agent_clause is not None:
             stmt = stmt.where(agent_clause)
+        if case_clause is not None:
+            stmt = stmt.where(case_clause)
         stmt = stmt.order_by(TestCase.created_at.desc(), TestCase.id)
         if case_filter is None:
             return (await db.scalars(stmt.offset((page - 1) * limit).limit(limit))).all()

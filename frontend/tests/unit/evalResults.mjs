@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 
-import { countEvalResults, evalOutcome, evalRunEventOutcome, evalRunFinishedLabel } from '../../utils/evalResults.ts'
+import { buildTestStatus, countEvalResults, evalOutcome, evalRunEventOutcome, evalRunFinishedLabel } from '../../utils/evalResults.ts'
 
 // A case whose rules were never judged ends as 'pass', and must not be counted as one.
 const bare = { status: 'pass', result_json: { totals: { passed: 0, failed: 0 } } }
@@ -14,6 +14,12 @@ assert.equal(evalOutcome({ status: 'pass', result_json: null }), 'no_checks')
 assert.equal(evalOutcome({ status: 'pass', unchecked: true }), 'no_checks')
 assert.equal(evalOutcome({ status: 'pass', unchecked: false }), 'pass')
 assert.equal(evalOutcome({ status: 'pass' }), 'pass', 'a card saved before the field existed is left as it was')
+
+const stopped = { status: 'stopped' }, running = { status: 'in_progress' }, failed = { status: 'fail' }
+for (const [results, badge] of [
+  [[judged, bare], 'passed'], [[bare], undefined], [[judged, stopped], undefined],
+  [[failed, stopped], 'failed'], [[judged, running], 'pending'],
+]) assert.equal(buildTestStatus(countEvalResults(results)), badge)
 
 assert.equal(evalRunEventOutcome({ status: 'success', total: 2, unchecked: 2 }), 'no_checks')
 assert.equal(evalRunEventOutcome({ status: 'success', total: 2, unchecked: 1 }), 'success')

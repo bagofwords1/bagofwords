@@ -326,22 +326,37 @@ class TestEvaluationService:
         # Completion latest system text (optional)
         completion_text = ""
         try:
+            # From the blocks, which are saved before the agent is done. The
+            # copy on the completion is composed in the background and can
+            # still be empty, or miss the end, when the case is evaluated.
+            from app.ai.citations import strip_citations
+            from app.models.completion_block import CompletionBlock
+            from app.project_manager import transcript_of
+
             comp = (
                 await db.execute(
-                    select(Completion)
+                    select(Completion.id, Completion.completion)
                     .where(
                         Completion.report_id == str(report_id),
                         Completion.role == "system",
+                        (Completion.trigger_source.is_(None)) | (Completion.trigger_source != "sub_agent"),
                     )
                     .order_by(Completion.created_at.desc())
                     .limit(1)
                 )
-            ).scalar_one_or_none()
-            if comp and isinstance(comp.completion, dict):
+            ).first()
+            if comp is not None:
+                blocks = (
+                    await db.execute(
+                        select(CompletionBlock.icon, CompletionBlock.title, CompletionBlock.status, CompletionBlock.content)
+                        .where(CompletionBlock.completion_id == comp.id)
+                        .order_by(CompletionBlock.block_index)
+                    )
+                ).all()
+                stored = comp.completion.get("content") if isinstance(comp.completion, dict) else ""
                 # Rules and judges score the answer as a reader sees it, not
                 # the `{{cite:…}}` markers the web report turns into chips.
-                from app.ai.citations import strip_citations
-                completion_text = strip_citations(comp.completion.get("content") or "") or ""
+                completion_text = strip_citations(transcript_of(blocks) or stored or "") or ""
         except Exception:
             completion_text = ""
         snapshot["completion_text"] = completion_text

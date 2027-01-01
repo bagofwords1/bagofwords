@@ -481,6 +481,38 @@ def test_a_page_of_runs_is_filled_with_runs_the_caller_may_see(test_client, two_
 
 
 @pytest.mark.e2e
+def test_listing_an_agents_runs_does_not_go_through_everyone_elses(
+        test_client, two_agent_world, seed_test_result, monkeypatch):
+    from app.routes import test as routes
+
+    w = two_agent_world
+    org, suite, a, b = w["org_id"], w["suite_id"], w["ds_a"]["id"], w["ds_b"]["id"]
+    report = test_client.post("/api/reports", json={"title": "r", "files": [], "data_sources": []},
+                              headers=_hdr(w["admin"]["token"], org)).json()["id"]
+
+    def seed(agents):
+        case_id = _case(test_client, w["admin"]["token"], org, suite, agents).json()["id"]
+        return case_id, seed_test_result(report_id=report, case_id=case_id, suite_id=suite, data_source_ids=agents)["run_id"]
+
+    own_case, own_run = seed([a])
+    for agents in ([], [b], [], [a, b]):  # every agent, another one, and a shared one
+        seed(agents)
+    asked, can_read = [], routes._can_read_result
+
+    async def counted(db, user, organization, result, *args):
+        asked.append(sorted(result.data_source_ids_json or []))
+        return await can_read(db, user, organization, result, *args)
+
+    monkeypatch.setattr(routes, "_can_read_result", counted)
+    hdr = _hdr(w["mgr_a"]["token"], org)
+    for query in ("", f"?data_source_id={a}"):
+        asked.clear()
+        assert [r["id"] for r in test_client.get(f"/api/tests/runs{query}", headers=hdr).json()] == [own_run]
+        assert sorted(asked) == sorted([[a], sorted([a, b])])
+    assert [c["id"] for c in test_client.get(f"/api/tests/cases?data_source_id={a}", headers=hdr).json()] == [own_case]
+
+
+@pytest.mark.e2e
 def test_a_suite_run_leaves_out_cases_of_other_agents(test_client, two_agent_world, create_llm_provider_and_models, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY_TEST", "local-test-double")
     w = two_agent_world

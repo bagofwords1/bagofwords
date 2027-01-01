@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from typing import List, Optional
 
 from app.dependencies import get_async_db, get_current_organization
@@ -40,7 +40,7 @@ from app.schemas.test_expectations import (
 )
 from app.ai.registry import ToolRegistry
 from app.core.eval_scope import (
-    eval_agent_scope, can_view_case, filter_cases, hidden_suite_ids,
+    eval_agent_scope, eval_authority, can_view_case, filter_cases, hidden_suite_ids, may_edit_clause,
 )
 
 
@@ -137,18 +137,30 @@ async def _require_run_read(
     return unscoped, agent_ids
 
 
-async def run_reader(db: AsyncSession, user: User, organization: Organization):
-    """``may_read(results)``: whether the caller may read the run those results
-    belong to, which takes every one of them."""
-    unscoped, agent_ids = await _eval_agent_scope(db, user, organization)
+class _RunReader:
+    def __init__(self, db: AsyncSession, user: User, organization: Organization, authority):
+        self._who = (db, user, organization)
+        self._authority = authority
 
-    async def may_read(results) -> bool:
+    async def __call__(self, results) -> bool:
         for result in results:
-            if not await _can_read_result(db, user, organization, result, unscoped, agent_ids):
+            if not await _can_read_result(*self._who, result, self._authority.unscoped, self._authority.agent_ids):
                 return False
         return bool(results)
 
-    return may_read
+    def clause(self):
+        """What every result of a run the caller may read meets, in SQL. None
+        when it leaves nothing out."""
+        mine = may_edit_clause(TestResult.data_source_ids_json, self._authority.unscoped, self._authority.agent_ids)
+        if mine is None:
+            return None
+        return or_(and_(TestResult.folder_id.is_(None), mine), TestResult.folder_id.in_(self._authority.folder_ids))
+
+
+async def run_reader(db: AsyncSession, user: User, organization: Organization) -> _RunReader:
+    """``may_read(results)``: whether the caller may read the run those results
+    belong to, which takes every one of them."""
+    return _RunReader(db, user, organization, await eval_authority(db, str(user.id), str(organization.id)))
 
 
 async def _can_read_result(db, user, org, result, unscoped, agent_ids):
@@ -449,6 +461,7 @@ async def list_cases_across_suites(
             db, str(organization.id), current_user, suite_ids=suite_ids or None, search=search,
             page=page, limit=limit, data_source_id=data_source_id, scope=scope,
             case_filter=None if authority[0] else lambda rows: _filter_cases(rows, *authority),
+            case_clause=may_edit_clause(TestCase.data_source_ids_json, *authority),
         )
     return _filter_cases(cases, *authority)
 

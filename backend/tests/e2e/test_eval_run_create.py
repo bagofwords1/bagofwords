@@ -496,19 +496,103 @@ def test_a_case_that_cannot_start_does_not_hold_back_the_others(test_client, org
 
 
 @pytest.mark.e2e
-def test_past_runs_keep_the_checks_they_had(test_client, org_with_main_build):
-    ctx = org_with_main_build
-    rule = {"type": "judge", "prompt": "Is it right?"}
-    bare, checked = _add_case(test_client, ctx, "Bare"), _add_case(test_client, ctx, "Checked", rules=[rule])
-    runs = {c: _start_page_run(test_client, ctx, c).json()["id"] for c in (bare, checked)}
+def test_the_run_list_says_which_tests_verified_nothing(test_client, org_with_main_build, agent_turns, monkeypatch):
+    from app.services import test_run_service
 
+    # No model may judge here, so a judge rule is skipped.
+    monkeypatch.setattr(test_run_service, "eval_judge_model_allowed", lambda model: False)
+    ctx = org_with_main_build
+    rule = {"type": "field", "target": {"category": "completion", "field": "text"},
+            "matcher": {"type": "text.contains", "value": "Forty-two"}}
+    skipped = {"type": "judge", "prompt": "Is it right?"}
+    bare = ctx["case"]["id"]
+    checked = _add_case(test_client, ctx, "Checked", rules=[rule])
+    never = _add_case(test_client, ctx, "Skipped", rules=[skipped])
+    run, _ = _run_to_the_end(test_client, ctx, bare, checked, never)
+    assert (run["summary_json"]["passed"], run["summary_json"]["unchecked"]) == (1, 2)
+
+    # A later edit says nothing about a run that is over.
     for case_id, rules in ((bare, [rule]), (checked, [])):
         r = test_client.patch(f"/api/tests/cases/{case_id}", json={
             "expectations_json": {"spec_version": 1, "rules": rules}}, headers=ctx["headers"])
         assert r.status_code == 200, r.text
 
-    listed = {r["id"]: r["case_results"] for r in _runs(test_client, ctx)}
-    assert {c: [x["checks"] for x in listed[run]] for c, run in runs.items()} == {bare: [0], checked: [1]}
+    [listed] = _runs(test_client, ctx)
+    assert {r["case_id"]: (r["status"], r["unchecked"]) for r in listed["case_results"]} == {
+        bare: ("pass", True), checked: ("pass", False), never: ("pass", True)}
+
+
+@pytest.mark.e2e
+def test_a_rule_on_the_answer_reads_it_before_its_copy_is_composed(test_client, org_with_main_build, agent_turns, monkeypatch):
+    """The reply's text is put together from its blocks in the background, and
+    can land after the case is evaluated."""
+    from app.project_manager import ProjectManager
+
+    async def late(self, db, completion, agent_execution):
+        return completion
+
+    monkeypatch.setattr(ProjectManager, "rebuild_completion_from_blocks", late)
+    ctx = org_with_main_build
+    case_id = _add_case(test_client, ctx, "Says it", rules=[{
+        "type": "field", "target": {"category": "completion", "field": "text"},
+        "matcher": {"type": "text.contains", "value": "Forty-two"}}])
+
+    _, results = _run_to_the_end(test_client, ctx, case_id)
+
+    assert results[case_id]["status"] == "pass", results[case_id]["result_json"]["rule_results"]
+
+
+@pytest.mark.e2e
+def test_a_run_stopped_halfway_does_not_mark_its_build_as_passed(test_client, org_with_main_build):
+    from app.dependencies import async_session_maker
+    from app.models.eval import TestResult
+    from sqlalchemy import update
+
+    ctx = org_with_main_build
+    done = ctx["case"]["id"]
+    run = _start_page_run(test_client, ctx, done, _add_case(test_client, ctx, "Other"), build_id=ctx["build"]["id"]).json()
+
+    async def finish_one():
+        async with async_session_maker() as db:
+            await db.execute(update(TestResult).where(TestResult.run_id == run["id"], TestResult.case_id == done).values(
+                status="pass", result_json={"totals": {"total": 1, "passed": 1, "failed": 0}}))
+            await db.commit()
+
+    asyncio.run(finish_one())
+    assert test_client.post(f"/api/tests/runs/{run['id']}/stop", headers=ctx["headers"]).status_code == 200
+
+    [build] = [b for b in test_client.get("/api/builds", headers=ctx["headers"]).json()["items"] if b["test_run_id"] == run["id"]]
+    assert (build["test_passed"], build["test_status"]) == (1, None)
+
+
+@pytest.mark.e2e
+def test_a_run_reports_in_while_its_cases_are_still_being_started(test_client, org_with_main_build, agent_turns, monkeypatch):
+    from app.dependencies import async_session_maker
+    from app.models.eval import TestRun
+    from app.services import test_run_service
+
+    ctx = org_with_main_build
+    start, alive = test_run_service.TestRunService._start_result, []
+
+    async def slow(self, db, organization, user, run_id, *args, **kwargs):
+        if not alive:
+            await _backdate(run_id)
+        for _ in range(50):
+            await asyncio.sleep(0.1)
+            async with async_session_maker() as own:
+                if test_run_service.run_is_alive(await own.get(TestRun, run_id)):
+                    break
+        else:
+            alive.append(False)
+            raise AssertionError("the run looks abandoned")
+        alive.append(True)
+        return await start(self, db, organization, user, run_id, *args, **kwargs)
+
+    monkeypatch.setattr(test_run_service, "RUN_HEARTBEAT_S", 0.2)
+    monkeypatch.setattr(test_run_service.TestRunService, "_start_result", slow)
+    _run_to_the_end(test_client, ctx, ctx["case"]["id"], _add_case(test_client, ctx, "Other"))
+
+    assert alive == [True, True]
 
 
 @pytest.fixture
@@ -664,6 +748,55 @@ def test_starting_the_same_cases_twice_is_one_run(test_client, org_with_main_bui
     first, second = (_start_page_run(test_client, ctx, ctx["case"]["id"]).json() for _ in range(2))
     assert second["id"] == first["id"]
     assert len(_runs(test_client, ctx)) == 1
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("start", ["cases", "batch"])
+def test_an_edited_case_is_run_again_while_its_old_run_is_going(test_client, org_with_main_build, start):
+    ctx = org_with_main_build
+    case_id = ctx["case"]["id"]
+    first = _start_page_run(test_client, ctx, case_id).json()
+    edited = test_client.patch(f"/api/tests/cases/{case_id}", json={"prompt_json": {"content": "Another question"}},
+                               headers=ctx["headers"])
+    assert edited.status_code == 200, edited.text
+
+    r = (_start if start == "batch" else _start_page_run)(test_client, ctx, case_id)
+
+    assert r.status_code == 200, r.text
+    second = r.json().get("id") or r.json()["run_id"]
+    assert second != first["id"]
+    # The new one is the one a second click returns.
+    assert _start_page_run(test_client, ctx, case_id).json()["id"] == second
+
+
+@pytest.mark.e2e
+def test_starting_a_run_keeps_what_the_chat_has_loaded_of_its_agents(test_client, org_with_main_build, agent_id):
+    """A chat tool starts runs in the session its agent works in."""
+    from app.dependencies import async_session_maker
+    from app.models.data_source import DataSource
+    from app.models.eval import TestCase
+    from app.models.organization import Organization
+    from app.models.user import User
+    from app.services.test_run_service import TestRunService
+    from sqlalchemy import inspect, select
+    from sqlalchemy.orm import selectinload
+
+    ctx = org_with_main_build
+    me = test_client.get("/api/users/whoami", headers=ctx["headers"]).json()["id"]
+
+    async def unloaded_by_the_start():
+        async with async_session_maker() as db:
+            agent = (await db.scalars(select(DataSource).where(DataSource.id == agent_id).options(
+                selectinload(DataSource.files), selectinload(DataSource.instructions)))).one()
+            case = await db.get(TestCase, ctx["case"]["id"])
+            case.data_source_ids_json = [agent_id]
+            before = set(inspect(agent).unloaded)
+            assert not before & {"files", "instructions"}
+            await TestRunService()._check_startable(
+                db, await db.get(Organization, ctx["headers"]["X-Organization-Id"]), await db.get(User, me), [case])
+            return set(inspect(agent).unloaded) - before
+
+    assert asyncio.run(unloaded_by_the_start()) == set()
 
 
 @pytest.mark.e2e

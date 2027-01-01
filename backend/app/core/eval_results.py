@@ -3,11 +3,15 @@ chat tools load while the services are still being imported."""
 from typing import Dict
 
 
-def is_unchecked(result) -> bool:
+def nothing_judged(status, totals) -> bool:
     """The case ran to its end, and no rule was judged: it has none, or all were
     skipped. Its status is ``pass``, but it says nothing about the agent."""
-    totals = (result.result_json or {}).get("totals") or {}
-    return result.status == "pass" and not (totals.get("passed") or totals.get("failed"))
+    totals = totals or {}
+    return status == "pass" and not (totals.get("passed") or totals.get("failed"))
+
+
+def is_unchecked(result) -> bool:
+    return nothing_judged(result.status, (result.result_json or {}).get("totals"))
 
 
 def summarize_results(results) -> Dict[str, int]:
@@ -27,6 +31,17 @@ def summarize_results(results) -> Dict[str, int]:
         "stopped": sum(1 for s in statuses if s == "stopped"),
         "unchecked": unchecked,
     }
+
+
+def build_test_status(run_status, summary):
+    """The eval badge of a build: ``passed`` only when the run got through its
+    cases and something was judged, so never for one that was stopped."""
+    if run_status == "in_progress":
+        return "pending"
+    counts = summary or {}
+    if counts.get("failed") or counts.get("errors"):
+        return "failed"
+    return "passed" if run_status == "success" and counts.get("passed") and not counts.get("stopped") else None
 
 
 def unchecked_text(count: int) -> str:
