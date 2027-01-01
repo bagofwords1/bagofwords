@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 
 import { ref } from 'vue'
 
-import { splitStrip, stripItems, stripDismissKey } from '../../utils/connectorSignInStrip.ts'
+import {
+  isStripDismissed, parseStripDismissal, splitStrip, stripItems, stripDismissKey, STRIP_DISMISS_MS,
+} from '../../utils/connectorSignInStrip.ts'
 
 // The real status rule the connectors menu uses; its module needs Nuxt's ref.
 globalThis.ref = ref
@@ -89,5 +91,18 @@ assert.equal(stripItems([], connectorStatus).length, 0)
 assert.equal(stripItems(null, connectorStatus).length, 0)
 assert.equal(stripDismissKey('org', 'user'), 'bow.connectorStrip.dismissed:org:user')
 assert.equal(stripDismissKey(null, 'user'), null, 'no key until the org and user are known')
+
+// × lasts a week, and only for what was listed when it was pressed.
+const at = 1_000_000
+const dismissal = parseStripDismissal(JSON.stringify({ at, keys: ['ds:mail', 'conn:pbi'] }))
+const listed = [{ key: 'ds:mail' }, { key: 'conn:pbi' }]
+assert.equal(isStripDismissed(dismissal, listed, at), true)
+assert.equal(isStripDismissed(dismissal, [listed[0]], at), true, 'signing in to one elsewhere does not bring it back')
+assert.equal(isStripDismissed(dismissal, listed, at + STRIP_DISMISS_MS - 1), true)
+assert.equal(isStripDismissed(dismissal, listed, at + STRIP_DISMISS_MS), false, 'back after a week')
+assert.equal(isStripDismissed(dismissal, [...listed, { key: 'ds:drive' }], at), false, 'back when something new needs a sign-in')
+for (const raw of [null, '', '1', 'not json', '{"at":1}']) {
+  assert.equal(isStripDismissed(parseStripDismissal(raw), listed, at), false, `not dismissed by ${raw}`)
+}
 
 console.log('connectorSignInStrip: ok')

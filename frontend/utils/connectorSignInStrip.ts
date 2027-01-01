@@ -136,3 +136,24 @@ export function splitStrip(pending: any[], chips = 4, stacked = 3) {
 export function stripDismissKey(orgId?: string | null, userId?: string | null): string | null {
   return orgId && userId ? `bow.connectorStrip.dismissed:${orgId}:${userId}` : null
 }
+
+// × means "not now", not "never": it lasts a week, and only for the entries
+// that were listed when it was pressed.
+export const STRIP_DISMISS_MS = 7 * 24 * 60 * 60 * 1000
+
+export interface StripDismissal { at: number; keys: string[] }
+
+// Anything unreadable counts as not dismissed. That includes the bare "1" that
+// older versions stored: it has no date, so it would otherwise never expire.
+export function parseStripDismissal(raw?: string | null): StripDismissal | null {
+  try {
+    const v = JSON.parse(raw || 'null')
+    return typeof v?.at === 'number' && Array.isArray(v.keys) ? { at: v.at, keys: v.keys } : null
+  } catch {
+    return null
+  }
+}
+
+export function isStripDismissed(d: StripDismissal | null, pending: Pick<StripItem, 'key'>[], now = Date.now()): boolean {
+  return !!d && now - d.at < STRIP_DISMISS_MS && pending.every((it) => d.keys.includes(it.key))
+}
