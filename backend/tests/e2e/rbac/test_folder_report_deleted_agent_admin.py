@@ -105,3 +105,24 @@ def test_nothing_changes_while_every_agent_exists(world):
     assert set(_opens(world, member, rid).values()) == {200}
     assert _renames(world, member, rid).status_code == 404
     assert _status(world, world.admin, f"reports/{rid}") == 200
+
+
+def test_deleting_an_agent_shared_with_can_query_closes_the_report_to_the_member(world):
+    """An agent the member was added to directly, next to the folder: its grant
+    can outlive it, and a leftover grant is not access to a deleted agent."""
+    folder = world.folder("Finance")
+    world.agent("ledger", folder)
+    extra = world.agent("orders")
+    member = world.user()
+    world.share(folder, member, "Viewer")
+    world.api(world.admin, "POST", f"data_sources/{extra}/members",
+              {"principal_type": "user", "principal_id": member["user_id"]})
+    rid = world.mcp(member, "create_report", {
+        "title": "scoped", "agent_folder_ids": [folder], "data_source_ids": [extra]})["report_id"]
+    assert _renames(world, member, rid).status_code == 200
+
+    world.api(world.admin, "DELETE", f"data_sources/{extra}")
+
+    assert _renames(world, member, rid).status_code == 404
+    assert set(_opens(world, member, rid).values()) == {200}
+    assert set(_opens(world, world.admin, rid).values()) == {200}
