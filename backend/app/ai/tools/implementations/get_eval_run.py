@@ -31,7 +31,7 @@ from app.ai.tools.eval_result_view import (
     rule_results_view,
     rules_view,
 )
-from app.ai.tools.implementations.get_eval_runs import _iso, run_counts
+from app.ai.tools.implementations.get_eval_runs import _iso, run_counts, unchecked_text
 from app.core.eval_scope import eval_authority
 from app.models.eval import TestCase, TestResult, TestRun, TestSuite
 
@@ -234,7 +234,7 @@ class GetEvalRunTool(Tool):
             # so the digest that lands in conversation history is actionable.
             first_fail = next((d for d in results if d.status in ("fail", "error")), None)
             summary = (
-                f"Run {run.status}: {counts['passed']}/{counts['total']} passed, "
+                f"Run {run.status}: {counts['passed']}/{counts['total']} passed{unchecked_text(counts['unchecked'])}, "
                 f"{counts['failed']} failed, {counts['errors']} errored"
                 + (f", {counts['stopped']} stopped" if counts["stopped"] else "")
                 + f" ({counts['finished']}/{counts['total']} finished)"

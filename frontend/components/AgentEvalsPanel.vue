@@ -310,13 +310,12 @@ const allRuns = ref<RunItem[]>([])
 const forbidden = ref(false)
 const runResults = computed<Record<string, { total: number; passed: number; failed: number; error: number; stopped: number; unchecked: boolean }>>(() => {
     // Per-case statuses come embedded in the listing (case_results).
-    const noChecks = new Set(allCases.value.filter(c => !hasChecks(c)).map(c => c.id))
     return Object.fromEntries(allRuns.value.map((r) => {
         const rows: any[] = (r as any).case_results || []
         const count = (status: string) => rows.filter(it => it.status === status).length
         return [r.id, {
             total: rows.length, passed: count('pass'), failed: count('fail'), error: count('error'), stopped: count('stopped'),
-            unchecked: rows.length > 0 && rows.every(it => noChecks.has(String(it.case_id))),
+            unchecked: rows.length > 0 && rows.every(it => it.checks === 0),
         }]
     }))
 })

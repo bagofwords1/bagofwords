@@ -806,6 +806,7 @@ interface TestResult {
     run_id: string
     case_id: string
     status: 'in_progress' | 'pass' | 'fail' | 'error'
+    result_json?: { totals?: { passed?: number; failed?: number } } | null
 }
 
 interface DiffInstructionItem {
@@ -1072,7 +1073,13 @@ const testResultsSummary = computed(() => {
     const completed = passed + failed + errors
     const progressPercent = total > 0 ? Math.round((completed / total) * 100) : 0
     
-    return { total, passed, failed, errors, inProgress, progressPercent }
+    // Passed without any rule being judged: proves nothing about the build.
+    const unchecked = results.filter((r) => {
+        const totals = r.result_json?.totals
+        return r.status === 'pass' && !(totals?.passed || totals?.failed)
+    }).length
+
+    return { total, passed, failed, errors, unchecked, inProgress, progressPercent }
 })
 
 const displayedTestRuns = computed(() => {
@@ -1685,7 +1692,7 @@ const updateBuildTestResults = () => {
         // Update the build in the list with test results
         builds.value[buildIndex] = {
             ...builds.value[buildIndex],
-            test_status: summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : 'pending'),
+            test_status: summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > summary.unchecked ? 'passed' : (summary.inProgress > 0 ? 'pending' : undefined)),
             test_passed: summary.passed,
             test_failed: summary.failed,
             test_errors: summary.errors
@@ -1694,7 +1701,7 @@ const updateBuildTestResults = () => {
     
     // Also update the selected build
     if (selectedBuild.value) {
-        selectedBuild.value.test_status = summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : 'pending')
+        selectedBuild.value.test_status = summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > summary.unchecked ? 'passed' : (summary.inProgress > 0 ? 'pending' : undefined))
         selectedBuild.value.test_passed = summary.passed
         selectedBuild.value.test_failed = summary.failed
         selectedBuild.value.test_errors = summary.errors

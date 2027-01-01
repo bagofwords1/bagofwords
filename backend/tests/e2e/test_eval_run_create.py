@@ -253,7 +253,7 @@ def test_a_provider_failure_is_an_error_and_never_a_pass(test_client, org_with_m
     assert results[failing]["status"] == "error"
     assert "invalid api key" in results[failing]["failure_reason"]
     assert run["status"] == "error"
-    assert run["summary_json"] == {"total": 2, "passed": 1, "failed": 0, "errors": 1, "stopped": 0}
+    assert run["summary_json"] == {"total": 2, "passed": 1, "failed": 0, "errors": 1, "stopped": 0, "unchecked": 1}
     # The build that was tested must not read as verified either.
     builds = test_client.get("/api/builds", headers=ctx["headers"]).json()["items"]
     [build] = [b for b in builds if b["id"] == ctx["build"]["id"]]
@@ -271,7 +271,7 @@ def test_a_judge_that_cannot_answer_is_an_error_not_a_failure(test_client, org_w
     assert {broken: results[broken]["status"], rejected: results[rejected]["status"]} == {
         broken: "error", rejected: "fail"}
     assert "out of credit" in results[broken]["failure_reason"]
-    assert run["summary_json"] == {"total": 2, "passed": 0, "failed": 1, "errors": 1, "stopped": 0}
+    assert run["summary_json"] == {"total": 2, "passed": 0, "failed": 1, "errors": 1, "stopped": 0, "unchecked": 0}
 
 
 def _start_page_run(test_client, ctx, *case_ids, **body):
@@ -280,7 +280,7 @@ def _start_page_run(test_client, ctx, *case_ids, **body):
                             headers=ctx["headers"])
 
 
-def _age(run_id):
+async def _backdate(run_id):
     """Backdate a run past the point where a process executing it would have
     reported in."""
     from datetime import datetime, timedelta
@@ -290,14 +290,15 @@ def _age(run_id):
     from app.dependencies import async_session_maker
     from app.models.eval import TestRun
 
-    async def backdate():
-        async with async_session_maker() as db:
-            long_ago = datetime.utcnow() - timedelta(days=1)
-            await db.execute(update(TestRun).where(TestRun.id == run_id).values(
-                started_at=long_ago, created_at=long_ago, updated_at=long_ago))
-            await db.commit()
+    async with async_session_maker() as db:
+        long_ago = datetime.utcnow() - timedelta(days=1)
+        await db.execute(update(TestRun).where(TestRun.id == run_id).values(
+            started_at=long_ago, created_at=long_ago, updated_at=long_ago))
+        await db.commit()
 
-    asyncio.run(backdate())
+
+def _age(run_id):
+    asyncio.run(_backdate(run_id))
 
 
 @pytest.mark.e2e
@@ -333,6 +334,176 @@ def test_runs_nobody_executes_any_more_leave_room_for_new_ones(test_client, org_
 
 
 @pytest.mark.e2e
+@pytest.mark.parametrize("start", ["cases", "suite", "batch"])
+def test_every_way_to_start_a_run_keeps_to_the_run_limit(
+        test_client, org_with_main_build, import_suite_yaml, get_test_cases, start):
+    from app.services import test_run_service
+
+    ctx = org_with_main_build
+    org = {"user_token": ctx["headers"]["Authorization"].removeprefix("Bearer "), "org_id": ctx["headers"]["X-Organization-Id"]}
+    running = [_start_page_run(test_client, ctx, _add_case(test_client, ctx, f"Case {i}")).json()
+               for i in range(test_run_service.DEFAULT_MAX_CONCURRENT_EVAL_RUNS)]
+    # Its fixture would publish an instruction: a refused run must not.
+    imported = import_suite_yaml("""
+name: Seeded
+cases:
+  - name: One more
+    prompt: {content: q}
+    expectations: {spec_version: 1, rules: []}
+    fixtures: {instructions: [{text: Only for the eval}]}
+""", **org)
+    assert imported.status_code == 200, imported.text
+    [extra] = get_test_cases(imported.json()["suite_id"], **org)
+
+    if start == "suite":
+        refused = test_client.post(f"/api/tests/suites/{extra['suite_id']}/runs", headers=ctx["headers"])
+    else:
+        refused = (_start if start == "batch" else _start_page_run)(test_client, ctx, extra["id"])
+
+    assert refused.status_code == 429, refused.text
+    assert {r["id"] for r in _runs(test_client, ctx)} == {r["id"] for r in running}
+    assert "Only for the eval" not in test_client.get("/api/instructions", headers=ctx["headers"]).text
+    # The same cases again is not one more run.
+    case_id = test_client.get(f"/api/tests/runs/{running[0]['id']}/results", headers=ctx["headers"]).json()[0]["case_id"]
+    again = _start_page_run(test_client, ctx, case_id)
+    assert (again.status_code, again.json()["id"]) == (200, running[0]["id"])
+
+
+@pytest.mark.e2e
+def test_runs_asked_for_at_the_same_moment_keep_to_the_limit_and_do_not_repeat(test_client, org_with_main_build):
+    from app.dependencies import async_session_maker
+    from app.models.organization import Organization
+    from app.models.user import User
+    from app.services.test_run_service import DEFAULT_MAX_CONCURRENT_EVAL_RUNS, TestRunService
+
+    ctx = org_with_main_build
+    me = test_client.get("/api/users/whoami", headers=ctx["headers"]).json()["id"]
+    cases = [_add_case(test_client, ctx, f"Case {i}") for i in range(DEFAULT_MAX_CONCURRENT_EVAL_RUNS + 1)]
+
+    async def start(case_id):
+        async with async_session_maker() as db:
+            org = await db.get(Organization, ctx["headers"]["X-Organization-Id"])
+            try:
+                return (await TestRunService().create_run(db, org, await db.get(User, me), case_ids=[case_id])).id
+            except HTTPException as e:
+                return e.status_code
+
+    async def at_once(ids):
+        return await asyncio.gather(*(start(c) for c in ids))
+
+    double_click = asyncio.run(at_once([cases[0]] * 2))
+    others = asyncio.run(at_once(cases[1:]))
+
+    assert len(set(double_click)) == 1
+    assert others.count(429) == 1
+    assert len(_runs(test_client, ctx)) == DEFAULT_MAX_CONCURRENT_EVAL_RUNS
+
+
+@pytest.mark.e2e
+def test_a_case_that_cannot_start_does_not_hold_back_the_others(test_client, org_with_main_build, agent_turns, monkeypatch):
+    from app.models.completion import Completion
+    from app.services.completion_service import CompletionService
+    from sqlalchemy import select
+
+    ctx = org_with_main_build
+    others = [_add_case(test_client, ctx, f"Case {i}") for i in range(2)]
+    resolve, asked = CompletionService._resolve_completion_models, []
+
+    async def fails_first(self, db, *args, **kwargs):
+        asked.append(1)
+        if len(asked) == 1:
+            await db.execute(select(Completion))  # so that the rollback has something to expire
+            raise RuntimeError("no model today")
+        return await resolve(self, db, *args, **kwargs)
+
+    monkeypatch.setattr(CompletionService, "_resolve_completion_models", fails_first)
+    _, results = _run_to_the_end(test_client, ctx, ctx["case"]["id"], *others)
+
+    assert sorted(r["status"] for r in results.values()) == ["error", "pass", "pass"]
+    [failed] = [r for r in results.values() if r["status"] == "error"]
+    assert "no model today" in failed["failure_reason"]
+
+
+@pytest.mark.e2e
+def test_past_runs_keep_the_checks_they_had(test_client, org_with_main_build):
+    ctx = org_with_main_build
+    rule = {"type": "judge", "prompt": "Is it right?"}
+    bare, checked = _add_case(test_client, ctx, "Bare"), _add_case(test_client, ctx, "Checked", rules=[rule])
+    runs = {c: _start_page_run(test_client, ctx, c).json()["id"] for c in (bare, checked)}
+
+    for case_id, rules in ((bare, [rule]), (checked, [])):
+        r = test_client.patch(f"/api/tests/cases/{case_id}", json={
+            "expectations_json": {"spec_version": 1, "rules": rules}}, headers=ctx["headers"])
+        assert r.status_code == 200, r.text
+
+    listed = {r["id"]: r["case_results"] for r in _runs(test_client, ctx)}
+    assert {c: [x["checks"] for x in listed[run]] for c, run in runs.items()} == {bare: [0], checked: [1]}
+
+
+@pytest.fixture
+def agent_id(test_client, org_with_main_build, create_data_source, dynamic_sqlite_db):
+    headers = org_with_main_build["headers"]
+    return create_data_source(name="Sales", type="sqlite", config={"database": dynamic_sqlite_db},
+                              user_token=headers["Authorization"].removeprefix("Bearer "),
+                              org_id=headers["X-Organization-Id"])["id"]
+
+
+def _check_agent(test_client, ctx, agent_id):
+    """What "Run now" in Self Learning does, and the agent's status after it."""
+    r = test_client.post(f"/api/data_sources/{agent_id}/automation/run?wait=true", headers=ctx["headers"])
+    assert r.status_code == 200, r.text
+
+    async def status():
+        from app.dependencies import async_session_maker
+        from app.models.data_source import DataSource
+        async with async_session_maker() as db:
+            return (await db.get(DataSource, agent_id)).reliability_status
+
+    return r.json(), asyncio.run(status())
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("with_rule", [False, True])
+def test_self_learning_calls_an_agent_healthy_only_after_a_verdict(
+        test_client, org_with_main_build, agent_turns, agent_id, with_rule):
+    ctx = org_with_main_build  # its one case has no rules
+    if with_rule:
+        _add_case(test_client, ctx, "Checked", rules=[{"type": "judge", "prompt": "Is it right?"}])
+
+    check, health = _check_agent(test_client, ctx, agent_id)
+
+    assert check["detail"]["baseline"] == {
+        "total": 1 + with_rule, "passed": int(with_rule), "failed": 0, "errored": 0, "unchecked": 1}
+    assert (check["status"], health == "ok") == (("passed", True) if with_rule else ("no_evals", False))
+
+
+@pytest.mark.e2e
+def test_self_learning_waits_for_a_free_run_slot(test_client, org_with_main_build, agent_turns, agent_id, monkeypatch):
+    from app.services import agent_reliability_service, test_run_service
+
+    ctx = org_with_main_build
+    _add_case(test_client, ctx, "Checked", rules=[{"type": "judge", "prompt": "Is it right?"}])
+    busy = [_start_page_run(test_client, ctx, _add_case(test_client, ctx, f"Case {i}")).json()["id"]
+            for i in range(test_run_service.DEFAULT_MAX_CONCURRENT_EVAL_RUNS)]
+    monkeypatch.setattr(agent_reliability_service, "RUN_SLOT_WAIT_S", 0)
+    check, health = _check_agent(test_client, ctx, agent_id)
+    assert (check["status"], health == "ok") == ("error", False)  # nothing was checked, and it says so
+
+    real_sleep = asyncio.sleep
+
+    async def one_ends(delay, *args):
+        if delay == agent_reliability_service.RUN_SLOT_POLL_S:
+            await _backdate(busy[0])
+            delay = 0
+        await real_sleep(delay, *args)
+
+    monkeypatch.setattr(agent_reliability_service, "RUN_SLOT_WAIT_S", 60)
+    monkeypatch.setattr(agent_reliability_service.asyncio, "sleep", one_ends)
+    check, health = _check_agent(test_client, ctx, agent_id)
+    assert (check["status"], health) == ("passed", "ok")
+
+
+@pytest.mark.e2e
 def test_starting_the_same_cases_twice_is_one_run(test_client, org_with_main_build):
     ctx = org_with_main_build
     first, second = (_start_page_run(test_client, ctx, ctx["case"]["id"]).json() for _ in range(2))
@@ -353,7 +524,7 @@ def test_a_stopped_run_stays_stopped(test_client, org_with_main_build, agent_tur
     stopped = test_client.get(url, headers=ctx["headers"]).json()
     [result] = test_client.get(f"{url}/results", headers=ctx["headers"]).json()
     assert (stopped["status"], result["status"]) == ("stopped", "stopped")
-    assert stopped["summary_json"] == {"total": 1, "passed": 0, "failed": 0, "errors": 0, "stopped": 1}
+    assert stopped["summary_json"] == {"total": 1, "passed": 0, "failed": 0, "errors": 0, "stopped": 1, "unchecked": 0}
 
 
 @pytest.mark.e2e

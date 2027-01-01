@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import asyncio
 import logging
 import uuid
+from weakref import WeakValueDictionary
 
 
 # --- Durable run-finished wake dispatch ---------------------------------------
@@ -112,18 +113,47 @@ STOPPED_REASON = "Stopped by user"
 INTERRUPTED_REASON = "Interrupted: the server stopped before this case finished"
 
 
-def summarize_statuses(statuses) -> Dict[str, int]:
+def summarize_results(results) -> Dict[str, int]:
     """Case counts of a run (its ``summary_json``). ``errors`` are cases that
     gave no verdict (provider failure, crash, timeout); ``failed`` are the ones
-    whose expectations were not met; ``stopped`` are the ones a person ended."""
-    statuses = list(statuses)
+    whose expectations were not met; ``stopped`` are the ones a person ended;
+    ``unchecked`` is how many of the ``passed`` checked nothing."""
+    results = list(results)
+    statuses = [r.status for r in results]
     return {
         "total": len(statuses),
         "passed": sum(1 for s in statuses if s == "pass"),
         "failed": sum(1 for s in statuses if s == "fail"),
         "errors": sum(1 for s in statuses if s == "error"),
         "stopped": sum(1 for s in statuses if s == "stopped"),
+        "unchecked": sum(1 for r in results if r.status == "pass" and not gave_verdict(r.result_json)),
     }
+
+
+_START_LOCKS: "WeakValueDictionary[str, asyncio.Lock]" = WeakValueDictionary()
+
+
+def _start_lock(organization_id: str) -> asyncio.Lock:
+    """One run of an organization is started at a time (in this process).
+    Otherwise requests made at the same moment all pass the "already running?"
+    and limit checks before any of them has saved its run."""
+    return _START_LOCKS.setdefault(organization_id, asyncio.Lock())
+
+
+def check_count(rules: Optional[List[Dict[str, Any]]]) -> Optional[int]:
+    """How many checks a result's own copy of the rules holds; None when it has
+    no copy. A judge's model is a setting, not a check."""
+    if rules is None:
+        return None
+    targets = [(r or {}).get("target") or {} for r in rules]
+    return sum(1 for t in targets if (t.get("category"), t.get("field")) != ("judge", "model_id"))
+
+
+def gave_verdict(result_json: Optional[Dict[str, Any]]) -> bool:
+    """Whether any rule was actually judged. A case without rules, or whose
+    rules were all skipped, ends as ``pass`` but says nothing about the agent."""
+    totals = (result_json or {}).get("totals") or {}
+    return bool((totals.get("passed") or 0) + (totals.get("failed") or 0))
 
 
 def prompt_file_ids(prompt: Optional[Dict[str, Any]]) -> List[str]:
@@ -223,7 +253,7 @@ class TestRunService:
 
     async def _save_run_summary(self, db: AsyncSession, run: TestRun, results: List[TestResult]) -> None:
         """Save summary_json with the case counts when a test run completes."""
-        run.summary_json = summarize_statuses(r.status for r in results)
+        run.summary_json = summarize_results(results)
         db.add(run)
         await db.commit()
     
@@ -729,7 +759,12 @@ class TestRunService:
             if finalized is not None and finalized.wake_on_finish:
                 self._schedule_eval_wake(str(run_id))
 
-    async def create_run(self, db: AsyncSession, organization, current_user, case_ids: Optional[List[str]] = None, trigger_reason: Optional[str] = "manual", build_id: Optional[str] = None, folder_id: Optional[str] = None, origin_report_id: Optional[str] = None, origin_user_id: Optional[str] = None, wake_on_finish: bool = False, skip_unrunnable: bool = False) -> TestRun:
+    async def create_run(self, db: AsyncSession, organization, current_user, **options) -> TestRun:
+        """Save a run, its results pending; see ``_create_run`` for the options."""
+        async with _start_lock(str(organization.id)):
+            return await self._create_run(db, organization, current_user, **options)
+
+    async def _create_run(self, db: AsyncSession, organization, current_user, case_ids: Optional[List[str]] = None, trigger_reason: Optional[str] = "manual", build_id: Optional[str] = None, folder_id: Optional[str] = None, origin_report_id: Optional[str] = None, origin_user_id: Optional[str] = None, wake_on_finish: bool = False, skip_unrunnable: bool = False) -> TestRun:
         await self._require_org_build(db, organization, build_id)
         # Resolve cases set
         if not case_ids or len(case_ids) == 0:
@@ -762,6 +797,9 @@ class TestRunService:
             # A second click or a retried request: the same run, not a second one.
             existing.deduped = True  # transient, serialized by TestRunSchema
             return _with_skipped(existing, skipped)
+
+        # Before the fixtures: a refused run must change nothing.
+        await self._require_free_run_slot(db, organization)
 
         # Build human-readable run title
         title: str
@@ -994,14 +1032,15 @@ class TestRunService:
             run_ids = [str(r.id) for r in runs]
             rows = (
                 await db.execute(
-                    select(TestResult.run_id, TestResult.case_id, TestResult.status)
+                    select(TestResult.run_id, TestResult.case_id, TestResult.status,
+                           TestResult.result_json[("spec", "rules")])
                     .where(TestResult.run_id.in_(run_ids))
                 )
             ).all()
-            by_run: Dict[str, List[Dict[str, str]]] = {}
-            for run_id_v, case_id_v, status_v in rows:
+            by_run: Dict[str, List[Dict[str, Any]]] = {}
+            for run_id_v, case_id_v, status_v, rules in rows:
                 by_run.setdefault(str(run_id_v), []).append(
-                    {"case_id": str(case_id_v), "status": str(status_v or "")}
+                    {"case_id": str(case_id_v), "status": str(status_v or ""), "checks": check_count(rules)}
                 )
             for r in runs:
                 r.case_results = by_run.get(str(r.id), [])  # transient, serialized by TestRunSchema
@@ -1227,6 +1266,14 @@ class TestRunService:
 
     # -------- New API: Batch create + execute (background) --------
     async def create_and_execute_background(
+        self, db: AsyncSession, organization, current_user, **options
+    ) -> tuple[TestRun, List[TestResult]]:
+        """Save a run and start its cases; see ``_create_and_execute_background``
+        for the options."""
+        async with _start_lock(str(organization.id)):
+            return await self._create_and_execute_background(db, organization, current_user, **options)
+
+    async def _create_and_execute_background(
         self,
         db: AsyncSession,
         organization,
@@ -1263,9 +1310,6 @@ class TestRunService:
             roster = await self._authorize_folder_cases(db, organization, current_user, cases, folder_id)
         cases, skipped = await self._startable_cases(
             db, organization, current_user, cases, skip=skip_unrunnable, check_models=not benchmark_model_id)
-        # Seed case fixtures before resolving the build — seeding can promote
-        # a new main build, and the run must execute against it.
-        await self._apply_case_fixtures(db, organization, current_user, cases)
 
         # Dedupe: an identical run already executing is returned instead of
         # duplicated — this also absorbs double clicks and tool retries.
@@ -1288,35 +1332,22 @@ class TestRunService:
             existing.deduped = True  # transient, serialized by TestRunSchema
             return _with_skipped(existing, skipped), list(existing_results)
 
+        # Before the fixtures: a refused run must change nothing.
+        await self._require_free_run_slot(db, organization)
+        # Seed case fixtures before resolving the build — seeding can promote
+        # a new main build, and the run must execute against it.
+        await self._apply_case_fixtures(db, organization, current_user, cases)
+
         resolved_build_id = build_id
         if not resolved_build_id:
             from app.core.main_build import resolve_main_build_id
             resolved_build_id = await resolve_main_build_id(db, str(organization.id))
 
-        # Org-level concurrency cap, over the runs something is executing.
-        max_concurrent = DEFAULT_MAX_CONCURRENT_EVAL_RUNS
-        try:
-            settings = await organization.get_settings(db)
-            configured = settings.get_config("max_concurrent_eval_runs", DEFAULT_MAX_CONCURRENT_EVAL_RUNS)
-            if isinstance(configured, (int, float)) and int(configured) > 0:
-                max_concurrent = int(configured)
-        except Exception:
-            pass
-        countable = [r for r in await self._org_in_progress_runs(db, str(organization.id)) if run_is_alive(r)]
-        if len(countable) >= max_concurrent:
-            raise HTTPException(
-                status_code=429,
-                detail=(
-                    f"{len(countable)} eval runs are already in progress "
-                    f"(org limit {max_concurrent}). Wait for one to finish or stop it."
-                ),
-            )
-
         if folder_id:
             # Folder runs re-check their scope against the persisted TestResult
             # when the agent starts, so the results must exist first: create
             # them the way the folder's Evals panel does, then execute.
-            run = await self.create_run(
+            run = await self._create_run(
                 db, organization, current_user,
                 case_ids=[str(c.id) for c in cases], trigger_reason=trigger_reason,
                 build_id=resolved_build_id, folder_id=folder_id,
@@ -1363,6 +1394,27 @@ class TestRunService:
         except Exception as e:
             await self._abort_run(db, run_id, org_id, user_id, e)
             raise
+
+    async def _require_free_run_slot(self, db: AsyncSession, organization) -> None:
+        """Refuse a new run while the org is at its concurrent-run limit,
+        counting the runs something is executing."""
+        max_concurrent = DEFAULT_MAX_CONCURRENT_EVAL_RUNS
+        try:
+            settings = await organization.get_settings(db)
+            configured = settings.get_config("max_concurrent_eval_runs", DEFAULT_MAX_CONCURRENT_EVAL_RUNS)
+            if isinstance(configured, (int, float)) and int(configured) > 0:
+                max_concurrent = int(configured)
+        except Exception:
+            pass
+        active = sum(1 for r in await self._org_in_progress_runs(db, str(organization.id)) if run_is_alive(r))
+        if active >= max_concurrent:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"{active} eval runs are already in progress "
+                    f"(org limit {max_concurrent}). Wait for one to finish or stop it."
+                ),
+            )
 
     async def _identical_live_run(
         self, db: AsyncSession, organization, current_user, cases: List[TestCase], build_id: Optional[str],
@@ -1638,7 +1690,7 @@ class TestRunService:
             status = "success" if all(s not in {"fail", "error"} for s in statuses) else "error"
         finished = await session.execute(
             update(TestRun).where(TestRun.id == str(run_id), TestRun.status.notin_(RUN_TERMINAL_STATUSES)).values(
-                status=status, finished_at=datetime.utcnow(), summary_json=summarize_statuses(statuses))
+                status=status, finished_at=datetime.utcnow(), summary_json=summarize_results(rows))
             .execution_options(synchronize_session=False))
         await session.commit()
         await session.refresh(run)
@@ -2618,15 +2670,17 @@ class TestRunService:
                 await central_queue.put((res_id, SSEEvent(event=ev.event, completion_id=ev.completion_id, data=data)))
 
         watches: List[Dict[str, Any]] = []
-        async with create_async_session_factory()() as db:
-            organization = await db.get(Organization, organization_id)
-            current_user = await db.get(User, user_id)
+        session_factory = create_async_session_factory()
+        async with session_factory() as db:
             run = await db.get(TestRun, run_id)
             build_id = str(run.build_id) if run.build_id else None
             pending = list(await db.scalars(
                 select(TestResult.id).where(TestResult.run_id == run_id, TestResult.status == "init")
                 .order_by(TestResult.created_at.asc())))
-            for result_id in pending:
+        for result_id in pending:
+            # A session each: the rollback after one case's failed start
+            # expires every object loaded in it.
+            async with session_factory() as db:
                 claimed = await db.execute(update(TestResult).where(
                     TestResult.id == result_id, TestResult.status == "init"
                 ).values(status="in_progress").execution_options(synchronize_session=False))
@@ -2634,6 +2688,8 @@ class TestRunService:
                 if not claimed.rowcount:
                     continue
                 try:
+                    organization = await db.get(Organization, organization_id)
+                    current_user = await db.get(User, user_id)
                     watches.append(await self._start_result(
                         db, organization, current_user, run_id, build_id, str(result_id), central_queue, forward_events, spawn))
                 except Exception as e:

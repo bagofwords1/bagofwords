@@ -100,6 +100,9 @@ class TestRunCaseResultBrief(BaseModel):
     /runs/{id}/results request per listed run (the old N+1)."""
     case_id: str
     status: str
+    # Checks the case had when it ran, not the ones it has now. None when the
+    # result kept no copy of them.
+    checks: Optional[int] = None
 
 
 class TestRunSchema(BaseModel):

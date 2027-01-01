@@ -26,6 +26,7 @@ class EvalRunSummary(BaseModel):
     failed: int = 0
     errors: int = 0  # no verdict: provider failure, crash, timeout
     stopped: int = 0
+    unchecked: int = 0  # of the passed: no rule was judged, so they prove nothing
 
 
 class GetEvalRunsOutput(BaseModel):
@@ -102,6 +103,7 @@ class GetEvalRunOutput(BaseModel):
     failed: int = 0
     errors: int = 0  # no verdict: provider failure, crash, timeout
     stopped: int = 0
+    unchecked: int = 0  # of the passed: no rule was judged, so they prove nothing
     results: List[EvalCaseDetail] = Field(default_factory=list)
     # Present only when compare_to_previous=true and a baseline run exists:
     # {against_run: {...}, summary: {fixed, regressed, same, added, removed},

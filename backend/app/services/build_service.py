@@ -577,7 +577,7 @@ class BuildService:
                 errors = summary.get('errors', 0)
                 build_dict["test_errors"] = errors
                 if run.status in ('success', 'error', 'stopped'):
-                    build_dict["test_status"] = 'failed' if failed + errors > 0 else ('passed' if passed > 0 else None)
+                    build_dict["test_status"] = 'failed' if failed + errors > 0 else ('passed' if passed > summary.get('unchecked', 0) else None)
                 elif run.status == 'in_progress':
                     build_dict["test_status"] = 'pending'
             

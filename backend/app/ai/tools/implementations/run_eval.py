@@ -55,6 +55,7 @@ from app.ai.tools.schemas.run_eval import (
     RunEvalSkipped,
 )
 from app.ai.tools.eval_result_view import derive_failure_reason
+from app.ai.tools.implementations.get_eval_runs import unchecked_text
 from app.core.eval_scope import eval_authority
 from app.errors import reason_text
 from app.models.completion import Completion
@@ -195,7 +196,7 @@ class RunEvalTool(Tool):
                 return
 
             # --- Resolve target cases ---
-            from app.services.test_run_service import TestRunService
+            from app.services.test_run_service import TestRunService, summarize_results
 
             run_service = TestRunService()
 
@@ -603,6 +604,7 @@ class RunEvalTool(Tool):
                     )
                 )
             stopped = sum(1 for r in final_results if r.status == "stopped")
+            unchecked = summarize_results(r for r, _ in rows)["unchecked"]
             passed = sum(1 for r in final_results if r.status == "pass")
             failed = sum(1 for r in final_results if r.status == "fail")
             errors = sum(1 for r in final_results if r.status == "error")
@@ -647,7 +649,7 @@ class RunEvalTool(Tool):
                 deduped=deduped,
                 skipped=skipped,
                 message=of_suite + (
-                    f"Run {run_status}: {passed}/{total} passed, {failed} failed, {errors} errored"
+                    f"Run {run_status}: {passed}/{total} passed{unchecked_text(unchecked)}, {failed} failed, {errors} errored"
                     + (f", {stopped} stopped" if stopped else "") + left_out
                 ),
             )

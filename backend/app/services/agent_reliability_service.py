@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, TYPE_CHECKING
 
@@ -86,6 +87,11 @@ _TRIGGER_STAGE = {
 # inside one worker. Cross-process safety is provided by the DB ``running``
 # check in :meth:`_already_running`.
 _INFLIGHT: Set[str] = set()
+
+
+# How long a check waits for a free eval run slot of the organization.
+RUN_SLOT_WAIT_S = 30 * 60
+RUN_SLOT_POLL_S = 5.0
 
 
 class AgentReliabilityService:
@@ -262,6 +268,14 @@ class AgentReliabilityService:
             detail["baseline"] = baseline["summary"]
             baseline_passing = set(baseline["passing_case_ids"])
 
+            if not (baseline["passed"] or baseline["failed"] or baseline["errored"]):
+                # Nothing was judged: that says nothing about the agent's health.
+                return await self._finish(
+                    db, run, STATUS_NO_EVALS, iterations=0, build_id=None,
+                    test_run_ids=test_run_ids,
+                    detail={**detail, "reason": "none of this agent's evals has a check that was judged"},
+                )
+
             if baseline["failed"] == 0 and baseline["errored"] == 0:
                 return await self._finish(
                     db, run, STATUS_PASSED, iterations=0, build_id=None,
@@ -305,7 +319,7 @@ class AgentReliabilityService:
 
                 now_passing = set(result["passing_case_ids"])
                 regressed = sorted(baseline_passing - now_passing)
-                green = result["failed"] == 0 and result["errored"] == 0
+                green = result["passed"] > 0 and result["failed"] == 0 and result["errored"] == 0
 
                 detail["iterations"].append({
                     "iteration": iterations_done,
@@ -450,58 +464,74 @@ class AgentReliabilityService:
         deadlocks on that shared session. One case per run sidesteps it and is
         only marginally slower for the small suites this loop targets.
         """
-        from app.services.test_run_service import TestRunService
+        from app.models.organization import Organization
+        from app.services.test_run_service import TestRunService, gave_verdict
+        from app.settings.database import create_async_session_factory
         trs = TestRunService()
+        session_factory = create_async_session_factory()
+        org_id, actor_id = str(organization.id), str(actor.id)
 
         run_ids: List[str] = []
         passing: List[str] = []
         failing: List[str] = []
-        passed = failed = errored = 0
+        passed = failed = errored = unchecked = 0
         skipped: List[Dict[str, str]] = []
         refused: Optional[Exception] = None
 
         for cid in case_ids:
-            try:
-                run = await trs.create_run(
-                    db, organization, actor, case_ids=[str(cid)],
-                    trigger_reason=f"automation:{trigger}", build_id=build_id,
-                )
-            except (AppError, HTTPException) as e:
-                # One case that can't start (its model or file is gone) must
-                # not end the loop, nor read as the agent's failure.
-                refused = refused or e
-                skipped.append({"case_id": str(cid), "reason": reason_text(e)})
-                continue
-            run_ids.append(str(run.id))
+            # A session each: one case's failed start rolls back, which expires
+            # everything loaded in its session.
+            async with session_factory() as session:
+                case_org = await session.get(Organization, org_id)
+                case_actor = await session.get(User, actor_id)
+                try:
+                    run = await self._create_case_run(
+                        trs, session, case_org, case_actor, str(cid), build_id=build_id, trigger=trigger)
+                except (AppError, HTTPException) as e:
+                    if getattr(e, "status_code", None) == 429:
+                        # Not this case's fault, so the others can't stand in for it.
+                        raise
+                    # One case that can't start (its model or file is gone) must
+                    # not end the loop, nor read as the agent's failure.
+                    refused = refused or e
+                    skipped.append({"case_id": str(cid), "reason": reason_text(e)})
+                    continue
+                run_id = str(run.id)
+                run_ids.append(run_id)
 
-            # Drive this single-case run to completion by draining the SSE body.
-            try:
-                response = await trs.stream_run(db, organization, actor, str(run.id))
-                body = getattr(response, "body_iterator", None)
-                if body is not None:
-                    async for _chunk in body:
-                        pass
-            except Exception as e:  # pragma: no cover - execution path
-                logger.warning("agent_reliability._evaluate stream failed: %s", e)
+                # Drive this single-case run to completion by draining the SSE body.
+                try:
+                    response = await trs.stream_run(session, case_org, case_actor, run_id)
+                    body = getattr(response, "body_iterator", None)
+                    if body is not None:
+                        async for _chunk in body:
+                            pass
+                except Exception as e:  # pragma: no cover - execution path
+                    logger.warning("agent_reliability._evaluate stream failed: %s", e)
+                    await session.rollback()
 
-            rows = (
-                await db.execute(select(TestResult).where(TestResult.run_id == str(run.id)))
-            ).scalars().all()
-            for r in rows:
-                st = (r.status or "").lower()
-                if st in ("pass", "success"):
-                    passed += 1
-                    passing.append(str(r.case_id))
-                elif st == "fail":
-                    failed += 1
-                    failing.append(str(r.case_id))
-                else:
-                    errored += 1
-                    failing.append(str(r.case_id))
+                rows = (
+                    await session.execute(select(TestResult).where(TestResult.run_id == run_id)
+                                          .execution_options(populate_existing=True))
+                ).scalars().all()
+                for r in rows:
+                    st = (r.status or "").lower()
+                    if st in ("pass", "success"):
+                        if gave_verdict(r.result_json):
+                            passed += 1
+                            passing.append(str(r.case_id))
+                        else:
+                            unchecked += 1
+                    elif st == "fail":
+                        failed += 1
+                        failing.append(str(r.case_id))
+                    else:
+                        errored += 1
+                        failing.append(str(r.case_id))
 
         if refused is not None and not run_ids:
             raise refused
-        total = passed + failed + errored
+        total = passed + failed + errored + unchecked
         return {
             # Back-compat single id (first run) plus the full list.
             "run_id": run_ids[0] if run_ids else None,
@@ -512,8 +542,24 @@ class AgentReliabilityService:
             "passing_case_ids": passing,
             "failing_case_ids": failing,
             "summary": {"total": total, "passed": passed, "failed": failed, "errored": errored,
+                        **({"unchecked": unchecked} if unchecked else {}),
                         **({"skipped": skipped} if skipped else {})},
         }
+
+    async def _create_case_run(self, trs, session, organization, actor, case_id: str, *, build_id, trigger: str):
+        """Start one case, waiting for a free run slot while people's runs hold them all."""
+        deadline = time.monotonic() + RUN_SLOT_WAIT_S
+        while True:
+            try:
+                return await trs.create_run(
+                    session, organization, actor, case_ids=[case_id],
+                    trigger_reason=f"automation:{trigger}", build_id=build_id,
+                )
+            except HTTPException as e:
+                if e.status_code != 429 or time.monotonic() >= deadline:
+                    raise
+            await session.commit()  # hold no transaction while waiting
+            await asyncio.sleep(RUN_SLOT_POLL_S)
 
     async def _train_iteration(
         self, db, organization, actor, data_source, *, failing_case_ids, build_id, trigger, iteration,
