@@ -142,7 +142,7 @@
       <!-- ── Step 2: Configure knowledge (tables / files / tools) ──── -->
       <div v-else-if="step === 'schema'" class="flex-1 min-h-0 flex flex-col">
         <div class="flex-1 min-h-0 flex flex-col bg-white dark:bg-gray-900 rounded-lg">
-          <AgentKnowledgeTabs :ds-id="dsId" fill fullscreen-in-place continue-label="Save & Continue" @fullscreen-change="expanded = $event" @saved="expanded = false; step = 'context'">
+          <AgentKnowledgeTabs :ds-id="dsId" fill fullscreen-in-place @fullscreen-change="expanded = $event" @saved="expanded = false; step = 'context'">
             <template #continue-actions><button type="button" class="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400" @click="isOpen = false">{{ $t('common.cancel') }}</button></template>
           </AgentKnowledgeTabs>
         </div>
@@ -214,6 +214,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'finished', dsId: string): void
 }>()
+const { t } = useI18n()
 
 const isOpen = computed({
   get: () => props.modelValue,
@@ -228,9 +229,9 @@ const withoutConnections = computed(() =>
   dsId.value ? createdWithoutConnections.value : selectedConnections.value.length === 0
 )
 const steps = computed(() => [
-  { key: 'connect', label: 'Connection' },
-  ...(withoutConnections.value ? [] : [{ key: 'schema', label: 'Select Tables' }]),
-  { key: 'context', label: 'Set Context' },
+  { key: 'connect', label: t('agentSetup.stepConnection') },
+  ...(withoutConnections.value ? [] : [{ key: 'schema', label: t('agentSetup.stepKnowledge') }]),
+  { key: 'context', label: t('agentSetup.stepContext') },
 ])
 const step = ref<'connect' | 'schema' | 'context'>('connect')
 const expanded = ref(false)

@@ -1,6 +1,6 @@
 <template>
   <div class="p-1">
-    <div v-if="loading" class="py-10 text-center text-ink-muted text-sm">Loading…</div>
+    <div v-if="loading" class="py-10 text-center text-ink-muted text-sm">{{ $t('common.loading') }}</div>
 
     <template v-else>
       <!-- File connections → scope view (one card per file connection) -->
@@ -9,7 +9,7 @@
           :connections="fileConnections"
           :registry-by-type="registryByType"
           :show-header="true"
-          header-title="File sources"
+          :header-title="$t('agentSetup.fileSources')"
           :show-save="false" />
       </div>
 
@@ -30,26 +30,22 @@
 
       <!-- Tool / MCP connections → the tools picker (per-connection internally) -->
       <div v-if="toolConnections.length" class="mb-6">
-        <div class="text-sm font-medium text-gray-800 dark:text-gray-200 mb-2 px-1">Tools</div>
         <ToolsSelector
           :ds-id="dsId"
           :connections="toolConnections"
           :can-update="canUpdate"
-          @add-mcp="$emit('add-mcp')"
-          @add-custom-api="$emit('add-custom-api')"
-          @edit-connection="(c) => $emit('edit-connection', c)"
-          @delete-connection="(c) => $emit('delete-connection', c)" />
+          @connections-changed="$emit('connections-changed')" />
       </div>
 
       <div v-if="!fileConnections.length && !tableConnections.length && !toolConnections.length"
            class="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-        No connections attached to this agent yet.
+        {{ $t('agentSetup.noConnections') }}
       </div>
 
       <div v-if="showContinue" class="mt-2 flex justify-start rtl:justify-end px-1">
         <button type="button" :disabled="saving" @click="saveAndContinue"
                 class="px-4 py-2 text-sm font-medium text-white rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400">
-          {{ saving ? 'Saving…' : continueLabel }}
+          {{ saving ? $t('data.saving') : continueLabel || $t('agentSetup.saveAndContinue') }}
         </button>
       </div>
     </template>
@@ -74,9 +70,8 @@ const props = withDefaults(defineProps<{
   loading: false,
   canUpdate: true,
   showContinue: false,
-  continueLabel: 'Save & Continue',
 })
-const emit = defineEmits(['saved', 'add-mcp', 'add-custom-api', 'edit-connection', 'delete-connection'])
+const emit = defineEmits(['saved', 'connections-changed'])
 
 const shapeOf = (c: any) => props.registryByType[c.type]?.data_shape
   || (['mcp', 'custom_api', 'remote_ssh', 'remote_smb'].includes(c.type) ? 'tools' : 'tables')

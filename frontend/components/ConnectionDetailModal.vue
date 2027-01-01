@@ -1,5 +1,5 @@
 <template>
-  <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-md' }">
+  <UModal v-if="!editOnly" v-model="isOpen" :ui="{ width: 'sm:max-w-md' }">
     <div class="connection-access p-6 max-h-[calc(100dvh-4rem)] overflow-y-auto">
       <header class="flex items-start gap-3">
         <DataSourceIcon :type="connection?.type" :connector-key="connection?.connector_key" class="h-6 shrink-0" />
@@ -86,12 +86,14 @@
   </UModal>
 
   <!-- Edit Connection Modal -->
-  <EditConnectionModal v-model="showEditModal" :connection="connection" :initial-values="editFormValues" :loading="loadingDetails" :last-test="editLastTest" @success="handleTested" @tested="handleTested" @deleted="handleEditSuccess" />
+  <EditConnectionModal v-model="showEditModal" :connection="connection" :initial-values="editFormValues" :loading="loadingDetails" :last-test="editLastTest" :initial-tab="editTab" @tools-changed="emit('tools-changed')" @success="handleTested" @tested="handleTested" @deleted="handleEditSuccess" />
 
   <!-- MCP Edit Modal -->
   <AddMCPModal
     v-model="showMcpEditModal"
     :editConnection="connection"
+    :initial-tab="editTab"
+    @tools-changed="emit('tools-changed')"
     @created="handleEditSuccess"
   />
 
@@ -99,6 +101,8 @@
   <AddCustomAPIModal
     v-model="showCustomApiEditModal"
     :editConnection="connection"
+    :initial-tab="editTab"
+    @tools-changed="emit('tools-changed')"
     @created="handleEditSuccess"
   />
 
@@ -130,6 +134,7 @@
           :active="showIntegrationEditModal && integrationTab === 'tools'"
           :can-manage="canUpdateDataSource"
           :can-sign-in="connection?.allowed_user_auth_modes?.includes('oauth')"
+          @changed="emit('tools-changed')"
         />
       </div>
       <!-- A mailbox with a search index: where it stands, Reindex, run history. -->
@@ -179,11 +184,17 @@ import { getEffectiveStatus, statusDotClass, statusLabelKey, isIndexingActive, s
 const props = defineProps<{
   modelValue: boolean
   connection: any
+  // Open the type's own edit form at once, without the status card first.
+  // The caller has already checked manage_connection.
+  editOnly?: boolean
+  // The tab the edit form opens on, for the types that have Tools.
+  editTab?: 'settings' | 'tools'
 }>()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'updated'): void
+  (e: 'tools-changed'): void
 }>()
 
 const { t } = useI18n()
@@ -288,7 +299,7 @@ const hasMailIndex = computed(() => {
   return canUpdateDataSource.value && !!mode && mode !== 'none'
 })
 const integrationTabs = computed<IntegrationTab[]>(() => hasMailIndex.value ? ['settings', 'tools', 'index'] : ['settings', 'tools'])
-watch(() => showIntegrationEditModal.value, (v) => { if (v) integrationTab.value = 'settings' })
+watch(() => showIntegrationEditModal.value, (v) => { if (v) integrationTab.value = props.editTab === 'tools' && integrationHasActions.value ? 'tools' : 'settings' })
 
 // Registry data_shape carried on the connection payload — drives which count
 // and noun the modal shows ("Files 12", not "Tables 0" for OneDrive). Older
@@ -324,7 +335,7 @@ watch(() => [props.modelValue, props.connection?.id], async () => {
   const request = ++agentsRequest
   accessibleAgents.value = []
   agentsError.value = false
-  if (!props.modelValue || !props.connection?.id) return
+  if (props.editOnly || !props.modelValue || !props.connection?.id) return
   loadingAgents.value = true
   try {
     const { data, error } = await useMyFetch(`/connections/${props.connection.id}/accessible-agents`, { method: 'GET' })
@@ -378,6 +389,7 @@ async function fetchDetail() {
 }
 watch(() => props.modelValue, (open) => {
   if (!open) { detail.value = null; return }
+  if (props.editOnly) { void openEdit(); return }
   fetchDetail()
 })
 
@@ -581,6 +593,7 @@ watch(isOpen, (val) => {
     stopPolling()
     return
   }
+  if (props.editOnly) return
   // Modal opened — seed indexing state from props, fetch fresh, then poll
   // if active.
   personalRefreshError.value = ''

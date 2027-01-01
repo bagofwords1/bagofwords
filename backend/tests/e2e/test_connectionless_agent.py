@@ -419,6 +419,34 @@ def test_deleting_a_connection_removes_a_connector_that_only_wrapped_it(test_cli
     assert kept.status_code == 200 and kept.json()["connections"] == []
 
 
+@pytest.mark.parametrize("how", ["unlink", "delete", "link"])
+def test_an_agent_left_with_only_connectors_is_still_an_agent(test_client, env, create_mcp_connection, how):
+    """Its kind was derived from its connections. Losing the database, or
+    being given an MCP server as its first connection, must not turn it into
+    a connector: that hides it, and deletes it with its last connection."""
+    h = env["headers"]
+    mcp = create_mcp_connection(name=_uniq("Tools"), user_token=env["token"], org_id=env["org_id"])["id"]
+    if how == "link":
+        agent = _connectionless(test_client, h)
+        r = test_client.post(f"/api/data_sources/{agent['id']}/connections/{mcp}", headers=h)
+    else:
+        db_conn = _sqlite_connection(test_client, h)
+        agent = _agent_on(test_client, h, [db_conn, mcp])
+        r = test_client.delete(f"/api/connections/{db_conn}" if how == "delete"
+                               else f"/api/data_sources/{agent['id']}/connections/{db_conn}", headers=h)
+    assert r.status_code == 200, r.text
+
+    def listed():
+        r = test_client.get("/api/data_sources", headers=h)
+        assert r.status_code == 200, r.text
+        return next(d for d in r.json() if d["id"] == agent["id"])
+
+    assert listed()["kind"] == "agent" and [c["id"] for c in listed()["connections"]] == [mcp]
+    r = test_client.delete(f"/api/connections/{mcp}", headers=h)
+    assert r.status_code == 200 and r.json()["deleted_connectors"] == [], r.text
+    assert listed()["connections"] == []
+
+
 def test_a_connector_cannot_lose_its_last_connection_by_unlinking(test_client, env):
     """Unlinking would strand a connector with nothing behind it; the manager
     deletes it instead. An agent on the same connection can still unlink."""

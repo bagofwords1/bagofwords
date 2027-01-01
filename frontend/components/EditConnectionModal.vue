@@ -35,7 +35,7 @@
         <ConnectionIndexingPanel :connection-id="String(connection.id)" :connection-name="connection.name" :active="open && activeTab === 'indexing'" :personal="personalManagement" :disabled="needsPersonalSignIn" @changed="poll()" />
       </div>
       <div v-else-if="activeTab === 'tools' && canSeeQueries" class="min-h-0 overflow-y-auto -mx-5 border-t border-gray-100 dark:border-gray-800 px-6 py-6 md:px-8 md:max-h-[70vh]" role="tabpanel">
-        <ConnectionToolsPanel :connection-id="connection.id" :connection-type="connection.type" :active="open && activeTab === 'tools'" :can-manage="canSeeQueries" :can-sign-in="connection?.allowed_user_auth_modes?.includes('oauth')" />
+        <ConnectionToolsPanel :connection-id="connection.id" :connection-type="connection.type" :active="open && activeTab === 'tools'" :can-manage="canSeeQueries" :can-sign-in="connection?.allowed_user_auth_modes?.includes('oauth')" @changed="emit('tools-changed')" />
       </div>
       <div v-else-if="activeTab !== 'company'" class="md:grid min-h-0 overflow-y-auto md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] -mx-5 border-t border-gray-100 dark:border-gray-800">
         <div class="min-w-0 px-6 py-6 md:px-8 md:max-h-[70vh] md:overflow-y-auto">
@@ -111,8 +111,8 @@ import { useCan } from '~/composables/usePermissions'
 import { stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
 import { connectionSignInError } from '~/composables/useConnectionSignIn'
 import { isSafeHttpUrl } from '~/utils/safeUrl'
-const props = defineProps<{ modelValue: boolean; connection: any; initialValues: any; loading?: boolean; lastTest?: { success: boolean; message: string } | null }>()
-const emit = defineEmits(['update:modelValue', 'success', 'deleted', 'tested'])
+const props = defineProps<{ modelValue: boolean; connection: any; initialValues: any; loading?: boolean; lastTest?: { success: boolean; message: string } | null; initialTab?: 'settings' | 'tools' }>()
+const emit = defineEmits(['update:modelValue', 'success', 'deleted', 'tested', 'tools-changed'])
 // Closing with unpublished access-rule changes asks first.
 const accessDirty = ref(false)
 const discardOpen = ref(false)
@@ -153,7 +153,7 @@ const accessMounted = ref(false)
 const openCount = ref(0)
 watch(open, value => {
   if (!value) return
-  activeTab.value = 'settings'
+  activeTab.value = props.initialTab === 'tools' && hasTools.value && canSeeQueries.value ? 'tools' : 'settings'
   accessMounted.value = false
   accessDirty.value = false
   openCount.value++

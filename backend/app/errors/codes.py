@@ -372,6 +372,7 @@ class ErrorCode(str, Enum):
     QUERY_RUN_INVALID_ID = "query.run_invalid_id"
 
     # Remote shell permissions
+    TOOL_OFF_ON_CONNECTION = "tool.off_on_connection"
     SHELL_RULES_TOOL_REQUIRED = "shell_rules.tool_required"
     SHELL_RULES_INVALID = "shell_rules.invalid"
     SHELL_CONFIRMATION_INVALID_SCOPE = "shell_confirmation.invalid_scope"
