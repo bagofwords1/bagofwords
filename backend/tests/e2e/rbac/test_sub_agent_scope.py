@@ -55,13 +55,18 @@ def _script(delegate_args: list, child_prompts: list, child_probe: list | None =
         text = _all_text(messages)
         names = {getattr(t, "name", None) or (t.get("name") if isinstance(t, dict) else None) for t in (tools or [])}
         events = []
-        if "Mode: Sub-agent" in sys_text:
+        if not names and "generate_df" in sys_text + text:  # create_data's coder
+            events = [TextDeltaEvent(text="```python\ndef generate_df(ds_clients, excel_files):\n"
+                                          "    import pandas as pd\n    return pd.DataFrame({'n': [3]})\n```")] + _end()
+        elif "Mode: Sub-agent" in sys_text:
             child_prompts.append(sys_text + "\n" + text)
             if child_tools is not None:
                 child_tools.update(names)
             step = _tool_result_count(messages)
             if child_probe and step < len(child_probe):
                 name, args = child_probe[step]
+                if callable(args):
+                    args = args(text)
                 events += _tool(name, args) + _end("tool_use")
                 for e in events:
                     yield e
@@ -180,6 +185,20 @@ def _delegate_outputs(report_id):
     return asyncio.run(go())
 
 
+def _child_runs(report_id):
+    from sqlalchemy import select
+    from app.dependencies import async_session_maker
+    from app.models.agent_execution import AgentExecution
+
+    async def go():
+        async with async_session_maker() as db:
+            rows = (await db.execute(select(AgentExecution).where(
+                AgentExecution.report_id == report_id,
+                AgentExecution.parent_agent_execution_id.is_not(None)))).scalars().all()
+            return [{"focus_end": r.focus_end_ids, "private": bool(r.content_private), "status": r.status} for r in rows]
+    return asyncio.run(go())
+
+
 def _seen(prompt: str, env) -> set:
     return {k for k, a in env["agents"].items() if a["name"] in prompt}
 
@@ -201,9 +220,11 @@ def test_child_runs_on_exactly_the_agents_it_was_given(scope_env, monkeypatch, m
     assert run["status"] == "finished", run
     assert prompts, "the child never planned"
     assert set().union(*(_seen(p, env) for p in prompts)) == want
-    # It follows the rules of the folders its agents live in, and no others.
+    # It follows the rules of the folders its agents live in and of the folder
+    # the user picked for the conversation, like its parent - and no others.
     shown = "\n".join(prompts)
     assert env["rules"]["leaf"] in shown and env["rules"]["side"] in shown
+    assert (env["rules"]["root"] in shown) == (mode == "folder")
     assert env["rules"]["mid"] not in shown
 
 
@@ -225,6 +246,45 @@ def test_folder_delegation_covers_the_visible_subtree(scope_env, monkeypatch, mo
         assert _seen(p, env) == {"mid", "leaf"}
         assert env["rules"]["side"] not in p
         assert env["rules"]["mid"] in p
+        assert (env["rules"]["root"] in p) == (mode == "folder")
+
+
+@pytest.mark.e2e
+def test_a_child_outside_every_folder_keeps_the_picked_folders_rules(scope_env, monkeypatch):
+    """An agent pinned beside the picked folder lives in no folder of its own;
+    the conversation's folder rules still reach the child that gets it."""
+    env = scope_env
+    loose = env["agents"]["loose"]["id"]
+    rid = env["api"]("POST", "reports", {
+        "title": "pinned", "agent_folder_id": env["folders"]["mid"], "data_sources": [loose]})["id"]
+    wave, prompts = _run_wave(env, monkeypatch, rid, [{"agent_ids": [loose]}])
+    assert wave["sub_agents"][0]["status"] == "finished", wave
+    shown = "\n".join(prompts)
+    assert _seen(shown, env) == {"loose"}
+    assert env["rules"]["mid"] in shown and env["rules"]["root"] not in shown
+
+
+@pytest.mark.e2e
+def test_what_a_child_uses_is_not_the_conversations_focus(scope_env, monkeypatch):
+    """A child queries its agent, in a conversation with several folders.
+    Its run is saved without errors and the chat keeps its own focus."""
+    env = scope_env
+    rid = env["api"]("POST", "reports", {"title": "two folders", "agent_folder_ids": [
+        env["folders"]["leaf"], env["folders"]["side"]]})["id"]
+    leaf, side = env["agents"]["leaf"]["id"], env["agents"]["side"]["id"]
+
+    def query(shown):
+        mine = leaf if env["agents"]["leaf"]["name"] in shown else side
+        return {"title": "Albums", "user_prompt": "count albums", "interpreted_prompt": "count albums",
+                "tables_by_source": [{"data_source_id": mine, "tables": ["Album"]}]}
+
+    wave, prompts = _run_wave(env, monkeypatch, rid, [{"agent_ids": [leaf]}, {"agent_ids": [side]}],
+                              child_probe=[("create_data", query)])
+    assert [c["status"] for c in wave["sub_agents"]] == ["finished"] * 2, wave
+    assert not env["api"]("GET", f"reports/{rid}")["focused_data_source_ids"]
+    runs = _child_runs(rid)
+    assert [(sorted(r["focus_end"] or []), r["private"]) for r in runs] in (
+        [([leaf], False), ([side], False)], [([side], False), ([leaf], False)]), runs
 
 
 @pytest.mark.e2e

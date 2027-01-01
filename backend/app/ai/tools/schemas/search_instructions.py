@@ -40,7 +40,9 @@ class SearchInstructionsInput(BaseModel):
         None,
         description=(
             "Filter to instructions associated with these data source IDs. "
-            "Useful when looking for instructions about specific tables."
+            "Useful when looking for instructions about specific tables. In a chat or "
+            "training session only this session's agents are searched; any other one "
+            "named here comes back in agents_not_searched."
         ),
     )
 
@@ -95,6 +97,12 @@ class SearchInstructionsItem(BaseModel):
     )
 
 
+class AgentNotSearched(BaseModel):
+    """An agent the call asked for and the search did not cover."""
+    id: str
+    name: Optional[str] = Field(None, description="Only when the caller can open the agent.")
+
+
 class SearchInstructionsOutput(BaseModel):
     """Output schema for search_instructions tool response."""
 
@@ -106,6 +114,13 @@ class SearchInstructionsOutput(BaseModel):
     total: int = Field(
         0,
         description="Total number of matching instructions (may exceed returned count).",
+    )
+    agents_not_searched: List[AgentNotSearched] = Field(
+        default_factory=list,
+        description=(
+            "Requested agents outside this session: nothing is known about their "
+            "instructions, so an empty result says nothing about them."
+        ),
     )
     message: Optional[str] = Field(
         None,

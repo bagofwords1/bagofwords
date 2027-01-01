@@ -57,7 +57,7 @@ async def _run(tool_input, *, user_id, org_id, mode="chat", scope_ds_ids=None, w
             if evt.type == "tool.error":
                 return {"success": False, "error": evt.payload}
         assert end is not None
-        return end.payload["output"]
+        return {**end.payload["output"], "observed": end.payload["observation"]["summary"]}
 
 
 @pytest.mark.e2e
@@ -134,6 +134,38 @@ async def test_chat_mode_forces_report_scope(
         {"query": ["margins"]}, user_id=uid, org_id=org_id, scope_ds_ids=[ds_a["id"]],
     )
     assert any(i["id"] == inst["id"] for i in out_a["instructions"]), out_a
+
+
+@pytest.mark.e2e
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["chat", "training"])
+async def test_a_requested_agent_outside_the_session_is_named_as_not_searched(
+    create_user, login_user, whoami, test_client, create_data_source, mode
+):
+    """"Found nothing" must not read as "that agent has no such instruction"."""
+    token, uid, org_id = _new_admin(create_user, login_user, whoami)
+    here, elsewhere = (create_data_source(
+        name=name, type="sqlite", config={"database": str(_SQLITE_DB)}, credentials={},
+        user_token=token, org_id=org_id)["id"] for name in ("Ferry", "Air Cargo"))
+    _create(test_client, token, org_id, text="Cargo weight is in tonnes.", title="Cargo weight",
+            load_mode="intelligent", data_source_ids=[elsewhere])
+    unknown = str(uuid.uuid4())
+
+    out = await _run({"query": ["cargo weight"], "data_source_ids": [here, elsewhere, unknown]},
+                     user_id=uid, org_id=org_id, mode=mode, scope_ds_ids=[here])
+    assert out["instructions"] == []
+    assert out["agents_not_searched"] == [
+        {"id": elsewhere, "name": "Air Cargo"},
+        {"id": unknown, "name": None},  # never says what an agent they cannot open is called
+    ]
+    # Both what the planner reads now and what it replays later say so.
+    for text in (out["message"], out["observed"]):
+        assert "NOT searched" in text and "Air Cargo" in text
+
+    # Nothing to say when everything asked for was searched.
+    out = await _run({"query": ["cargo weight"], "data_source_ids": [here]},
+                     user_id=uid, org_id=org_id, mode=mode, scope_ds_ids=[here])
+    assert out["agents_not_searched"] == [] and "NOT searched" not in out["observed"]
 
 
 @pytest.mark.e2e
