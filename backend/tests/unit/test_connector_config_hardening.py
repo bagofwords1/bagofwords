@@ -256,6 +256,24 @@ def test_mssql_service_name_cannot_be_overridden_under_per_user_delegation():
     assert "serverspn" not in kw
 
 
+def test_mssql_accepts_an_unverified_certificate_only_when_the_admin_says_so():
+    """Off by default, in the form and in the client; an extra ODBC keyword
+    cannot turn it on; and turning it on does not turn encryption off."""
+    from app.data_sources.clients.mssql_client import MSSQLClient
+    from app.schemas.data_sources.configs import MssqlConfig
+
+    def keywords(**kwargs):
+        kw = _odbc_keywords(MSSQLClient("sql.example.test", 1433, "db", user="u", password="p", **kwargs))
+        return kw["trustservercertificate"], kw["encrypt"]
+
+    saved = MssqlConfig(host="sql.example.test", database="db")
+    assert saved.trust_server_certificate is False
+    assert keywords() == ("no", "yes")
+    assert keywords(additional_params={"TrustServerCertificate": "yes", "trustservercertificate ": "yes"}) == ("no", "yes")
+    chosen = MssqlConfig(host="sql.example.test", database="db", trust_server_certificate=True)
+    assert keywords(trust_server_certificate=chosen.trust_server_certificate) == ("yes", "yes")
+
+
 def test_mssql_additional_params_keep_ordinary_options():
     from urllib.parse import unquote_plus
 
