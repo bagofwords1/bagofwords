@@ -1,5 +1,24 @@
 <template>
   <div class="space-y-3">
+    <!-- The agents the model could choose from -->
+    <div v-if="agentsAvailable.length" data-testid="ctx-agents">
+      <button
+        type="button"
+        class="flex items-center text-2xs uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2"
+        :aria-expanded="expandedSections.has('agents')"
+        @click="toggleSection('agents')"
+      >
+        <Icon :name="expandedSections.has('agents') ? 'heroicons-chevron-down' : 'heroicons-chevron-right'" class="w-3 h-3 me-1 rtl-flip" />
+        {{ t('traceModal.contextAgents', { count: agentsTotal }) }}
+      </button>
+      <ul v-if="expandedSections.has('agents')" class="ms-4 space-y-1 text-xs">
+        <li v-for="agent in agentsAvailable" :key="agent.id" class="flex items-center gap-2">
+          <span v-text-dir class="text-gray-800 dark:text-gray-200">{{ agent.name }}</span>
+          <span v-if="agent.loaded" class="rounded bg-blue-100 px-1 py-0.5 text-2xs text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">{{ t('traceModal.contextAgentLoaded') }}</span>
+        </li>
+        <li v-if="agentsTotal > agentsAvailable.length" class="text-ink-muted">{{ t('traceModal.contextAgentsMore', { count: agentsTotal - agentsAvailable.length }) }}</li>
+      </ul>
+    </div>
     <!-- Schemas Section (object-first; fallback to legacy XML) -->
     <div>
       <div
@@ -702,6 +721,10 @@ const { t, locale } = useI18n()
 const expandedSections = ref<Set<string>>(new Set())
 // Schema usage tracking (preferred) - shows only tables actually sent to LLM
 const schemasUsage = computed(() => props.contextData?.schemas_usage || null)
+
+// The run's agents, with the ones whose schema was open to the model
+const agentsAvailable = computed<{ id: string, name: string, loaded: boolean }[]>(() => props.contextData?.agents_available?.agents || [])
+const agentsTotal = computed<number>(() => props.contextData?.agents_available?.total || agentsAvailable.value.length)
 
 // Object-based schemas (fallback to full schemas if no usage tracking)
 const objectSchemas = computed(() => props.contextData?.static?.schemas || null)

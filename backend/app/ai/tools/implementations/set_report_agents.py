@@ -283,12 +283,23 @@ class SetReportAgentsTool(Tool):
                 f"{n} ({sizes[i]} tables)" if sizes.get(i) else n for i, n in zip(valid_ids, valid_names)
             )
             new_ids = [i for i in valid_ids if i not in previous]
+            dropped = [i for i in previous if i not in final_ids] if data.mode == "replace" else []
+            dropped_note = ""
+            if dropped:
+                # By name, for the reader of the run's steps. Names come from
+                # the run's own agents; one that left its scope is only counted.
+                own = {str(ds.id): getattr(ds, "name", "") or ""
+                       for ds in [*(runtime_ctx.get("run_agents") or []), *(report.data_sources or [])]}
+                named = [own[i] for i in dropped if own.get(i)]
+                unnamed = len(dropped) - len(named)
+                dropped_note = "Dropped " + ", ".join(
+                    named + ([f"{unnamed} more agent(s)" if named else f"{unnamed} agent(s)"] if unnamed else [])
+                ) + " from the focus. "
             msg = (
                 f"Loaded {len(valid_ids)} agent(s): {names}. "
                 + ("Their schema is added to your context at the next step. " if new_ids else
                    "Already loaded — their schema is in your context. ")
-                + (f"Dropped {len(set(previous) - set(final_ids))} agent(s) from the focus. "
-                   if data.mode == "replace" and set(previous) - set(final_ids) else "")
+                + dropped_note
             ).strip()
             if out_of_scope:
                 msg += f" Rejected {len(out_of_scope)} id(s) {_scope_note}."
