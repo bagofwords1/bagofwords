@@ -1,4 +1,5 @@
 import { isIndexingActive } from '~/composables/useConnectionStatus'
+import { connectionShape, connectionHasTables, connectionHasTools, connectionHasFiles } from '~/composables/useConnectionCapabilities'
 
 /**
  * State for the agent builder: the agent written as a sentence on one side,
@@ -23,8 +24,6 @@ export interface BuilderLine {
   todo: boolean
 }
 
-const ACTION_TYPES = ['outlook_mail', 'teams_messages', 'exchange_onprem']
-const TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb']
 
 /** What to call an instruction in a list: its title, or else how it begins. */
 export function instructionLabel(ins: { title?: string | null; text?: string | null }, fallback: string): string {
@@ -65,11 +64,25 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
   const selectedInstructionId = ref<string | null>(null)
   // A draft exists only in create mode, and only once something was added.
   const isDraft = computed(() => opts.mode === 'create' && !!dsId.value)
+  const savingInstruction = ref(false)
+  // Anything the user would lose by closing: a typed name, an instruction
+  // being written, or a draft (existing or on its way).
+  const hasUnsavedInstruction = computed(() => {
+    const draft = editing.value
+    if (!draft) return false
+    if (!draft.id) return !!draft.text.trim() || !!draft.title.trim()
+    const original = instructions.value.find(i => i.id === draft.id)
+    return (original?.text || '') !== draft.text || (original?.title || '') !== draft.title
+  })
+  const isDirty = computed(() => opts.mode === 'create' && (!!dsId.value || creating.value || !!name.value.trim() || hasUnsavedInstruction.value))
 
-  const shapeOf = (c: any) => c?.data_shape || registry.value[c?.type]?.data_shape || (TOOL_TYPES.includes(c?.type) ? 'tools' : 'tables')
-  const hasTables = (c: any) => !!c?.has_file_tables || ['tables', 'objects'].includes(shapeOf(c))
-  const hasTools = (c: any) => shapeOf(c) === 'tools' || ACTION_TYPES.includes(c?.type)
-  const hasFiles = (c: any) => shapeOf(c) === 'files'
+  // A connection row may carry its own data_shape; it wins over the registry.
+  const shapes = computed(() => registry.value as Record<string, any>)
+  const withShape = (c: any) => (c?.data_shape ? { ...shapes.value, [c.type]: { data_shape: c.data_shape } } : shapes.value)
+  const shapeOf = (c: any) => connectionShape(c, withShape(c)) || 'tables'
+  const hasTables = (c: any) => connectionHasTables(c, withShape(c)) || !connectionShape(c, withShape(c))
+  const hasTools = (c: any) => connectionHasTools(c, withShape(c))
+  const hasFiles = (c: any) => connectionHasFiles(c, withShape(c))
 
   const lines = computed<BuilderLine[]>(() => {
     const out: BuilderLine[] = []
@@ -131,7 +144,12 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     })
     const body = data.value as any
     if (error.value || !body) return
-    tableCounts[connectionId] = { selected: Number(body.selected_count) || 0, total: Number(body.total_tables ?? body.total) || 0 }
+    // The connection's own counts. `selected_count` / `total_tables` are the
+    // whole agent's, and would repeat the same number on every line.
+    tableCounts[connectionId] = {
+      selected: Number(body.scoped_selected_count ?? body.selected_count) || 0,
+      total: Number(body.scoped_total ?? body.total) || 0,
+    }
   }
 
   async function refreshTools() {
@@ -212,7 +230,16 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
    */
   async function ensureAgent(connectionIds: string[] = []): Promise<string | null> {
     if (dsId.value) return dsId.value
-    if (creating.value) return null
+    // One creation at a time: a second caller (an instruction saved while a
+    // connection is being added, or a close) waits for the same draft.
+    if (pendingCreate) return pendingCreate
+    pendingCreate = createDraft(connectionIds).finally(() => { pendingCreate = null })
+    return pendingCreate
+  }
+
+  let pendingCreate: Promise<string | null> | null = null
+
+  async function createDraft(connectionIds: string[]): Promise<string | null> {
     creating.value = true
     nameError.value = ''
     try {
@@ -265,7 +292,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
           return false
         }
         // Linking later does not discover tools the way creation does.
-        if (shapeOf(conn) === 'tools') await useMyFetch(`/connections/${id}/refresh-tools`, { method: 'POST' })
+        if (hasTools(conn)) await useMyFetch(`/connections/${id}/refresh-tools`, { method: 'POST' })
         await refreshAll()
       }
       const line = lines.value.find(l => l.conn && String(l.conn.id) === id)
@@ -320,6 +347,8 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     publishing.value = true
     nameError.value = ''
     try {
+      // A draft on its way is the agent to publish, not a reason for a second one.
+      if (pendingCreate) await pendingCreate
       if (!dsId.value) {
         // Nothing was added: a connectionless agent, created in one call.
         const { data, error, status } = await postAgent({
@@ -350,6 +379,8 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
 
   /** Throw the draft away. True when nothing is left behind. */
   async function discard(): Promise<boolean> {
+    // A draft still being created is waited for, so it can be cleaned up too.
+    if (pendingCreate) { try { await pendingCreate } catch { /* nothing was created */ } }
     if (!isDraft.value) return true
     const res = await useMyFetch(`/data_sources/${dsId.value}`, { method: 'DELETE' })
     if (res.error.value) {
@@ -358,6 +389,53 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     }
     dsId.value = ''
     return true
+  }
+
+  /**
+   * Save the instruction being written. Lives here, not in the instructions
+   * view, so "Create agent" can save it from any workspace. Returns false
+   * when there was something to save and it could not be saved.
+   */
+  async function saveEditing(): Promise<boolean> {
+    const draft = editing.value
+    if (!draft) return true
+    const text = draft.text.trim()
+    if (!text) { if (!draft.id) editing.value = null; return true }
+    if (savingInstruction.value) return false
+    savingInstruction.value = true
+    try {
+      // Writing an instruction is one of the things that brings the agent into being.
+      const id = await ensureAgent()
+      if (!id) return false
+      const title = draft.title.trim() || null
+      const res = draft.id
+        ? await useMyFetch(`/instructions/${draft.id}`, { method: 'PUT', body: { title, text, references: draft.references } })
+        : await useMyFetch('/instructions', {
+            method: 'POST',
+            body: { title, text, status: 'published', category: 'general', load_mode: 'always', data_source_ids: [id], references: draft.references },
+          })
+      if (res.error.value) {
+        toast.add({ title: t('agentBuilder.instructions.saveFailed'), description: getErrorMessage(res.error.value), color: 'red' })
+        return false
+      }
+      const savedId = (res.data.value as any)?.id || draft.id
+      editing.value = null
+      await refreshInstructions()
+      if (savedId) selectedInstructionId.value = savedId
+      await ensurePrimary(savedId)
+      return true
+    } finally {
+      savingInstruction.value = false
+    }
+  }
+
+  // The agent's page opens on its primary instruction. The first instruction
+  // to go live takes that place, as the old wizard's single instruction did.
+  async function ensurePrimary(instructionId?: string | null) {
+    if (!instructionId || !dsId.value || agent.value?.primary_instruction_id) return
+    if (!liveInstructions.value.some(i => i.id === instructionId)) return
+    const res = await useMyFetch(`/data_sources/${dsId.value}`, { method: 'PUT', body: { primary_instruction_id: instructionId } })
+    if (!res.error.value) await refreshAgent()
   }
 
   /**
@@ -413,10 +491,10 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
 
   return {
     mode: opts.mode, dsId, agent, name, nameError, linked, orgConnections, registry, tools, uploads, tableCounts, instructions,
-    active, loading, creating, publishing, busyConnections, learning, learnMessage, editing, selectedInstructionId, isDraft,
+    active, loading, creating, publishing, busyConnections, learning, learnMessage, editing, selectedInstructionId, isDraft, isDirty, hasUnsavedInstruction, savingInstruction,
     lines, liveInstructions, suggestions, ownDrafts, indexingConnections,
     shapeOf, hasTables, hasTools, hasFiles,
-    load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, saveName, publish, discard, learn,
+    load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, saveName, publish, discard, learn, saveEditing, ensurePrimary,
     loadOrgConnections, refreshAgent, refreshLinked, refreshTableCount, refreshTools, refreshUploads, refreshInstructions, refreshCounts, refreshAll,
   }
 }

@@ -16,7 +16,7 @@
         mode="create"
         :folder-id="folderId"
         :folder-name="folderName"
-        @draft="hasDraft = $event"
+        @dirty="dirty = $event"
         @expanded="expanded = $event"
         @closed="isOpen = false"
         @created="onCreated"
@@ -40,16 +40,17 @@ const isOpen = computed({
 })
 
 const builder = ref<InstanceType<typeof AgentBuilder> | null>(null)
-// Once something was added the agent exists as a draft. Escape and a click
-// outside must not drop it silently: the builder asks whether to discard it.
-const hasDraft = ref(false)
+// Every way out (the X, Escape, a click outside) goes through the builder's
+// one guard. With nothing typed or added the modal just closes; otherwise the
+// builder asks whether to discard, as the connection modal does.
+const dirty = ref(false)
 const expanded = ref(false)
-const preventClose = computed(() => hasDraft.value || expanded.value)
+const preventClose = computed(() => dirty.value || expanded.value)
 
-watch(isOpen, (open) => { if (open) hasDraft.value = false })
+watch(isOpen, (open) => { if (open) dirty.value = false })
 
 function onCreated(id: string) {
-  hasDraft.value = false
+  dirty.value = false
   isOpen.value = false
   emit('finished', id)
 }

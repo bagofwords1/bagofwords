@@ -241,7 +241,7 @@ const toast = useToast()
 const { getErrorMessage } = useErrorMessage()
 const store = props.store
 
-const saving = ref(false)
+const saving = store.savingInstruction
 const acting = ref<'' | 'approve' | 'remove' | 'delete'>('')
 const confirmingDelete = ref(false)
 const showGit = ref(false)
@@ -277,14 +277,7 @@ watch(
   { immediate: true },
 )
 
-// Something typed and not yet saved: a click elsewhere must not throw it away.
-function hasUnsavedEdit() {
-  const draft = store.editing.value
-  if (!draft) return false
-  if (!draft.id) return !!draft.text.trim() || !!draft.title.trim()
-  const original = store.instructions.value.find(i => i.id === draft.id)
-  return (original?.text || '') !== draft.text || (original?.title || '') !== draft.title
-}
+const hasUnsavedEdit = () => store.hasUnsavedInstruction.value
 
 /** Moving on from something half-written keeps it: it is saved first. */
 async function settleEdit(): Promise<boolean> {
@@ -330,48 +323,9 @@ function onMention(item: any) {
   draft.references.push({ object_type: item.type, object_id: String(item.id), relation_type: 'scope', display_text: item.name || String(item.id), column_name: null })
 }
 
-/** Save the instruction being written. Returns false when it could not be saved. */
-async function save(): Promise<boolean> {
-  const draft = store.editing.value
-  if (!draft || saving.value) return false
-  const text = draft.text.trim()
-  if (!text) return false
-  saving.value = true
-  try {
-    // Writing an instruction is one of the things that brings the agent into being.
-    const id = await store.ensureAgent()
-    if (!id) return false
-    const title = draft.title.trim() || null
-    const res = draft.id
-      ? await useMyFetch(`/instructions/${draft.id}`, { method: 'PUT', body: { title, text, references: draft.references } })
-      : await useMyFetch('/instructions', {
-          method: 'POST',
-          body: { title, text, status: 'published', category: 'general', load_mode: 'always', data_source_ids: [id], references: draft.references },
-        })
-    if (res.error.value) {
-      toast.add({ title: t('agentBuilder.instructions.saveFailed'), description: getErrorMessage(res.error.value), color: 'red' })
-      return false
-    }
-    const savedId = (res.data.value as any)?.id || draft.id
-    store.editing.value = null
-    await store.refreshInstructions()
-    if (savedId) store.selectedInstructionId.value = savedId
-    await ensurePrimary(savedId)
-    return true
-  } finally {
-    saving.value = false
-  }
-}
-
-// The agent's page opens on its primary instruction. The first instruction to
-// go live takes that place, as the old wizard's single instruction did.
-async function ensurePrimary(instructionId?: string | null) {
-  if (!instructionId || !store.dsId.value || store.agent.value?.primary_instruction_id) return
-  const live = store.liveInstructions.value.find(i => i.id === instructionId)
-  if (!live) return
-  const res = await useMyFetch(`/data_sources/${store.dsId.value}`, { method: 'PUT', body: { primary_instruction_id: instructionId } })
-  if (!res.error.value) await store.refreshAgent()
-}
+/** Save the instruction being written (the store does it, so it also works when this view is not mounted). */
+const save = () => store.saveEditing()
+const ensurePrimary = store.ensurePrimary
 
 async function approve(ins: any) {
   if (acting.value) return

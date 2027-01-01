@@ -885,6 +885,8 @@ type PaginatedResponse = {
   connections: ConnectionInfo[];
   selected_count: number;
   total_tables: number;
+  scoped_selected_count?: number | null;
+  scoped_total?: number | null;
   has_more: boolean;
 }
 
@@ -1873,11 +1875,15 @@ async function fetchTables() {
           tables.value = paginatedData.tables
           totalMatching.value = paginatedData.total
           totalPages.value = paginatedData.total_pages
-          selectedCount.value = paginatedData.selected_count
-          // When scoped to one connection, "of N" / "N active" should reflect
-          // that connection's own total, not the whole data source.
-          totalTables.value = (props.connectionFilter || '').trim()
-            ? paginatedData.total
+          // When scoped to one connection (the prop), "N of M active" is that
+          // connection's own pair, not the whole data source's: the server
+          // sends both, untouched by search or the selection filter.
+          const scoped = !!(props.connectionFilter || '').trim()
+          selectedCount.value = scoped && paginatedData.scoped_selected_count != null
+            ? paginatedData.scoped_selected_count
+            : paginatedData.selected_count
+          totalTables.value = scoped
+            ? (paginatedData.scoped_total ?? paginatedData.total)
             : paginatedData.total_tables
           
           // Update available schemas (only on first load or refresh)

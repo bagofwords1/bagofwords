@@ -166,7 +166,6 @@
         <AgentBuilderInstructions
           v-else-if="store.active.value === 'instructions'"
           key="instructions"
-          ref="instructionsRef"
           :store="store"
           :agent-name="displayName"
           :before-learn="saveTables"
@@ -314,8 +313,8 @@ const emit = defineEmits<{
   (e: 'created', id: string): void
   // Create mode: closed without creating; nothing was left behind.
   (e: 'closed'): void
-  // Create mode: a draft exists (the host should not close without asking).
-  (e: 'draft', exists: boolean): void
+  // Create mode: there is something to lose (the host should not close without asking).
+  (e: 'dirty', dirty: boolean): void
   // The table diagram took the whole surface (Escape should only undo that).
   (e: 'expanded', on: boolean): void
   // Onboarding: the user asked for the other step.
@@ -330,7 +329,6 @@ const store = useAgentBuilder({ mode: props.mode, folderId: () => props.folderId
 
 const nameInput = ref<HTMLInputElement | null>(null)
 const tablesRef = ref<any>(null)
-const instructionsRef = ref<any>(null)
 const tablesKey = ref(0)
 const expanded = ref(false)
 const confirmingDiscard = ref(false)
@@ -434,11 +432,21 @@ async function saveTables(): Promise<boolean> {
   return true
 }
 
-async function go(key: string) {
+// Moves are taken one at a time, in the order they were asked for: a second
+// click made while the first is still saving is not dropped, it follows it.
+let moving: Promise<void> = Promise.resolve()
+function go(key: string): Promise<void> {
+  moving = moving.then(() => move(key)).catch(() => {})
+  return moving
+}
+
+async function move(key: string) {
   narrowPane.value = 'workspace'
   if (key === store.active.value) return
   if (props.mode === 'onboarding' && (key === 'instructions') !== (props.section === 'instructions')) {
     if (!(await saveTables())) return
+    // The other step is another route: what is being written is saved first.
+    if (!(await store.saveEditing())) return
     emit('navigate', key === 'instructions' ? 'instructions' : 'data')
     return
   }
@@ -449,9 +457,13 @@ async function go(key: string) {
   store.active.value = key
 }
 
-function onSelectionChange(connectionId: string, counts: { selected: number; total: number }) {
+// Table picks are local to the selector until saved; `dirty` says some are pending.
+const tablesDirty = ref(false)
+function onSelectionChange(connectionId: string, counts: { selected: number; total: number; dirty?: boolean }) {
   store.tableCounts[String(connectionId)] = { selected: counts.selected, total: counts.total }
+  tablesDirty.value = !!counts.dirty
 }
+watch(() => store.active.value, () => { tablesDirty.value = false })
 
 // Tool toggles save themselves and tell nobody, so the sentence follows by asking.
 let toolsTimer: ReturnType<typeof setInterval> | null = null
@@ -462,11 +474,25 @@ watch(() => store.active.value.startsWith('tools:'), (on) => {
 })
 
 // A connection that is still being read: poll until its catalog is there.
+// When one finishes, only that connection is refreshed. The selector on screen
+// is remounted (to load the new catalog) only if it shows that connection, and
+// its pending picks are saved first; another connection's selector, and
+// whatever is unsaved in it, is left alone.
 let indexingTimer: ReturnType<typeof setInterval> | null = null
-watch(() => store.indexingConnections.value.length > 0, (indexing, was) => {
+const indexingIds = computed(() => store.indexingConnections.value.map((c: any) => String(c.id)).sort().join(','))
+watch(indexingIds, async (now, before) => {
   if (indexingTimer) { clearInterval(indexingTimer); indexingTimer = null }
-  if (indexing) indexingTimer = setInterval(() => store.refreshAgent(), 2000)
-  else if (was) { store.refreshCounts(); tablesKey.value++ }
+  if (now) indexingTimer = setInterval(() => store.refreshAgent(), 2000)
+  const still = new Set(now ? now.split(',') : [])
+  const finished = (before ? before.split(',') : []).filter(id => !still.has(id))
+  for (const id of finished) {
+    const onScreen = activeLine.value?.kind === 'tables' && String(activeLine.value.conn.id) === id
+    if (onScreen) {
+      if (tablesDirty.value && !(await saveTables())) continue
+      tablesKey.value++
+    }
+    await store.refreshTableCount(id)
+  }
 })
 
 // ── Connections ──────────────────────────────────────────────────────────
@@ -491,10 +517,17 @@ async function openUploads() {
 
 async function onConnectionCreated(payload: any) {
   showAddConnection.value = false
-  // A sample database installs as a finished agent of its own.
+  // A sample database installs as a finished agent of its own. With nothing
+  // started here, that agent is the result. With work in progress, the work
+  // is kept: the sample's connection joins the agent being built.
   if (payload?.isDemo && payload?.id) {
-    await store.discard()
-    emit('created', String(payload.id))
+    if (!store.isDirty.value) { emit('created', String(payload.id)); return }
+    // The sample agent is new to this session: learn its permissions first.
+    try { await useAuth().getSession() } catch { /* the calls below still run */ }
+    const { data } = await useMyFetch(`/data_sources/${payload.id}/connections`, { method: 'GET' })
+    const sample = ((data.value as any[]) || [])[0]
+    await store.loadOrgConnections()
+    if (sample) await store.addConnection(store.orgConnections.value.find(c => String(c.id) === String(sample.id)) || sample)
     return
   }
   if (!payload?.id) return
@@ -538,17 +571,6 @@ const primaryLabel = computed(() => {
   return props.section === 'instructions' ? t('onboarding.context.save') : t('onboarding.schema.save')
 })
 
-/** An instruction being written goes in with the agent, not in the bin. */
-async function saveInstructionDraft(): Promise<boolean> {
-  if (!store.editing.value?.text.trim()) { store.editing.value = null; return true }
-  if (store.active.value !== 'instructions') {
-    store.active.value = 'instructions'
-    await nextTick()
-    await nextTick()
-  }
-  return (await instructionsRef.value?.save?.()) !== false
-}
-
 async function onPrimary() {
   if (primaryDisabled.value) return
   advancing.value = true
@@ -557,12 +579,14 @@ async function onPrimary() {
     if (!(await store.saveName())) return
     if (props.mode === 'onboarding') {
       if (props.section === 'instructions') {
-        if (!(await saveInstructionDraft())) return
+        // Saved by the store, so it works from whichever workspace is open.
+    if (!(await store.saveEditing())) { store.active.value = props.mode === 'create' || props.section === 'instructions' ? 'instructions' : store.active.value; return }
         emit('finish')
       } else emit('next')
       return
     }
-    if (!(await saveInstructionDraft())) return
+    // Saved by the store, so it works from whichever workspace is open.
+    if (!(await store.saveEditing())) { store.active.value = props.mode === 'create' || props.section === 'instructions' ? 'instructions' : store.active.value; return }
     const id = await store.publish()
     if (!id) { nameInput.value?.focus(); return }
     celebrating.value = true
@@ -578,14 +602,18 @@ function requestClose() {
   // Escape from the full-size diagram steps back to the builder, nothing more.
   if (expanded.value) { tablesRef.value?.exitFullscreen?.(); expanded.value = false; return }
   if (confirmingDiscard.value) { confirmingDiscard.value = false; return }
-  if (store.isDraft.value) confirmingDiscard.value = true
+  // One guard for the X, Escape and a click outside: an untouched builder
+  // closes at once; anything typed, written or added asks first.
+  if (store.isDirty.value) confirmingDiscard.value = true
   else emit('closed')
 }
 
 async function discard() {
   discarding.value = true
   try {
-    if (!(await store.discard())) return
+    // Waits for a draft still being created, deletes it, and stays open if
+    // that fails: closing then would leave the draft behind.
+    if (!(await store.discard())) { confirmingDiscard.value = false; return }
     confirmingDiscard.value = false
     emit('closed')
   } finally {
@@ -593,7 +621,7 @@ async function discard() {
   }
 }
 
-watch(() => store.isDraft.value, exists => emit('draft', exists), { immediate: true })
+watch(() => store.isDirty.value, dirty => emit('dirty', dirty), { immediate: true })
 watch(expanded, on => emit('expanded', on))
 
 onMounted(async () => {
