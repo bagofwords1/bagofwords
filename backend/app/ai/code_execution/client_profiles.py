@@ -247,9 +247,9 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("graph_mail_client", "GraphMailClient", f"{_FILE}, inherited from graph_drive_client.py:1524"),
     _refused("graph_teams_client", "GraphTeamsClient", f"{_FILE}, inherited from graph_drive_client.py:1524"),
     _refused("google_drive_client", "GoogleDriveClient", f"{_FILE}, google_drive_client.py:624"),
-    _refused("s3_client", "S3Client", f"{_FILE}, inherited from _object_store_common.py:867"),
-    _refused("gcs_client", "GCSClient", f"{_FILE}, inherited from _object_store_common.py:867"),
-    _refused("azure_blob_client", "AzureBlobClient", f"{_FILE}, inherited from _object_store_common.py:867"),
+    _refused("s3_client", "S3Client", f"{_FILE}, inherited from _object_store_common.py:869"),
+    _refused("gcs_client", "GCSClient", f"{_FILE}, inherited from _object_store_common.py:869"),
+    _refused("azure_blob_client", "AzureBlobClient", f"{_FILE}, inherited from _object_store_common.py:869"),
     # Query languages with no declared renderer; each client binds its own
     # placeholders through its keyword argument `parameters`.
     _refused("cassandra_client", "CassandraClient", "CQL with no declared renderer, cassandra_client.py:205"),
@@ -435,7 +435,7 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
             "through call_tool, not execute_query), exchange_onprem_client.py:1147"),
     # S3, Google Cloud Storage and Azure Blob: one object read by its key.
     _exempt("_object_store_common", "ObjectStoreClient",
-            f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:867"),
+            f"{_SPEC}: object key or JSON file spec read with read_file, _object_store_common.py:869"),
     _exempt("documentum_client", "DocumentumClient", f"{_SPEC}: document id read by GET, documentum_client.py:296"),
     _exempt("sharepoint_onprem_client", "SharepointOnpremClient",
             f"{_SPEC}: file id read over bounded read-only HTTP, sharepoint_onprem_client.py:156"),
