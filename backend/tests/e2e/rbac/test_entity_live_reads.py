@@ -530,6 +530,62 @@ def test_a_rename_keeps_the_result(test_client, world):
     assert _values(_run(test_client, w, ent, params={"factor": 3})["data"]) == [3]
 
 
+@pytest.mark.e2e
+def test_saving_the_same_parameters_keeps_the_result(test_client, world):
+    """Parameters stored in a shorter form than the editor sends back."""
+    w = world
+    ent = _factor_entity(test_client, w)
+    _store(ent, parameters=[{"name": "factor", "type": "number", "default": 1}])
+    _run(test_client, w, ent, "admin")
+    assert _values(_edit(test_client, w, ent, parameters=[{**FACTOR, "label": None}])["data"]) == [1]
+    assert _values(_edit(test_client, w, ent, parameters=[{**FACTOR, "default": 2}])["data"]) == []
+
+
+@pytest.mark.e2e
+def test_an_editor_running_code_they_have_not_saved_gets_its_rows(test_client, world, invite_user_to_org, grant_resource):
+    """Each reader of this query has rows of their own, so the run is not
+    stored as the shared result."""
+    w = {**world, "editor": invite_user_to_org(org_id=world["org_id"], admin_token=world["admin"]["token"])}
+    grant_resource(resource_type="data_source", resource_id=w["ds"]["id"], principal_type="user",
+                   principal_id=w["editor"]["user_id"], permissions=["access", "create_entities"],
+                   user_token=w["admin"]["token"], org_id=w["org_id"])
+    viewer = {"name": "viewer", "type": "string", "source": "identity", "identity_binding": "viewer.email"}
+    ent = _entity(test_client, w, code=_factor_code(), parameters=[FACTOR, viewer])
+    ran = _run(test_client, w, ent, "editor", code=_factor_code(extra=100))
+    assert (_values(ran["data"]), ran["run_scope"]) == ([101], "personal")
+    assert ran["last_refreshed_at"]
+    assert _values(_get(test_client, w, ent)["data"]) == [1]
+
+
+@pytest.mark.e2e
+def test_a_query_stored_with_an_old_value_can_still_be_edited(test_client, world):
+    """The editor sends the whole row back."""
+    w = world
+    ent = _entity(test_client, w)
+    _store(ent, type="table", title="")
+    old = {"type": "table", "title": "", "code": ent["code"]}
+    assert _edit(test_client, w, ent, **old, description="Now described")["description"] == "Now described"
+    for change in ({"type": "chart"}, {"title": " "}, {"code": ""}):
+        resp = test_client.put(f"/api/entities/{ent['id']}", json={**old, **change},
+                               headers=_hdr(w["admin"]["token"], w["org_id"]))
+        assert (resp.status_code, resp.json()["detail"][0]["loc"]) == (422, ["body", *change]), resp.text
+    assert _edit(test_client, w, ent, **{**old, "type": "metric", "title": "Named"})["type"] == "metric"
+
+
+def _store(ent, **values):
+    """The row as an earlier release may have stored it."""
+    from sqlalchemy import update
+
+    from app.models.entity import Entity
+
+    async def run():
+        async with async_session_maker() as db:
+            await db.execute(update(Entity).where(Entity.id == ent["id"]).values(**values))
+            await db.commit()
+
+    asyncio.run(run())
+
+
 def _time(body):
     return datetime.fromisoformat(body["last_refreshed_at"][:19])
 

@@ -15,6 +15,7 @@ from app.models.entity import Entity
 from app.schemas.entity_schema import (
     EntityCreate,
     EntityUpdate,
+    EntityUpdateBody,
     EntitySchema,
     EntityListSchema,
     EntityFromStepCreate,
@@ -24,6 +25,7 @@ from app.schemas.entity_schema import (
     EntityPreviewPayload,
     EntityCodePreviewPayload,
 )
+from app.schemas.base import checked_update
 from app.schemas.query_params import PageOffset
 from app.services.entity_service import EntityService, run_edits_definition as _run_edits_definition
 
@@ -38,9 +40,10 @@ async def _entity_schema(db, entity, user, *, viewer_data=None):
     from app.services.entity_live import rows_outdated
 
     schema = EntitySchema.model_validate(entity)
-    if rows_outdated(entity):
+    if getattr(entity, "run_scope", None) is None and rows_outdated(entity):
         # The stored rows answer the query as it was before its last edit: show
-        # it like one that has not run yet.
+        # it like one that has not run yet. (With a run_scope the rows are the
+        # answer of a run just made, maybe of code that is not saved.)
         schema.data, schema.last_refreshed_at = {}, None
     if entity.protected_read or await entity_has_company_policy(db, entity):
         schema.code = await display_code(db, entity, user)
@@ -329,6 +332,14 @@ def _validate_declared_params(payload) -> None:
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def _same_params(checked: list, stored: list) -> bool:
+    from app.ai.code_execution.query_params import ParamError
+    try:
+        return checked == service.validate_param_specs(stored)
+    except ParamError:
+        return False
+
+
 @router.post("", response_model=EntitySchema)
 @requires_permission('create_reports')
 async def create_private_entity(
@@ -570,7 +581,7 @@ async def _readable_entity_schema(db, entity, organization, current_user):
 @requires_permission(['manage_entities', 'create_entities'], model=Entity, resource_scoped=True)
 async def update_entity(
     entity_id: str,
-    payload: EntityUpdate,
+    body: EntityUpdateBody,
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
@@ -583,11 +594,16 @@ async def update_entity(
     existing = await service.get_entity(db, entity_id, organization, current_user)
     if not existing:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    payload = checked_update(EntityUpdate, body.model_dump(exclude_unset=True), existing)
     if _sends_new_code(payload.code, existing.code):
         await require_run_custom_code(db, current_user, organization)
     resource_authorized = await _authorize_entity_edit(
         db, existing, payload.data_source_ids, current_user, organization)
     _validate_declared_params(payload)
+    if payload.parameters and existing.parameters and _same_params(payload.parameters, existing.parameters):
+        # Written another way, but the same: keep what is stored, or its rows
+        # would count as those of another definition.
+        payload.parameters = existing.parameters
     # Leaving "published": the dashboards that read it stop finding it. Found
     # before the change (once unpublished, refs no longer resolve to it).
     from app.services.entity_dependencies import UNAVAILABLE, dashboards_reading, tell_owners

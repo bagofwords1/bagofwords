@@ -238,6 +238,27 @@ def test_an_invalid_field_is_refused_by_name(org, field, value):
         assert org.call("PUT", "/bulk", ids=[iid], **{field: value}).status_code == 422
 
 
+def test_a_row_stored_with_an_old_value_can_still_be_edited(org):
+    """The editor sends the whole row back."""
+    from sqlalchemy import update
+
+    from app.dependencies import async_session_maker
+    from app.models.instruction import Instruction
+    iid, old = org.create()["id"], {"load_mode": "auto", "status": "suggested"}
+
+    async def store():
+        async with async_session_maker() as db:
+            await db.execute(update(Instruction).where(Instruction.id == iid).values(**old))
+            await db.commit()
+
+    asyncio.run(store())
+    saved = org.call("PUT", f"/{iid}", text="New text.", kind="instruction", **old)
+    assert saved.status_code == 200, saved.text
+    assert (saved.json()["text"], saved.json()["load_mode"]) == ("New text.", "auto")
+    assert org.call("PUT", f"/{iid}", text="Newer.", load_mode="banana").status_code == 422
+    assert org.call("PUT", f"/{iid}", load_mode="always").json()["load_mode"] == "always"
+
+
 @pytest.mark.parametrize("field,value", [
     ("status", "draft"), ("status", "published"), ("status", "archived"),
     ("load_mode", "always"), ("load_mode", "intelligent"), ("load_mode", "disabled")])

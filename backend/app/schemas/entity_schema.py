@@ -115,6 +115,17 @@ class EntityUpdate(LiveSettingsInput):
     is_admin_approval: Optional[bool] = False
 
 
+class EntityUpdateBody(EntityUpdate):
+    """EntityUpdate as PUT receives it: these are checked against the stored
+    row (app.schemas.base.checked_update)."""
+    type: Optional[str] = None
+    title: Optional[str] = None
+    code: Optional[str] = None
+    status: Optional[str] = None
+    private_status: Optional[str] = None
+    global_status: Optional[str] = None
+
+
 class EntityFromStepCreate(LiveSettingsInput):
     auto_refresh_enabled: bool = False
     type: Optional[EntityType] = None
