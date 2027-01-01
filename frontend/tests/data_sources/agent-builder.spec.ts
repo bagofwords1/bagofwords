@@ -100,7 +100,7 @@ test('agent builder: backing out after adding data asks first and leaves no agen
   const builder = await openBuilder(page)
   await builder.getByTestId('agent-builder-name').fill(name)
   // Adding data brings the agent into being as a draft: the table picker needs one.
-  await builder.locator('[data-testid^=agent-builder-connection-]').first().click()
+  await builder.locator('[role=checkbox][data-testid^=agent-builder-connection-]').first().click()
   await expect(builder.locator('[data-testid^=agent-builder-workspace-]').first()).toBeVisible({ timeout: 20_000 })
   await expect.poll(async () => (await agents()).find(a => a.name === name)?.publish_status).toBe('draft')
 
@@ -179,7 +179,7 @@ test('agent builder: closing while the draft is still being created cleans it up
   })
   const builder = await openBuilder(page)
   await builder.getByTestId('agent-builder-name').fill(name)
-  await builder.locator('[data-testid^=agent-builder-connection-]').first().click()
+  await builder.locator('[role=checkbox][data-testid^=agent-builder-connection-]').first().click()
   await page.keyboard.press('Escape')
   await builder.getByTestId('agent-builder-discard-confirm').click()
   // The builder waits for the draft's id, deletes it, then closes.
@@ -194,7 +194,7 @@ test('agent builder: the builder stays open when the draft cannot be deleted', a
   const name = `Sticky ${Date.now()}`
   const builder = await openBuilder(page)
   await builder.getByTestId('agent-builder-name').fill(name)
-  await builder.locator('[data-testid^=agent-builder-connection-]').first().click()
+  await builder.locator('[role=checkbox][data-testid^=agent-builder-connection-]').first().click()
   await expect(builder.locator('[data-testid^=agent-builder-workspace-]').first()).toBeVisible({ timeout: 20_000 })
   await page.route('**/api/data_sources/*', route => route.request().method() === 'DELETE'
     ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"Temporarily unavailable"}' })

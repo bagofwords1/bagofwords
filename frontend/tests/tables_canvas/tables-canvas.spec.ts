@@ -611,7 +611,7 @@ test('agent builder expands the diagram within its dialog and Escape only leaves
     const wizard = page.getByTestId('new-agent-wizard')
     const sentence = wizard.locator('aside')
     await wizard.getByTestId('agent-builder-name').fill(`Canvas wizard ${randomUUID().slice(0,6)}`)
-    await wizard.locator('[data-testid^=agent-builder-connection-]').filter({hasText:'sqlite-1'}).first().click()
+    await wizard.locator('[role=checkbox][data-testid^=agent-builder-connection-]').filter({hasText:'sqlite-1'}).first().click()
     const workspace = wizard.getByTestId('agent-builder-workspace-tables')
     await expect(workspace).toBeVisible()
     const create = wizard.getByTestId('agent-builder-primary')
