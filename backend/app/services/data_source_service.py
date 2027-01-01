@@ -1604,6 +1604,7 @@ class DataSourceService:
                     "source_type": pi.source_type or "user",
                     "load_mode": pi.load_mode or "always",
                     "title": pi.title,
+                    "current_version_id": str(pi.current_version_id) if pi.current_version_id else None,
                     "organization_id": str(pi.organization_id),
                     "references": refs,
                 }

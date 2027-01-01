@@ -539,6 +539,7 @@ async def _readable_entity_schema(db, entity, organization, current_user):
     # Withhold the materialized snapshot from non-owners when the entity reads
     # a credential-differentiated source (user_required / RLS): its `data` is
     # one identity's row slice and must not be served to other readers.
+    from app.services.entity_live import rows_outdated
     from app.services.viewer_data_policy import entity_data_withheld
     if entity.protected_read:
         from app.ai.code_execution.query_params import missing_required_inputs
@@ -551,6 +552,10 @@ async def _readable_entity_schema(db, entity, organization, current_user):
     elif await entity_data_withheld(db, entity, current_user):
         schema.data = {}
         schema.snapshot_withheld = True
+    elif rows_outdated(entity):
+        # The stored rows answer the query as it was before its last edit: show
+        # it like one that has not run yet.
+        schema.data, schema.last_refreshed_at = {}, None
     return schema
 
 

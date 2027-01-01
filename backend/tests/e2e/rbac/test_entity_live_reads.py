@@ -498,6 +498,8 @@ def test_an_edit_whose_run_failed_leaves_no_old_rows_to_read(test_client, world)
     got = _tool(w, ent)
     assert got["output"]["success"] is False
     assert not got["output"]["data_preview"].get("rows")
+    shown = _get(test_client, w, ent)
+    assert not (shown["data"] or {}).get("rows") and shown["last_refreshed_at"] is None
 
 
 @pytest.mark.e2e

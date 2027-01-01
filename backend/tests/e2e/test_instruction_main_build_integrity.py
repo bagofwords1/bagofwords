@@ -238,3 +238,62 @@ def test_a_build_promoted_after_another_keeps_both_changes(agent_with_instructio
     assert set(live) == {edited, edited_by_both, untouched}
     assert (live[edited], live[edited_by_both]) == ("first", "second")
     assert total == 3
+
+
+def _new_org(create_user, login_user, whoami):
+    user = create_user()
+    return str(whoami(login_user(user["email"], user["password"]))["organizations"][0]["id"])
+
+
+@pytest.mark.e2e
+def test_the_first_two_builds_of_an_organization_both_count(create_user, login_user, whoami):
+    """Made before there was a main build, so neither was forked from one."""
+    org_id = _new_org(create_user, login_user, whoami)
+
+    async def scenario(db):
+        from app.models.build_content import BuildContent
+        from app.models.instruction import Instruction
+        from app.services.build_service import BuildService
+        from app.services.instruction_version_service import InstructionVersionService
+
+        bs, builds, made = BuildService(), [], []
+        for _ in range(2):
+            builds.append(str((await bs.create_build(db, org_id)).id))
+        for n, build_id in enumerate(builds):
+            instruction = Instruction(text=f"Rule {n}", status="published", organization_id=org_id)
+            db.add(instruction)
+            await db.commit()
+            made.append(str(instruction.id))
+            version = await InstructionVersionService().create_version_from_data(db, made[-1], text=f"Rule {n}")
+            await bs.add_to_build(db, build_id, made[-1], str(version.id))
+            await db.commit()
+        for build_id in builds:
+            await bs.submit_build(db, build_id)
+            await bs.approve_build(db, build_id)
+            await bs.promote_build(db, build_id)
+        (main_id,) = await _live_main_ids(db, org_id)
+        return set(made), set((await db.execute(
+            select(BuildContent.instruction_id).where(BuildContent.build_id == main_id))).scalars())
+
+    made, live = _run(scenario)
+    assert made <= {str(i) for i in live}
+
+
+@pytest.mark.e2e
+def test_a_git_sync_in_progress_does_not_hold_up_a_save(create_user, login_user, whoami):
+    """The sync writes everything in one transaction, which can take minutes."""
+    from app.settings.database import create_async_session_factory
+    org_id = _new_org(create_user, login_user, whoami)
+
+    async def scenario(db):
+        from app.services.build_service import BuildService
+        if db.bind.dialect.name != "postgresql":
+            pytest.skip("SQLite has one writer at a time")
+        async with db.bind.begin() as connection:
+            async with create_async_session_factory()(
+                    bind=connection, join_transaction_mode="rollback_only") as sync:
+                await BuildService().create_build(sync, org_id, source="git")
+                async with create_async_session_factory()() as save:
+                    await asyncio.wait_for(BuildService().create_build(save, org_id, source="user"), 10)
+
+    _run(scenario)

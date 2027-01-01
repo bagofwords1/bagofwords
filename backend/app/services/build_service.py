@@ -96,7 +96,11 @@ class BuildService:
         """
         # Get next build number for this organization. One create at a time takes
         # it: two saves at once would otherwise show as the same build number.
-        if db.bind.dialect.name == "postgresql":
+        # Not a git sync: its build lives in one transaction for the whole sync,
+        # and holding this until then would stop every save in the organization.
+        if source == 'git':
+            pass
+        elif db.bind.dialect.name == "postgresql":
             await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"build:{org_id}"})
         else:  # any write takes SQLite's single-writer lock
             await db.execute(sql_update(InstructionBuild).where(InstructionBuild.id == "").values(is_main=False))
@@ -1234,12 +1238,17 @@ class BuildService:
         same main, and promoting the second one as it is would undo the first.
         Everything this build did not touch is taken from the current main; what
         it changed, added or removed stays. A build forked from the current main
-        (the usual case), or from none (a rollback), is left alone.
+        (the usual case) is left alone, and so is a rollback or a git branch,
+        which replaces main on purpose. Any other build without a base was made
+        before the organization had a main build: all of it is its own change.
         """
-        base_id = await self._base_build_id(db, build_id)
-        if not main_id or not base_id or base_id == main_id or str(build_id) == main_id:
+        base_id, source = (await db.execute(select(InstructionBuild.base_build_id, InstructionBuild.source)
+                                            .where(InstructionBuild.id == str(build_id)))).one()
+        if not main_id or base_id == main_id or str(build_id) == main_id:
             return
-        base, live = await self._base_version_map(db, base_id), await self._base_version_map(db, main_id)
+        if not base_id and source in ('rollback', 'git'):
+            return
+        base, live = await self._base_version_map(db, base_id) if base_id else {}, await self._base_version_map(db, main_id)
         mine = {str(c.instruction_id): c for c in (await db.execute(
             select(BuildContent).where(BuildContent.build_id == str(build_id))
         )).scalars().all()}

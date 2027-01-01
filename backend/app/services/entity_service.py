@@ -420,8 +420,8 @@ class EntityService:
             from app.services.protected_entity_read import read
             resolved = await self._resolve_entity_params(db, entity, user, organization, {})
             return await read(db, entity, user, resolved), None
-        from app.services.entity_live import never_ran, runs_on_read
-        if user is None and never_ran(entity):
+        from app.services.entity_live import never_ran, rows_outdated, runs_on_read
+        if user is None and (never_ran(entity) or rows_outdated(entity)):
             return None, None  # no rows to show is not an empty result
         if runs_on_read(entity) and user is not None:
             # A live query is run for its reader (reused within its max

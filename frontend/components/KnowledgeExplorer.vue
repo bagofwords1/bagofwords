@@ -609,7 +609,7 @@
                   <div v-if="creatingPrimary || editingPrimary" class="mt-6 border-t border-gray-100 pt-5 dark:border-gray-800">
                     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <input v-text-dir v-model="primaryDraft.title" type="text" :aria-label="$t('agentsPage.untitled')" :placeholder="$t('agentsPage.untitled')" class="min-w-0 flex-1 bg-transparent text-sm font-medium text-gray-900 outline-none placeholder:text-ink-subtle dark:text-white" />
-                      <div class="flex shrink-0 items-center gap-1.5"><button class="h-7 rounded-md px-3 text-xs text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800" @click="cancelPrimary">{{ $t('agentsPage.cancel') }}</button><button class="h-7 rounded-md bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50" :disabled="primarySaving || !primaryDraft.text.trim()" @click="savePrimary">{{ primarySaving ? $t('agentsPage.saving') : $t('agentsPage.save') }}</button></div>
+                      <div class="flex shrink-0 items-center gap-1.5"><button class="h-7 rounded-md px-3 text-xs text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800" @click="cancelPrimary">{{ $t('agentsPage.cancel') }}</button><button class="h-7 rounded-md bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50" :disabled="primarySaving || !primaryDraft.text.trim()" @click="savePrimary()">{{ primarySaving ? $t('agentsPage.saving') : $t('agentsPage.save') }}</button></div>
                     </div>
                     <div class="prose-instruction"><InstructionEditor key="primary-edit" v-model="primaryDraft.text" mode="wysiwyg" :editable="true" :data-source-ids="[agentView.agentId]" :placeholder="$t('agentsPage.primaryPlaceholder')" /></div>
                     <p class="mt-2 text-end text-[11px] text-gray-400 dark:text-gray-500 tabular-nums select-none" data-testid="instruction-token-count">{{ $t('agentsPage.tokenCount', { count: formatTokens(estimateTokens(primaryDraft.text)) }) }}</p>
@@ -2832,18 +2832,25 @@ const onSelectExistingPrimary = async (instruction: any) => {
     toast?.add?.({ title: t('agentsPage.toastSaved'), description: t('agentsPage.toastPrimaryUpdated') })
   } catch (e: any) { toast?.add?.({ title: t('agentsPage.toastError'), description: String(e?.message || e), color: 'red' }) }
 }
-const startEditPrimary = () => { const p = agentDetail.value?.primary_instruction; primaryDraft.title = p?.title || ''; primaryDraft.text = p?.text || ''; editingPrimary.value = true; creatingPrimary.value = false }
+// The version the editor opened on: a save over a newer one asks first.
+const primaryBase = ref<string | null>(null)
+const startEditPrimary = () => { const p = agentDetail.value?.primary_instruction; primaryBase.value = p?.current_version_id || null; primaryDraft.title = p?.title || ''; primaryDraft.text = p?.text || ''; editingPrimary.value = true; creatingPrimary.value = false }
 const cancelPrimary = () => { creatingPrimary.value = false; editingPrimary.value = false }
-const savePrimary = async () => {
+const savePrimary = async (overTheirs = false) => {
   if (primarySaving.value || !primaryDraft.text.trim()) return
   primarySaving.value = true
   const id = agentView.value?.agentId
   try {
     if (editingPrimary.value && agentDetail.value?.primary_instruction?.id) {
       const piid = agentDetail.value.primary_instruction.id
-      await useMyFetch(`/api/instructions/${piid}`, { method: 'PUT', body: { title: primaryDraft.title || null, text: primaryDraft.text } })
+      const body: any = { title: primaryDraft.title || null, text: primaryDraft.text }
+      if (!overTheirs && primaryBase.value) body.base_version_id = primaryBase.value
+      const { error } = await useMyFetch(`/api/instructions/${piid}`, { method: 'PUT', body })
+      if ((error.value as any)?.data?.error_code === 'instruction.changed') { conflictInPrimary.value = true; showEditConflict.value = true; return }
+      if (error.value) throw new Error(getErrorMessage(error.value, t('agentsPage.toastError')))
     } else {
-      const { data } = await useMyFetch<any>('/api/instructions', { method: 'POST', body: { title: primaryDraft.title || null, text: primaryDraft.text, status: 'published', load_mode: 'always', category: 'general', data_source_ids: id ? [id] : [] } })
+      const { data, error } = await useMyFetch<any>('/api/instructions', { method: 'POST', body: { title: primaryDraft.title || null, text: primaryDraft.text, status: 'published', load_mode: 'always', category: 'general', data_source_ids: id ? [id] : [] } })
+      if (error.value) throw new Error(getErrorMessage(error.value, t('agentsPage.toastError')))
       const newId = (data.value as any)?.id
       if (newId && id) await useMyFetch(`/data_sources/${id}`, { method: 'PUT', body: { primary_instruction_id: newId } })
     }
@@ -4488,8 +4495,21 @@ const deleteInstruction = async () => {
 }
 // Someone else saved the instruction while this edit was open.
 const showEditConflict = ref(false)
-const keepMine = async () => { showEditConflict.value = false; await save(true) }
+// ...in the agent overview's main-instruction editor, not the instruction pane.
+const conflictInPrimary = ref(false)
+watch(showEditConflict, (open) => { if (!open) conflictInPrimary.value = false })
+const keepMine = async () => {
+  const primary = conflictInPrimary.value
+  showEditConflict.value = false
+  await (primary ? savePrimary(true) : save(true))
+}
 const takeTheirs = async () => {
+  if (conflictInPrimary.value) {
+    showEditConflict.value = false
+    cancelPrimary()
+    await refreshAgentDetail()
+    return
+  }
   const id = detail.value?.id
   if (!id) return
   const { data, error } = await useMyFetch<Instruction>(`/api/instructions/${id}`, { method: 'GET' })
@@ -4541,7 +4561,7 @@ const save = async (overTheirs = false) => {
       if (!overTheirs && draftBase.value?.id === detail.value.id && draftBase.value.versionId) body.base_version_id = draftBase.value.versionId
       const { data, error } = await useMyFetch<Instruction>(`/api/instructions/${detail.value.id}`, { method: 'PUT', body })
       if ((error.value as any)?.data?.error_code === 'instruction.changed') { showEditConflict.value = true; return }
-      if (error.value) throw new Error((error.value as any)?.message || 'Save failed')
+      if (error.value) throw new Error(getErrorMessage(error.value, 'Save failed'))
       folderKnowledgeRevision.value++
       toast.add({ title: t('agentsPage.toastSaved'), color: 'green' }); editing.value = false
       // Update just this instruction in place — no full list re-fetch, so the

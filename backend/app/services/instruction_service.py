@@ -1248,7 +1248,16 @@ class InstructionService:
             db, instruction, instruction_data, current_user, organization, user_permissions
         )
 
-        if instruction_data.base_version_id and instruction_data.base_version_id != instruction.current_version_id:
+        # Edits of one instruction take turns: this write holds its row until the
+        # new text, its version and the pointer to it are committed together, so
+        # the version read next cannot move between this check and the commit.
+        await db.execute(
+            sql_update(Instruction).where(Instruction.id == instruction_id)
+            .values(updated_at=Instruction.updated_at).execution_options(synchronize_session=False)
+        )
+        previous_version_id = await db.scalar(
+            select(Instruction.current_version_id).where(Instruction.id == instruction_id))
+        if instruction_data.base_version_id and instruction_data.base_version_id != previous_version_id:
             # Someone saved it after this editor opened it: writing now would
             # quietly put the older text back over theirs.
             raise AppError.conflict(
@@ -1322,11 +1331,11 @@ class InstructionService:
         if getattr(instruction_data, "label_ids", None) is not None:
             await self._update_label_associations(db, instruction, instruction_data.label_ids)
 
-        await db.commit()
-        
+        await db.flush()
+
         # === Build System Integration ===
         # Create new version if content has changed
-        live, version_id, build_id = True, None, None
+        live, failure, version_id, build_id = True, None, None, None
         try:
             # Re-fetch instruction with relationships for version creation
             fresh_for_version = await db.execute(
@@ -1336,7 +1345,9 @@ class InstructionService:
                     selectinload(Instruction.labels),
                     selectinload(Instruction.references),
                 )
-                .where(Instruction.id == instruction.id)
+                .where(Instruction.id == instruction_id)
+                # The row may have been read before this edit's turn came.
+                .execution_options(populate_existing=True)
             )
             instruction_with_rels = fresh_for_version.scalar_one()
             
@@ -1344,14 +1355,14 @@ class InstructionService:
             if await self.version_service.has_content_changed(db, instruction_with_rels):
                 # Create new version
                 version = await self.version_service.create_version(
-                    db, instruction_with_rels, user_id=current_user.id
+                    db, instruction_with_rels, user_id=current_user.id, commit=False
                 )
-                
-                version_id = str(version.id)
-                
+
                 # Update instruction's current version
                 instruction_with_rels.current_version_id = version.id
-                
+                await db.commit()
+                version_id = str(version.id)
+
                 # Check if we're targeting an existing build (editing within BuildExplorerModal)
                 target_build_id = getattr(instruction_data, 'target_build_id', None)
                 
@@ -1384,30 +1395,40 @@ class InstructionService:
                     build_id = str(build.id)
                     live = await self._auto_finalize_build(db, build, current_user, user_permissions)
                     if not live:
-                        # It lost to another save at the same moment and was
-                        # rolled back to a draft: once more, on a clean read.
+                        # It lost to another save at the same moment: once more,
+                        # from the step it reached. The rollback expired what
+                        # this session holds.
+                        await db.refresh(current_user)
+                        await db.refresh(organization)
                         live = await self._auto_finalize_build(
-                            db, await self.build_service.get_build(db, build_id), current_user, user_permissions)
+                            db, await self.build_service.get_build(db, build_id), current_user, user_permissions,
+                            resume=True)
 
-                    logger.debug(f"Created version {version.id} for instruction {instruction_id}, added to build {build_id}")
-        except HTTPException:
-            raise
+                    logger.debug(f"Created version {version_id} for instruction {instruction_id}, added to build {build_id}")
+            else:
+                await db.commit()
         except Exception as e:
-            logger.warning("Failed to create version for updated instruction %s: %s", instruction_id, describe_for_log(e))
+            if not isinstance(e, HTTPException):
+                logger.warning("Failed to create version for updated instruction %s: %s", instruction_id, describe_for_log(e))
             # Leave the session usable: a failed statement aborts the transaction.
             await db.rollback()
-            live = False
+            live, failure = False, e
         if not live:
-            # The text is stored but the agents still get the previous one. Drop
-            # the unpublished version, so that saving the same text again is a
-            # change and publishes it.
-            gone = {"deleted_at": datetime.utcnow()}
+            # The agents still get the previous text. Drop the unpublished
+            # version and point back to the one before it, so that saving the
+            # same text again is a change, not a conflict, and publishes it.
             if version_id:
+                gone = {"deleted_at": datetime.utcnow()}
                 await db.execute(sql_update(InstructionVersion).where(InstructionVersion.id == version_id).values(**gone))
-            if build_id:
-                await db.execute(sql_update(InstructionBuild).where(
-                    InstructionBuild.id == build_id, InstructionBuild.status == "draft").values(**gone))
-            await db.commit()
+                await db.execute(sql_update(Instruction).where(
+                    Instruction.id == instruction_id, Instruction.current_version_id == version_id,
+                ).values(current_version_id=previous_version_id))
+                if build_id:
+                    await db.execute(sql_update(InstructionBuild).where(
+                        InstructionBuild.id == build_id, InstructionBuild.is_main.is_(False)).values(**gone))
+                await db.commit()
+            if isinstance(failure, HTTPException):
+                raise failure
             raise HTTPException(503, "Could not publish the change because the instruction store is busy with "
                                      "another update. Please save again.")
 
@@ -3981,7 +4002,7 @@ class InstructionService:
             data_sources = result.scalars().all()
             instruction.data_sources = data_sources
         
-        await db.commit()
+        await db.flush()
 
     async def _validate_labels(
         self,
@@ -4059,7 +4080,7 @@ class InstructionService:
             )
             instruction.labels = result.scalars().all()
 
-        await db.commit()
+        await db.flush()
 
     async def _get_instruction_for_user(
         self, 
@@ -5939,9 +5960,13 @@ class InstructionService:
         *,
         expected_main_build_id: Optional[str] = None,
         enforce_expected_main: bool = False,
+        resume: bool = False,
     ) -> bool:
         """
         Auto-finalize a build based on user permissions.
+
+        ``resume`` continues a build that an earlier, failed call already
+        submitted or approved; without it, one past draft is left as it is.
 
         - Admins: approve only (makes build ready, but doesn't auto-promote)
         - Non-admins: submit for approval only (admin must review)
@@ -5963,11 +5988,13 @@ class InstructionService:
         build_id = str(build.id)
         try:
             # Only finalize if still in draft state
-            if build.status != 'draft':
+            if build.status != 'draft' and not (resume and not build.is_main
+                                                and build.status in ('pending_approval', 'approved')):
                 return True
 
             # Submit the build for approval
-            await self.build_service.submit_build(db, build.id)
+            if build.status == 'draft':
+                await self.build_service.submit_build(db, build.id)
 
             # Auto-publish authority: org admins publish anything; agent admins
             # (per-agent `manage`) auto-publish builds scoped entirely to their
@@ -5978,9 +6005,10 @@ class InstructionService:
 
             if can_publish:
                 # Auto-approve and auto-promote to main
-                await self.build_service.approve_build(
-                    db, build.id, approved_by_user_id=current_user.id
-                )
+                if build.status != 'approved':
+                    await self.build_service.approve_build(
+                        db, build.id, approved_by_user_id=current_user.id
+                    )
                 if not build.is_main:
                     await self.build_service.promote_build(
                         db,

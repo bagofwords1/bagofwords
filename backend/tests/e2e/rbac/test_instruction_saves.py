@@ -96,6 +96,60 @@ def test_a_save_over_someone_elses_newer_version_is_refused(org):
     assert org.call("PUT", f"/{iid}", text="Mine, again.").status_code == 200
 
 
+@pytest.mark.per_request_loop
+def test_of_simultaneous_saves_from_the_same_version_one_wins(org, own_loops):
+    opened = org.create()
+    iid, base = opened["id"], opened["current_version_id"]
+    with ThreadPoolExecutor(5) as pool:
+        saved = list(pool.map(
+            lambda n: org.call("PUT", f"/{iid}", text=f"Edit {n}.", base_version_id=base), range(5)))
+    assert sorted(r.status_code for r in saved) == [200, 409, 409, 409, 409], [r.text[:200] for r in saved]
+    winner = next(n for n, r in enumerate(saved) if r.status_code == 200)
+    assert org.call("GET", f"/{iid}").json()["text"] == f"Edit {winner}."
+
+
+@pytest.fixture
+def busy_store(monkeypatch):
+    """Make the next ``n`` publications fail the way a lock timeout does."""
+    from sqlalchemy.exc import OperationalError
+
+    from app.services.build_service import BuildService
+    real, left = BuildService._claim_main, {"n": 0}
+
+    async def claim(self, *args, **kwargs):
+        if left["n"]:
+            left["n"] -= 1
+            raise OperationalError("UPDATE instruction_builds", {}, Exception("lock timeout"))
+        return await real(self, *args, **kwargs)
+
+    monkeypatch.setattr(BuildService, "_claim_main", claim)
+    return lambda n: left.update(n=n)
+
+
+def test_a_save_that_loses_its_turn_once_is_published_all_the_same(org, busy_store):
+    opened = org.create()
+    busy_store(1)
+    r = org.call("PUT", f"/{opened['id']}", text="Edited.", base_version_id=opened["current_version_id"])
+    assert r.status_code == 200, r.text
+    assert org.call("GET", "/counts").json()["not_live"] == 0
+    assert "Edited." in {i["text"] for i in org.call("GET", "?limit=100").json()["items"]}
+
+
+def test_a_save_that_could_not_be_published_can_simply_be_repeated(org, busy_store):
+    opened = org.create()
+    builds = {b["id"] for b in org.builds()}
+    edit = {"text": "Edited.", "base_version_id": opened["current_version_id"]}
+    busy_store(2)
+    failed = org.call("PUT", f"/{opened['id']}", **edit)
+    assert failed.status_code == 503 and "save again" in failed.text
+    assert {b["id"] for b in org.builds()} == builds  # nothing half-published is left
+    # The same save, from the version the editor still shows: no false conflict.
+    again = org.call("PUT", f"/{opened['id']}", **edit)
+    assert again.status_code == 200, again.text
+    assert org.call("GET", "/counts").json()["not_live"] == 0
+    assert again.json()["current_version_id"] != opened["current_version_id"]
+
+
 BAD = [("text", ""), ("text", "  \n "), ("status", "banana"), ("load_mode", "banana"), ("kind", "banana")]
 
 
