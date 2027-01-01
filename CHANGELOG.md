@@ -1,5 +1,17 @@
 # Release Notes
 
+## Version 0.0.671 (January 1, 2027)
+- Fixed agents disappearing from the list when only tool connections were left on them (#2418)
+- Fixed agent tool settings that looked saved when the change was refused (#2418) — the control goes back and says why
+- Fixed tools that could be switched on for an agent while off on the connection (#2418) — they are marked, with a link to change it
+- Fixed a renamed custom API tool losing its rules (#2418)
+- Fixed the add, edit and delete buttons for tools in the new-agent wizard and setup pages (#2418)
+- Fixed "Tools refreshed" shown for a server that could not be reached (#2418)
+- Fixed a test of unsaved connection settings marking the live connection as down (#2418)
+- Fixed testing a saved MCP connection without entering its token again (#2418)
+- Fixed the tools list being cut off on narrow screens (#2418)
+- Added Settings and Tools tabs when editing an MCP server or custom API (#2418)
+
 ## Version 0.0.670 (January 1, 2027)
 - Added watches: a query checked daily or every few minutes, with an alert or a prompt run when its result matches a rule (#2387) — Automations → Watches, "Create watch" on any result, or ask in chat
 - Added running a watch's prompt in the conversation it was made in, with its checks in the conversation's summary (#2387) — or choose a new session each time
