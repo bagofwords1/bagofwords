@@ -34,6 +34,10 @@ class SimpleMetrics(BaseModel):
     instructions_effectiveness: float  # New field for judge metrics
     context_effectiveness: float  # New field for judge metrics
     response_quality: float  # New field for judge metrics
+    # Percent of judged answers that did everything asked, and of the answers an
+    # instruction or explicit request applied to that followed it. None = nothing judged.
+    task_completed: Optional[float] = None
+    followed_instructions: Optional[float] = None
     active_users: int
 
 class MetricsComparison(BaseModel):
@@ -66,6 +70,12 @@ class PerformanceMetrics(BaseModel):
     context_effectiveness: List[TimeSeriesPointFloat]  # New judge metric
     response_quality: List[TimeSeriesPointFloat]  # New judge metric
     positive_feedback_rate: List[TimeSeriesPointFloat]
+    # Only days with judged answers; no point means nothing was judged.
+    task_completed: List[TimeSeriesPointFloat] = []
+    followed_instructions: List[TimeSeriesPointFloat] = []
+    # The first day the current judge scored an answer, when it is in the range
+    # and an earlier judge scored answers before it: the two are not comparable.
+    judge_changed_on: Optional[str] = None
 
 class TimeSeriesMetrics(BaseModel):
     date_range: DateRange

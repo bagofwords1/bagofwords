@@ -1144,6 +1144,18 @@
         "title_several": "\"{dashboard}\" משתמש בחיבורים שהוסרו",
         "body_several": "החיבורים {connections} שהדשבורד משתמש בהם הוסרו. הרענון הבא שלו ייכשל; הפרטים מפרטים כל אחד."
       },
+      "answer_problem": {
+        "title": "אותה בעיה בכמה תשובות",
+        "title_not_completed": "תשובות משאירות חלק מהבקשה ללא מענה",
+        "title_not_grounded": "תשובות לא נתמכות בנתונים",
+        "title_ignored_instruction": "תשובות מתעלמות מהנחיה",
+        "title_wrong_data": "תשובות משתמשות בנתונים שגויים",
+        "title_bad_question": "הסוכן שואל שאלות מיותרות",
+        "title_missing_context": "לסוכן חסר קונטקסט",
+        "title_user_corrected": "משתמשים מתקנים את התשובות",
+        "title_custom": "השאלה שלכם לשופט מצאה בעיה",
+        "body": "השופט אישר זאת ב-{n} תשובות בשבוע האחרון."
+      },
       "watch_tripped": {
         "title": "{name}: התנאי התקיים",
         "body": "{value}. במעקב אחר: {rule}."
@@ -1197,7 +1209,8 @@
       "history": "שינויים קודמים",
       "historyEntry": "{added} נוספו · {removed} הוסרו · {modified} השתנו",
       "showDetails": "פרטים",
-      "hideDetails": "הסתרת פרטים"
+      "hideDetails": "הסתרת פרטים",
+      "openInDiagnosis": "פתיחה באבחון"
     },
     "diff": {
       "addedTables": "טבלאות שנוספו",
@@ -1351,7 +1364,6 @@
     "chipSuggestions": "הצעות",
     "chipSchema": "סכימה",
     "chipSlow": "איטיות",
-    "chipLowConfidence": "ביטחון נמוך",
     "typeSuggestion": "הצעה",
     "typeSchema": "שינוי סכימה",
     "typeSlow": "שאילתה איטית",
@@ -1385,8 +1397,15 @@
       "errorLine": "{q}: {error}",
       "generic": "עבור על השיחות האחרונות עם הסוכן והצע הנחיות שישפרו את התשובות שלו.",
       "schemaUnnamed": "הסכמה של החיבור של הסוכן השתנתה. עבור על ההנחיות והשאילתות השמורות של הסוכן שמתייחסות לטבלאות או לעמודות שהשתנו, והצע עדכונים כדי שהתשובות יישארו נכונות.",
-      "more": "- …ועוד {n} שינויים"
-    }
+      "more": "- …ועוד {n} שינויים",
+      "answerProblem": "השופט אישר את אותה בעיה בכמה תשובות של הסוכן הזה: {problem}.\n{examples}\n\nמצאו את הסיבה והציעו הנחיות שימנעו אותה.",
+      "answerProblemGeneric": "השופט אישר את אותה בעיה ב-{n} תשובות של הסוכן הזה: {problem}. עברו על שיחות אחרונות, מצאו את הסיבה והציעו הנחיות שימנעו אותה.",
+      "answerProblemFix": "תיקון מוצע: {fix}"
+    },
+    "chipAnswerProblems": "בעיות בתשובות",
+    "typeAnswerProblem": "בעיה בתשובות",
+    "suggestedFix": "תיקון מוצע:",
+    "noExamples": "אין דוגמאות שאפשר לפתוח."
   },
   "auth": {
     "signIn": "התחברות",
@@ -5165,6 +5184,10 @@
           "title": "מגבלות קצב פרומפטים",
           "description": "כמה פרומפטים כל משתמש יכול לשלוח. לכל משתמש מכסה משלו."
         },
+        "judge": {
+          "title": "שופט LLM",
+          "description": "בודק כל תשובה אחרי שנשלחה. המשתמשים אף פעם לא מחכים לו."
+        },
         "watches": {
           "title": "מעקבים",
           "description": "שאילתות שנבדקות לפי לוח זמנים ומודיעות כשכלל מתקיים"
@@ -5223,8 +5246,8 @@
           "description": "מאפשר למשתמשים לערוך ולהריץ את הקוד שה-LLM יצר"
         },
         "enable_llm_judgement": {
-          "name": "הפעל שיפוט LLM",
-          "description": "מאפשר ל-LLM לשפוט את איכות הניתוח ואת שאילתות המשתמשים"
+          "name": "בדיקת תשובות",
+          "description": "אחרי כל תשובה, בדיקה ברקע אם היא עשתה את מה שהתבקש, נתמכת בנתונים ופעלה לפי ההנחיות."
         },
         "suggest_instructions": {
           "name": "יצירת הנחיות אוטומטית",
@@ -5705,6 +5728,18 @@
         "enable_bow_help": {
           "name": "עזרה על BOW",
           "description": "מאפשר לסוכן לענות על שאלות על BOW עצמו — איך לעשות משהו, מה המשמעות של הגדרה או הרשאה — מתוך התיעוד שמגיע עם הגרסה הזו. רק באפליקציית הרשת, בצ'אט ובאימון; לעולם לא ב-Slack, ב-Teams, ב-WhatsApp, בדוא״ל או באפליקציות מוטמעות."
+        },
+        "judge_first_model_id": {
+          "name": "בדיקה ראשונה",
+          "description": "המודל שבודק כל תשובה. במצב אוטומטי נעשה שימוש במודל ההחלטות שמוגדר כברירת מחדל, ואם אין כזה, במודל הקטן שמוגדר כברירת מחדל."
+        },
+        "judge_second_model_id": {
+          "name": "בדיקה שנייה",
+          "description": "רצה רק על תשובות עם בעיה אפשרית, כדי לאשר אותה ולהסביר את הסיבה. במצב אוטומטי נעשה שימוש במודל הקטן שמוגדר כברירת מחדל."
+        },
+        "judge_recheck_percent": {
+          "name": "בדיקה חוזרת גם של תשובות תקינות (%)",
+          "description": "מדגם אקראי של תשובות ללא בעיה מקבל גם הוא בדיקה שנייה, כדי לתפוס מה שהבדיקה הראשונה פספסה. 0 מכבה את זה."
         },
         "enable_watches": {
           "name": "מעקבים",
@@ -6695,6 +6730,37 @@
         "teams": "Microsoft Teams",
         "google_chat": "Google Chat",
         "email": "אימייל"
+      }
+    },
+    "judge": {
+      "automatic": "אוטומטי",
+      "automaticNow": "אוטומטי ({model})",
+      "automaticNone": "אוטומטי (אין מודל זמין)",
+      "decisionModel": "מודל החלטות",
+      "modelsLoadFailed": "לא ניתן היה לטעון את המודלים.",
+      "builtin": {
+        "title": "בדיקות מובנות",
+        "description": "נשאלות על כל תשובה."
+      },
+      "questions": {
+        "title": "השאלות שלכם",
+        "titleHarness": "שאלות לשופט",
+        "descriptionOrg": "שאלות כן או לא שהשופט שואל גם הן על כל תשובה. כן פירושו בעיה.",
+        "descriptionHarness": "שאלות כן או לא שהשופט שואל גם הן על תשובות שניתנו עם ה-Harness הזה. כן פירושו בעיה.",
+        "add": "הוספת שאלה",
+        "editTitle": "עריכת שאלה",
+        "empty": "עדיין אין שאלות.",
+        "fromOrganization": "מהארגון שלכם",
+        "limitReached": "אפשר להגדיר עד {n} שאלות.",
+        "question": "שאלה",
+        "placeholder": "האם ניתנה תחזית ללא הסתייגות?",
+        "hint": "נסחו אותה כך ש\"כן\" פירושו שמשהו לא בסדר.",
+        "yesWhen": "כן כאשר",
+        "optional": "(אופציונלי)",
+        "yesWhenPlaceholder": "התשובה חוזה מספרים עתידיים ולא אומרת עד כמה הם לא ודאיים",
+        "changedHint": "שינוי השאלה יוצר שאלה חדשה. תוצאות קודמות נשארות עם הניסוח הישן.",
+        "loadFailed": "לא ניתן היה לטעון את השאלות",
+        "saveFailed": "לא ניתן היה לשמור את השאלה"
       }
     }
   },
@@ -8549,6 +8615,8 @@
     "secret.name_invalid": "יש להשתמש באותיות לטיניות גדולות, ספרות וקו תחתון, ולהתחיל באות, למשל STRIPE_API_KEY",
     "secret.value_invalid": "יש להזין ערך לסוד",
     "secret.access_invalid": "אי אפשר לשתף את הסוד הזה בצורה הזו",
+    "judge.question_not_found": "השאלה לא נמצאה",
+    "judge.question_limit": "אפשר להגדיר כאן עד {limit} שאלות",
     "watch.not_found": "המעקב הזה כבר לא קיים.",
     "watch.disabled": "המעקבים כבויים בארגון הזה.",
     "watch.limit": "אפשר להחזיק עד {count} מעקבים פעילים. יש להשהות אחד קודם.",
@@ -9518,7 +9586,6 @@
       "chip_failed_queries": "שאילתות שנכשלו",
       "chip_negative_feedback": "משוב שלילי",
       "chip_low_confidence": "ביטחון נמוך",
-      "chip_low_coverage": "כיסוי נמוך",
       "chip_slow": "איטיות",
       "chip_expensive": "יקרות",
       "chip_retried": "ניסיונות חוזרים",
@@ -9590,7 +9657,16 @@
       "removedApp": "אפליקציה שהוסרה",
       "triedAgent": "נוסה ולא נזקף לריצה: {failed} מתוך {calls} קריאות נכשלו או חזרו ריקות",
       "pivotFolder": "הצג ריצות מהתיקייה הזאת",
-      "triedAgentNoFailure": "לא נרשמו קריאות שנכשלו או חזרו ריקות. הסוכן הזה לא נזקף לריצה."
+      "triedAgentNoFailure": "לא נרשמו קריאות שנכשלו או חזרו ריקות. הסוכן הזה לא נזקף לריצה.",
+      "chip_needs_attention": "דורש טיפול",
+      "chip_not_grounded": "לא נתמך בנתונים",
+      "chip_ignored_instruction": "התעלמות מהנחיה",
+      "chip_missing_context": "חסר קונטקסט",
+      "chip_user_corrected": "המשתמש תיקן",
+      "problemsInRuns": "בעיות בהרצות האלה",
+      "problemTitle": "סינון ל-{n} ההרצות האלה. בדיקה שנייה אישרה {confirmed}.",
+      "colJudge": "שופט",
+      "pivotJudge": "הצגת הרצות עם התוצאה הזו"
     },
     "title": "ניטור",
     "tabExplore": "סקירה",
@@ -9646,24 +9722,28 @@
     "cards": {
       "messages": "הודעות",
       "queries": "שאילתות",
-      "accuracy": "דיוק",
-      "accuracyTooltip": "דיוק כולל כפי שנשפט על ידי ה-LLM",
       "judgeDisabled": "סוכן ה-LLM Judge כבוי",
-      "instructionCoverage": "כיסוי הנחיות",
-      "instructionCoverageTooltip": "ציון שופט ה-AI למידת כיסוי ההנחיות על התגובות (סולם 20-100)",
       "contextCoverage": "כיסוי קונטקסט",
       "contextCoverageTooltip": "ציון שופט ה-AI לכיסוי ולרלוונטיות הקונטקסט (0-100)",
       "responseQuality": "איכות תגובה",
       "responseQualityTooltip": "ציון שופט ה-AI לאיכות התגובה הכללית (0-100)",
       "feedbacks": "משובים",
       "activeUsers": "משתמשים פעילים",
-      "na": "לא זמין"
+      "na": "לא זמין",
+      "taskCompleted": "המשימה הושלמה",
+      "taskCompletedTooltip": "מתוך התשובות שהשופט בדק, כמה נתנו למשתמש את כל מה שביקש",
+      "followedInstructions": "פעל לפי ההנחיות",
+      "followedInstructionsTooltip": "מתוך התשובות שהיו להן הנחיה או בקשה מפורשת, כמה פעלו לפיה"
     },
     "charts": {
-      "performanceTitle": "מדדי ביצועים",
-      "performanceSubtitle": "מגמות דיוק ויעילות",
+      "performanceTitle": "בדיקות תשובות לאורך זמן",
+      "performanceSubtitle": "מה השופט מצא בתשובות של כל יום",
       "activityTitle": "פעילות לאורך זמן",
-      "activitySubtitle": "מגמות הודעות ושאילתות"
+      "activitySubtitle": "מגמות הודעות ושאילתות",
+      "performanceEmpty": "עדיין אין תשובות שנבדקו",
+      "performanceEmptyHint": "התוצאות יופיעו כאן אחרי שהשופט יבדוק תשובה בתקופה הזו.",
+      "coverageEarlier": "כיסוי הנחיות (השופט הקודם)",
+      "newJudge": "תחילת השופט החדש"
     },
     "overview": {
       "timePeriod": "טווח זמן",
@@ -13774,6 +13854,126 @@
         "code": "נמסר לקוד"
       }
     }
+  },
+  "judge": {
+    "title": "שופט",
+    "earlier": "השופט הקודם",
+    "earlierHint": "התשובה הזו קיבלה ציון לפני הבדיקות הנוכחיות.",
+    "withheld": "שיחה פרטית: מוצגים רק שמות הבעיות.",
+    "status": {
+      "passed": "תקין",
+      "flagged": "בעיה אפשרית",
+      "confirmed": "בעיה",
+      "unconfirmed": "לא אושר",
+      "not_scored": "לא נבדק"
+    },
+    "statusHint": {
+      "flagged": "הבדיקה הראשונה מצאה בעיה אפשרית. אף בדיקה שנייה לא אישרה אותה.",
+      "unconfirmed": "הבדיקה הראשונה מצאה בעיה אפשרית, אבל הבדיקה השנייה לא הסכימה."
+    },
+    "verdict": {
+      "confirmed": "אושר",
+      "rejected": "לא אושר",
+      "unsure": "לא ודאי",
+      "none": "ללא בדיקה שנייה"
+    },
+    "issues": {
+      "not_completed": "לא הושלם",
+      "not_grounded": "לא נתמך בנתונים",
+      "ignored_instruction": "התעלמות מהנחיה",
+      "wrong_data": "נתונים שגויים",
+      "bad_question": "שאלה מיותרת",
+      "missing_context": "חסר קונטקסט",
+      "user_corrected": "המשתמש תיקן",
+      "custom": "שאלה מותאמת אישית"
+    },
+    "checks": {
+      "completed": "המשימה הושלמה",
+      "grounded": "הטענות תואמות לתוצאות",
+      "followed_instructions": "פעל לפי ההנחיות",
+      "right_data": "טבלאות, מסננים ומדדים נכונים",
+      "asked_well": "צדק כששאל או סירב",
+      "missing_context": "חסר קונטקסט",
+      "reaction": "תגובת המשתמש",
+      "custom": "שאלה מותאמת אישית"
+    },
+    "checkHints": {
+      "completed": "התשובה נתנה למשתמש את מה שביקש.",
+      "grounded": "כל מספר וטענה נתמכים בתוצאות הצעדים.",
+      "followed_instructions": "הבקשות המפורשות של המשתמש וההנחיות הרלוונטיות קוימו.",
+      "right_data": "נעשה שימוש בטבלאות, בחיבורים, במסננים, בתאריכים ובהגדרות המדדים הנכונים.",
+      "asked_well": "כשהסוכן שאל שאלה או סירב, זה היה נחוץ.",
+      "missing_context": "הגדרה, טבלה או הנחיה שהסוכן נזקק לה הייתה חסרה, ולכן נאלץ לנחש.",
+      "reaction": "מה ההודעה הבאה של המשתמש אומרת על התשובה, למשל שהיא הייתה שגויה."
+    },
+    "causes": {
+      "missing_context": "חסר קונטקסט",
+      "wrong_instruction": "הנחיה שגויה או לא ברורה",
+      "wrong_data_choice": "בחירת נתונים שגויה",
+      "tool_failure": "צעד נכשל",
+      "model_mistake": "טעות של המודל",
+      "unclear_request": "בקשה לא ברורה"
+    },
+    "answers": {
+      "answered": "כן",
+      "partial": "חלקית",
+      "unanswered": "לא",
+      "supported": "כן",
+      "unsupported": "לא",
+      "no_claims": "אין טענות לבדיקה",
+      "followed": "כן",
+      "ignored": "לא",
+      "none_apply": "אין הנחיה רלוונטית",
+      "right": "כן",
+      "wrong": "לא",
+      "no_data": "לא נעשה שימוש בנתונים",
+      "did_not_ask": "לא שאל",
+      "yes": "כן",
+      "no": "לא",
+      "corrects": "תיקן את התשובה",
+      "frustrated": "מתוסכל",
+      "satisfied": "מרוצה",
+      "none": "ללא תגובה"
+    },
+    "reasons": {
+      "run_failed": {
+        "title": "ההרצה נכשלה לפני שניתנה תשובה",
+        "hint": "אין תשובה לבדוק. אפשר למצוא הרצות שנכשלו לפי השגיאה."
+      },
+      "stopped": {
+        "title": "ההרצה נעצרה",
+        "hint": "אין תשובה גמורה לבדוק."
+      },
+      "no_answer": {
+        "title": "ההרצה הסתיימה ללא תשובה",
+        "hint": "אין טקסט לבדוק."
+      },
+      "no_model": {
+        "title": "אף מודל לא יכול היה לבדוק את התשובה",
+        "hint": "הוסיפו מודל, או בחרו מודל לשופט בהגדרות ה-AI."
+      },
+      "judge_failed": {
+        "title": "הבדיקה לא הסתיימה",
+        "hint": "המודל של השופט נכשל או החזיר תשובה שאי אפשר להשתמש בה."
+      }
+    },
+    "sureHint": "מידת הוודאות של הבדיקה הראשונה",
+    "cause": "סיבה",
+    "fix": "תיקון",
+    "openStep": "פתיחת הצעד: {step}",
+    "openNext": "פתיחת הפרומפט הבא",
+    "passedOne": "בדיקה אחת עברה",
+    "passedMany": "{n} בדיקות עברו",
+    "quality": "איכות {n}/5",
+    "answerSure": "{answer}, {percent}",
+    "issuesOne": "בעיה אחת",
+    "issuesMany": "{n} בעיות",
+    "turnsWithProblemsOne": "אחת עם בעיה",
+    "turnsWithProblemsMany": "{n} עם בעיות",
+    "checkedBy": "נבדק על ידי {model}",
+    "doubleChecked": "נבדק פעמיים",
+    "doubleCheckedBy": "בדיקה שנייה על ידי {model}",
+    "sampled": "נבחר באקראי לבדיקה שנייה"
   },
   "watches": {
     "description": "קבלת הודעה כשהנתונים עומדים בכלל שהגדרת.",

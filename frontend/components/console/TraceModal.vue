@@ -31,6 +31,7 @@
                                 {{ $t('traceModal.subAgents.runsCount', { count: conversation.sub_agent_runs }, conversation.sub_agent_runs) }}
                             </span>
                             <span v-if="conversation.negative_feedback_turns" class="text-amber-600">{{ conversation.negative_feedback_turns }} negative</span>
+                            <span v-if="problemTurns" class="text-red-700 dark:text-red-400" data-testid="trace-rollup-problems">{{ $t(problemTurns === 1 ? 'judge.turnsWithProblemsOne' : 'judge.turnsWithProblemsMany', { n: problemTurns }) }}</span>
                             <span v-if="conversation.total_llm_tokens" class="inline-flex items-center gap-1" :title="$t('traceModal.llmUsageTooltip')">
                                 <UIcon name="i-heroicons-cpu-chip" class="w-3.5 h-3.5" />
                                 {{ $t('traceModal.tokensCount', { count: formatTokens(conversation.total_llm_tokens) }) }}
@@ -181,6 +182,7 @@
                                     <span :class="statusTextClass(traceTurnStatus(turn))">{{ statusLabel(traceTurnStatus(turn)) }}</span>
                                     <template v-if="turn.total_duration_ms != null"><span>·</span><span>{{ formatDuration(turn.total_duration_ms) }}</span></template>
                                     <template v-if="turn.feedback_status !== 'none'"><span>·</span><span :class="turn.feedback_status === 'positive' ? 'text-green-600' : 'text-red-500'">{{ turn.feedback_status }}</span></template>
+                                    <template v-if="turnProblems(turn)"><span>·</span><span class="inline-flex items-center gap-0.5 text-red-700 dark:text-red-400" data-testid="turn-judge-flag"><UIcon name="i-heroicons-flag" class="w-3 h-3" />{{ $t(turnProblems(turn) === 1 ? 'judge.issuesOne' : 'judge.issuesMany', { n: turnProblems(turn) }) }}</span></template>
                                 </div>
                                 <!-- Agent check-ins this turn planned (or declined) -->
                                 <CheckinTraceCard v-for="c in checkinsForTurn(turn)" :key="c.id" :checkin="c" />
@@ -319,8 +321,9 @@
                             <UIcon :name="selectedTurn.feedback_status === 'positive' ? 'i-heroicons-hand-thumb-up' : 'i-heroicons-hand-thumb-down'" class="w-3.5 h-3.5" />
                             {{ selectedTurn.feedback_status }}
                         </span>
-                        <!-- AI scoring -->
-                        <div v-if="isJudgeEnabled && hasTurnScores(selectedTurn)" class="flex items-center gap-1.5 ms-auto">
+                        <!-- AI scoring: the judge's verdict, or the earlier judge's three scores -->
+                        <JudgePill v-if="selectedTurn.judgement" :judgement="selectedTurn.judgement" class="ms-auto" />
+                        <div v-else-if="isJudgeEnabled && hasTurnScores(selectedTurn)" class="flex items-center gap-1.5 ms-auto">
                             <span v-if="selectedTurn.instructions_effectiveness != null" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
                                 <span>Inst</span><span class="font-semibold">{{ selectedTurn.instructions_effectiveness }}/5</span>
                             </span>
@@ -467,8 +470,17 @@
                                     <pre v-text-dir.align class="text-xs text-gray-900 dark:text-gray-100 font-sans whitespace-pre-wrap break-words" style="unicode-bidi: plaintext; text-align: start;">{{ traceData?.head_prompt_snippet || '—' }}</pre>
 
                                     <!-- Assessment (judge) -->
-                                    <div v-if="isJudgeEnabled && assessmentRows.length" class="mt-4">
-                                        <div class="text-2xs uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">LLM Judge Assessment</div>
+                                    <TraceJudgement
+                                        v-if="selectedTurn?.judgement"
+                                        :judgement="selectedTurn.judgement"
+                                        :steps="judgeSteps"
+                                        :has-next="!!nextTurn"
+                                        @open-step="openJudgedStep"
+                                        @open-next="nextTurn && selectTurn(nextTurn)"
+                                    />
+                                    <div v-else-if="isJudgeEnabled && assessmentRows.length" class="mt-4">
+                                        <div class="text-2xs uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">{{ $t('judge.earlier') }}</div>
+                                        <p class="text-xs text-ink-muted -mt-1 mb-2">{{ $t('judge.earlierHint') }}</p>
                                         <div class="space-y-2.5">
                                             <div v-for="row in assessmentRows" :key="row.key">
                                                 <div class="flex items-center gap-2 text-xs">
@@ -865,6 +877,9 @@ import ReadInstructionTool from '../tools/ReadInstructionTool.vue'
 import DataSourceIcon from '../DataSourceIcon.vue'
 import Spinner from '../Spinner.vue'
 import CheckinTraceCard from './CheckinTraceCard.vue'
+import JudgePill from './JudgePill.vue'
+import TraceJudgement from './TraceJudgement.vue'
+import { liveProblems, type Judgement } from '~/utils/judge'
 import DelegateTool from '../tools/DelegateTool.vue'
 import DecisionTool from '../tools/DecisionTool.vue'
 import RouteModelTool from '../tools/RouteModelTool.vue'
@@ -1048,6 +1063,8 @@ interface ConversationTurn {
     context_effectiveness?: number | null
     response_score?: number | null
     judge?: Record<string, { score?: number | null; reasoning?: string | null }> | null
+    /** The judge's result; absent on runs scored before it, and on runs not judged. */
+    judgement?: Judgement | null
     total_duration_ms?: number | null
     llm_tokens?: number | null
     llm_cost_usd?: number | null
@@ -1890,7 +1907,28 @@ const hasTurnScores = (turn: ConversationTurn) => {
     return turn.instructions_effectiveness != null || turn.context_effectiveness != null || turn.response_score != null
 }
 
-// LLM Judge assessment rows for the Overview. Prefer the per-dimension score
+// Problems the judge found in an answer and did not take back.
+const turnProblems = (turn: ConversationTurn) => (turn.judgement ? liveProblems(turn.judgement).length : 0)
+const problemTurns = computed(() => turns.value.filter(t => turnProblems(t)).length)
+const nextTurn = computed(() => {
+    const i = turns.value.findIndex(t => t.completion_id === selectedCompletionId.value)
+    return i < 0 ? null : turns.value[i + 1] || null
+})
+// A problem can name the step it happened in: the step's title in the timeline.
+const judgeSteps = computed(() => {
+    const out: Record<string, string> = {}
+    for (const item of leftItems.value) {
+        const id = item.ref?.tool_execution?.id
+        if (id) out[id] = item.title
+    }
+    return out
+})
+const openJudgedStep = (toolExecutionId: string) => {
+    const block = (traceData.value?.completion_blocks || []).find((b: any) => b.tool_execution?.id === toolExecutionId)
+    if (block) selectBlock(block)
+}
+
+// The earlier judge's three scores for the Overview. Prefer the per-dimension score
 // from judge_json; fall back to the scalar column. Reasoning shows only when
 // present, and the instructions/context rationale (a single combined judge
 // explanation) is shown once to avoid duplication.
@@ -1899,9 +1937,9 @@ const assessmentRows = computed(() => {
     if (!turn) return [] as any[]
     const j = turn.judge || {}
     const dims = [
-        { key: 'instructions', label: 'Instructions', scalar: turn.instructions_effectiveness, bar: 'bg-blue-400', text: 'text-blue-700' },
-        { key: 'context', label: 'Context', scalar: turn.context_effectiveness, bar: 'bg-purple-400', text: 'text-purple-700' },
-        { key: 'response', label: 'Response', scalar: turn.response_score, bar: 'bg-green-400', text: 'text-green-700' },
+        { key: 'instructions', label: t('traceModal.instructions'), scalar: turn.instructions_effectiveness, bar: 'bg-blue-400', text: 'text-blue-700' },
+        { key: 'context', label: t('traceModal.context'), scalar: turn.context_effectiveness, bar: 'bg-purple-400', text: 'text-purple-700' },
+        { key: 'response', label: t('traceModal.response'), scalar: turn.response_score, bar: 'bg-green-400', text: 'text-green-700' },
     ]
     const rows: any[] = []
     const seenReasoning = new Set<string>()

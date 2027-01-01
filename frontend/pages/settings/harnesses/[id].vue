@@ -90,6 +90,11 @@
                  harness's own plus the organization's on a harness. -->
             <HarnessDecisions v-if="!isNew" :harness-id="harnessId" :class="isBase ? 'mt-6' : ''" />
 
+            <!-- What the judge asks about answers given with this harness. -->
+            <SettingsSection v-if="!isNew" flush>
+                <JudgeQuestions :harness-id="harnessId" section />
+            </SettingsSection>
+
             <!-- Settings -->
             <SettingsSection
                 :class="isBase ? 'mt-6' : ''"
@@ -285,6 +290,7 @@
 
 <script setup lang="ts">
 import HarnessSettingControl from '~/components/harness/HarnessSettingControl.vue'
+import JudgeQuestions from '~/components/settings/JudgeQuestions.vue'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 import SettingsFooter from '~/components/settings/SettingsFooter.vue'
 import SettingsLoading from '~/components/settings/SettingsLoading.vue'

@@ -31,6 +31,7 @@
         />
 
         <DiagnosisToolsStrip :tools="dq.tools.value" :query="dq.text.value" @pick="tool => addTerms(`tool:${tool}`)" />
+        <DiagnosisProblemsStrip :problems="dq.problems.value" :query="dq.text.value" @toggle="toggleChip" />
 
         <DiagnosisRunsTable
             :items="dq.items.value"
@@ -67,6 +68,7 @@ import DiagnosisFilterBuilder from '~/components/diagnosis/FilterBuilder.vue'
 import DiagnosisQuickFilters from '~/components/diagnosis/QuickFilters.vue'
 import DiagnosisTimeRange from '~/components/diagnosis/TimeRange.vue'
 import DiagnosisToolsStrip from '~/components/diagnosis/ToolsStrip.vue'
+import DiagnosisProblemsStrip from '~/components/diagnosis/ProblemsStrip.vue'
 import DiagnosisRunsTable from '~/components/diagnosis/RunsTable.vue'
 import { useDiagnosisQuery, type Bucket, type RunItem, type ToolCall } from '~/composables/useDiagnosisQuery'
 import { addTerms as addTermsTo, removeTerms } from '~/utils/diagnosisQuery'
@@ -115,7 +117,7 @@ const rangeLabel = computed(() => {
 
 // Chips, the builder, the strip and row links all write terms into the query and run it.
 const addTerms = (terms: string) => dq.commit(addTermsTo(dq.text.value, terms))
-const toggleChip = (chip: Chip) => dq.commit(chip.active ? removeTerms(dq.text.value, chip.q) : addTermsTo(dq.text.value, chip.q))
+const toggleChip = (chip: Pick<Chip, 'q' | 'active'>) => dq.commit(chip.active ? removeTerms(dq.text.value, chip.q) : addTermsTo(dq.text.value, chip.q))
 
 const facetsForBar = (field: string, prefix: string, qWithoutTerm: string) => dq.facets(field, prefix, qWithoutTerm)
 

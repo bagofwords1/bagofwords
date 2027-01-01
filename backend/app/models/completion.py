@@ -65,14 +65,15 @@ class Completion(BaseSchema):
 
     main_router = Column(String, nullable=False, default='table')
 
-    instructions_effectiveness = Column(Integer, nullable=True, default=4)
-    context_effectiveness = Column(Integer, nullable=True, default=4)
-    response_score = Column(Integer, nullable=True, default=4)  # 1-5 rating of AI performance, where 1=poor and 5=excellent
+    instructions_effectiveness = Column(Integer, nullable=True)
+    context_effectiveness = Column(Integer, nullable=True)
+    response_score = Column(Integer, nullable=True)  # 1-5 rating of AI performance, where 1=poor and 5=excellent
 
-    # LLM judge's per-dimension score + free-text rationale. Single JSON blob so
-    # the shape can evolve; the scalar score columns above stay as the queryable
-    # source for diagnosis filters/metrics (and the display fallback). Only
-    # populated when the judge actually ran. Shape:
+    # What the judge said, on the user message that was answered. NULL scores
+    # mean "not judged". Current judge (see app/models/judge.py for the checks
+    # behind it; only response_score is filled):
+    #   {"version": 2, "response": {"score": int, "reasoning": "", "answered": str}}
+    # Runs judged before it keep the older shape, with a reason per score:
     #   {"instructions": {"score": int, "reasoning": str},
     #    "context":      {"score": int, "reasoning": str},
     #    "response":     {"score": int, "reasoning": str}}

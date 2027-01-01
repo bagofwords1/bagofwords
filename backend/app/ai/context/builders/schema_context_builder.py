@@ -1191,7 +1191,9 @@ class SchemaContextBuilder:
                         name=name, columns=[PromptTableColumn(name=c, dtype=bow_artifacts.COLUMNS[c] if artifacts else column_type(c))
                                             for c in columns],
                         pks=[], fks=[], connection_name="bow", connection_type="bow",
-                        description=bow_artifacts.DESCRIPTION if artifacts else "One row per " + ("run" if name == "bow.runs" else "tool call") + ". " + BowClient.description,
+                        description=bow_artifacts.DESCRIPTION if artifacts else "One row per " + {
+                            "bow.runs": "run", "bow.tool_calls": "tool call"}.get(
+                                name, "question the judge answered about a run") + ". " + BowClient.description,
                     ))
                 ds_sections.append(TablesSchemaContext.DataSource(
                     info=DataSourceSummarySchema(id=SOURCE_ID, name="BOW", type="bow", context=BowClient.description_for(getattr(self.report, "id", None))),

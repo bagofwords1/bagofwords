@@ -131,6 +131,7 @@
               <!-- Expanded detail: the same diff view as the inbox + where to go. -->
               <div v-if="isExpanded(row)" class="mt-2.5 ms-10 flex flex-col gap-2.5" data-testid="review-detail">
                 <SchemaDiffView v-if="row.rep?.subject?.diff" :diff="row.rep.subject.diff" />
+                <AnswerProblemDetail v-if="row.type === 'answer_problem'" :item-id="row.rep.id" @open="openExample" />
                 <div v-if="navLinks(row).length" class="flex flex-wrap items-center gap-1">
                   <UButton v-for="a in navLinks(row)" :key="a.key" size="2xs" color="gray" variant="ghost" :icon="a.icon || 'i-heroicons-arrow-top-right-on-square'" @click="goTo(a.to)">{{ $t(a.labelKey) }}</UButton>
                 </div>
@@ -141,11 +142,14 @@
       </template>
     </div>
 
+    <TraceModal v-model="showTrace" :report-id="example?.report_id || ''" :completion-id="example?.completion_id || ''" />
   </div>
 </template>
 
 <script setup lang="ts">
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
+import AnswerProblemDetail, { type AnswerExample } from '~/components/review/AnswerProblemDetail.vue'
+import TraceModal from '~/components/console/TraceModal.vue'
 import SchemaDiffView from '~/components/notifications/SchemaDiffView.vue'
 import { displayTitle, displayBody, actionsFor, handledText, trainingPrompt, type NotificationAction } from '~/utils/notifications'
 
@@ -166,16 +170,20 @@ const typeFilter = ref<string | null>(null)
 const showResolved = ref(false)
 
 const TYPE_TILES = [
-  { value: 'low_confidence', labelKey: 'reviewFeed.chipLowConfidence' },
+  // Items the earlier judge raised (low_confidence) are the same kind of thing.
+  { value: 'answer_problem', labelKey: 'reviewFeed.chipAnswerProblems' },
   { value: 'schema_changed', labelKey: 'reviewFeed.chipSchema' },
   { value: 'instruction_suggestion', labelKey: 'reviewFeed.chipSuggestions' },
   { value: 'slow_query', labelKey: 'reviewFeed.chipSlow' },
   { value: 'query_error', labelKey: 'reviewFeed.typeQueryError' },
 ]
+const TILE_OF: Record<string, string> = { low_confidence: 'answer_problem' }
+const tileOf = (type: string) => TILE_OF[type] || type
 const TYPE_META: Record<string, { labelKey: string; icon: string; tint: string }> = {
   instruction_suggestion: { labelKey: 'reviewFeed.typeSuggestion', icon: 'i-heroicons-document-text', tint: 'blue' },
   schema_changed: { labelKey: 'reviewFeed.typeSchema', icon: 'i-heroicons-table-cells', tint: 'amber' },
   slow_query: { labelKey: 'reviewFeed.typeSlow', icon: 'i-heroicons-clock', tint: 'amber' },
+  answer_problem: { labelKey: 'reviewFeed.typeAnswerProblem', icon: 'i-heroicons-exclamation-triangle', tint: 'orange' },
   low_confidence: { labelKey: 'reviewFeed.typeLowConfidence', icon: 'i-heroicons-exclamation-triangle', tint: 'orange' },
   query_error: { labelKey: 'reviewFeed.typeQueryError', icon: 'i-heroicons-x-circle', tint: 'red' },
 }
@@ -208,10 +216,10 @@ const searched = computed(() => {
   const q = search.value.toLowerCase()
   return items.value.filter(i => (i.title || '').toLowerCase().includes(q) || (i.why || '').toLowerCase().includes(q))
 })
-const filtered = computed(() => typeFilter.value ? searched.value.filter(i => i.type === typeFilter.value) : searched.value)
+const filtered = computed(() => typeFilter.value ? searched.value.filter(i => tileOf(i.type) === typeFilter.value) : searched.value)
 const typeTiles = computed(() => {
   const counts: Record<string, number> = {}
-  for (const i of searched.value) counts[i.type] = (counts[i.type] || 0) + 1
+  for (const i of searched.value) counts[tileOf(i.type)] = (counts[tileOf(i.type)] || 0) + 1
   return [
     { value: null as string | null, label: t('reviewFeed.all'), count: searched.value.length },
     // A type with nothing in it stays hidden unless it's the active filter.
@@ -300,10 +308,18 @@ const navLinks = (row: any): NotificationAction[] => {
   const it = row.rep || {}
   return actionsFor({
     source: 'review', type: row.type, title: row.title,
-    subject: { ...(it.subject || {}), review_type: row.type, data_source_id: it.agent_id, review_item_id: it.id },
+    subject: {
+      ...(it.subject || {}), review_type: row.type, data_source_id: it.agent_id, review_item_id: it.id,
+      agent_name: props.agents.find(a => a.id === it.agent_id)?.name,
+    },
   }).filter(a => a.key !== 'review').map(a => ({ ...a, primary: false }))
 }
 const goTo = (to: string) => navigateTo(to)
+
+// One of the answers behind an answer problem, opened in the trace.
+const example = ref<AnswerExample | null>(null)
+const showTrace = ref(false)
+const openExample = (e: AnswerExample) => { example.value = e; showTrace.value = true }
 
 // The ⋯ menu floats outside the scrolling list, so it would stay put while the
 // rows scroll under it: track which one is open and close it on scroll.
@@ -335,7 +351,7 @@ const moreItems = (row: any) => {
 
 // The badge counts occurrences, so its word depends on the type: schema
 // changes and instruction edits are "changes", slow queries are "times". For
-// low confidence the body already says "N answers…", so no badge.
+// earlier judge's items the body already says "N answers…", so no badge.
 const countLabel = (row: any): string | null => {
   if (!(row.count > 1)) return null
   if (row.kind === 'instruction' || row.type === 'schema_changed' || row.type === 'instruction_suggestion') return t('reviewFeed.changes', { n: row.count })
@@ -463,14 +479,16 @@ const openTraining = async (row: any) => {
   if (!it.agent_id) return
   busy.value = row.key
   let examples: any[] = []
+  let check = ''
   try {
     if (row.type !== 'schema_changed') {
       const { data } = await useMyFetch<any>(`/api/review/${it.id}/training-context`, { method: 'GET' })
       examples = data.value?.examples || []
+      check = data.value?.check || ''
     }
   } catch { /* fall back to the generic brief */ }
   busy.value = null
-  const prompt = trainingPrompt({ type: row.type, subject: it.subject, groupCount: row.count, examples }, t)
+  const prompt = trainingPrompt({ type: row.type, subject: it.subject, groupCount: row.count, examples, check }, t)
   return navigateTo({ path: '/reports/new', query: { agents: it.agent_id, mode: 'training', prompt } })
 }
 const dismiss = async (row: any) => {

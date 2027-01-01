@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from botocore.exceptions import ClientError
 from fastapi import HTTPException
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, defer
 
@@ -117,6 +117,10 @@ async def reviewed_examples(db, org, user, agents, *, execution_ids=None):
             AgentExecution.report_id.not_in(held_back_completions),
             AgentExecution.feedback_direction.is_distinct_from(-1),
             head.response_score >= 4,
+            # Runs of the current judge must also have no open or confirmed problem,
+            # and no complaint in the next message. NULL: scored by the earlier one.
+            or_(AgentExecution.judge_status.is_(None), AgentExecution.judge_status.in_(("passed", "unconfirmed"))),
+            or_(AgentExecution.user_reaction.is_(None), AgentExecution.user_reaction.not_in(("corrects", "frustrated"))),
             AgentExecution.status == "success",
             PlanDecision.analysis_complete.is_(True),
             PlanDecision.phase.is_(None),

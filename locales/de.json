@@ -1090,6 +1090,18 @@
         "title_several": "\"{dashboard}\" verwendet entfernte Verbindungen",
         "body_several": "Die Verbindungen {connections}, die dieses Dashboard verwendet, wurden entfernt. Seine nächste Aktualisierung schlägt fehl; die Details nennen jede einzelne."
       },
+      "answer_problem": {
+        "title": "Dasselbe Problem in mehreren Antworten",
+        "title_not_completed": "Antworten lassen einen Teil der Anfrage offen",
+        "title_not_grounded": "Antworten sind nicht durch Daten belegt",
+        "title_ignored_instruction": "Antworten ignorieren eine Anweisung",
+        "title_wrong_data": "Antworten verwenden falsche Daten",
+        "title_bad_question": "Der Agent stellt unnötige Rückfragen",
+        "title_missing_context": "Dem Agenten fehlt Kontext",
+        "title_user_corrected": "Benutzer korrigieren die Antworten",
+        "title_custom": "Ihre Prüferfrage hat ein Problem gefunden",
+        "body": "Der Prüfer hat dies in der letzten Woche in {n} Antworten bestätigt."
+      },
       "watch_tripped": {
         "title": "{name} hat ausgelöst",
         "body": "{value}. Überwacht wird: {rule}."
@@ -1143,7 +1155,8 @@
       "history": "Frühere Änderungen",
       "historyEntry": "{added} hinzugefügt · {removed} entfernt · {modified} geändert",
       "showDetails": "Details",
-      "hideDetails": "Details ausblenden"
+      "hideDetails": "Details ausblenden",
+      "openInDiagnosis": "In Diagnose öffnen"
     },
     "diff": {
       "addedTables": "Hinzugefügte Tabellen",
@@ -1297,7 +1310,6 @@
     "chipSuggestions": "Vorschläge",
     "chipSchema": "Schema",
     "chipSlow": "Langsam",
-    "chipLowConfidence": "Geringe Zuverlässigkeit",
     "typeSuggestion": "Vorschlag",
     "typeSchema": "Schemaänderung",
     "typeSlow": "Langsame Abfrage",
@@ -1331,8 +1343,15 @@
       "errorLine": "{q}: {error}",
       "generic": "Prüfe die letzten Unterhaltungen mit diesem Agenten und schlage Anweisungen vor, die seine Antworten verbessern.",
       "schemaUnnamed": "Das Schema der Verbindung dieses Agenten hat sich geändert. Prüfe die Anweisungen und gespeicherten Abfragen des Agenten, die geänderte Tabellen oder Spalten verwenden, und schlage Änderungen vor, damit die Antworten korrekt bleiben.",
-      "more": "- …und {n} weitere Änderungen"
-    }
+      "more": "- …und {n} weitere Änderungen",
+      "answerProblem": "Der Prüfer hat dasselbe Problem in mehreren Antworten dieses Agenten bestätigt: {problem}.\n{examples}\n\nFinden Sie die Ursache und schlagen Sie Anweisungen vor, die es verhindern.",
+      "answerProblemGeneric": "Der Prüfer hat dasselbe Problem in {n} Antworten dieses Agenten bestätigt: {problem}. Sehen Sie sich aktuelle Unterhaltungen an, finden Sie die Ursache und schlagen Sie Anweisungen vor, die es verhindern.",
+      "answerProblemFix": "Vorgeschlagene Lösung: {fix}"
+    },
+    "chipAnswerProblems": "Antwortprobleme",
+    "typeAnswerProblem": "Antwortproblem",
+    "suggestedFix": "Vorgeschlagene Lösung:",
+    "noExamples": "Es gibt keine Beispiele, die Sie öffnen können."
   },
   "auth": {
     "signIn": "Anmelden",
@@ -5026,6 +5045,10 @@
           "title": "Rundsendungen",
           "description": "Eine Nachricht an viele Personen senden, jeweils mit den eigenen Zahlen"
         },
+        "judge": {
+          "title": "LLM-Prüfer",
+          "description": "Prüft jede Antwort, nachdem sie gesendet wurde. Benutzer warten nie darauf."
+        },
         "rate_limits": {
           "title": "Ratenbegrenzung für Prompts",
           "description": "Wie viele Prompts jeder Benutzer senden darf. Jeder Benutzer hat ein eigenes Budget."
@@ -5088,8 +5111,8 @@
           "description": "Erlaubt Nutzern, den vom LLM erzeugten Code zu bearbeiten und auszuführen"
         },
         "enable_llm_judgement": {
-          "name": "LLM-Bewertung aktivieren",
-          "description": "Erlaubt dem LLM, die Qualität der Analyse und der Nutzeranfragen zu bewerten"
+          "name": "Antworten prüfen",
+          "description": "Nach jeder Antwort im Hintergrund prüfen, ob sie das Gewünschte geleistet hat, durch Daten belegt ist und die Anweisungen befolgt hat."
         },
         "suggest_instructions": {
           "name": "Anweisungen automatisch erzeugen",
@@ -5570,6 +5593,18 @@
         "enforce_private_connectors": {
           "name": "Persönliche Konnektoren im Monitoring privat halten",
           "description": "Persönliche Konnektoren (ein Postfach, Chat, Laufwerk oder eine App, bei denen sich jede Person selbst anmeldet) sind zunächst privat: Das Monitoring zeigt anderen, dass eine Unterhaltung stattgefunden hat, nicht was gesagt wurde. Aktivieren Sie dies, um das für alle persönlichen Konnektoren zu erzwingen und die Einstellung an jeder Verbindung zu sperren. Unterhaltungen, die bereits einen verwendet haben, werden ebenfalls privat."
+        },
+        "judge_first_model_id": {
+          "name": "Erste Prüfung",
+          "description": "Das Modell, das jede Antwort prüft. Automatisch verwendet das Standard-Entscheidungsmodell oder sonst das kleine Standardmodell."
+        },
+        "judge_second_model_id": {
+          "name": "Zweite Prüfung",
+          "description": "Läuft nur bei Antworten mit einem möglichen Problem, um es zu bestätigen und die Ursache zu erklären. Automatisch verwendet das kleine Standardmodell."
+        },
+        "judge_recheck_percent": {
+          "name": "Auch bestandene Antworten erneut prüfen (%)",
+          "description": "Eine zufällige Stichprobe von Antworten ohne Problem wird ebenfalls ein zweites Mal geprüft, um zu finden, was die erste Prüfung übersehen hat. 0 schaltet dies aus."
         },
         "enable_watches": {
           "name": "Überwachungen",
@@ -6560,6 +6595,37 @@
         "teams": "Microsoft Teams",
         "google_chat": "Google Chat",
         "email": "E-Mail"
+      }
+    },
+    "judge": {
+      "automatic": "Automatisch",
+      "automaticNow": "Automatisch ({model})",
+      "automaticNone": "Automatisch (kein Modell verfügbar)",
+      "decisionModel": "Entscheidungsmodell",
+      "modelsLoadFailed": "Die Modelle konnten nicht geladen werden.",
+      "builtin": {
+        "title": "Integrierte Prüfungen",
+        "description": "Werden bei jeder Antwort gestellt."
+      },
+      "questions": {
+        "title": "Ihre Fragen",
+        "titleHarness": "Prüferfragen",
+        "descriptionOrg": "Ja-oder-Nein-Fragen, die der Prüfer zusätzlich zu jeder Antwort stellt. Ja ist ein Problem.",
+        "descriptionHarness": "Ja-oder-Nein-Fragen, die der Prüfer zusätzlich zu Antworten mit diesem Harness stellt. Ja ist ein Problem.",
+        "add": "Frage hinzufügen",
+        "editTitle": "Frage bearbeiten",
+        "empty": "Noch keine Fragen.",
+        "fromOrganization": "Von Ihrer Organisation",
+        "limitReached": "Sie können bis zu {n} Fragen haben.",
+        "question": "Frage",
+        "placeholder": "Wurde eine Prognose ohne Vorbehalt gegeben?",
+        "hint": "Formulieren Sie sie so, dass Ja bedeutet, dass etwas nicht stimmt.",
+        "yesWhen": "Ja, wenn",
+        "optional": "(optional)",
+        "yesWhenPlaceholder": "Die Antwort sagt künftige Zahlen voraus und nennt nicht, wie unsicher sie sind",
+        "changedHint": "Wenn Sie die Frage ändern, entsteht eine neue. Frühere Ergebnisse behalten den alten Wortlaut.",
+        "loadFailed": "Die Fragen konnten nicht geladen werden",
+        "saveFailed": "Die Frage konnte nicht gespeichert werden"
       }
     }
   },
@@ -8408,6 +8474,8 @@
     "secret.name_invalid": "Verwenden Sie Großbuchstaben, Ziffern und Unterstriche, beginnend mit einem Buchstaben, zum Beispiel STRIPE_API_KEY",
     "secret.value_invalid": "Geben Sie einen Wert für das Secret ein",
     "secret.access_invalid": "Dieses Secret kann so nicht geteilt werden",
+    "judge.question_not_found": "Frage nicht gefunden",
+    "judge.question_limit": "Hier können höchstens {limit} Fragen festgelegt werden",
     "watch.not_found": "Diese Überwachung existiert nicht mehr.",
     "watch.disabled": "Überwachungen sind für diese Organisation deaktiviert.",
     "watch.limit": "Sie können {count} aktive Überwachungen haben. Pausieren Sie zuerst eine.",
@@ -9377,7 +9445,6 @@
       "chip_failed_queries": "Fehlgeschlagene Abfragen",
       "chip_negative_feedback": "Negatives Feedback",
       "chip_low_confidence": "Geringe Konfidenz",
-      "chip_low_coverage": "Geringe Abdeckung",
       "chip_slow": "Langsam",
       "chip_expensive": "Teuer",
       "chip_retried": "Wiederholt",
@@ -9449,7 +9516,16 @@
       "removedApp": "Entfernte App",
       "triedAgent": "Versucht, dem Lauf nicht zugerechnet: {failed} von {calls} Aufrufen fehlgeschlagen oder leer",
       "pivotFolder": "Läufe aus diesem Ordner anzeigen",
-      "triedAgentNoFailure": "Es wurden keine fehlgeschlagenen oder leeren Aufrufe erfasst. Dieser Agent wurde dem Lauf nicht zugerechnet."
+      "triedAgentNoFailure": "Es wurden keine fehlgeschlagenen oder leeren Aufrufe erfasst. Dieser Agent wurde dem Lauf nicht zugerechnet.",
+      "chip_needs_attention": "Handlungsbedarf",
+      "chip_not_grounded": "Nicht durch Daten belegt",
+      "chip_ignored_instruction": "Anweisung ignoriert",
+      "chip_missing_context": "Fehlender Kontext",
+      "chip_user_corrected": "Vom Benutzer korrigiert",
+      "problemsInRuns": "Probleme in diesen Läufen",
+      "problemTitle": "Auf diese {n} Läufe filtern. Eine zweite Prüfung hat {confirmed} bestätigt.",
+      "colJudge": "Prüfer",
+      "pivotJudge": "Läufe mit diesem Ergebnis anzeigen"
     },
     "title": "Überwachung",
     "tabExplore": "Erkunden",
@@ -9505,24 +9581,28 @@
     "cards": {
       "messages": "Nachrichten",
       "queries": "Abfragen",
-      "accuracy": "Genauigkeit",
-      "accuracyTooltip": "Gesamtgenauigkeit nach Bewertung des LLM",
       "judgeDisabled": "LLM-Judge-Agent ist deaktiviert",
-      "instructionCoverage": "Anweisungsabdeckung",
-      "instructionCoverageTooltip": "KI-Bewertung dafür, wie gut Anweisungen die Antworten abdecken (Skala 20-100)",
       "contextCoverage": "Kontextabdeckung",
       "contextCoverageTooltip": "KI-Bewertung für Kontextabdeckung und Relevanz (0-100)",
       "responseQuality": "Antwortqualität",
       "responseQualityTooltip": "KI-Bewertung für die allgemeine Antwortqualität (0-100)",
       "feedbacks": "Feedback",
       "activeUsers": "Aktive Benutzer",
-      "na": "k. A."
+      "na": "k. A.",
+      "taskCompleted": "Aufgabe erledigt",
+      "taskCompletedTooltip": "Wie viele der geprüften Antworten dem Benutzer alles gegeben haben, worum er gebeten hat",
+      "followedInstructions": "Anweisungen befolgt",
+      "followedInstructionsTooltip": "Wie viele der Antworten, für die eine Anweisung oder ein ausdrücklicher Wunsch galt, diese befolgt haben"
     },
     "charts": {
-      "performanceTitle": "Leistungskennzahlen",
-      "performanceSubtitle": "Trends bei Genauigkeit und Effizienz",
+      "performanceTitle": "Antwortprüfungen im Zeitverlauf",
+      "performanceSubtitle": "Was der Prüfer in den Antworten jedes Tages gefunden hat",
       "activityTitle": "Aktivität im Zeitverlauf",
-      "activitySubtitle": "Trends bei Nachrichten und Abfragen"
+      "activitySubtitle": "Trends bei Nachrichten und Abfragen",
+      "performanceEmpty": "Noch keine geprüften Antworten",
+      "performanceEmptyHint": "Ergebnisse erscheinen hier, sobald der Prüfer eine Antwort in diesem Zeitraum geprüft hat.",
+      "coverageEarlier": "Anweisungsabdeckung (früherer Prüfer)",
+      "newJudge": "Neuer Prüfer beginnt"
     },
     "overview": {
       "timePeriod": "Zeitraum",
@@ -13768,6 +13848,126 @@
         "code": "An Code übergeben"
       }
     }
+  },
+  "judge": {
+    "title": "Prüfer",
+    "earlier": "Früherer Prüfer",
+    "earlierHint": "Diese Antwort wurde vor den aktuellen Prüfungen bewertet.",
+    "withheld": "Private Unterhaltung: Nur die Namen der Probleme werden angezeigt.",
+    "status": {
+      "passed": "Bestanden",
+      "flagged": "Mögliches Problem",
+      "confirmed": "Problem",
+      "unconfirmed": "Nicht bestätigt",
+      "not_scored": "Nicht bewertet"
+    },
+    "statusHint": {
+      "flagged": "Die erste Prüfung hat ein mögliches Problem gefunden. Keine zweite Prüfung hat es bestätigt.",
+      "unconfirmed": "Die erste Prüfung hat ein mögliches Problem gefunden, aber die zweite Prüfung stimmte nicht zu."
+    },
+    "verdict": {
+      "confirmed": "Bestätigt",
+      "rejected": "Nicht bestätigt",
+      "unsure": "Unsicher",
+      "none": "Keine zweite Prüfung"
+    },
+    "issues": {
+      "not_completed": "Nicht erledigt",
+      "not_grounded": "Nicht durch Daten belegt",
+      "ignored_instruction": "Anweisung ignoriert",
+      "wrong_data": "Falsche Daten",
+      "bad_question": "Unnötige Rückfrage",
+      "missing_context": "Fehlender Kontext",
+      "user_corrected": "Vom Benutzer korrigiert",
+      "custom": "Eigene Frage"
+    },
+    "checks": {
+      "completed": "Aufgabe erledigt",
+      "grounded": "Aussagen stimmen mit den Ergebnissen überein",
+      "followed_instructions": "Anweisungen befolgt",
+      "right_data": "Richtige Tabellen, Filter und Kennzahlen",
+      "asked_well": "Zu Recht gefragt oder abgelehnt",
+      "missing_context": "Fehlender Kontext",
+      "reaction": "Reaktion des Benutzers",
+      "custom": "Eigene Frage"
+    },
+    "checkHints": {
+      "completed": "Die Antwort hat dem Benutzer gegeben, worum er gebeten hat.",
+      "grounded": "Jede Zahl und Aussage ist durch die Ergebnisse der Schritte belegt.",
+      "followed_instructions": "Ausdrückliche Wünsche des Benutzers und die geltenden Anweisungen wurden befolgt.",
+      "right_data": "Die richtigen Tabellen, Joins, Filter, Zeiträume und Kennzahldefinitionen wurden verwendet.",
+      "asked_well": "Wenn der Agent eine Frage gestellt oder abgelehnt hat, war das nötig.",
+      "missing_context": "Eine Definition, Tabelle oder Anweisung, die der Agent brauchte, fehlte, sodass er raten musste.",
+      "reaction": "Was die nächste Nachricht des Benutzers über die Antwort sagt, zum Beispiel dass sie falsch war."
+    },
+    "causes": {
+      "missing_context": "Fehlender Kontext",
+      "wrong_instruction": "Falsche oder unklare Anweisung",
+      "wrong_data_choice": "Falsche Datenauswahl",
+      "tool_failure": "Ein Schritt ist fehlgeschlagen",
+      "model_mistake": "Fehler des Modells",
+      "unclear_request": "Unklare Anfrage"
+    },
+    "answers": {
+      "answered": "Ja",
+      "partial": "Teilweise",
+      "unanswered": "Nein",
+      "supported": "Ja",
+      "unsupported": "Nein",
+      "no_claims": "Keine Aussagen zu prüfen",
+      "followed": "Ja",
+      "ignored": "Nein",
+      "none_apply": "Keine zutreffend",
+      "right": "Ja",
+      "wrong": "Nein",
+      "no_data": "Keine Daten verwendet",
+      "did_not_ask": "Hat nicht gefragt",
+      "yes": "Ja",
+      "no": "Nein",
+      "corrects": "Hat die Antwort korrigiert",
+      "frustrated": "Frustriert",
+      "satisfied": "Zufrieden",
+      "none": "Keine Reaktion"
+    },
+    "reasons": {
+      "run_failed": {
+        "title": "Der Lauf ist vor der Antwort fehlgeschlagen",
+        "hint": "Es gibt keine Antwort zu prüfen. Fehlgeschlagene Läufe finden Sie über ihren Fehler."
+      },
+      "stopped": {
+        "title": "Der Lauf wurde gestoppt",
+        "hint": "Es gibt keine fertige Antwort zu prüfen."
+      },
+      "no_answer": {
+        "title": "Der Lauf endete ohne Antwort",
+        "hint": "Es gibt keinen Text zu prüfen."
+      },
+      "no_model": {
+        "title": "Kein Modell konnte diese Antwort prüfen",
+        "hint": "Fügen Sie ein Modell hinzu oder wählen Sie in den KI-Einstellungen eines für den Prüfer aus."
+      },
+      "judge_failed": {
+        "title": "Die Prüfung wurde nicht abgeschlossen",
+        "hint": "Das Modell des Prüfers ist fehlgeschlagen oder hat eine unbrauchbare Antwort gegeben."
+      }
+    },
+    "sureHint": "Wie sicher die erste Prüfung war",
+    "cause": "Ursache",
+    "fix": "Lösung",
+    "openStep": "Schritt öffnen: {step}",
+    "openNext": "Nächsten Prompt öffnen",
+    "passedOne": "1 Prüfung bestanden",
+    "passedMany": "{n} Prüfungen bestanden",
+    "quality": "Qualität {n}/5",
+    "answerSure": "{answer}, {percent}",
+    "issuesOne": "1 Problem",
+    "issuesMany": "{n} Probleme",
+    "turnsWithProblemsOne": "1 mit einem Problem",
+    "turnsWithProblemsMany": "{n} mit Problemen",
+    "checkedBy": "Geprüft von {model}",
+    "doubleChecked": "Zweifach geprüft",
+    "doubleCheckedBy": "Zweite Prüfung durch {model}",
+    "sampled": "Zufällig für eine zweite Prüfung ausgewählt"
   },
   "watches": {
     "description": "Sie werden benachrichtigt, wenn Ihre Daten eine Regel erfüllen.",

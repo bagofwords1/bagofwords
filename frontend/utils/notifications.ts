@@ -21,6 +21,7 @@ export interface NotificationLike {
 // Icon by type, falling back to source.
 export const TYPE_ICONS: Record<string, string> = {
   low_confidence: 'i-heroicons-arrow-trending-down',
+  answer_problem: 'i-heroicons-exclamation-triangle',
   schema_changed: 'i-heroicons-table-cells',
   slow_query: 'i-heroicons-clock',
   query_error: 'i-heroicons-exclamation-triangle',
@@ -161,6 +162,13 @@ export function actionsFor(n: NotificationLike): NotificationAction[] {
   if (type === 'schema_changed' && ds && s.reliability_check) {
     out.push({ key: 'checks', labelKey: 'notifications.detail.viewChecks', to: `/agents/${ds}/evals`, icon: 'i-heroicons-beaker' })
   }
+  // The answers behind it, on the Diagnosis page (only where the agent's name
+  // is known: the query filters by it).
+  if (type === 'answer_problem' && s.issue && s.agent_name) {
+    const agent = /[\s()"]/.test(s.agent_name) ? `"${s.agent_name.replace(/"/g, '')}"` : s.agent_name
+    const q = `judge.status:confirmed judge.issue:${s.issue} agent:${agent}`
+    out.push({ key: 'diagnosis', labelKey: 'notifications.detail.openInDiagnosis', to: `/monitoring/diagnosis?range=7d&q=${encodeURIComponent(q)}`, icon: 'i-heroicons-magnifying-glass' })
+  }
   if (feed) out.push({ key: 'review', labelKey: 'notifications.detail.openInReview', to: feed, primary: !out.length, icon: 'i-heroicons-inbox-stack' })
   return out
 }
@@ -245,12 +253,14 @@ export function handledText(h: HandledInfo | null | undefined, t: T): string | n
 // knows: the schema diff, or the examples GET /api/review/{id}/training-context
 // returns (low-scored questions, slow or failed queries). With no examples it
 // falls back to a generic brief for the type.
-export interface TrainingExample { question?: string; title?: string; seconds?: number; error?: string; score?: number }
+export interface TrainingExample { question?: string; title?: string; seconds?: number; error?: string; score?: number; why?: string | null; fix?: string | null }
 export interface TrainingPromptInput {
   type: string
   subject?: Record<string, any> | null
   groupCount?: number
   examples?: TrainingExample[]
+  /** The organization's own judge question, for a problem it found. */
+  check?: string
 }
 
 const quote = (s: string) => `"${s}"`
@@ -289,6 +299,17 @@ export function trainingPrompt(input: TrainingPromptInput, t: T): string {
       if (!connection) return t('reviewFeed.train.schemaUnnamed')
       if (!lines.length) return t('reviewFeed.train.schemaGeneric', { connection })
       return t('reviewFeed.train.schema', { connection, changes: lines.join('\n') })
+    }
+    case 'answer_problem': {
+      const problem = input.check ? quote(input.check) : t(`judge.issues.${s.issue || 'custom'}`)
+      if (!ex.length) return t('reviewFeed.train.answerProblemGeneric', { problem, n: input.groupCount || 1 })
+      const prompt = t('reviewFeed.train.answerProblem', {
+        problem,
+        examples: bullets(e => [quote(e.question || ''), e.why].filter(Boolean).join(' ')),
+      })
+      // One fix is enough to start from: they are mostly the same advice.
+      const fix = ex.find(e => e.fix)?.fix
+      return fix ? `${prompt}\n${t('reviewFeed.train.answerProblemFix', { fix })}` : prompt
     }
     case 'low_confidence':
       if (!ex.length) return t('reviewFeed.train.lowConfidenceGeneric', { n: input.groupCount || 1 })

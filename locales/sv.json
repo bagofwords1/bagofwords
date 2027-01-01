@@ -1090,6 +1090,18 @@
         "title_several": "\"{dashboard}\" använder anslutningar som har tagits bort",
         "body_several": "Anslutningarna {connections} som den här dashboarden använder har tagits bort. Dess nästa uppdatering kommer att misslyckas; detaljerna listar var och en."
       },
+      "answer_problem": {
+        "title": "Samma problem i flera svar",
+        "title_not_completed": "Svar lämnar en del av begäran ogjord",
+        "title_not_grounded": "Svar saknar stöd i data",
+        "title_ignored_instruction": "Svar ignorerar en instruktion",
+        "title_wrong_data": "Svar använder fel data",
+        "title_bad_question": "Agenten ställer onödiga frågor",
+        "title_missing_context": "Agenten saknar kontext",
+        "title_user_corrected": "Användare rättar svaren",
+        "title_custom": "Din domarfråga hittade ett problem",
+        "body": "Domaren bekräftade detta i {n} svar den senaste veckan."
+      },
       "watch_tripped": {
         "title": "{name} har löst ut",
         "body": "{value}. Bevakar: {rule}."
@@ -1143,7 +1155,8 @@
       "history": "Tidigare ändringar",
       "historyEntry": "{added} tillagda · {removed} borttagna · {modified} ändrade",
       "showDetails": "Detaljer",
-      "hideDetails": "Dölj detaljer"
+      "hideDetails": "Dölj detaljer",
+      "openInDiagnosis": "Öppna i Diagnos"
     },
     "diff": {
       "addedTables": "Tillagda tabeller",
@@ -1297,7 +1310,6 @@
     "chipSuggestions": "Förslag",
     "chipSchema": "Schema",
     "chipSlow": "Långsamma",
-    "chipLowConfidence": "Låg säkerhet",
     "typeSuggestion": "Förslag",
     "typeSchema": "Schemaändring",
     "typeSlow": "Långsam fråga",
@@ -1331,8 +1343,15 @@
       "errorLine": "{q}: {error}",
       "generic": "Gå igenom de senaste konversationerna med agenten och föreslå instruktioner som förbättrar dess svar.",
       "schemaUnnamed": "Schemat för agentens anslutning har ändrats. Gå igenom agentens instruktioner och sparade frågor som använder ändrade tabeller eller kolumner och föreslå ändringar så att svaren förblir korrekta.",
-      "more": "- …och {n} ändringar till"
-    }
+      "more": "- …och {n} ändringar till",
+      "answerProblem": "Domaren bekräftade samma problem i flera av den här agentens svar: {problem}.\n{examples}\n\nHitta orsaken och föreslå instruktioner som förhindrar det.",
+      "answerProblemGeneric": "Domaren bekräftade samma problem i {n} av den här agentens svar: {problem}. Granska de senaste konversationerna, hitta orsaken och föreslå instruktioner som förhindrar det.",
+      "answerProblemFix": "Föreslagen åtgärd: {fix}"
+    },
+    "chipAnswerProblems": "Svarsproblem",
+    "typeAnswerProblem": "Svarsproblem",
+    "suggestedFix": "Föreslagen åtgärd:",
+    "noExamples": "Det finns inga exempel som du kan öppna."
   },
   "auth": {
     "signIn": "Logga in",
@@ -5026,6 +5045,10 @@
           "title": "Utskick",
           "description": "Skicka ett meddelande till många, var och en med sina egna siffror"
         },
+        "judge": {
+          "title": "LLM-domare",
+          "description": "Kontrollerar varje svar efter att det skickats. Användarna väntar aldrig på den."
+        },
         "rate_limits": {
           "title": "Hastighetsgränser för prompter",
           "description": "Hur många prompter varje användare får skicka. Varje användare har en egen budget."
@@ -5088,8 +5111,8 @@
           "description": "Låter användare redigera och köra den kod som LLM:en genererar"
         },
         "enable_llm_judgement": {
-          "name": "Aktivera LLM-bedömning",
-          "description": "Låter LLM:en bedöma kvaliteten på analysen och användarnas frågor"
+          "name": "Kontrollera svar",
+          "description": "Kontrollera i bakgrunden efter varje svar om det gjorde det som efterfrågades, har stöd i data och följde instruktionerna."
         },
         "suggest_instructions": {
           "name": "Generera instruktioner automatiskt",
@@ -5570,6 +5593,18 @@
         "enforce_private_connectors": {
           "name": "Håll personliga kopplingar privata i Övervakning",
           "description": "Personliga kopplingar (en brevlåda, chatt, enhet eller app som varje person själv loggar in i) börjar som privata: Övervakning visar andra att en konversation ägde rum, inte vad som sades. Slå på detta för att tvinga det för alla personliga kopplingar och låsa inställningen på varje anslutning. Konversationer som redan har använt en blir också privata."
+        },
+        "judge_first_model_id": {
+          "name": "Första kontrollen",
+          "description": "Modellen som kontrollerar varje svar. Automatiskt använder standardmodellen för beslut, annars den lilla standardmodellen."
+        },
+        "judge_second_model_id": {
+          "name": "Andra granskningen",
+          "description": "Körs bara på svar med ett möjligt problem, för att bekräfta det och förklara orsaken. Automatiskt använder den lilla standardmodellen."
+        },
+        "judge_recheck_percent": {
+          "name": "Granska även godkända svar igen (%)",
+          "description": "Ett slumpmässigt urval av svar utan problem får också en andra granskning, för att fånga det den första missade. 0 stänger av detta."
         },
         "enable_watches": {
           "name": "Bevakningar",
@@ -6560,6 +6595,37 @@
         "teams": "Microsoft Teams",
         "google_chat": "Google Chat",
         "email": "E-post"
+      }
+    },
+    "judge": {
+      "automatic": "Automatiskt",
+      "automaticNow": "Automatiskt ({model})",
+      "automaticNone": "Automatiskt (ingen modell tillgänglig)",
+      "decisionModel": "beslutsmodell",
+      "modelsLoadFailed": "Det gick inte att läsa in modellerna.",
+      "builtin": {
+        "title": "Inbyggda kontroller",
+        "description": "Ställs om varje svar."
+      },
+      "questions": {
+        "title": "Dina frågor",
+        "titleHarness": "Domarfrågor",
+        "descriptionOrg": "Ja- eller nej-frågor som domaren också ställer om varje svar. Ja är ett problem.",
+        "descriptionHarness": "Ja- eller nej-frågor som domaren också ställer om svar som ges med detta harness. Ja är ett problem.",
+        "add": "Lägg till fråga",
+        "editTitle": "Redigera fråga",
+        "empty": "Inga frågor än.",
+        "fromOrganization": "Från din organisation",
+        "limitReached": "Du kan ha upp till {n} frågor.",
+        "question": "Fråga",
+        "placeholder": "Gav det en prognos utan förbehåll?",
+        "hint": "Skriv den så att ja betyder att något är fel.",
+        "yesWhen": "Ja när",
+        "optional": "(valfritt)",
+        "yesWhenPlaceholder": "Svaret förutsäger framtida siffror och säger inte hur osäkra de är",
+        "changedHint": "Om du ändrar frågan skapas en ny. Tidigare resultat behåller den gamla formuleringen.",
+        "loadFailed": "Det gick inte att läsa in frågorna",
+        "saveFailed": "Det gick inte att spara frågan"
       }
     }
   },
@@ -8408,6 +8474,8 @@
     "secret.name_invalid": "Använd versaler, siffror och understreck och börja med en bokstav, till exempel STRIPE_API_KEY",
     "secret.value_invalid": "Ange ett värde för hemligheten",
     "secret.access_invalid": "Den här hemligheten kan inte delas så",
+    "judge.question_not_found": "Frågan hittades inte",
+    "judge.question_limit": "Högst {limit} frågor kan anges här",
     "watch.not_found": "Bevakningen finns inte längre.",
     "watch.disabled": "Bevakningar är avstängda för den här organisationen.",
     "watch.limit": "Du kan ha {count} aktiva bevakningar. Pausa en först.",
@@ -9377,7 +9445,6 @@
       "chip_failed_queries": "Misslyckade frågor",
       "chip_negative_feedback": "Negativ feedback",
       "chip_low_confidence": "Låg tillförlitlighet",
-      "chip_low_coverage": "Låg täckning",
       "chip_slow": "Långsamma",
       "chip_expensive": "Dyra",
       "chip_retried": "Omförsökta",
@@ -9449,7 +9516,16 @@
       "removedApp": "Borttagen app",
       "triedAgent": "Försökt, inte tillskriven körningen: {failed} av {calls} anrop misslyckades eller kom tillbaka tomma",
       "pivotFolder": "Visa körningar från den här mappen",
-      "triedAgentNoFailure": "Inga anrop registrerades som misslyckade eller tomma. Den här agenten tillskrevs inte körningen."
+      "triedAgentNoFailure": "Inga anrop registrerades som misslyckade eller tomma. Den här agenten tillskrevs inte körningen.",
+      "chip_needs_attention": "Behöver åtgärdas",
+      "chip_not_grounded": "Saknar stöd i data",
+      "chip_ignored_instruction": "Ignorerad instruktion",
+      "chip_missing_context": "Saknar kontext",
+      "chip_user_corrected": "Rättat av användaren",
+      "problemsInRuns": "Problem i dessa körningar",
+      "problemTitle": "Filtrera till dessa {n} körningar. En andra granskning bekräftade {confirmed}.",
+      "colJudge": "Domare",
+      "pivotJudge": "Visa körningar med detta resultat"
     },
     "title": "Övervakning",
     "tabExplore": "Utforska",
@@ -9505,24 +9581,28 @@
     "cards": {
       "messages": "Meddelanden",
       "queries": "Frågor",
-      "accuracy": "Träffsäkerhet",
-      "accuracyTooltip": "Övergripande träffsäkerhet bedömd av LLM",
       "judgeDisabled": "LLM Judge-agenten är avstängd",
-      "instructionCoverage": "Instruktionstäckning",
-      "instructionCoverageTooltip": "AI-domarens poäng för hur väl instruktioner täcker svar (skala 20-100)",
       "contextCoverage": "Kontexttäckning",
       "contextCoverageTooltip": "AI-domarens poäng för kontexttäckning och relevans (0-100)",
       "responseQuality": "Svarets kvalitet",
       "responseQualityTooltip": "AI-domarens poäng för övergripande svarskvalitet (0-100)",
       "feedbacks": "Feedback",
       "activeUsers": "Aktiva användare",
-      "na": "E/T"
+      "na": "E/T",
+      "taskCompleted": "Uppgiften slutförd",
+      "taskCompletedTooltip": "Av svaren som domaren kontrollerade, hur många som gav användaren allt som efterfrågades",
+      "followedInstructions": "Följde instruktionerna",
+      "followedInstructionsTooltip": "Av svaren som hade en instruktion eller ett uttryckligt önskemål att följa, hur många som följde det"
     },
     "charts": {
-      "performanceTitle": "Prestandamått",
-      "performanceSubtitle": "Trender för träffsäkerhet och effektivitet",
+      "performanceTitle": "Svarskontroller över tid",
+      "performanceSubtitle": "Vad domaren hittade i varje dags svar",
       "activityTitle": "Aktivitet över tid",
-      "activitySubtitle": "Trender för meddelanden och frågor"
+      "activitySubtitle": "Trender för meddelanden och frågor",
+      "performanceEmpty": "Inga kontrollerade svar än",
+      "performanceEmptyHint": "Resultat visas här när domaren har kontrollerat ett svar under perioden.",
+      "coverageEarlier": "Instruktionstäckning (tidigare domare)",
+      "newJudge": "Den nya domaren börjar"
     },
     "overview": {
       "timePeriod": "Tidsperiod",
@@ -13768,6 +13848,126 @@
         "code": "Gavs till kod"
       }
     }
+  },
+  "judge": {
+    "title": "Domare",
+    "earlier": "Tidigare domare",
+    "earlierHint": "Det här svaret poängsattes före de nuvarande kontrollerna.",
+    "withheld": "Privat konversation: bara problemens namn visas.",
+    "status": {
+      "passed": "Godkänt",
+      "flagged": "Möjligt problem",
+      "confirmed": "Problem",
+      "unconfirmed": "Ej bekräftat",
+      "not_scored": "Ej bedömt"
+    },
+    "statusHint": {
+      "flagged": "Den första kontrollen hittade ett möjligt problem. Ingen andra granskning har bekräftat det.",
+      "unconfirmed": "Den första kontrollen hittade ett möjligt problem, men den andra granskningen höll inte med."
+    },
+    "verdict": {
+      "confirmed": "Bekräftat",
+      "rejected": "Ej bekräftat",
+      "unsure": "Osäkert",
+      "none": "Ej dubbelkontrollerat"
+    },
+    "issues": {
+      "not_completed": "Inte slutfört",
+      "not_grounded": "Saknar stöd i data",
+      "ignored_instruction": "Ignorerad instruktion",
+      "wrong_data": "Fel data",
+      "bad_question": "Onödig fråga",
+      "missing_context": "Saknar kontext",
+      "user_corrected": "Rättat av användaren",
+      "custom": "Egen fråga"
+    },
+    "checks": {
+      "completed": "Uppgiften slutförd",
+      "grounded": "Påståendena stämmer med resultaten",
+      "followed_instructions": "Följde instruktionerna",
+      "right_data": "Rätt tabeller, filter och mått",
+      "asked_well": "Rätt att fråga eller avböja",
+      "missing_context": "Saknar kontext",
+      "reaction": "Användarens reaktion",
+      "custom": "Egen fråga"
+    },
+    "checkHints": {
+      "completed": "Svaret gav användaren det som efterfrågades.",
+      "grounded": "Varje siffra och påstående stöds av stegens resultat.",
+      "followed_instructions": "Användarens uttryckliga önskemål och de instruktioner som gäller följdes.",
+      "right_data": "Rätt tabeller, kopplingar, filter, datum och måttdefinitioner användes.",
+      "asked_well": "När agenten ställde en fråga eller avböjde var det nödvändigt.",
+      "missing_context": "En definition, tabell eller instruktion som agenten behövde saknades, så den fick gissa.",
+      "reaction": "Vad användarens nästa meddelande säger om svaret, till exempel att det var fel."
+    },
+    "causes": {
+      "missing_context": "Saknar kontext",
+      "wrong_instruction": "Fel eller otydlig instruktion",
+      "wrong_data_choice": "Fel val av data",
+      "tool_failure": "Ett steg misslyckades",
+      "model_mistake": "Modellens misstag",
+      "unclear_request": "Otydlig begäran"
+    },
+    "answers": {
+      "answered": "Ja",
+      "partial": "Delvis",
+      "unanswered": "Nej",
+      "supported": "Ja",
+      "unsupported": "Nej",
+      "no_claims": "Inga påståenden att kontrollera",
+      "followed": "Ja",
+      "ignored": "Nej",
+      "none_apply": "Inga gäller",
+      "right": "Ja",
+      "wrong": "Nej",
+      "no_data": "Ingen data användes",
+      "did_not_ask": "Frågade inte",
+      "yes": "Ja",
+      "no": "Nej",
+      "corrects": "Rättade svaret",
+      "frustrated": "Frustrerad",
+      "satisfied": "Nöjd",
+      "none": "Ingen reaktion"
+    },
+    "reasons": {
+      "run_failed": {
+        "title": "Körningen misslyckades innan den svarade",
+        "hint": "Det finns inget svar att kontrollera. Hitta misslyckade körningar via felet."
+      },
+      "stopped": {
+        "title": "Körningen stoppades",
+        "hint": "Det finns inget färdigt svar att kontrollera."
+      },
+      "no_answer": {
+        "title": "Körningen avslutades utan svar",
+        "hint": "Det finns ingen text att kontrollera."
+      },
+      "no_model": {
+        "title": "Ingen modell kunde kontrollera svaret",
+        "hint": "Lägg till en modell, eller välj en för domaren i AI-inställningarna."
+      },
+      "judge_failed": {
+        "title": "Kontrollen blev inte klar",
+        "hint": "Domarens modell misslyckades eller gav ett oanvändbart svar."
+      }
+    },
+    "sureHint": "Hur säker den första kontrollen var",
+    "cause": "Orsak",
+    "fix": "Åtgärd",
+    "openStep": "Öppna steg: {step}",
+    "openNext": "Öppna nästa prompt",
+    "passedOne": "1 kontroll godkänd",
+    "passedMany": "{n} kontroller godkända",
+    "quality": "Kvalitet {n}/5",
+    "answerSure": "{answer}, {percent}",
+    "issuesOne": "1 problem",
+    "issuesMany": "{n} problem",
+    "turnsWithProblemsOne": "1 med ett problem",
+    "turnsWithProblemsMany": "{n} med problem",
+    "checkedBy": "Kontrollerat av {model}",
+    "doubleChecked": "Dubbelkontrollerat",
+    "doubleCheckedBy": "Dubbelkontrollerat av {model}",
+    "sampled": "Slumpvis vald för en andra granskning"
   },
   "watches": {
     "description": "Få veta när dina data uppfyller en regel.",

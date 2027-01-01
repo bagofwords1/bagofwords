@@ -128,6 +128,7 @@ from app.routes import (
     trigger_sharing,
     prompt as prompt_routes,
     harness as harness_routes,
+    judge as judge_routes,
     secret as secret_routes,
     excel,
     agent_yaml,
@@ -357,6 +358,7 @@ from app.routes import broadcast as _broadcast_routes  # noqa: E402
 app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(harness_routes.router, prefix="/api")
+app.include_router(judge_routes.router, prefix="/api")
 app.include_router(secret_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
