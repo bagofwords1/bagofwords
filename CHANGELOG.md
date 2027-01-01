@@ -1,14 +1,46 @@
 # Release Notes
 
-## Version 0.0.670 (December 31, 2026)
+## Version 0.0.670 (January 1, 2027)
 - Added watches: a query checked daily or every few minutes, with an alert or a prompt run when its result matches a rule (#2387) — Automations → Watches, "Create watch" on any result, or ask in chat
 - Added running a watch's prompt in the conversation it was made in, with its checks in the conversation's summary (#2387) — or choose a new session each time
 - Added sharing a watch with people, groups or everyone (#2387) — each person's checks use their own access, and each chooses whether the prompt runs by itself
 - Added limits for watches in AI Settings (#2387) — on by default, at most every minute, every hour when shared, and 10 automatic prompt runs a day
-- Added "Save Query" to citation previews (#2387)
-- Fixed a security vulnerability in a backend dependency: upgraded `pyarrow` to 26.0.1 (CVE-2026-111497) (#2388)
+- Added a check of every answer that names the problem, with a quote, the cause and a suggested fix (#2414) — replaces the 1-5 judge scores; scores no judge gave are cleared
+- Added your own yes/no questions for the judge, per organization and per harness (#2414) — up to 10 each
+- Added Freshdesk as a data source, with tools that act on tickets with each person's own key (#2411) — changes are off by default and ask first
+- Added SOLIDWORKS PDM Professional as a read-only data source (#2412)
+- Added reading SOLIDWORKS and STEP files in every file source, with a 3D view for STEP (#2412)
 - Added XPLG (XpoLog) as a read-only data source for logs, monitors, saved searches and dashboards (#2410) — beta
 - Added SolarWinds Platform (Orion) as a read-only data source for nodes, alerts, events, metrics and changes (#2410) — beta
+- Added the tables, files and agents each dashboard reads, and who opens it, to Monitoring → Dashboards (#2402)
+- Added copying an agent's evals when cloning it (#2395) — on by default; pick "None" to leave them out
+- Added promoting draft evals from the editor and several at once (#2397)
+- Added showing and citing browser screenshots in answers (#2396)
+- Added the side panel to a new conversation before the first question (#2394)
+- Added the selected agents to the top of the agent picker, with one click to remove (#2413)
+- Added "Save Query" to citation previews (#2387)
+- Added replacing the encryption key without re-entering credentials (#2390)
+- Changed stored secrets to AES-256-GCM (#2390) — set `encryption_at_rest_format: fernet` to keep new ones readable by older releases
+- Changed deleting a report to also stop its conversation link, scheduled tasks and webhooks (#2409) — published dashboards stay live
+- Changed conversations shared by link to open from the link only, not from others' lists (#2409)
+- Changed HTML in chat answers to formatting only (#2400)
+- Changed the Knowledge card to start collapsed when nothing changed (#2404)
+- Fixed folder conversations failing after the first question (#2391)
+- Fixed a cloned or new agent opening read-only until the page reloads (#2393)
+- Fixed evals counting a model or judge error as a pass or a failure (#2406)
+- Fixed eval runs staying "in progress" after a refusal or a server stop (#2406)
+- Fixed an LLM provider being saved without its models when one of them is invalid (#2406)
+- Fixed connection tests waiting forever on a database that never replies (#2408)
+- Fixed server errors on taken names, out-of-range values and schedules that can never run (#2405, #2408, #2409)
+- Fixed sign-ups that failed halfway leaving an account with no organization (#2405)
+- Fixed an empty page when a session ends, which now leads to sign-in and back (#2405)
+- Fixed settings pages showing defaults as saved values, and several pages cut off on phones (#2407)
+- Fixed runs ending in an error when a model without vision takes a browser screenshot (#2399)
+- Fixed the browser refusing an allowed site typed without a trailing slash, and not naming a blocked redirect host (#2398)
+- Fixed long files being read only in part (#2401)
+- Fixed long Bedrock replies stopping at 8K tokens, and cut-off SageMaker replies looking complete (#2392)
+- Fixed missing translations in eight languages (#2403)
+- Fixed security vulnerabilities in dependencies: `pyarrow` (CVE-2026-111497), `serialize-javascript`, `tar` and `ws` (#2388, #2389)
 
 ## Version 0.0.669 (December 30, 2026)
 - Added SAP Business One as a read-only data source, with a shared account or each member's own sign-in (#2375)
