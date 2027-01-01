@@ -872,7 +872,7 @@
     "editTest": "Editar prueba",
     "newTest": "Prueba nueva",
     "saveTest": "Guardar",
-    "saveAndRun": "Save and run",
+    "saveAndRun": "Guardar y ejecutar",
     "unfiledTests": "Sin suite",
     "noTestCasesHint": "Añade uno desde la sección Evals de un agente.",
     "suiteNewTitle": "Suite nueva",

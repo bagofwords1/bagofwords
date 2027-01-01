@@ -104,8 +104,8 @@ class ListEvalSuitesTool(Tool):
             hidden = await hidden_suite_ids(db, str(organization.id), authority.unscoped, set(authority.agent_ids))
             if hidden:
                 stmt = stmt.where(TestSuite.id.notin_(hidden))
-            from app.services.folder_service import load_report_folders
-            session_folders = await load_report_folders(db, report) if report is not None else []
+            from app.services.folder_service import load_report_folders, with_subfolders
+            session_folders = await with_subfolders(db, await load_report_folders(db, report)) if report is not None else []
             if data.data_source_id:
                 stmt = stmt.where(or_(
                     TestSuite.data_source_id == str(data.data_source_id),

@@ -68,7 +68,7 @@
 
       <!-- File upload -->
       <div class="flex items-center gap-2">
-        <div class="text-2xs text-gray-500 dark:text-gray-400 flex-none w-28 whitespace-nowrap">Files</div>
+        <div class="text-2xs text-gray-500 dark:text-gray-400 flex-none w-28 whitespace-nowrap">{{ $t('agentsPage.files') }}</div>
         <div class="flex-1 flex items-center min-h-[32px]">
           <FileUploadComponent :report_id="report_id" @update:uploadedFiles="onFilesUploaded" />
         </div>

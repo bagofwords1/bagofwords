@@ -673,18 +673,6 @@ class TestRunService:
                 raise HTTPException(409, "An eval target is unavailable in this folder")
         return roster
 
-    @staticmethod
-    async def _is_inside(db: AsyncSession, folder_id: str, ancestors: List[str]) -> bool:
-        from app.models.folder import Folder
-
-        seen: set = set()
-        while folder_id and folder_id not in seen:
-            seen.add(folder_id)
-            folder_id = await db.scalar(select(Folder.parent_id).where(Folder.id == folder_id))
-            if folder_id in ancestors:
-                return True
-        return False
-
     async def _pick_run_folder(self, db: AsyncSession, cases: List[TestCase], scope_folder_ids: List[str]) -> str:
         """The folder a conversation's run of folder-owned cases executes in:
         the conversation's own folder when it holds every suite, or the folder
@@ -692,6 +680,7 @@ class TestRunService:
         conversation has none selected. Authority is
         checked separately (_authorize_folder_cases)."""
         from app.models.folder import folder_eval_suites
+        from app.services.folder_service import with_subfolders
 
         blocked = [c.name for c in cases if c.status != "active"]
         if blocked:
@@ -704,7 +693,8 @@ class TestRunService:
             TestSuite.id.in_(suite_ids), TestSuite.owner_folder_id.is_not(None))))
         candidates = sorted(owners)
         if scope_folder_ids:
-            candidates = [*scope_folder_ids, *[f for f in candidates if await self._is_inside(db, f, scope_folder_ids)]]
+            inside = await with_subfolders(db, scope_folder_ids)
+            candidates = [*scope_folder_ids, *[f for f in candidates if f in inside]]
         links = (await db.execute(select(folder_eval_suites.c.folder_id, folder_eval_suites.c.suite_id).where(
             folder_eval_suites.c.folder_id.in_(candidates), folder_eval_suites.c.suite_id.in_(suite_ids)))).all()
         holding = [f for f in candidates if suite_ids <= {sid for fid, sid in links if fid == f}]

@@ -169,8 +169,8 @@ class SearchEvalsTool(Tool):
             # caller may manage. SESSION: what is relevant here; a session
             # pinned to one agent doesn't want every agent the caller can
             # reach. An unpinned (Auto) session imposes no bound of its own.
-            from app.services.folder_service import load_report_folders
-            _session_folders = await load_report_folders(db, report) if report is not None else []
+            from app.services.folder_service import load_report_folders, with_subfolders
+            _session_folders = await with_subfolders(db, await load_report_folders(db, report)) if report is not None else []
             matches = [
                 row.id for row in (await db.execute(stmt.order_by(TestCase.created_at.desc()))).all()
                 if authority.may_use(row, row.owner_folder_id)

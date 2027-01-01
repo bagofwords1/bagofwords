@@ -213,21 +213,35 @@ def test_a_parent_folders_conversation_runs_the_evals_of_a_folder_inside_it(worl
     assert "Support suite" in out["message"]
 
 
-def test_narrowing_suites_to_an_agent_keeps_the_conversations_folder_suites(world):
-    from app.ai.tools.implementations.list_eval_suites import ListEvalSuitesTool
+def _tool(world, tool, tool_input, report_id):
     from app.dependencies import async_session_maker
     from app.models.organization import Organization
     from app.models.report import Report
     from app.models.user import User
 
-    a = world["a"]
-
-    async def listed(report_id):
+    async def call():
         async with async_session_maker() as db:
             ctx = {"db": db, "user": await db.get(User, world["user_id"]),
                    "organization": await db.get(Organization, world["org"]), "report": await db.get(Report, report_id)}
-            events = [e async for e in ListEvalSuitesTool().run_stream({"data_source_id": a["agent"]}, ctx)]
-        return {s["name"] for s in events[-1].payload["output"]["items"]}
+            return [e async for e in tool.run_stream(tool_input, ctx)][-1].payload["output"]["items"]
 
-    assert "Marketing suite" in _run(listed(world["chat"](a["id"])))
-    assert "Marketing suite" not in _run(listed(world["chat"]()))
+    return {item["name"] for item in _run(call())}
+
+
+def test_narrowing_suites_to_an_agent_keeps_the_conversations_folder_suites(world):
+    from app.ai.tools.implementations.list_eval_suites import ListEvalSuitesTool
+
+    a = world["a"]
+    tool_input = {"data_source_id": a["agent"]}
+    assert "Marketing suite" in _tool(world, ListEvalSuitesTool(), tool_input, world["chat"](a["id"]))
+    assert "Marketing suite" not in _tool(world, ListEvalSuitesTool(), tool_input, world["chat"]())
+
+
+def test_search_finds_the_evals_of_folders_inside_the_conversations_folder(world):
+    from app.ai.tools.implementations.search_evals import SearchEvalsTool
+
+    a, b = world["a"], world["b"]
+    chat = world["chat"](a["id"])
+    assert _tool(world, SearchEvalsTool(), {"suite_id": b["suite"]}, chat) == set()
+    world["api"]("PUT", f"folders/items/folder/{b['id']}/placement", parent_id=a["id"])
+    assert _tool(world, SearchEvalsTool(), {"suite_id": b["suite"]}, chat) == {"Support 0", "Support 1"}

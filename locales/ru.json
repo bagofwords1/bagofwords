@@ -817,7 +817,7 @@
     "editTest": "Изменить тест",
     "newTest": "Новый тест",
     "saveTest": "Сохранить",
-    "saveAndRun": "Save and run",
+    "saveAndRun": "Сохранить и запустить",
     "unfiledTests": "Без набора",
     "noTestCasesHint": "Добавьте его в разделе Evals агента.",
     "suiteNewTitle": "Новый набор",

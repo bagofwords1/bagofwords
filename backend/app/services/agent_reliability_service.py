@@ -738,9 +738,9 @@ class AgentReliabilityService:
                            skip_data_source_id: Optional[str] = None) -> None:
         """Fan out a reliability check after an instruction build is promoted.
 
-        A build whose instructions are all globally-scoped fans out to every
-        agent in the org (global_change). A build touching specific agents
-        triggers only those (instruction_change). Runs entirely in the
+        A build that changes a globally-scoped instruction fans out to every
+        agent in the org (global_change). A build changing specific agents'
+        instructions triggers only those (instruction_change). Runs entirely in the
         background with its own session. ``skip_data_source_id``: an agent this
         build must not check (a clone, just created by it).
         """
@@ -754,11 +754,7 @@ class AgentReliabilityService:
                                 skip_data_source_id: Optional[str] = None) -> None:
         from app.settings.database import create_async_session_factory
         from app.models.organization import Organization
-        from app.models.build_content import BuildContent
-        from app.models.instruction import instruction_data_source_association
-        from app.models.agent_automation_run import (
-            TRIGGER_GLOBAL_CHANGE, TRIGGER_INSTRUCTION_CHANGE,
-        )
+        from app.models.agent_automation_run import TRIGGER_GLOBAL_CHANGE, TRIGGER_INSTRUCTION_CHANGE
         session_factory = create_async_session_factory()
         try:
             async with session_factory() as db:
@@ -766,47 +762,12 @@ class AgentReliabilityService:
                 if org is None:
                     return
 
-                # Instructions in this build.
-                instr_ids = [
-                    r[0] for r in (await db.execute(
-                        select(BuildContent.instruction_id).where(
-                            BuildContent.build_id == str(build_id)
-                        )
-                    )).all()
-                ]
-                if not instr_ids:
-                    return
-
-                # Which data sources are these instructions scoped to?
-                scoped_ds = {
-                    r[0] for r in (await db.execute(
-                        select(instruction_data_source_association.c.data_source_id).where(
-                            instruction_data_source_association.c.instruction_id.in_(instr_ids)
-                        )
-                    )).all()
-                }
-                # An instruction with no association is global.
-                has_global = len(scoped_ds) < len(instr_ids) or not scoped_ds
-
-                if has_global:
-                    # Fan out to every agent in the org; each agent's own policy
-                    # decides whether the global trigger actually runs.
-                    all_ds = (await db.execute(
-                        select(DataSource).where(
-                            DataSource.organization_id == str(organization_id),
-                            DataSource.deleted_at.is_(None),
-                        )
-                    )).scalars().all()
-                    targets = [(ds, TRIGGER_GLOBAL_CHANGE) for ds in all_ds]
-                else:
-                    targets = []
-                    for ds_id in scoped_ds:
-                        ds = await db.get(DataSource, str(ds_id))
-                        if ds is not None and ds.deleted_at is None:
-                            targets.append((ds, TRIGGER_INSTRUCTION_CHANGE))
-
-                targets = [t for t in targets if str(t[0].id) != skip_data_source_id]
-                for ds, trig in targets:
+                # Each agent's own policy decides whether the trigger runs.
+                agents, is_global = await self._agents_changed_by(db, str(organization_id), build_id)
+                trig = TRIGGER_GLOBAL_CHANGE if is_global else TRIGGER_INSTRUCTION_CHANGE
+                for ds in agents:
+                    if str(ds.id) == skip_data_source_id:
+                        continue
                     try:
                         await self.run_automation(
                             db, org, ds, trig, user=None,
@@ -847,17 +808,22 @@ class AgentReliabilityService:
             logger.exception("agent_reliability._run_suggestion failed: %s", e)
 
     async def _resolve_suggestion_agents(self, db, organization_id: str, build_id: str) -> List[DataSource]:
-        """The agents (data sources) a suggestion build affects. Mirrors the
-        build-fanout scoping: an instruction with no DS association is global, so
-        a build containing any global instruction affects every agent."""
+        """The agents (data sources) a suggestion build affects."""
+        return (await self._agents_changed_by(db, organization_id, build_id))[0]
+
+    async def _agents_changed_by(self, db, organization_id: str, build_id: str) -> tuple:
+        """``(agents, is_global)`` for what a build changes. An instruction with
+        no agent association is global, so changing one affects every agent."""
         from app.models.build_content import BuildContent
         from app.models.instruction import instruction_data_source_association
+        from app.models.instruction_build import InstructionBuild
 
         # Only what the build actually CHANGES counts: suggestion builds are
         # full snapshots copied from main, and counting the copied, unchanged
         # rows made any org with a global instruction look like every
         # suggestion affected every agent. Changed = rows flagged is_change;
-        # removed = instructions in main that the build no longer contains.
+        # removed = instructions in main (once promoted, in the build it was
+        # based on) that the build no longer contains.
         rows = (await db.execute(
             select(BuildContent.instruction_id, BuildContent.is_change).where(
                 BuildContent.build_id == str(build_id)
@@ -869,11 +835,12 @@ class AgentReliabilityService:
         try:
             from app.services.build_service import BuildService
             main = await BuildService().get_main_build(db, str(organization_id))
-            if main is not None and str(main.id) != str(build_id):
-                main_ids = {str(r[0]) for r in (await db.execute(
-                    select(BuildContent.instruction_id).where(BuildContent.build_id == str(main.id))
-                )).all()}
-                removed = main_ids - present
+            before = main.id if main is not None and str(main.id) != str(build_id) else await db.scalar(
+                select(InstructionBuild.base_build_id).where(InstructionBuild.id == str(build_id)))
+            if before is not None:
+                removed = {str(r[0]) for r in (await db.execute(
+                    select(BuildContent.instruction_id).where(BuildContent.build_id == str(before))
+                )).all()} - present
         except Exception:
             removed = set()
         instr_ids = list(changed | removed)
@@ -882,7 +849,7 @@ class AgentReliabilityService:
             # fall back to every row so nothing is silently skipped.
             instr_ids = list(present)
         if not instr_ids:
-            return []
+            return [], False
         assoc = (await db.execute(
             select(
                 instruction_data_source_association.c.instruction_id,
@@ -901,13 +868,13 @@ class AgentReliabilityService:
                     DataSource.organization_id == str(organization_id),
                     DataSource.deleted_at.is_(None),
                 )
-            )).scalars().all())
+            )).scalars().all()), True
         out: List[DataSource] = []
         for ds_id in scoped_ds:
             ds = await db.get(DataSource, str(ds_id))
             if ds is not None and ds.deleted_at is None:
                 out.append(ds)
-        return out
+        return out, False
 
     async def _dissenting_agents(
         self, db, organization, build_id: str,

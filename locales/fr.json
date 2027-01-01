@@ -817,7 +817,7 @@
     "editTest": "Modifier le test",
     "newTest": "Nouveau test",
     "saveTest": "Enregistrer",
-    "saveAndRun": "Save and run",
+    "saveAndRun": "Enregistrer et exécuter",
     "unfiledTests": "Non classés",
     "noTestCasesHint": "Ajoutez-en un depuis la section Evals d’un agent.",
     "suiteNewTitle": "Nouvelle suite",
