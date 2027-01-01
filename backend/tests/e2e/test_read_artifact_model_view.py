@@ -33,7 +33,7 @@ COLUMNS = ["מותג", "קטגוריה", "שם לקוח", "עיר", "נציג", 
 
 
 def _rows(n_rows, seed):
-    """Hebrew-heavy rows: escaped as \\uXXXX in the JSON the model receives."""
+    """Hebrew-heavy rows, which the model receives as text, not \\uXXXX escapes."""
     return [
         {
             "מותג": f"מותג לדוגמה מספר {seed}-{i}",
@@ -133,7 +133,7 @@ def _model_view(observation):
 
 
 def _escaped(text):
-    return json.dumps(text)[1:-1]
+    return json.dumps(text, ensure_ascii=False)[1:-1]
 
 
 @pytest.fixture
