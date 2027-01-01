@@ -1214,8 +1214,16 @@ class BuildService:
             sql_update(InstructionBuild).where(InstructionBuild.id == build_id)
             .values(updated_at=InstructionBuild.updated_at).execution_options(synchronize_session=False)
         )
+        return await self.lock_main(db, org_id)
+
+    @staticmethod
+    async def lock_main(db: AsyncSession, org_id: str) -> Optional[str]:
+        """Hold the org's main build until the transaction ends; its id."""
         while True:
-            main_id = (await db.execute(main_build_select(org_id).with_for_update().limit(1))).scalar_one_or_none()
+            # key_share: a build that names this main as its base, in a
+            # transaction still open, is not in the way (two saves that each
+            # forked from it would otherwise wait for each other).
+            main_id = (await db.execute(main_build_select(org_id).with_for_update(key_share=True).limit(1))).scalar_one_or_none()
             # PostgreSQL returns no row when the one it waited for stopped being
             # main meanwhile. Look again: there is a new one.
             if main_id or not (await db.execute(main_build_select(org_id).limit(1))).scalar_one_or_none():

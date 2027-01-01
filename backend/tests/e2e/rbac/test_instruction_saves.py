@@ -174,27 +174,34 @@ def test_a_save_that_could_not_be_published_can_simply_be_repeated(org, agents, 
 
 
 @pytest.mark.per_request_loop
-def test_a_save_that_could_not_be_published_leaves_a_newer_one_alone(org, own_loops, monkeypatch):
-    """Someone saves while the first save is failing to publish."""
-    from sqlalchemy.exc import OperationalError
-
+@pytest.mark.parametrize("other", [{"text": "Newer."}, {"title": "Newer"}])
+def test_a_save_that_could_not_be_published_reaches_nobody(org, own_loops, monkeypatch, other):
+    """Not a reader while it is failing, and not a save made meanwhile, which
+    may leave the refused field alone."""
     from app.routes.instruction import instruction_service
-    iid, real, seen = org.create()["id"], instruction_service._auto_finalize_build, []
+    opened = org.create(title="Revenue")
+    iid, real, loops, seen = opened["id"], instruction_service._auto_finalize_build, [], []
 
-    async def finalize(db, build, *args, **kwargs):
-        seen.append(build.id)
-        if len(seen) == 1:
+    with ThreadPoolExecutor(1) as pool:
+        async def finalize(db, build, *args, **kwargs):
+            loop = asyncio.get_running_loop()
+            if not loops:  # the first save: a second one starts now
+                loops.append(loop)
+                seen.append(pool.submit(org.call, "PUT", f"/{iid}", **other))
+                await asyncio.sleep(1)
+                seen.append((await asyncio.to_thread(org.call, "GET", f"/{iid}")).json()["text"])
+            if loop is not loops[0]:
+                return await real(db, build, *args, **kwargs)
             await db.rollback()
             return False
-        if len(seen) == 2:  # the first save's second try
-            newer = await asyncio.to_thread(org.call, "PUT", f"/{iid}", text="Newer.")
-            assert newer.status_code == 200, newer.text
-            raise OperationalError("UPDATE instruction_builds", {}, Exception("lock timeout"))
-        return await real(db, build, *args, **kwargs)
 
-    monkeypatch.setattr(instruction_service, "_auto_finalize_build", finalize)
-    assert org.call("PUT", f"/{iid}", text="Refused.").status_code == 503
-    assert org.call("GET", f"/{iid}").json()["text"] == "Newer."
+        monkeypatch.setattr(instruction_service, "_auto_finalize_build", finalize)
+        refused = org.call("PUT", f"/{iid}", text="Refused.")
+        saved = seen[0].result()
+    assert (refused.status_code, saved.status_code) == (503, 200), (refused.text, saved.text)
+    assert "Refused." not in seen
+    now = org.call("GET", f"/{iid}").json()
+    assert (now["text"], now["title"]) == (other.get("text", opened["text"]), other.get("title", "Revenue"))
     assert org.call("GET", "/counts").json()["not_live"] == 0
 
 
