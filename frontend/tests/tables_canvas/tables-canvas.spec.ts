@@ -341,13 +341,16 @@ test('suggested relationship spans real connections without activating its targe
   expect((await allTables(request)).tables.filter((table:any)=>table.is_active).map((table:any)=>table.name).sort()).toEqual(['companies','orders'])
 })
 
-test('each connection has its own line and table list in the onboarding agent step', async ({page,request}) => {
+test('each connection is its own step in the onboarding agent wizard', async ({page,request}) => {
   await page.goto(`/onboarding/data/${id}/schema`)
-  // Two connections: two "reads … from …" lines. The second one is Reference.
-  const tokens = page.locator('[data-testid^="agent-builder-token-tables:"]')
-  await expect(tokens).toHaveCount(2)
-  await page.getByTestId(`agent-builder-token-tables:${seed.reference_connection_id}`).click()
+  // Two connections: two steps, one selector each. The second is Reference.
   const workspace = page.getByTestId('agent-builder-workspace-tables')
+  const title = page.getByTestId('agent-builder-title')
+  await expect(page.getByTestId('agent-builder-progress')).toHaveText('1 of 2')
+  await expect(workspace).toBeVisible()
+  await page.getByTestId('agent-builder-next').click()
+  await expect(page.getByTestId('agent-builder-progress')).toHaveText('2 of 2')
+  await expect(title).toContainText('Reference')
   await expect(workspace.locator('li').filter({has:page.getByText('companies',{exact:true})})).toBeVisible()
   await expect(workspace.locator('li').filter({has:page.getByText('orders',{exact:true})})).toHaveCount(0)
   await workspace.getByRole('button',{name:'Visual',exact:true}).click()
@@ -357,7 +360,6 @@ test('each connection has its own line and table list in the onboarding agent st
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1)
   await page.getByRole('listbox').getByRole('option').click()
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId(`agent-builder-token-tables:${seed.reference_connection_id}`)).toContainText('1')
   await page.getByRole('button',{name:'Save & Continue',exact:true}).click()
   await expect(page).not.toHaveURL(new RegExp(`/onboarding/data/${id}/schema`))
   expect((await allTables(request)).tables.filter((table:any)=>table.is_active).map((table:any)=>table.name).sort()).toEqual(['companies','orders'])
@@ -595,7 +597,7 @@ test('column buttons open the focused table columns after switching and collapsi
   await page.screenshot({path:path.join(evidence,'after-column-button.png')})
 })
 
-test('agent builder expands the diagram within its dialog and Escape only leaves full size', async ({page,request,context}) => {
+test('agent wizard expands the diagram within its dialog and Escape only leaves full size', async ({page,request,context}) => {
   const locale = process.env.BOW_WIZARD_LOCALE || 'en'
   const messages = JSON.parse(fs.readFileSync(path.resolve(`../locales/${locale}.json`), 'utf8'))
   await context.addInitScript(locale => localStorage.setItem('bow.locale', locale), locale)
@@ -609,13 +611,13 @@ test('agent builder expands the diagram within its dialog and Escape only leaves
     await page.getByTestId('agents-new').click()
     await page.getByTestId('menu-new-agent').click()
     const wizard = page.getByTestId('new-agent-wizard')
-    const sentence = wizard.locator('aside')
+    const header = wizard.getByTestId('agent-builder-progress')
     await wizard.getByTestId('agent-builder-name').fill(`Canvas wizard ${randomUUID().slice(0,6)}`)
     await wizard.locator('[role=checkbox][data-testid^=agent-builder-connection-]').filter({hasText:'sqlite-1'}).first().click()
+    await wizard.getByTestId('agent-builder-next').click()
     const workspace = wizard.getByTestId('agent-builder-workspace-tables')
     await expect(workspace).toBeVisible()
-    const create = wizard.getByTestId('agent-builder-primary')
-    await expect(create).toHaveText(messages.agentBuilder.create)
+    const next = wizard.getByTestId('agent-builder-next')
     await page.screenshot({path:path.join(evidence,`after-wizard-actions-${locale}.png`)})
     await workspace.getByRole('button',{name:messages.tableErd.erd,exact:true}).click()
     await expect(wizard.getByTestId('erd-loading')).toHaveCount(0)
@@ -623,10 +625,10 @@ test('agent builder expands the diagram within its dialog and Escape only leaves
     const dialogWidth = (await wizard.boundingBox())!.width
     await workspace.getByRole('button',{name:messages.tableErd.fullscreen,exact:true}).click()
     await expect(workspace.getByRole('button',{name:messages.tableErd.exitFullscreen,exact:true})).toBeVisible()
-    // Full size takes over the sentence's side; the dialog itself keeps its size.
-    await expect(sentence).toBeHidden()
+    // Full size hides the wizard's header and footer and widens its card.
+    await expect(header).toBeHidden()
     await expect.poll(async ()=>(await workspace.boundingBox())!.width).toBeGreaterThan(normalWidth)
-    expect((await wizard.boundingBox())!.width).toBe(dialogWidth)
+    await expect.poll(async ()=>(await wizard.boundingBox())!.width).toBeGreaterThan(dialogWidth)
     await expect(page.getByRole('dialog')).toHaveCount(1)
     await expect(wizard.getByTestId('tables-erd')).toBeVisible()
     const menu = wizard.getByTestId('erd-select-tables')
@@ -641,13 +643,13 @@ test('agent builder expands the diagram within its dialog and Escape only leaves
     await workspace.getByPlaceholder('Search tables...').focus()
     await page.keyboard.press('Escape')
     await expect(workspace.getByRole('button',{name:messages.tableErd.exitFullscreen,exact:true})).toHaveCount(0)
-    await expect(sentence).toBeVisible()
+    await expect(header).toBeVisible()
     await expect(wizard.getByTestId('agent-builder-discard')).toHaveCount(0)
-    await expect(create).toBeInViewport({ratio:1})
-    // The picked table is in the sentence; leaving the line saves it.
-    await expect(sentence).toContainText('1')
-    await wizard.getByTestId('agent-builder-token-instructions').click()
-    await expect(wizard.getByTestId('agent-builder-instructions')).toBeVisible()
+    await expect(next).toBeInViewport({ratio:1})
+    // The picked table is counted in the footer; Next saves it and moves on.
+    await expect(wizard.getByTestId('agent-builder-status')).toContainText('1')
+    await next.click()
+    await expect(wizard.getByTestId('agent-builder-instructions-list')).toBeVisible()
     // Closing a draft asks first, and discarding removes the agent.
     await wizard.getByTestId('agent-builder-close').click()
     await wizard.getByTestId('agent-builder-discard-confirm').click()

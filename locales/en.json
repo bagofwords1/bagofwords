@@ -14238,6 +14238,7 @@
     "stepContext": "Instructions"
   },
   "agentBuilder": {
+    "name": "Agent name",
     "eyebrow": "New agent",
     "eyebrowOnboarding": "Your first agent",
     "close": "Close",
@@ -14245,7 +14246,6 @@
     "untitled": "Untitled agent",
     "nameTaken": "An agent with this name already exists.",
     "nameRequired": "Give it a name to create it.",
-    "removeConnection": "Remove {name}",
     "create": "Create agent",
     "created": "{name} is ready",
     "token": {
@@ -14256,24 +14256,13 @@
       "learning": "AI is learning your data. You can keep working."
     },
     "status": {
-      "summary": "{list}.",
-      "tables": "{n} table | {n} tables",
-      "tools": "{n} tool | {n} tools",
       "uploads": "{n} uploaded file | {n} uploaded files",
       "instructions": "{n} instruction | {n} instructions",
-      "noInstructions": "no instructions yet",
-      "noData": "No data yet"
+      "noInstructions": "no instructions yet"
     },
     "next": "Next",
     "tables": {
-      "hint": "Start with the few tables this agent needs. You can add more later.",
       "indexing": "Reading the catalog. Tables appear here as they are found."
-    },
-    "tools": {
-      "hint": "Changes to tools are saved as you make them."
-    },
-    "files": {
-      "hint": "Files this agent can read."
     },
     "uploads": {
       "title": "Uploaded files"
@@ -14285,8 +14274,6 @@
       "confirm": "Discard"
     },
     "connections": {
-      "title": "Add data, tools or files",
-      "subtitle": "Pick from your organization's connections. An agent can mix them freely.",
       "search": "Search {n} connections",
       "all": "All",
       "databases": "Databases",
@@ -14298,8 +14285,7 @@
       "noneBody": "Connect a database, an MCP server, an API or a file source to give this agent something to work with. Or create it with instructions alone.",
       "noneNoPermission": "Ask an admin to connect data, or to let you build agents on a connection. You can still create an agent from instructions and files.",
       "connectNew": "Connect something new",
-      "upload": "Upload files",
-      "count": "Nothing added yet | {n} added to this agent | {n} added to this agent"
+      "upload": "Upload files"
     },
     "instructions": {
       "title": "Instructions",
@@ -14338,24 +14324,35 @@
       "unlink": "Couldn't remove {name}.",
       "publish": "Couldn't create the agent. Your work is still here.",
       "discard": "Couldn't discard the agent.",
-      "rename": "Couldn't rename the agent."
+      "rename": "Couldn't rename the agent.",
+      "invite": "The agent was created, but some people could not be added. Add them from its Settings."
     },
-    "name": "Name",
     "back": "Back",
     "done": "Done",
     "selected": "Nothing selected | {n} selected | {n} selected",
-    "sectionData": "Data, tools and files",
     "action": {
-      "tables": "Choose tables",
-      "tools": "Choose tools",
-      "files": "View files",
-      "open": "Open",
-      "review": "Review"
+      "review": "Review",
+      "edit": "Edit"
     },
     "detail": {
       "tables": "{n} of {total} tables",
       "tools": "{n} of {total} tools",
       "noTables": "No tables chosen yet"
+    },
+    "progress": "{n} of {total}",
+    "ask": {
+      "pick": "What should it work with?",
+      "tables": "Which tables?",
+      "tools": "Which tools?",
+      "files": "Which files?",
+      "instructions": "What should it know?",
+      "instructionsHint": "Definitions and rules the agent follows.",
+      "summary": "Ready to create."
+    },
+    "share": {
+      "title": "Who can use it",
+      "search": "Add people or groups",
+      "remove": "Remove {name}"
     }
   }
 }

@@ -14234,6 +14234,7 @@
     "stepContext": "Istruzioni"
   },
   "agentBuilder": {
+    "name": "Nome dell'agente",
     "eyebrow": "Nuovo agente",
     "eyebrowOnboarding": "Il tuo primo agente",
     "close": "Chiudi",
@@ -14241,7 +14242,6 @@
     "untitled": "Agente senza titolo",
     "nameTaken": "Esiste già un agente con questo nome.",
     "nameRequired": "Dagli un nome per crearlo.",
-    "removeConnection": "Rimuovi {name}",
     "create": "Crea agente",
     "created": "{name} è pronto",
     "token": {
@@ -14252,24 +14252,13 @@
       "learning": "L'IA sta imparando dai tuoi dati. Puoi continuare a lavorare."
     },
     "status": {
-      "summary": "{list}.",
-      "tables": "{n} tabella | {n} tabelle",
-      "tools": "{n} strumento | {n} strumenti",
       "uploads": "{n} file caricato | {n} file caricati",
       "instructions": "{n} istruzione | {n} istruzioni",
-      "noInstructions": "ancora nessuna istruzione",
-      "noData": "Ancora nessun dato"
+      "noInstructions": "ancora nessuna istruzione"
     },
     "next": "Avanti",
     "tables": {
-      "hint": "Inizia con le poche tabelle di cui questo agente ha bisogno. Potrai aggiungerne altre in seguito.",
       "indexing": "Lettura del catalogo in corso. Le tabelle compaiono qui man mano che vengono trovate."
-    },
-    "tools": {
-      "hint": "Le modifiche agli strumenti vengono salvate subito."
-    },
-    "files": {
-      "hint": "File che questo agente può leggere."
     },
     "uploads": {
       "title": "File caricati"
@@ -14281,8 +14270,6 @@
       "confirm": "Scarta"
     },
     "connections": {
-      "title": "Aggiungi dati, strumenti o file",
-      "subtitle": "Scegli tra le connessioni della tua organizzazione. Un agente può combinarle liberamente.",
       "search": "Cerca tra {n} connessioni",
       "all": "Tutte",
       "databases": "Database",
@@ -14294,8 +14281,7 @@
       "noneBody": "Collega un database, un server MCP, un'API o una sorgente di file per dare a questo agente qualcosa su cui lavorare. Oppure crealo solo con le istruzioni.",
       "noneNoPermission": "Chiedi a un amministratore di collegare dei dati o di permetterti di creare agenti su una connessione. Puoi comunque creare un agente da istruzioni e file.",
       "connectNew": "Collega qualcosa di nuovo",
-      "upload": "Carica file",
-      "count": "Ancora niente aggiunto | {n} aggiunta a questo agente | {n} aggiunte a questo agente"
+      "upload": "Carica file"
     },
     "instructions": {
       "title": "Istruzioni",
@@ -14334,24 +14320,35 @@
       "unlink": "Impossibile rimuovere {name}.",
       "publish": "Impossibile creare l'agente. Il tuo lavoro è ancora qui.",
       "discard": "Impossibile scartare l'agente.",
-      "rename": "Impossibile rinominare l'agente."
+      "rename": "Impossibile rinominare l'agente.",
+      "invite": "L'agente è stato creato, ma non è stato possibile aggiungere alcune persone. Aggiungile dalle sue Impostazioni."
     },
-    "name": "Nome",
     "back": "Indietro",
     "done": "Fatto",
     "selected": "Nessuna selezione | {n} selezionata | {n} selezionate",
-    "sectionData": "Dati, strumenti e file",
     "action": {
-      "tables": "Scegli le tabelle",
-      "tools": "Scegli gli strumenti",
-      "files": "Vedi i file",
-      "open": "Apri",
-      "review": "Rivedi"
+      "review": "Rivedi",
+      "edit": "Modifica"
     },
     "detail": {
       "tables": "{n} di {total} tabelle",
       "tools": "{n} di {total} strumenti",
       "noTables": "Nessuna tabella scelta"
+    },
+    "progress": "{n} di {total}",
+    "ask": {
+      "pick": "Con cosa deve lavorare?",
+      "tables": "Quali tabelle?",
+      "tools": "Quali strumenti?",
+      "files": "Quali file?",
+      "instructions": "Cosa deve sapere?",
+      "instructionsHint": "Definizioni e regole che l'agente segue.",
+      "summary": "Pronto per essere creato."
+    },
+    "share": {
+      "title": "Chi può usarlo",
+      "search": "Aggiungi persone o gruppi",
+      "remove": "Rimuovi {name}"
     }
   }
 }

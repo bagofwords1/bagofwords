@@ -1,10 +1,5 @@
 <template>
   <div class="flex-1 min-h-0 flex flex-col" data-testid="agent-builder-connections">
-    <div class="shrink-0">
-      <h2 class="text-base font-semibold text-ink">{{ $t('agentBuilder.connections.title') }}</h2>
-      <p class="mt-0.5 text-xs text-ink-muted">{{ $t('agentBuilder.connections.subtitle') }}</p>
-    </div>
-
     <!-- Nothing to pick from: say what to do about it. -->
     <div v-if="!connections.length" class="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-6" data-testid="agent-builder-no-connections">
       <div class="w-12 h-12 rounded-xl border border-line flex items-center justify-center">
@@ -25,24 +20,25 @@
     </div>
 
     <template v-else>
-      <div v-if="connections.length > 5" class="shrink-0 mt-3 flex items-center gap-2">
-        <UInput
+      <div v-if="connections.length > 5" class="shrink-0 flex items-center gap-2 border-b border-line">
+        <UIcon name="i-heroicons-magnifying-glass" class="w-3.5 h-3.5 shrink-0 text-ink-muted" />
+        <input
           v-model="query"
-          class="flex-1"
-          size="sm"
-          icon="i-heroicons-magnifying-glass"
+          type="search"
+          class="flex-1 min-w-0 h-8 bg-transparent text-sm text-ink placeholder:text-ink-muted outline-none"
           :placeholder="$t('agentBuilder.connections.search', { n: connections.length })"
+          :aria-label="$t('agentBuilder.connections.search', { n: connections.length })"
           data-testid="agent-builder-connection-search"
         />
       </div>
-      <div v-if="chips.length > 2" class="shrink-0 flex flex-wrap items-center gap-1.5" :class="connections.length > 5 ? 'mt-2.5' : 'mt-3'">
+      <div v-if="chips.length > 2" class="shrink-0 flex flex-wrap items-center gap-1.5"  :class="connections.length > 5 ? 'mt-3' : ''">
         <button
           v-for="chip in chips"
           :key="chip.key"
           type="button"
           :aria-pressed="filter === chip.key"
-          class="h-7 px-2.5 rounded-full border text-xs font-medium transition-colors"
-          :class="filter === chip.key ? 'border-line-strong bg-surface-muted text-ink' : 'border-line text-ink-2 hover:bg-surface-subtle'"
+          class="h-6 px-2 rounded-full text-xs font-medium transition-colors"
+          :class="filter === chip.key ? 'bg-surface-muted text-ink' : 'text-ink-muted hover:text-ink'"
           @click="filter = chip.key"
         >
           {{ chip.label }} <span class="nums font-normal text-ink-muted">{{ chip.count }}</span>
@@ -57,8 +53,7 @@
               role="checkbox"
               :aria-checked="isLinked(conn)"
               :disabled="!!busy[conn.id]"
-              class="w-full flex items-center gap-2.5 h-11 px-2.5 rounded-md text-start transition-colors disabled:opacity-60"
-              :class="isLinked(conn) ? 'bg-blue-50 dark:bg-blue-500/10' : 'hover:bg-surface-subtle'"
+              class="w-full flex items-center gap-3 h-10 px-2 -mx-2 rounded-md text-start transition-colors hover:bg-surface-subtle disabled:opacity-60"
               :data-testid="`agent-builder-connection-${conn.id}`"
               @click="$emit('toggle', conn)"
             >
@@ -71,8 +66,7 @@
               </span>
               <DataSourceIcon :type="conn.type" :connector-key="conn.connector_key" class="h-5 shrink-0" />
               <span class="flex-1 min-w-0">
-                <span class="block truncate text-sm leading-tight font-medium text-ink" dir="auto">{{ conn.name }}</span>
-                <span class="block truncate text-2xs leading-tight text-ink-muted">{{ typeTitle(conn) }}</span>
+                <span class="block truncate text-sm font-medium text-ink" dir="auto" :title="typeTitle(conn)">{{ conn.name }}</span>
               </span>
               <!-- Everything the connection offers, not only its main kind. -->
               <span class="shrink-0 nums text-xs text-ink-muted" :data-testid="`agent-builder-offers-${conn.id}`">{{ offers(conn) }}</span>
@@ -89,13 +83,11 @@
         </div>
       </div>
 
-      <div class="shrink-0 pt-3 mt-2 border-t border-line flex flex-wrap items-center gap-2">
-        <UButton v-if="canConnect" color="white" size="sm" icon="i-heroicons-plus" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
-          {{ $t('agentBuilder.connections.connectNew') }}
-        </UButton>
-        <UButton color="white" size="sm" icon="i-heroicons-arrow-up-tray" data-testid="agent-builder-upload" @click="$emit('upload')">
-          {{ $t('agentBuilder.connections.upload') }}
-        </UButton>
+      <div class="shrink-0 pt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+        <button v-if="canConnect" type="button" class="ab-action" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">{{ $t('agentBuilder.connections.connectNew') }}</button>
+        <button type="button" class="ab-action inline-flex items-center gap-1.5" :aria-pressed="uploadsOn" data-testid="agent-builder-upload" @click="$emit('upload')">
+          <UIcon v-if="uploadsOn" name="i-heroicons-check-16-solid" class="w-3.5 h-3.5" />{{ $t('agentBuilder.connections.upload') }}
+        </button>
       </div>
     </template>
   </div>
@@ -114,6 +106,8 @@ const props = defineProps<{
   busy: Record<string, boolean>
   registry: Record<string, any>
   canConnect: boolean
+  // "Upload files" is picked like a connection: it becomes a step of its own.
+  uploadsOn?: boolean
   // What the connection gives an agent. More than one can be true.
   facetsOf: (conn: any) => { tables: boolean; tools: boolean; files: boolean }
 }>()
@@ -167,6 +161,9 @@ watch([query, filter], () => { limit.value = PAGE })
 </script>
 
 <style scoped>
+.ab-action { font-size: 0.8125rem; font-weight: 500; color: rgb(var(--bow-accent-700)); }
+.ab-action:hover { text-decoration: underline; text-underline-offset: 2px; }
+.dark .ab-action { color: rgb(var(--bow-accent-300)); }
 .ab-row-enter-active, .ab-row-leave-active { transition: opacity 160ms ease-out, transform 160ms ease-out; }
 .ab-row-enter-from, .ab-row-leave-to { opacity: 0; transform: translateY(-4px); }
 .ab-row-leave-active { position: absolute; inset-inline: 0; }

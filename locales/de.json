@@ -14234,6 +14234,7 @@
     "stepContext": "Anweisungen"
   },
   "agentBuilder": {
+    "name": "Name des Agenten",
     "eyebrow": "Neuer Agent",
     "eyebrowOnboarding": "Dein erster Agent",
     "close": "Schließen",
@@ -14241,7 +14242,6 @@
     "untitled": "Unbenannter Agent",
     "nameTaken": "Ein Agent mit diesem Namen existiert bereits.",
     "nameRequired": "Gib ihm einen Namen, um ihn zu erstellen.",
-    "removeConnection": "{name} entfernen",
     "create": "Agent erstellen",
     "created": "{name} ist bereit",
     "token": {
@@ -14252,24 +14252,13 @@
       "learning": "Die KI lernt aus deinen Daten. Du kannst weiterarbeiten."
     },
     "status": {
-      "summary": "{list}.",
-      "tables": "{n} Tabelle | {n} Tabellen",
-      "tools": "{n} Tool | {n} Tools",
       "uploads": "{n} hochgeladene Datei | {n} hochgeladene Dateien",
       "instructions": "{n} Anweisung | {n} Anweisungen",
-      "noInstructions": "noch keine Anweisungen",
-      "noData": "Noch keine Daten"
+      "noInstructions": "noch keine Anweisungen"
     },
     "next": "Weiter",
     "tables": {
-      "hint": "Beginne mit den wenigen Tabellen, die dieser Agent braucht. Du kannst später weitere hinzufügen.",
       "indexing": "Der Katalog wird gelesen. Tabellen erscheinen hier, sobald sie gefunden werden."
-    },
-    "tools": {
-      "hint": "Änderungen an Tools werden sofort gespeichert."
-    },
-    "files": {
-      "hint": "Dateien, die dieser Agent lesen kann."
     },
     "uploads": {
       "title": "Hochgeladene Dateien"
@@ -14281,8 +14270,6 @@
       "confirm": "Verwerfen"
     },
     "connections": {
-      "title": "Daten, Tools oder Dateien hinzufügen",
-      "subtitle": "Wähle aus den Verbindungen deiner Organisation. Ein Agent kann sie frei kombinieren.",
       "search": "{n} Verbindungen durchsuchen",
       "all": "Alle",
       "databases": "Datenbanken",
@@ -14294,8 +14281,7 @@
       "noneBody": "Verbinde eine Datenbank, einen MCP-Server, eine API oder eine Dateiquelle, damit dieser Agent etwas zum Arbeiten hat. Oder erstelle ihn nur mit Anweisungen.",
       "noneNoPermission": "Bitte einen Admin, Daten zu verbinden oder dir das Erstellen von Agenten auf einer Verbindung zu erlauben. Du kannst trotzdem einen Agenten aus Anweisungen und Dateien erstellen.",
       "connectNew": "Etwas Neues verbinden",
-      "upload": "Dateien hochladen",
-      "count": "Noch nichts hinzugefügt | {n} zu diesem Agenten hinzugefügt | {n} zu diesem Agenten hinzugefügt"
+      "upload": "Dateien hochladen"
     },
     "instructions": {
       "title": "Anweisungen",
@@ -14334,24 +14320,35 @@
       "unlink": "{name} konnte nicht entfernt werden.",
       "publish": "Der Agent konnte nicht erstellt werden. Deine Arbeit ist noch da.",
       "discard": "Der Agent konnte nicht verworfen werden.",
-      "rename": "Der Agent konnte nicht umbenannt werden."
+      "rename": "Der Agent konnte nicht umbenannt werden.",
+      "invite": "Der Agent wurde erstellt, aber einige Personen konnten nicht hinzugefügt werden. Füge sie in seinen Einstellungen hinzu."
     },
-    "name": "Name",
     "back": "Zurück",
     "done": "Fertig",
     "selected": "Nichts ausgewählt | {n} ausgewählt | {n} ausgewählt",
-    "sectionData": "Daten, Tools und Dateien",
     "action": {
-      "tables": "Tabellen auswählen",
-      "tools": "Tools auswählen",
-      "files": "Dateien ansehen",
-      "open": "Öffnen",
-      "review": "Prüfen"
+      "review": "Prüfen",
+      "edit": "Bearbeiten"
     },
     "detail": {
       "tables": "{n} von {total} Tabellen",
       "tools": "{n} von {total} Tools",
       "noTables": "Noch keine Tabellen gewählt"
+    },
+    "progress": "{n} von {total}",
+    "ask": {
+      "pick": "Womit soll er arbeiten?",
+      "tables": "Welche Tabellen?",
+      "tools": "Welche Tools?",
+      "files": "Welche Dateien?",
+      "instructions": "Was soll er wissen?",
+      "instructionsHint": "Definitionen und Regeln, denen der Agent folgt.",
+      "summary": "Bereit zum Erstellen."
+    },
+    "share": {
+      "title": "Wer ihn nutzen kann",
+      "search": "Personen oder Gruppen hinzufügen",
+      "remove": "{name} entfernen"
     }
   }
 }

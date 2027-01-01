@@ -1,11 +1,11 @@
 import { expect, test } from '../fixtures/feature-test'
 
 /**
- * The "New agent" builder: one column. Pick connections (several at once),
- * press Next, and either land on the one that was picked or on the list of
- * what the agent has; every row opens in the same column and comes back.
- * These cover what must hold whatever data is connected: naming, refusing a
- * taken name, never losing work, and never leaving an agent behind.
+ * The "New agent" wizard: pick what the agent works with (several at once),
+ * then one step per thing picked, then instructions, then a summary to share
+ * and create from. These cover what must hold whatever data is connected:
+ * the order of the steps, naming, never losing work, sharing, and never
+ * leaving an agent behind.
  */
 
 async function api(page: any) {
@@ -28,13 +28,35 @@ async function openBuilder(page: any) {
 }
 
 const rows = (builder: any) => builder.locator('[role=checkbox][data-testid^=agent-builder-connection-]')
-const lines = (builder: any) => builder.locator('[data-testid^=agent-builder-line-]')
+const progress = (builder: any) => builder.getByTestId('agent-builder-progress')
+const next = (builder: any) => builder.getByTestId('agent-builder-next')
+const create = (builder: any) => builder.getByTestId('agent-builder-primary')
+const summary = (builder: any) => builder.getByTestId('agent-builder-summary')
 
-/** Leave the builder, discarding whatever was started. */
+/** Leave the wizard, discarding whatever was started. */
 async function discard(builder: any) {
   await builder.getByTestId('agent-builder-close').click()
   await builder.getByTestId('agent-builder-discard-confirm').click()
   await expect(builder).toHaveCount(0)
+}
+
+/** Press Next and wait until the wizard is on the following step. */
+async function advance(builder: any) {
+  const before = await progress(builder).innerText()
+  await next(builder).click()
+  await expect(progress(builder)).not.toHaveText(before, { timeout: 20_000 })
+  // The counter changes at once; the step itself slides in just after.
+  await builder.page().waitForTimeout(400)
+}
+
+/** Press Next until the summary (the last step) is reached. */
+async function toSummary(builder: any) {
+  for (let i = 0; i < 12; i++) {
+    const [at, of] = (await progress(builder).innerText()).split(' of ').map(Number)
+    if (at === of) break
+    await advance(builder)
+  }
+  await expect(summary(builder)).toBeVisible()
 }
 
 /** "Deselect all" loads the whole catalog before it applies: let that land before picking rows. */
@@ -57,34 +79,34 @@ async function pick(builder: any, connection: any) {
   if (await search.count()) await search.fill('')
 }
 
-test('agent builder: an agent can be created from a name and an instruction alone', async ({ page }) => {
+test('agent wizard: an agent can be created from a name and an instruction alone', async ({ page }) => {
   const { headers, agents, remove } = await api(page)
   const name = `Policy helper ${Date.now()}`
   let id = ''
   try {
     const builder = await openBuilder(page)
-    // Nothing picked: Next still reaches the list of what the agent has.
-    await builder.getByTestId('agent-builder-next').click()
-    await expect(builder.getByTestId('agent-builder-home')).toBeVisible()
-    const create = builder.getByTestId('agent-builder-primary')
-    // No name, no agent.
-    await expect(create).toBeDisabled()
-    await builder.getByTestId('agent-builder-name').fill('   ')
-    await expect(create).toBeDisabled()
-    await builder.getByTestId('agent-builder-name').fill(name)
-    await expect(create).toBeEnabled()
-    // Nothing to learn from yet, so AI is not offered as if it could run.
+    // Nothing picked: three steps (pick, instructions, summary).
+    await expect(progress(builder)).toHaveText('1 of 3')
+    await advance(builder)
+    await expect(builder.getByTestId('agent-builder-instructions-list')).toBeVisible()
+    // Nothing to learn from, so AI is not offered as if it could run.
     await expect(builder.getByTestId('agent-builder-learn')).toBeDisabled()
-
     await builder.getByTestId('agent-builder-add-instruction').click()
     await builder.getByTestId('agent-builder-instruction-title').fill('Travel policy')
     await builder.getByTestId('agent-builder-instruction-editor').locator('[contenteditable=true]').click()
     await page.keyboard.type('Answer from the travel policy. If it is not covered, say so.')
     await expect(builder.getByTestId('agent-builder-token-count')).toContainText('tokens')
     await builder.getByTestId('agent-builder-instruction-save').click()
-    await builder.getByTestId('agent-builder-done').click()
+    // Saving returns to the list, with the instruction in it.
     await expect(builder.getByTestId('agent-builder-instructions-list')).toContainText('Travel policy')
-    await create.click()
+    await advance(builder)
+
+    // No name, no agent.
+    await expect(create(builder)).toBeDisabled()
+    await builder.getByTestId('agent-builder-name').fill('   ')
+    await expect(create(builder)).toBeDisabled()
+    await builder.getByTestId('agent-builder-name').fill(name)
+    await create(builder).click()
 
     await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
     id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
@@ -99,7 +121,7 @@ test('agent builder: an agent can be created from a name and an instruction alon
   }
 })
 
-test('agent builder: a taken name is refused inline and creates nothing', async ({ page }) => {
+test('agent wizard: a taken name is refused inline and creates nothing', async ({ page }) => {
   const { headers, agents, remove } = await api(page)
   const name = `Taken ${Date.now()}`
   const made = await page.request.post('/api/data_sources', { headers, data: { name, connection_ids: [] } })
@@ -108,8 +130,8 @@ test('agent builder: a taken name is refused inline and creates nothing', async 
   try {
     const builder = await openBuilder(page)
     await builder.getByTestId('agent-builder-name').fill(name)
-    await builder.getByTestId('agent-builder-next').click()
-    await builder.getByTestId('agent-builder-primary').click()
+    await toSummary(builder)
+    await create(builder).click()
     await expect(builder.getByTestId('agent-builder-name-error')).toBeVisible()
     await expect(builder).toBeVisible()
     expect((await agents()).filter(a => a.name === name)).toHaveLength(1)
@@ -127,58 +149,109 @@ test('agent builder: a taken name is refused inline and creates nothing', async 
   }
 })
 
-test('agent builder: several connections picked at once land on the list, one picked goes straight in', async ({ page }) => {
+test('agent wizard: one step per picked connection, in order, then instructions and a summary', async ({ page }) => {
   const { headers, agents } = await api(page)
   const connections = await (await page.request.get('/api/connections', { headers })).json()
   test.skip(connections.length < 2, 'needs two connections')
   const [first, second] = connections
   const name = `Several ${Date.now()}`
   let builder = await openBuilder(page)
+  const title = builder.getByTestId('agent-builder-title')
   await builder.getByTestId('agent-builder-name').fill(name)
   await pick(builder, first)
   await pick(builder, second)
   // Picking creates nothing: that happens on Next.
   await expect(builder.getByTestId('agent-builder-status')).toContainText('2')
   expect((await agents()).some(a => a.name === name)).toBe(false)
-  await builder.getByTestId('agent-builder-next').click()
+  await advance(builder)
 
-  // Two picked: the list of what the agent has, each row with its own way in.
-  await expect(builder.getByTestId('agent-builder-home')).toBeVisible({ timeout: 20_000 })
-  await expect(lines(builder).filter({ hasText: first.name }).first()).toBeVisible()
-  await expect(lines(builder).filter({ hasText: second.name }).first()).toBeVisible()
+  // The first connection's step, with the product's own selector in it.
+  await expect(builder.locator('[data-testid^=agent-builder-workspace-]')).toBeVisible({ timeout: 20_000 })
+  await expect(title).toContainText(first.name)
+  await expect(progress(builder)).toContainText('2 of')
   const draft = (await agents()).find(a => a.name === name)
   expect(draft?.publish_status).toBe('draft')
   expect(await (await page.request.get(`/api/data_sources/${draft.id}/connections`, { headers })).json()).toHaveLength(2)
 
-  // A row opens in the same column, and Done and the back arrow both return.
-  await lines(builder).first().locator('[data-testid^=agent-builder-token-]').click()
-  await expect(builder.locator('[data-testid^=agent-builder-workspace-]')).toBeVisible()
-  await builder.getByTestId('agent-builder-done').click()
-  await expect(builder.getByTestId('agent-builder-home')).toBeVisible()
+  // Next walks on until the second connection's step; Back returns to the first.
+  // (A connection that is two things has a step for each, so this can take more than one press.)
+  for (let i = 0; i < 3 && !(await title.innerText()).includes(second.name); i++) await advance(builder)
+  await expect(title).toContainText(second.name)
+  await builder.getByTestId('agent-builder-prev').click()
+  await expect(title).not.toContainText(second.name)
 
-  // "Add data" reopens the picker with both ticked; unticking one removes it.
-  await builder.getByTestId('agent-builder-add').click()
-  await expect(builder.getByTestId(`agent-builder-connection-${first.id}`)).toHaveAttribute('aria-checked', 'true')
-  await pick(builder, second)
-  await builder.getByTestId('agent-builder-next').click()
-  await expect.poll(async () => (await (await page.request.get(`/api/data_sources/${draft.id}/connections`, { headers })).json()).length).toBe(1)
+  // The summary names both, each with a way back to its step.
+  await toSummary(builder)
+  const sum = summary(builder)
+  await expect(sum.locator('[data-testid^=agent-builder-line-]').filter({ hasText: first.name }).first()).toBeVisible()
+  await expect(sum.locator('[data-testid^=agent-builder-line-]').filter({ hasText: second.name }).first()).toBeVisible()
+  await sum.locator('[data-testid^=agent-builder-line-]').filter({ hasText: second.name }).first().locator('[data-testid^=agent-builder-token-]').click()
+  await expect(title).toContainText(second.name)
+
   await discard(builder)
   await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
 
-  // Exactly one picked: Next goes straight to choosing from it.
+  // Exactly one picked: one connection step, right after the pick.
   builder = await openBuilder(page)
   await pick(builder, first)
-  await builder.getByTestId('agent-builder-next').click()
+  await advance(builder)
   await expect(builder.locator('[data-testid^=agent-builder-workspace-]')).toBeVisible({ timeout: 20_000 })
-  await expect(builder.getByTestId('agent-builder-title')).toHaveText(first.name)
-  await builder.getByTestId('agent-builder-done').click()
-  await expect(lines(builder)).not.toHaveCount(0)
+  await expect(builder.getByTestId('agent-builder-title')).toContainText(first.name)
   const before = (await agents()).length
   await discard(builder)
   await expect.poll(async () => (await agents()).length).toBe(before - 1)
 })
 
-test('agent builder: one close guard for the X, Cancel, Escape and a click outside', async ({ page }) => {
+test('agent wizard: the summary shares the agent with several people', async ({ page }) => {
+  const { headers, remove } = await api(page)
+  const whoami = await (await page.request.get('/api/users/whoami', { headers })).json()
+  const others = ((await (await page.request.get('/api/organization/members', { headers })).json()) as any[]).filter(u => u.id !== whoami.id)
+  test.skip(others.length < 2, 'needs two other people in the organization')
+  const name = `Shared ${Date.now()}`
+  let id = ''
+  try {
+    const builder = await openBuilder(page)
+    await builder.getByTestId('agent-builder-name').fill(name)
+    await toSummary(builder)
+    for (const person of others.slice(0, 2)) {
+      await builder.getByTestId('agent-builder-invite-search').fill(person.email || person.name)
+      await builder.getByTestId(`agent-builder-person-${person.id}`).click()
+      await expect(builder.getByTestId(`agent-builder-invited-${person.id}`)).toBeVisible()
+    }
+    // One of them is taken back off before creating.
+    await builder.getByTestId(`agent-builder-invited-${others[1].id}`).getByRole('button').click()
+    await expect(builder.getByTestId(`agent-builder-invited-${others[1].id}`)).toHaveCount(0)
+    await builder.getByTestId('agent-builder-invite-search').fill(others[1].email || others[1].name)
+    await builder.getByTestId(`agent-builder-person-${others[1].id}`).click()
+    await create(builder).click()
+    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
+    const members = await (await page.request.get(`/api/data_sources/${id}/members`, { headers })).json()
+    const ids = (members as any[]).map(m => m.principal_id)
+    expect(ids).toEqual(expect.arrayContaining([others[0].id, others[1].id]))
+    expect((await (await page.request.get(`/api/data_sources/${id}`, { headers })).json()).is_public).toBe(false)
+  } finally {
+    if (id) await remove(id)
+  }
+
+  // "Everyone in the organization" replaces the list.
+  id = ''
+  try {
+    const builder = await openBuilder(page)
+    await builder.getByTestId('agent-builder-name').fill(`${name} all`)
+    await toSummary(builder)
+    await builder.getByTestId('agent-builder-share-everyone').click()
+    await expect(builder.getByTestId('agent-builder-invite')).toHaveCount(0)
+    await create(builder).click()
+    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
+    expect((await (await page.request.get(`/api/data_sources/${id}`, { headers })).json()).is_public).toBe(true)
+  } finally {
+    if (id) await remove(id)
+  }
+})
+
+test('agent wizard: one close guard for the X, Escape and a click outside', async ({ page }) => {
   const { headers, agents } = await api(page)
   const before = (await agents()).length
   const name = `Guarded ${Date.now()}`
@@ -190,9 +263,6 @@ test('agent builder: one close guard for the X, Cancel, Escape and a click outsi
   builder = await openBuilder(page)
   await builder.getByTestId('agent-builder-close').click()
   await expect(builder).toHaveCount(0)
-  builder = await openBuilder(page)
-  await builder.getByTestId('agent-builder-cancel').click()
-  await expect(builder).toHaveCount(0)
 
   // A typed name: all of them ask, and "Keep editing" keeps it.
   builder = await openBuilder(page)
@@ -203,7 +273,6 @@ test('agent builder: one close guard for the X, Cancel, Escape and a click outsi
     () => page.keyboard.press('Escape'),
     () => page.mouse.click(5, 5),
     () => builder.getByTestId('agent-builder-close').click(),
-    () => builder.getByTestId('agent-builder-cancel').click(),
   ]) {
     await leave()
     await expect(prompt).toBeVisible()
@@ -226,7 +295,7 @@ test('agent builder: one close guard for the X, Cancel, Escape and a click outsi
 
   // An instruction being written, with no name at all, is guarded too.
   await nameInput.fill('')
-  await builder.getByTestId('agent-builder-next').click()
+  await advance(builder)
   await builder.getByTestId('agent-builder-add-instruction').click()
   await builder.getByTestId('agent-builder-instruction-editor').locator('[contenteditable=true]').click()
   await page.keyboard.type('Half a thought')
@@ -240,7 +309,7 @@ test('agent builder: one close guard for the X, Cancel, Escape and a click outsi
   expect((await agents()).length).toBe(before)
 })
 
-test('agent builder: closing while the draft is still being created cleans it up', async ({ page }) => {
+test('agent wizard: closing while the draft is still being created cleans it up', async ({ page }) => {
   const { headers, agents } = await api(page)
   const connections = await (await page.request.get('/api/connections', { headers })).json()
   test.skip(!connections.length, 'needs a connection')
@@ -255,15 +324,15 @@ test('agent builder: closing while the draft is still being created cleans it up
   const builder = await openBuilder(page)
   await builder.getByTestId('agent-builder-name').fill(name)
   await rows(builder).first().click()
-  await builder.getByTestId('agent-builder-next').click()
+  await next(builder).click()
   await page.keyboard.press('Escape')
   await builder.getByTestId('agent-builder-discard-confirm').click()
-  // The builder waits for the draft's id, deletes it, then closes.
+  // The wizard waits for the draft's id, deletes it, then closes.
   await expect(builder).toHaveCount(0, { timeout: 20_000 })
   await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
 })
 
-test('agent builder: the builder stays open when the draft cannot be deleted', async ({ page }) => {
+test('agent wizard: it stays open when the draft cannot be deleted', async ({ page }) => {
   const { headers, agents, remove } = await api(page)
   const connections = await (await page.request.get('/api/connections', { headers })).json()
   test.skip(!connections.length, 'needs a connection')
@@ -271,9 +340,8 @@ test('agent builder: the builder stays open when the draft cannot be deleted', a
   const builder = await openBuilder(page)
   await builder.getByTestId('agent-builder-name').fill(name)
   await rows(builder).first().click()
-  await builder.getByTestId('agent-builder-next').click()
+  await advance(builder)
   await expect(builder.locator('[data-testid^=agent-builder-workspace-]')).toBeVisible({ timeout: 20_000 })
-  await builder.getByTestId('agent-builder-done').click()
   await page.route('**/api/data_sources/*', route => route.request().method() === 'DELETE'
     ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"Temporarily unavailable"}' })
     : route.continue())
@@ -281,29 +349,29 @@ test('agent builder: the builder stays open when the draft cannot be deleted', a
   await builder.getByTestId('agent-builder-discard-confirm').click()
   await expect(builder.getByTestId('agent-builder-discard')).toHaveCount(0)
   await expect(builder).toBeVisible()
-  await expect(builder.getByTestId('agent-builder-name')).toHaveValue(name)
   await page.unroute('**/api/data_sources/*')
   const draft = (await agents()).find(a => a.name === name)
   expect(draft?.publish_status).toBe('draft')
   await remove(draft.id)
 })
 
-test('agent builder: an instruction is kept when its screen is left without saving', async ({ page }) => {
+test('agent wizard: an instruction is kept when its screen is left without saving', async ({ page }) => {
   const { headers, remove } = await api(page)
   const name = `Elsewhere ${Date.now()}`
   let id = ''
   try {
     const builder = await openBuilder(page)
     await builder.getByTestId('agent-builder-name').fill(name)
-    await builder.getByTestId('agent-builder-next').click()
+    await advance(builder)
     await builder.getByTestId('agent-builder-add-instruction').click()
     await builder.getByTestId('agent-builder-instruction-title').fill('Written then left')
     await builder.getByTestId('agent-builder-instruction-editor').locator('[contenteditable=true]').click()
     await page.keyboard.type('Round money to whole dollars.')
-    // Back without pressing Save, then create at once.
+    // Back without pressing Save.
     await builder.getByTestId('agent-builder-back').click()
     await expect(builder.getByTestId('agent-builder-instructions-list')).toContainText('Written then left')
-    await builder.getByTestId('agent-builder-primary').click()
+    await advance(builder)
+    await create(builder).click()
     await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
     id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
     const instructions = await (await page.request.get(`/api/instructions?data_source_ids=${id}&include_global=false&include_drafts=true&limit=20`, { headers })).json()
@@ -313,7 +381,7 @@ test('agent builder: an instruction is kept when its screen is left without savi
   }
 })
 
-test('agent builder: installing a sample keeps the agent being built', async ({ page }) => {
+test('agent wizard: installing a sample keeps the agent being built', async ({ page }) => {
   const { headers, agents, remove } = await api(page)
   const demos = await (await page.request.get('/api/data_sources/demos', { headers })).json()
   const demo = (demos as any[]).find(d => !d.installed)
@@ -322,45 +390,32 @@ test('agent builder: installing a sample keeps the agent being built', async ({ 
   const before = (await agents()).map(a => a.id)
   const builder = await openBuilder(page)
   await builder.getByTestId('agent-builder-name').fill(name)
-  await builder.getByTestId('agent-builder-next').click()
-  await builder.getByTestId('agent-builder-add-instruction').click()
-  await builder.getByTestId('agent-builder-instruction-title').fill('Kept')
-  await builder.getByTestId('agent-builder-instruction-editor').locator('[contenteditable=true]').click()
-  await page.keyboard.type('This instruction must survive the sample install.')
-  await builder.getByTestId('agent-builder-instruction-save').click()
-  await builder.getByTestId('agent-builder-done').click()
-  await expect.poll(async () => (await agents()).find(a => a.name === name)?.publish_status).toBe('draft')
-  const draftId = (await agents()).find(a => a.name === name).id
-
-  await builder.getByTestId('agent-builder-add').click()
   await builder.getByTestId('agent-builder-connect-new').click()
   await page.getByTestId(`add-connection-demo-${demo.id}`).click()
 
-  // Still in the builder, on the picker, with the sample's connection ticked.
+  // Still in the wizard, name intact, with the sample's connection ticked.
   await expect(builder.getByTestId('agent-builder-status')).toContainText('1', { timeout: 40_000 })
-  await builder.getByTestId('agent-builder-next').click()
-  await expect.poll(async () => (await (await page.request.get(`/api/data_sources/${draftId}/connections`, { headers })).json()).length, { timeout: 20_000 }).toBe(1)
-  // Same draft, instruction intact.
-  expect((await agents()).find(a => a.id === draftId)?.publish_status).toBe('draft')
-  const instructions = await (await page.request.get(`/api/instructions?data_source_ids=${draftId}&include_global=false&include_drafts=true&limit=20`, { headers })).json()
-  expect(instructions.items.map((i: any) => i.title)).toEqual(['Kept'])
+  await expect(builder.getByTestId('agent-builder-name')).toHaveValue(name)
+  await advance(builder)
+  await expect(builder.locator('[data-testid^=agent-builder-workspace-]')).toBeVisible({ timeout: 20_000 })
+  const draft = (await agents()).find(a => a.name === name)
+  expect(draft?.publish_status).toBe('draft')
+  expect(await (await page.request.get(`/api/data_sources/${draft.id}/connections`, { headers })).json()).toHaveLength(1)
 
   await discard(builder)
   for (const agent of await agents()) if (!before.includes(agent.id)) await remove(agent.id)
 })
 
-test('agent builder: each connection counts its own tables', async ({ page }) => {
+test('agent wizard: each connection counts its own tables', async ({ page }) => {
   const { headers, agents } = await api(page)
   const [first, second] = await twoTableConnections(page, headers)
   test.skip(!second, 'needs two connections with tables')
   const name = `Counts ${Date.now()}`
   const builder = await openBuilder(page)
   const workspace = builder.getByTestId('agent-builder-workspace-tables')
-  const home = builder.getByTestId('agent-builder-home')
-  const open = (c: any) => builder.getByTestId(`agent-builder-token-tables:${c.id}`)
+  const title = builder.getByTestId('agent-builder-title')
   const detail = (c: any) => builder.getByTestId(`agent-builder-detail-tables:${c.id}`)
-  const choose = async (connection: any, n: number) => {
-    await open(connection).click()
+  const choose = async (n: number) => {
     await expect(workspace).toBeVisible({ timeout: 20_000 })
     await deselectAll(page, workspace)
     for (let i = 0; i < n; i++) {
@@ -368,26 +423,30 @@ test('agent builder: each connection counts its own tables', async ({ page }) =>
       await workspace.locator('input[type=checkbox]:not(:checked)').first().check()
       await expect(workspace.locator('input[type=checkbox]:checked')).toHaveCount(i + 1)
     }
-    await builder.getByTestId('agent-builder-done').click()
-    await expect(home).toBeVisible()
   }
   await builder.getByTestId('agent-builder-name').fill(name)
   await pick(builder, first)
   await pick(builder, second)
-  await builder.getByTestId('agent-builder-next').click()
-  await expect(home).toBeVisible({ timeout: 20_000 })
-  await choose(first, 2)
-  await choose(second, 3)
+  await advance(builder)
+  await expect(title).toContainText(first.name)
+  await choose(2)
+  await expect(builder.getByTestId('agent-builder-status')).toHaveText(`2 of ${first.table_count} tables`)
+  await advance(builder)
+  await expect(title).toContainText(second.name)
+  await choose(3)
+  await toSummary(builder)
   // Each row has its own count: 2 and 3, never 5.
   await expect(detail(first)).toHaveText(`2 of ${first.table_count} tables`)
   await expect(detail(second)).toHaveText(`3 of ${second.table_count} tables`)
-  // Reopened, the selector agrees with its row.
-  await open(first).click()
+  // Reopened from the summary, the selector agrees with its row.
+  await builder.getByTestId(`agent-builder-token-tables:${first.id}`).click()
   await expect(workspace).toContainText(`2/${first.table_count}`)
-  await builder.getByTestId('agent-builder-back').click()
 
   // A connection with nothing selected says so instead of borrowing the other's count.
-  await choose(second, 0)
+  await advance(builder)
+  await expect(title).toContainText(second.name)
+  await choose(0)
+  await toSummary(builder)
   await expect(detail(second)).toHaveText('No tables chosen yet')
   await expect(detail(first)).toHaveText(`2 of ${first.table_count} tables`)
 
@@ -395,7 +454,7 @@ test('agent builder: each connection counts its own tables', async ({ page }) =>
   await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
 })
 
-test('agent builder: one connection finishing indexing leaves another connection\'s unsaved picks alone', async ({ page }) => {
+test('agent wizard: one connection finishing indexing leaves another connection\'s unsaved picks alone', async ({ page }) => {
   const { headers, agents } = await api(page)
   const [first, second] = await twoTableConnections(page, headers)
   test.skip(!second, 'needs two connections with tables')
@@ -413,12 +472,14 @@ test('agent builder: one connection finishing indexing leaves another connection
   })
   const builder = await openBuilder(page)
   const workspace = builder.getByTestId('agent-builder-workspace-tables')
+  const title = builder.getByTestId('agent-builder-title')
   await builder.getByTestId('agent-builder-name').fill(name)
   await pick(builder, first)
   await pick(builder, second)
-  await builder.getByTestId('agent-builder-next').click()
-  await expect(builder.getByTestId('agent-builder-home')).toBeVisible({ timeout: 20_000 })
-  await builder.getByTestId(`agent-builder-token-tables:${second.id}`).click()
+  await advance(builder)
+  await expect(title).toContainText(first.name, { timeout: 20_000 })
+  await advance(builder)
+  await expect(title).toContainText(second.name)
   await expect(workspace).toBeVisible({ timeout: 20_000 })
 
   // Unsaved picks on the second connection while the first is indexing.
@@ -445,7 +506,7 @@ test('agent builder: one connection finishing indexing leaves another connection
   await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
 })
 
-test('agent builder: a connection that is several things is listed under each', async ({ page }) => {
+test('agent wizard: a connection that is several things is listed under each and gets a step for each', async ({ page }) => {
   // A mail connector has files and actions; a database has only tables.
   await page.route('**/api/connections', async (route) => {
     if (route.request().method() !== 'GET') return route.continue()

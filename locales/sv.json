@@ -14234,6 +14234,7 @@
     "stepContext": "Instruktioner"
   },
   "agentBuilder": {
+    "name": "Agentens namn",
     "eyebrow": "Ny agent",
     "eyebrowOnboarding": "Din första agent",
     "close": "Stäng",
@@ -14241,7 +14242,6 @@
     "untitled": "Namnlös agent",
     "nameTaken": "Det finns redan en agent med det här namnet.",
     "nameRequired": "Ge den ett namn för att skapa den.",
-    "removeConnection": "Ta bort {name}",
     "create": "Skapa agent",
     "created": "{name} är klar",
     "token": {
@@ -14252,24 +14252,13 @@
       "learning": "AI lär sig av din data. Du kan fortsätta arbeta."
     },
     "status": {
-      "summary": "{list}.",
-      "tables": "{n} tabell | {n} tabeller",
-      "tools": "{n} verktyg | {n} verktyg",
       "uploads": "{n} uppladdad fil | {n} uppladdade filer",
       "instructions": "{n} instruktion | {n} instruktioner",
-      "noInstructions": "inga instruktioner ännu",
-      "noData": "Ingen data ännu"
+      "noInstructions": "inga instruktioner ännu"
     },
     "next": "Nästa",
     "tables": {
-      "hint": "Börja med de få tabeller som agenten behöver. Du kan lägga till fler senare.",
       "indexing": "Läser katalogen. Tabeller visas här allt eftersom de hittas."
-    },
-    "tools": {
-      "hint": "Ändringar av verktyg sparas direkt."
-    },
-    "files": {
-      "hint": "Filer som den här agenten kan läsa."
     },
     "uploads": {
       "title": "Uppladdade filer"
@@ -14281,8 +14270,6 @@
       "confirm": "Kasta"
     },
     "connections": {
-      "title": "Lägg till data, verktyg eller filer",
-      "subtitle": "Välj bland din organisations anslutningar. En agent kan blanda dem fritt.",
       "search": "Sök bland {n} anslutningar",
       "all": "Alla",
       "databases": "Databaser",
@@ -14294,8 +14281,7 @@
       "noneBody": "Anslut en databas, en MCP-server, ett API eller en filkälla för att ge agenten något att arbeta med. Eller skapa den med enbart instruktioner.",
       "noneNoPermission": "Be en administratör att ansluta data eller låta dig bygga agenter på en anslutning. Du kan ändå skapa en agent från instruktioner och filer.",
       "connectNew": "Anslut något nytt",
-      "upload": "Ladda upp filer",
-      "count": "Inget tillagt ännu | {n} tillagd för den här agenten | {n} tillagda för den här agenten"
+      "upload": "Ladda upp filer"
     },
     "instructions": {
       "title": "Instruktioner",
@@ -14334,24 +14320,35 @@
       "unlink": "Det gick inte att ta bort {name}.",
       "publish": "Det gick inte att skapa agenten. Ditt arbete finns kvar.",
       "discard": "Det gick inte att kasta agenten.",
-      "rename": "Det gick inte att byta namn på agenten."
+      "rename": "Det gick inte att byta namn på agenten.",
+      "invite": "Agenten skapades, men vissa personer kunde inte läggas till. Lägg till dem från dess Inställningar."
     },
-    "name": "Namn",
     "back": "Tillbaka",
     "done": "Klar",
     "selected": "Inget valt | {n} vald | {n} valda",
-    "sectionData": "Data, verktyg och filer",
     "action": {
-      "tables": "Välj tabeller",
-      "tools": "Välj verktyg",
-      "files": "Visa filer",
-      "open": "Öppna",
-      "review": "Granska"
+      "review": "Granska",
+      "edit": "Redigera"
     },
     "detail": {
       "tables": "{n} av {total} tabeller",
       "tools": "{n} av {total} verktyg",
       "noTables": "Inga tabeller valda ännu"
+    },
+    "progress": "{n} av {total}",
+    "ask": {
+      "pick": "Vad ska den arbeta med?",
+      "tables": "Vilka tabeller?",
+      "tools": "Vilka verktyg?",
+      "files": "Vilka filer?",
+      "instructions": "Vad ska den veta?",
+      "instructionsHint": "Definitioner och regler som agenten följer.",
+      "summary": "Redo att skapas."
+    },
+    "share": {
+      "title": "Vem som kan använda den",
+      "search": "Lägg till personer eller grupper",
+      "remove": "Ta bort {name}"
     }
   }
 }

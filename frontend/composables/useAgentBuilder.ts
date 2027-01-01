@@ -51,7 +51,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
   const uploads = ref<any[]>([])
   const tableCounts = reactive<Record<string, { selected: number; total: number }>>({})
   const instructions = ref<any[]>([])
-  const active = ref<string>('add')
+  const active = ref<string>('pick')
   const loading = ref(false)
   const creating = ref(false)
   const publishing = ref(false)
@@ -65,6 +65,8 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
   // A draft exists only in create mode, and only once something was added.
   const isDraft = computed(() => opts.mode === 'create' && !!dsId.value)
   const savingInstruction = ref(false)
+  // The user asked to upload files: the uploads step exists before any file does.
+  const wantUploads = ref(false)
   // Anything the user would lose by closing: a typed name, an instruction
   // being written, or a draft (existing or on its way).
   const hasUnsavedInstruction = computed(() => {
@@ -84,9 +86,17 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
   const hasTools = (c: any) => connectionHasTools(c, withShape(c))
   const hasFiles = (c: any) => connectionHasFiles(c, withShape(c))
 
+  // Connections in the order they were picked (the wizard walks them in that
+  // order); anything not picked here keeps the server's order, after them.
+  const pickOrder = ref<string[]>([])
+  const orderedLinked = computed(() => {
+    const at = (c: any) => { const i = pickOrder.value.indexOf(String(c.id)); return i < 0 ? Number.MAX_SAFE_INTEGER : i }
+    return [...linked.value].sort((a, b) => at(a) - at(b))
+  })
+
   const lines = computed<BuilderLine[]>(() => {
     const out: BuilderLine[] = []
-    for (const c of linked.value) {
+    for (const c of orderedLinked.value) {
       if (hasTables(c)) {
         const n = tableCounts[c.id]
         out.push({ key: `tables:${c.id}`, kind: 'tables', conn: c, count: n ? n.selected : null, total: n ? n.total : null, todo: !!n && n.selected === 0 })
@@ -98,7 +108,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
       }
       if (hasFiles(c)) out.push({ key: `files:${c.id}`, kind: 'files', conn: c, count: null, total: null, todo: false })
     }
-    if (uploads.value.length || active.value === 'uploads') {
+    if (uploads.value.length || active.value === 'uploads' || wantUploads.value) {
       out.push({ key: 'uploads', kind: 'uploads', conn: null, count: uploads.value.length, total: null, todo: false })
     }
     return out
@@ -311,6 +321,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
    */
   async function setConnections(ids: string[]): Promise<boolean> {
     const want = new Set(ids.map(String))
+    pickOrder.value = ids.map(String)
     const have = new Set(linked.value.map(c => String(c.id)))
     const add = [...want].filter(id => !have.has(id))
     const drop = [...have].filter(id => !want.has(id))
@@ -351,7 +362,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
         return false
       }
       delete tableCounts[id]
-      if (active.value.endsWith(`:${id}`)) active.value = 'home'
+      if (active.value.endsWith(`:${id}`)) active.value = 'pick'
       await refreshAll()
       return true
     } finally {
@@ -377,7 +388,20 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
   }
 
   /** Create (or publish the draft). Returns the agent id, or null on failure. */
-  async function publish(): Promise<string | null> {
+  /**
+   * Create (or publish the draft), then share it: `isPublic` opens it to the
+   * whole organization, `invitees` get query access. A failed invite does not
+   * undo the agent; it is reported and can be redone from the agent's page.
+   */
+  async function publish(share: { isPublic?: boolean; invitees?: { principal_type: string; principal_id: string }[] } = {}): Promise<string | null> {
+    const id = await publishAgent(!!share.isPublic)
+    if (!id || !share.invitees?.length) return id
+    const results = await Promise.all(share.invitees.map(p => useMyFetch(`/data_sources/${id}/members`, { method: 'POST', body: { ...p } })))
+    if (results.some(r => r.error.value)) toast.add({ title: t('agentBuilder.errors.invite'), color: 'orange' })
+    return id
+  }
+
+  async function publishAgent(isPublic: boolean): Promise<string | null> {
     const finalName = name.value.trim()
     if (!finalName) { nameError.value = t('agentBuilder.nameRequired'); return null }
     if (publishing.value) return null
@@ -389,7 +413,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
       if (!dsId.value) {
         // Nothing was added: a connectionless agent, created in one call.
         const { data, error, status } = await postAgent({
-          name: finalName, folder_id: opts.folderId?.() || null, connection_ids: [], use_llm_sync: false, is_public: false, kind: 'agent',
+          name: finalName, folder_id: opts.folderId?.() || null, connection_ids: [], use_llm_sync: false, is_public: isPublic, kind: 'agent',
         })
         if (error || !data?.id) {
           if (status === 409) nameError.value = t('agentBuilder.nameTaken')
@@ -400,7 +424,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
         try { await useAuth().getSession() } catch { /* non-fatal */ }
         return data.id
       }
-      const res = await useMyFetch(`/data_sources/${dsId.value}`, { method: 'PUT', body: { name: finalName, publish_status: 'published' } })
+      const res = await useMyFetch(`/data_sources/${dsId.value}`, { method: 'PUT', body: { name: finalName, publish_status: 'published', is_public: isPublic } })
       if (res.error.value) {
         const status = Number((res.error.value as any)?.statusCode || (res.error.value as any)?.status || 0)
         if (status === 409) nameError.value = t('agentBuilder.nameTaken')
@@ -519,16 +543,18 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     uploads.value = []
     instructions.value = []
     for (const k of Object.keys(tableCounts)) delete tableCounts[k]
-    active.value = 'add'
+    active.value = 'pick'
     editing.value = null
     selectedInstructionId.value = null
     learning.value = false
     learnMessage.value = null
+    wantUploads.value = false
+    pickOrder.value = []
   }
 
   return {
     mode: opts.mode, dsId, agent, name, nameError, linked, orgConnections, registry, tools, uploads, tableCounts, instructions,
-    active, loading, creating, publishing, busyConnections, learning, learnMessage, editing, selectedInstructionId, isDraft, isDirty, hasUnsavedInstruction, savingInstruction,
+    active, loading, creating, publishing, busyConnections, learning, learnMessage, editing, selectedInstructionId, isDraft, isDirty, hasUnsavedInstruction, savingInstruction, wantUploads,
     lines, liveInstructions, suggestions, ownDrafts, indexingConnections,
     shapeOf, hasTables, hasTools, hasFiles,
     load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, setConnections, saveName, publish, discard, learn, saveEditing, ensurePrimary,
