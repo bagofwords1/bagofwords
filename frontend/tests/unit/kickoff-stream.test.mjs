@@ -4,6 +4,8 @@ import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
+import { adoptPendingTools, keepPendingApproval, keepPendingApprovals } from '../../utils/pendingApproval.ts';
+import { adoptBuiltinToolName } from '../../utils/toolConfirmation.ts';
 const source = fs.readFileSync(process.env.BOW_REPORT_PAGE || new URL('../../pages/reports/[id]/index.vue', import.meta.url), 'utf8');
 const start = source.indexOf('async function startStreaming(');
 const code = ts.transpileModule(source.slice(start, source.indexOf('// === SSE resume:', start)), {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
@@ -80,27 +82,113 @@ test('a refresh response cannot overwrite an active stream',async()=>{
   assert.equal(ctx.messages.value,before);
 });
 
-for (const overlap of ['steering', 'fan-in']) test(`canonical refresh replaces placeholders before ${overlap}`, async () => {
+// Runs the page's real transcript loaders. They catch and log their own errors,
+// so one that broke half way would still pass: any logged error fails the test.
+function setupLoaders(overrides) {
   const {ctx}=setup();
-  const begin=source.indexOf('async function loadCompletions(');
-  const finish=source.indexOf('// === Lazy step-data hydration',begin);
-  const loadCode=ts.transpileModule('let completionLoadGeneration = 0;\n'+source.slice(begin,finish),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-  const canonical=[{id:'user-real',role:'user'},{id:'system-real',role:'system'},{id:overlap,role:'user'}];
-  Object.assign(ctx,{currentController:null,pageLimit:20,completionsLoaded:{value:false},hasMore:{value:true},
-    messages:{value:[{id:'older-history',role:'user'},{id:'user-client',role:'user'},
-      {id:'system-client',role:'system',system_completion_id:'system-real'},{id:overlap,role:'user'}]},
-    cursorBefore:{value:'older-cursor'},compactionWatermarkId:{value:null},expandedScheduledIds:{value:new Set()},
+  const errors=[];
+  Object.assign(ctx,{console:{...console,error:(...args)=>errors.push(args.map(String).join(' '))},
+    currentController:null,pageLimit:20,completionsLoaded:{value:false},hasMore:{value:true},
+    cursorBefore:{value:null},compactionWatermarkId:{value:null},clearBoundaries:{value:[]},expandedScheduledIds:{value:new Set()},
     manuallyToggledReasoning:{value:new Set()},collapsedReasoning:{value:new Set()},
     nextTick:async()=>{},observeStepContainers(){},scrollContainer:{value:null},
     followScrollToBottom(){},enrichForkedQueries:async()=>{},pinDispatchedQueuedPrompts(){},
+    isLoadingMore:{value:false},loadMoreFailures:0,scheduleTopUpIfPinned(){},
+    adoptPendingTools,keepPendingApprovals,
+  },overrides);
+  const slice=(from,to)=>{const begin=source.indexOf(from);return source.slice(begin,source.indexOf(to,begin));};
+  vm.runInContext(transpile('let completionLoadGeneration = 0;\n'
+    +slice('async function loadCompletions(','// === Lazy step-data hydration')
+    +slice('async function loadPreviousCompletions(','function onScroll()')),ctx);
+  return {ctx,assertNoErrors(){assert.deepEqual(errors,[]);assert.equal(ctx.loadMoreFailures,0);}};
+}
+
+for (const overlap of ['steering', 'fan-in']) test(`canonical refresh replaces placeholders before ${overlap}`, async () => {
+  const canonical=[{id:'user-real',role:'user'},{id:'system-real',role:'system'},{id:overlap,role:'user'}];
+  const {ctx,assertNoErrors}=setupLoaders({
+    messages:{value:[{id:'older-history',role:'user'},{id:'user-client',role:'user'},
+      {id:'system-client',role:'system',system_completion_id:'system-real'},{id:overlap,role:'user'}]},
+    cursorBefore:{value:'older-cursor'},
     useMyFetch:async()=>({data:{value:{completions:canonical}}}),
   });
-  vm.runInContext(loadCode,ctx);
   await ctx.loadCompletions({skipEstimate:true});
+  assertNoErrors();
   assert.deepEqual(Array.from(ctx.messages.value,m=>m.id),['older-history',...canonical.map(m=>m.id)]);
   assert.equal(ctx.messages.value[1]._render_key,'user-client');
   assert.equal(ctx.messages.value[2]._render_key,'system-client');
   assert.equal(ctx.cursorBefore.value,'older-cursor');
+});
+
+const turn=(tool_execution,id='sys')=>({id,role:'system',status:'in_progress',completion_blocks:[{id:'b1',block_index:100,status:'in_progress',tool_execution}]});
+const toolOf=ctx=>ctx.messages.value[0].completion_blocks[0].tool_execution;
+const waiting=(over={})=>({id:'te1',tool_name:'execute_mcp',status:'in_progress',review_state:'pending',
+  progress_stage:'awaiting_confirmation',confirmation:{confirmation_id:'c1'},...over});
+
+for (const [served, when] of [[true, 'the server reports it'], [false, 'the snapshot predates it']]) test(`a reload keeps the approval card when ${when}`, async () => {
+  const {ctx,assertNoErrors}=setupLoaders({
+    messages:{value:served?[]:[turn(waiting())]},
+    hasMore:{value:false},
+    useMyFetch:async()=>({data:{value:{completions:[turn(served?waiting():null)]}}}),
+  });
+  await ctx.loadCompletions({skipEstimate:true});
+  assertNoErrors();
+  assert.equal(toolOf(ctx).confirmation.confirmation_id,'c1');
+  assert.equal(toolOf(ctx).progress_stage,'awaiting_confirmation');
+});
+
+// A copy may still name a built-in reached through search call_tool.
+// Its own card shows the rows to delete; the generic prompt shows none of them.
+const deleteArgs={list_id:'l1',row_ids:['r1','r2']};
+const deleteCard={kind:'builtin_tool',tool_name:'delete_list_rows',confirmation_id:'c1'};
+const wrappedDelete=(over={})=>waiting({tool_name:'call_tool',arguments_json:{name:'delete_list_rows',arguments:deleteArgs},confirmation:deleteCard,...over});
+const assertDeleteCard=te=>{
+  assert.equal(te.tool_name,'delete_list_rows');
+  assert.deepEqual({...te.arguments_json},deleteArgs);
+  assert.equal(te.confirmation.confirmation_id,'c1');
+};
+const bare={confirmation:undefined,progress_stage:undefined,review_state:undefined};
+
+for (const [onScreen, served, how] of [
+  [null, wrappedDelete(), 'restored by the server'],
+  [wrappedDelete(), wrappedDelete(bare), 'carried over'],
+]) test(`a reload draws the built-in's own card when it is ${how}`, async () => {
+  const {ctx,assertNoErrors}=setupLoaders({
+    messages:{value:onScreen?[turn(onScreen)]:[]},
+    hasMore:{value:false},
+    useMyFetch:async()=>({data:{value:{completions:[turn(served)]}}}),
+  });
+  await ctx.loadCompletions({skipEstimate:true});
+  assertNoErrors();
+  assertDeleteCard(toolOf(ctx));
+});
+
+test("an older page draws the built-in's own card", async () => {
+  const {ctx,assertNoErrors}=setupLoaders({
+    messages:{value:[{id:'newer',role:'user'}]},
+    scrollContainer:{value:{scrollHeight:0,scrollTop:0}},
+    useMyFetch:async()=>({data:{value:{completions:[turn(wrappedDelete(),'older')]}}}),
+  });
+  await ctx.loadPreviousCompletions();
+  assertNoErrors();
+  assert.deepEqual(Array.from(ctx.messages.value,m=>m.id),['older','newer']);
+  assertDeleteCard(toolOf(ctx));
+});
+
+for (const [onScreen, sent, how] of [
+  [null, wrappedDelete(), 'adds the block'],
+  [wrappedDelete(bare), wrappedDelete(), 'brings the card'],
+  [wrappedDelete(), wrappedDelete(bare), 'leaves the card out'],
+]) test(`a block update that ${how} draws the built-in's own card`, async () => {
+  const {ctx}=setup();
+  Object.assign(ctx,{messages:{value:[turn(onScreen)]},adoptBuiltinToolName,keepPendingApproval,
+    syncRoutedModel(){},reapplyVizRefinement(){},isToolRunning:()=>true});
+  if(!onScreen) ctx.messages.value[0].completion_blocks=[];
+  // The page's real block.upsert case, on its own.
+  const begin=source.indexOf("case 'block.upsert':");
+  const body=source.slice(begin,source.indexOf('\n\t\tcase ',begin+1));
+  vm.runInContext(transpile(`function upsert(payload, sysMessage) { switch ('block.upsert') { ${body} } }`),ctx);
+  ctx.upsert({block:turn(sent).completion_blocks[0]},ctx.messages.value[0]);
+  assertDeleteCard(toolOf(ctx));
 });
 
 test('main chat opts into busy queue receipts and reconciles the queued turn', async () => {
