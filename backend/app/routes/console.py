@@ -10,7 +10,7 @@ from app.core.decision_visibility import may_see_decision_detail
 from app.core.permissions_decorator import requires_permission
 from app.ee.license import require_enterprise
 from app.schemas.console_schema import SimpleMetrics, MetricsQueryParams, MetricsComparison, TimeSeriesMetrics, TableUsageMetrics, TableJoinsHeatmap, ToolUsageMetrics, LLMUsageMetrics, CostMetrics, CostBreakdownPage
-from app.schemas.dashboard_monitoring_schema import DashboardMonitoringPage, DashboardReach, DashboardSort
+from app.schemas.dashboard_monitoring_schema import DashboardLineage, DashboardMonitoringPage, DashboardReach, DashboardSort, DashboardSourcesPage
 from typing import Literal, Optional
 from datetime import datetime
 import logging
@@ -389,6 +389,7 @@ async def get_dashboards_overview(
     data_source_ids: Optional[str] = Query(None, description="Comma-separated: only dashboards using any of these agents."),
     reach: DashboardReach = "all",
     search: Optional[str] = Query(None, max_length=200, description="Matches the title or the owner."),
+    source: Optional[str] = Query(None, max_length=600, description="Only dashboards reading this table or file: a key of /console/dashboards/sources."),
     sort: DashboardSort = "views",
     limit: Optional[int] = Query(None, ge=1, le=200, description="Page size. Omit to get every matching row, e.g. for an export."),
     offset: int = Query(0, ge=0),
@@ -404,8 +405,58 @@ async def get_dashboards_overview(
 
     _result = await dashboards_page(
         db, current_user, organization, start=start_date, end=end_date,
-        agent_ids=tuple(i for i in (data_source_ids or "").split(",") if i),
-        reach=reach, search=search, sort=sort, limit=limit, offset=offset,
+        agent_ids=_agent_ids(data_source_ids), reach=reach, search=search, sort=sort, limit=limit, offset=offset,
+        source=source, with_sources=True,
     )
+    await release_request_db(db)
+    return _result
+
+
+def _agent_ids(data_source_ids: Optional[str]) -> tuple[str, ...]:
+    return tuple(i for i in (data_source_ids or "").split(",") if i)
+
+
+@router.get("/console/dashboards/sources", response_model=DashboardSourcesPage)
+@requires_permission("full_admin_access")
+async def get_dashboards_sources(
+    data_source_ids: Optional[str] = Query(None, description="Comma-separated: only dashboards using any of these agents."),
+    search: Optional[str] = Query(None, max_length=200, description="Matches the table, file or connection name."),
+    limit: int = Query(50, ge=1, le=200),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """The tables and files the organization's published dashboards read, most used first."""
+    from app.services import dashboard_monitoring, dashboard_sources
+
+    where = await dashboard_monitoring.listed_dashboards(db, current_user, organization, _agent_ids(data_source_ids))
+    _result = await dashboard_sources.list_sources(db, where, search=search, limit=limit)
+    await release_request_db(db)
+    return _result
+
+
+@router.get("/console/dashboards/{artifact_id}/sources", response_model=DashboardLineage)
+@requires_permission("full_admin_access")
+async def get_dashboard_sources(
+    artifact_id: str,
+    data_source_ids: Optional[str] = Query(None, description="Comma-separated: counts the other dashboards of these agents only."),
+    organization: Organization = Depends(get_current_organization),
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """What one published dashboard reads: each of its queries with the
+    tables, columns and files behind it and the statements it ran at the last
+    publish."""
+    from sqlalchemy import select
+
+    from app.models.artifact import Artifact
+    from app.services import dashboard_monitoring, dashboard_sources
+
+    listed = await dashboard_monitoring.listed_dashboards(db, current_user, organization)
+    artifact = (await db.execute(select(Artifact).where(Artifact.id == artifact_id, *listed))).scalar_one_or_none()
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Dashboard not found")
+    where = await dashboard_monitoring.listed_dashboards(db, current_user, organization, _agent_ids(data_source_ids))
+    _result = await dashboard_sources.dashboard_sources(db, artifact, where)
     await release_request_db(db)
     return _result

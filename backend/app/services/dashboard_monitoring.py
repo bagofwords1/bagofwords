@@ -59,14 +59,36 @@ class _Reach:
                     (self.folder, "folder"), (self.project, "project"), else_="none")
 
 
+def _of_organization(organization_id: str, scope, agent_ids) -> list:
+    """Every dashboard the tab counts, drafts included."""
+    from app.services.dashboard_list import not_an_older_legacy_version, not_only_failed
+
+    where = [Artifact.organization_id == organization_id, Artifact.deleted_at.is_(None),
+             Artifact.owner_id.isnot(None), not_an_older_legacy_version(), not_only_failed()]
+    if agent_ids:
+        where.append(scope.has_agent(agent_ids))
+    return where
+
+
+async def listed_dashboards(db, user, organization, agent_ids: tuple[str, ...] = ()) -> list:
+    """The conditions a dashboard of the list meets, before its own filters."""
+    from app.services.dashboard_list import reader_scope
+
+    scope = await reader_scope(db, user, organization)
+    return [*_of_organization(str(organization.id), scope, agent_ids), scope.live]
+
+
 async def dashboards_page(db, user, organization, *, start: datetime | None = None, end: datetime | None = None,
                           agent_ids: tuple[str, ...] = (), reach: str = "all", search: str | None = None,
-                          sort: str = "views", limit: int | None = None, offset: int = 0) -> dict:
+                          sort: str = "views", limit: int | None = None, offset: int = 0,
+                          source: str | None = None, with_sources: bool = False) -> dict:
     """The totals and one page of the published dashboards. The period
     (whole UTC days, both ends included) bounds the views and
-    `created_in_period`; the rows are every published dashboard."""
-    from app.services import dashboard_folders
-    from app.services.dashboard_list import BLANKS, _like, not_an_older_legacy_version, not_only_failed, reader_scope
+    `created_in_period`; the rows are every published dashboard. `source` (a
+    key of dashboard_sources) keeps the ones reading it; `with_sources` adds
+    each row's agents and what it reads."""
+    from app.services import dashboard_folders, dashboard_sources
+    from app.services.dashboard_list import BLANKS, _like, reader_scope
     from app.services.public_sharing_policy import public_sharing_allowed
 
     organization_id = str(organization.id)
@@ -75,10 +97,7 @@ async def dashboards_page(db, user, organization, *, start: datetime | None = No
                      folders=await dashboard_folders.reach_by_folder(db, organization_id))
     first, last = (value.date().isoformat() if value else None for value in (start, end))
 
-    where = [Artifact.organization_id == organization_id, Artifact.deleted_at.is_(None),
-             Artifact.owner_id.isnot(None), not_an_older_legacy_version(), not_only_failed()]
-    if agent_ids:
-        where.append(scope.has_agent(agent_ids))
+    where = _of_organization(organization_id, scope, agent_ids)
 
     in_period = and_(*([ArtifactViewDay.day >= first] if first else []), *([ArtifactViewDay.day <= last] if last else []),
                      ArtifactViewDay.views > 0)
@@ -108,6 +127,8 @@ async def dashboards_page(db, user, organization, *, start: datetime | None = No
     ).select_from(Artifact).outerjoin(counted, counted.c.artifact_id == Artifact.id).where(*where))).one()
 
     where.append(scope.live)
+    if source:
+        where.append(Artifact.published_release_id.in_(await dashboard_sources.releases_reading(db, where, source)))
     if reach == "shared":
         where.append(reaches.shared)
     elif reach == "public":
@@ -123,7 +144,7 @@ async def dashboards_page(db, user, organization, *, start: datetime | None = No
 
     listed = select(
         Artifact.id, Artifact.title, Artifact.legacy_report_id, Artifact.mode, Artifact.created_at,
-        Artifact.folder_id, Artifact.project_id, User.name.label("owner_name"), User.email.label("owner_email"),
+        Artifact.folder_id, Artifact.project_id, Artifact.published_release_id, User.name.label("owner_name"), User.email.label("owner_email"),
         reaches.kind.label("reach"), views.label("views"), counted.c.last_viewed_at,
     ).select_from(Artifact).outerjoin(counted, counted.c.artifact_id == Artifact.id).outerjoin(
         User, User.id == Artifact.owner_id).where(*where)
@@ -133,6 +154,11 @@ async def dashboards_page(db, user, organization, *, start: datetime | None = No
 
     audiences = await _audiences(db, organization_id, rows, reaches)
     legacy = await _names(db, "report", [r.legacy_report_id for r in rows if not (r.title or "").strip(BLANKS)])
+    agents, sources = {}, {}
+    if with_sources:
+        releases = [str(r.published_release_id) for r in rows]
+        agents = await dashboard_sources.agents(db, releases)
+        sources = await dashboard_sources.summaries(db, releases)
     return {
         "totals": {**totals._mapping, "drafts": totals.created - totals.published},
         "items": [{
@@ -140,6 +166,8 @@ async def dashboards_page(db, user, organization, *, start: datetime | None = No
             "mode": r.mode, "owner_name": r.owner_name, "owner_email": r.owner_email, "created_at": r.created_at,
             "shared_with": {"kind": r.reach, **audiences.get(str(r.id), {})},
             "views": r.views, "last_viewed_at": r.last_viewed_at,
+            **({"agents": agents[str(r.published_release_id)], "sources": sources[str(r.published_release_id)]}
+               if with_sources else {}),
         } for r in rows],
         "total_items": total_items or 0,
     }
