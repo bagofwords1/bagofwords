@@ -437,13 +437,25 @@ class OrganizationSettingsService:
                                                 detail="Choose an enabled decision model of this organization.")
                         else:
                             value_update = {'value': new_value}
-                    # Whole-number settings within their bounds (LLM functions in code, WhatsApp wait).
+                    # The judge's models: empty (automatic), or a model that can do that job.
+                    if key in ('judge_first_model_id', 'judge_second_model_id'):
+                        from app.services.run_judge_service import load_judge_model
+                        new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
+                        chat_only = key == 'judge_second_model_id'
+                        if new_value not in (None, '') and await load_judge_model(
+                                db, str(organization.id), new_value, chat_only=chat_only) is None:
+                            raise HTTPException(status_code=400, detail=(
+                                "Choose an enabled chat model of this organization." if chat_only
+                                else "Choose an enabled chat or decision model of this organization."))
+                        value_update = {'value': new_value or ''}
+                    # Whole-number settings within their bounds (LLM functions in code, WhatsApp wait, judge).
                     if key in ('sandbox_llm_max_values', 'sandbox_llm_max_values_background', 'sandbox_llm_cache_days',
-                               'broadcast_whatsapp_wait_days'):
+                               'broadcast_whatsapp_wait_days', 'judge_recheck_percent'):
                         bounds = {'sandbox_llm_max_values': (1, 50_000),
                                   'sandbox_llm_max_values_background': (1, 2_000_000),
                                   'sandbox_llm_cache_days': (0, 3650),
-                                  'broadcast_whatsapp_wait_days': (1, 30)}[key]
+                                  'broadcast_whatsapp_wait_days': (1, 30),
+                                  'judge_recheck_percent': (0, 100)}[key]
                         new_value = value_update.get('value') if isinstance(value_update, dict) else value_update
                         if isinstance(new_value, bool) or not isinstance(new_value, int) \
                                 or not (bounds[0] <= new_value <= bounds[1]):

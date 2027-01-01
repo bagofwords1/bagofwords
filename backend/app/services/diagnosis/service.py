@@ -21,18 +21,22 @@ from app.ai.custom_decisions import DECISION_CUSTOM
 from app.models.agent_execution import AgentExecution as AE
 from app.models.connection import Connection
 from app.models.data_source import DataSource
+from app.models.harness import Harness
+from app.models.judge import RunJudgeCheck
 from app.models.domain_connection import domain_connection
 from app.models.report import Report
 from app.services.folder_monitoring import agent_links, detail_condition, execution_links, reports_in_scope, visible_runs
 from app.models.table_usage_event import TableUsageEvent as TUE
 from app.models.tool_execution import ToolExecution as TE
 from app.models.user import User
+from app.ai.agents.judge.checks import ISSUES
 from app.services.diagnosis import fields as F
 from app.services.diagnosis.compiler import (
     SORT_COLUMNS,
     CompileContext,
     _tool_rows_visible,
     compile_query,
+    live_problem,
     stale_clause,
     tool_match_conditions,
 )
@@ -63,7 +67,7 @@ class RunQueryParams:
     limit: int = DEFAULT_LIMIT
     sort: str = "created"
     sort_dir: str = "desc"
-    include: Set[str] = field(default_factory=lambda: {"items", "summary", "histogram", "tools"})
+    include: Set[str] = field(default_factory=lambda: {"items", "summary", "histogram", "tools", "problems"})
 
     folder_report_ids: Optional[Iterable[str]] = ()
     # may_see_decision_detail for the caller (app/core/decision_visibility.py).
@@ -209,6 +213,8 @@ class DiagnosisService:
             out["total_in_range"] = sum(b["total"] for b in out["histogram"]["buckets"])
         if "tools" in p.include:
             out["tools"] = await self._tools(db, base, q_clause)
+        if "problems" in p.include:
+            out["problems"] = await self._problems(db, base, q_clause)
         return out
 
     # -- items ---------------------------------------------------------
@@ -246,6 +252,7 @@ class DiagnosisService:
             AE.primary_model_id, AE.primary_provider, AE.tool_count, AE.failed_tool_count,
             AE.total_duration_ms, AE.total_tokens, AE.total_cost_usd, AE.cost_is_partial,
             AE.judge_response_score, AE.judge_instructions_score, AE.judge_context_score,
+            AE.judge_status, AE.judge_version, AE.user_reaction,
             AE.feedback_direction, AE.feedback_message, AE.turn_index, AE.is_eval_run, AE.rollup_at,
             AE.origin_app_type, AE.origin_app_id, AE.content_private,
             Report.origin_app_type.label("report_origin_type"), Report.origin_app_id.label("report_origin_id"),
@@ -282,6 +289,8 @@ class DiagnosisService:
                 .group_by(AE.report_id)
             )).all():
                 turns[str(rid)] = int(n)
+
+        problems = await self.problems_for_runs(db, ids) if ids else {}
 
         matched: Dict[str, List[str]] = {}
         conds = tool_match_conditions(ast, ctx)
@@ -350,7 +359,12 @@ class DiagnosisService:
                     "confidence": r.judge_response_score,
                     "instructions": r.judge_instructions_score,
                     "context": r.judge_context_score,
+                    "status": r.judge_status,
+                    "version": r.judge_version,
+                    # Names only, so they show on a private run too.
+                    "issues": problems.get(str(r.id), []),
                 },
+                "user_reaction": r.user_reaction,
                 "feedback": "positive" if fb == 1 else ("negative" if fb == -1 else "none"),
                 "feedback_message": None if withheld else r.feedback_message,
                 "eval": bool(r.is_eval_run),
@@ -365,6 +379,33 @@ class DiagnosisService:
                 sort_value = -1
             next_cursor = self._encode_cursor(sort_value, str(last.id))
         return {"items": items, "next_cursor": next_cursor, "total": total}
+
+    async def problems_for_runs(self, db, run_ids: List[str]) -> Dict[str, List[str]]:
+        """Per run, the kinds of problem the judge found, worst kind first.
+        For a run where the second look agreed with none, the ones it was
+        asked about."""
+        live: Dict[str, Set[str]] = {}
+        dropped: Dict[str, Set[str]] = {}
+        for rid, issue, verdict in (await db.execute(
+            select(RunJudgeCheck.agent_execution_id, RunJudgeCheck.issue, RunJudgeCheck.verdict)
+            .where(RunJudgeCheck.agent_execution_id.in_(run_ids), RunJudgeCheck.issue.isnot(None))
+        )).all():
+            side = live if verdict in (None, "confirmed") else dropped
+            side.setdefault(str(rid), set()).add(issue)
+        return {rid: sorted(live.get(rid) or dropped[rid], key=ISSUES.index) for rid in {*live, *dropped}}
+
+    async def _problems(self, db, base, q_clause) -> List[Dict[str, Any]]:
+        """The problems in the matching runs: how many runs each kind is in."""
+        runs = func.count(func.distinct(RunJudgeCheck.agent_execution_id))
+        confirmed = func.count(func.distinct(case(
+            (RunJudgeCheck.verdict == "confirmed", RunJudgeCheck.agent_execution_id))))
+        rows = (await db.execute(
+            select(RunJudgeCheck.issue, runs, confirmed)
+            .where(RunJudgeCheck.agent_execution_id.in_(self._matched_ids(base, q_clause)), live_problem())
+            .group_by(RunJudgeCheck.issue)
+        )).all()
+        return sorted(({"issue": i, "runs": int(n), "confirmed": int(c)} for i, n, c in rows),
+                      key=lambda r: (-r["runs"], ISSUES.index(r["issue"])))
 
     async def tried_agents_for_runs(self, db, run_ids: List[str], scope_ids=None) -> Dict[str, List[Dict[str, Any]]]:
         """Per run, the agents its calls recorded (tool_executions.agent_ids),
@@ -746,7 +787,27 @@ class DiagnosisService:
             rows = (await db.execute(stmt.order_by(func.count(func.distinct(TE.agent_execution_id)).desc()).limit(FACET_LIMIT))).all()
             return [{"value": self._norm(name, r[0]), "label": self._norm(name, r[0]), "count": int(r[1])} for r in rows]
 
+        if name in ("judge.issue", "judge.cause"):
+            col = RunJudgeCheck.issue if name == "judge.issue" else RunJudgeCheck.cause
+            n = func.count(func.distinct(RunJudgeCheck.agent_execution_id))
+            stmt = select(col, n).where(RunJudgeCheck.agent_execution_id.in_(matched), live_problem(), col.isnot(None))
+            cond = _prefix(col)
+            if cond is not None:
+                stmt = stmt.where(cond)
+            rows = (await db.execute(stmt.group_by(col).order_by(n.desc(), col).limit(FACET_LIMIT))).all()
+            return [{"value": r[0], "label": r[0], "count": int(r[1])} for r in rows]
+        if name == "harness":
+            stmt = (select(Harness.name, func.count(AE.id)).select_from(AE)
+                    .join(Harness, Harness.id == AE.harness_id).where(AE.id.in_(matched)))
+            cond = _prefix(Harness.name)
+            if cond is not None:
+                stmt = stmt.where(cond)
+            rows = (await db.execute(
+                stmt.group_by(Harness.name).order_by(func.count(AE.id).desc()).limit(FACET_LIMIT))).all()
+            return [{"value": r[0], "label": r[0], "count": int(r[1])} for r in rows]
+
         col = {
+            "judge.status": AE.judge_status, "user.reaction": AE.user_reaction,
             "status": case((stale_clause(self._ctx(p)), "stale"), else_=AE.status),
             "platform": AE.platform, "feedback": AE.feedback_direction,
             "model": AE.primary_model_id, "provider": AE.primary_provider, "version": AE.bow_version,

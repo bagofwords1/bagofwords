@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
-from sqlalchemy import and_, case, func, select, cast, String, Integer
+from sqlalchemy import and_, case, func, null, select, cast, String, Integer
 
 from app.ai.custom_decisions import DECISION_CUSTOM
 from app.core.console_access import training_history_scope as resolve_console_scope
@@ -14,9 +14,13 @@ from app.models.user import User
 from app.models.report import Report
 from app.models.data_source import DataSource
 from app.models.completion import Completion
+from app.models.harness import Harness
+from app.models.judge import RunJudgeCheck
 from app.services.folder_monitoring import execution_links, readable_reports
 from app.schemas.bow_source_schema import BowQuery, MAX_ROWS, MAX_GROUPS
-from app.services.diagnosis.compiler import compile_query, not_a_decision, stale_clause, tool_match_conditions
+from app.services.diagnosis.compiler import (
+    check_match_conditions, compile_query, live_problem, not_a_decision, stale_clause, tool_match_conditions,
+)
 from app.services.private_content import visible_clause
 from app.services.diagnosis.grammar import top_level_terms
 from app.services.memory_privacy import MEMORY_TOOL_NAMES
@@ -30,6 +34,18 @@ def _not_memory(expr):
     return case((TE.tool_name.in_(MEMORY_TOOL_NAMES), None), else_=expr)
 from app.services.diagnosis.service import diagnosis_service, RunQueryParams, _utc_naive
 
+
+def _judge_flag(check, when_problem, not_applicable=None):
+    """One judge check as a yes/no column: NULL when the run was not judged or
+    the check did not apply to it. A problem the second look rejected is none."""
+    problem = case((live_problem(), when_problem), else_=not when_problem)
+    if not_applicable:
+        problem = case((RunJudgeCheck.answer == not_applicable, null()), else_=problem)
+    return (select(problem).where(RunJudgeCheck.agent_execution_id == AE.id, RunJudgeCheck.check_key == check)
+            .correlate(AE).scalar_subquery())
+
+
+_HARNESS = select(Harness.name).where(Harness.id == AE.harness_id).correlate(AE).scalar_subquery()
 
 RUN_FIELDS = {
     "run_id": AE.id, "report_id": AE.report_id, "completion_id": AE.completion_id,
@@ -47,6 +63,14 @@ RUN_FIELDS = {
     "cache_read_tokens": AE.cache_read_tokens, "duration_ms": AE.total_duration_ms,
     "feedback_direction": AE.feedback_direction, "feedback_message": AE.feedback_message,
     "judge_confidence": AE.judge_response_score,
+    "judge_status": AE.judge_status, "judge_version": AE.judge_version, "user_reaction": AE.user_reaction,
+    "judge_grounded": _judge_flag("grounded", False, "no_claims"),
+    "judge_followed_instructions": _judge_flag("followed_instructions", False, "none_apply"),
+    "judge_right_data": _judge_flag("right_data", False, "no_data"),
+    "judge_asked_well": _judge_flag("asked_well", False, "did_not_ask"),
+    "judge_missing_context": _judge_flag("missing_context", True),
+    "harness": _HARNESS,
+    # Scores of the earlier judge; empty for runs judged since (judge_version 2).
     "judge_instructions": AE.judge_instructions_score, "judge_context": AE.judge_context_score,
     "tool_count": AE.tool_count, "failed_tool_count": AE.failed_tool_count,
     "turn": AE.turn_index, "eval": AE.is_eval_run,
@@ -67,6 +91,16 @@ TOOL_FIELDS = {
     # step's current code: a later rerun or edit of that step replaces it.
     "code": Step.code,
 }
+# One row per question the judge answered about a run.
+CHECK_FIELDS = {
+    "run_id": AE.id, "report_id": AE.report_id, "created_at": AE.created_at,
+    "user_name": User.name, "model": AE.primary_model_id, "harness": _HARNESS, "judge_status": AE.judge_status,
+    "check": case((RunJudgeCheck.source == "builtin", RunJudgeCheck.check_key), else_="custom"),
+    "check_source": RunJudgeCheck.source, "result": RunJudgeCheck.answer, "probability": RunJudgeCheck.probability,
+    "problem": live_problem(), "issue": RunJudgeCheck.issue, "verdict": RunJudgeCheck.verdict,
+    "found_by": RunJudgeCheck.found_by, "cause": RunJudgeCheck.cause, "call_id": RunJudgeCheck.tool_execution_id,
+}
+DATASET_FIELDS = {"runs": RUN_FIELDS, "tool_calls": TOOL_FIELDS, "judge_checks": CHECK_FIELDS}
 # Row columns only: code is long, and is withheld per step (see _redact_code).
 ROW_ONLY = {"code"}
 # Row columns read after the query, one value per row; never grouped or
@@ -75,8 +109,9 @@ ROW_ONLY = {"code"}
 # judge's reasoning, the instructions loaded. tool_calls: the agents the call
 # worked on, failed calls included.
 DERIVED = {
-    "runs": {"answer", "judge_reasoning", "instructions_loaded"},
+    "runs": {"answer", "judge_reasoning", "judge_issues", "instructions_loaded"},
     "tool_calls": {"step_agent_ids", "step_agent_names", "step_connection_names", "step_number", "output"},
+    "judge_checks": {"question", "why", "quote", "suggested_fix"},
 }
 # Columns that carry run content. For a run that used a private connection and
 # belongs to someone else they read as NULL, in rows, filters, groups and
@@ -84,8 +119,10 @@ DERIVED = {
 CONTENT_COLUMNS = {
     "runs": {"prompt", "report_title", "error", "feedback_message"},
     "tool_calls": {"error", "output_preview", "args_preview", "code", "step_id"},
+    # A private run's trace names its problems and nothing else.
+    "judge_checks": {"result", "probability", "cause", "call_id"},
 }
-CONTENT_DERIVED = {"answer", "judge_reasoning"}
+CONTENT_DERIVED = {"answer", "judge_reasoning", "why", "quote", "suggested_fix"}
 MAX_ANSWER_CHARS = 4000
 # output: a call's full result, as its Trace shows it. Read per named call
 # (call_id:/run_id:/step_id: in the query), never in bulk.
@@ -95,12 +132,15 @@ OUTPUT_NAMING_FIELDS = ("call_id", "run_id", "step_id")
 MAX_CODE_CHARS = 20_000
 NUMERIC = {"cost_usd", "tokens", "input_tokens", "output_tokens", "cache_read_tokens", "duration_ms", "tool_count", "failed_tool_count", "turn",
            "error_step_count", "empty_step_count", "action_index", "step_number",
-           "judge_confidence", "judge_instructions", "judge_context", "attempt", "feedback_direction"}
+           "judge_confidence", "judge_instructions", "judge_context", "attempt", "feedback_direction",
+           "judge_version", "probability"}
 DEFAULT_COLUMNS = {
     "runs": ["run_id", "report_id", "created_at", "agent_names", "user_name", "prompt", "status",
              "cost_usd", "cost_is_partial", "tokens", "duration_ms", "failed_tool_count"],
     "tool_calls": ["call_id", "run_id", "report_id", "created_at", "tool", "action", "status",
                    "attempt", "duration_ms", "error", "output_preview"],
+    "judge_checks": ["run_id", "report_id", "created_at", "check", "result", "problem", "issue", "verdict", "cause",
+                     "why", "suggested_fix"],
 }
 
 
@@ -108,16 +148,17 @@ def catalog():
     """Static schemas contain no user data or hidden agent names."""
     return {"bow." + dataset: list(fields) + ["status", "agent_id", "agent_name", "day", "hour", "week"]
             + (["agent_ids", "agent_names"] if dataset == "runs" else []) + sorted(DERIVED[dataset])
-            for dataset, fields in (("runs", RUN_FIELDS), ("tool_calls", TOOL_FIELDS))}
+            for dataset, fields in DATASET_FIELDS.items()}
 
 
 def column_type(name):
     if name in NUMERIC:
         return "number"
     if name in {"agent_ids", "agent_names", "step_agent_ids", "step_agent_names", "step_connection_names",
-                "instructions_loaded"}:
+                "instructions_loaded", "judge_issues"}:
         return "array"
-    if name in {"eval", "cost_is_partial"}:
+    if name in {"eval", "cost_is_partial", "problem", "judge_grounded", "judge_followed_instructions", "judge_right_data",
+                "judge_asked_well", "judge_missing_context"}:
         return "boolean"
     return "datetime" if name == "created_at" else "string"
 
@@ -474,6 +515,26 @@ async def _infer_step_agents(db, call_ids):
     return out, unplaced, len(call_ids) - len(within)
 
 
+async def _fill_checks(db, derived, records, viewer_id, decision_detail):
+    """The judge_checks texts, in place. They quote the conversation, so a run
+    private to someone else has none. An organization's own question is shown
+    only to the people who can read it where it is written."""
+    from app.ai.agents.judge.checks import BUILTIN
+    from app.services.private_content import hidden_run_ids
+    checks = {str(c.id): c for c in (await db.execute(
+        select(RunJudgeCheck).where(RunJudgeCheck.id.in_([r["_check_id"] for r in records])))).scalars().all()}
+    withheld = await hidden_run_ids(db, {c.agent_execution_id for c in checks.values()}, viewer_id)
+    for row in records:
+        check = checks.get(str(row["_check_id"]))
+        own = check is not None and check.source != "builtin"
+        closed = check is None or str(check.agent_execution_id) in withheld or (own and not decision_detail)
+        for name in derived & CONTENT_DERIVED:
+            row[name] = None if closed else getattr(check, name)
+        if "question" in derived and check is not None:
+            builtin = BUILTIN.get(check.check_key)
+            row["question"] = builtin.question if builtin else check.question if decision_detail else None
+
+
 async def _fill_derived(db, dataset, derived, records, viewer_id=None):
     """Fill the DERIVED row columns in place. Reads only rows already admitted.
     Returns notes on what could not be filled."""
@@ -546,6 +607,23 @@ async def _fill_derived(db, dataset, derived, records, viewer_id=None):
                 parts = [f"{k}: {v.get('reasoning')}" for k, v in judge.items()
                          if isinstance(v, dict) and v.get("reasoning")]
                 reasoning[str(run_id)] = " | ".join(parts) or None
+        # The current judge explains only the problems it looked at twice. An
+        # organization's own question stays out: the text gives it away.
+        explained = {}
+        for check in (await db.execute(
+            select(RunJudgeCheck).where(RunJudgeCheck.agent_execution_id.in_(run_ids), live_problem(), RunJudgeCheck.source == "builtin")
+            .order_by(RunJudgeCheck.check_key))).scalars().all():
+            if check.why:
+                explained.setdefault(str(check.agent_execution_id), []).append(
+                    f"{check.issue} ({check.verdict or 'flagged'}): {check.why}")
+        reasoning.update({run_id: " | ".join(parts) for run_id, parts in explained.items()})
+    issues = {}
+    if "judge_issues" in derived:
+        for run_id, issue in (await db.execute(
+            select(RunJudgeCheck.agent_execution_id, RunJudgeCheck.issue)
+            .where(RunJudgeCheck.agent_execution_id.in_(run_ids), live_problem())
+            .distinct().order_by(RunJudgeCheck.issue))).all():
+            issues.setdefault(str(run_id), []).append(issue)
     if "instructions_loaded" in derived:
         from app.models.context_snapshot import ContextSnapshot
         for snap in (await db.execute(
@@ -572,6 +650,8 @@ async def _fill_derived(db, dataset, derived, records, viewer_id=None):
             row["answer"] = None if rid in withheld else answers.get(rid)
         if "judge_reasoning" in derived:
             row["judge_reasoning"] = None if rid in withheld else reasoning.get(rid)
+        if "judge_issues" in derived:
+            row["judge_issues"] = issues.get(rid, [])
         if "instructions_loaded" in derived:
             row["instructions_loaded"] = loaded.get(rid, [])
     return notes
@@ -747,24 +827,29 @@ class BowSourceService:
             .where(*base, AE.report_id.isnot(None)).distinct().limit(MAX_ROWS + 1))).scalars().all()
         if len(source_reports) > MAX_ROWS:
             raise ValueError("Query spans too many reports; narrow the time window")
-        fields = dict(RUN_FIELDS if q.dataset == "runs" else TOOL_FIELDS)
+        fields = dict(DATASET_FIELDS[q.dataset])
+        from sqlalchemy import type_coerce
+        if q.dataset == "judge_checks" and not ctx.decision_detail:
+            # What an organization's own question found beyond "a problem" is for its authors.
+            for name in ("result", "probability", "cause", "call_id"):
+                fields[name] = type_coerce(case((RunJudgeCheck.source != "builtin", null()), else_=fields[name]),
+                                           fields[name].type)
         if "output_preview" in fields and not ctx.decision_detail:
             # An organization's own checks: the summary quotes the questions.
             fields["output_preview"] = case(
                 (and_(TE.kind == "decision", TE.tool_action == DECISION_CUSTOM), None), else_=fields["output_preview"])
-        from sqlalchemy import null, type_coerce
         from app.services.private_content import hidden_clause
         withheld = hidden_clause(str(user.id))
         for name in CONTENT_COLUMNS[q.dataset]:
             fields[name] = type_coerce(case((withheld, null()), else_=fields[name]), fields[name].type)
-        raw_status = AE.status if q.dataset == "runs" else TE.status
+        raw_status = TE.status if q.dataset == "tool_calls" else AE.status
         status = case((raw_status == "completed", "success"), else_=raw_status)
-        if q.dataset == "runs":
+        if q.dataset != "tool_calls":
             status = case((stale_clause(ctx), "stale"), else_=status)
         fields["status"] = status
         fields["agent_id"], fields["agent_name"] = DataSource.id, DataSource.name
         dialect = db.get_bind().dialect.name
-        bucket_time = AE.created_at if q.dataset == "runs" else TE.created_at
+        bucket_time = TE.created_at if q.dataset == "tool_calls" else AE.created_at
         shifted = bucket_time + func.make_interval(0, 0, 0, 0, 0, q.tz_offset_minutes) if dialect == "postgresql" else None
         for gran, fmt in (("day", "%Y-%m-%d"), ("hour", "%Y-%m-%dT%H:00:00"), ("week", "%Y-%W")):
             fields[gran] = func.date_trunc(gran, shifted) if shifted is not None else func.strftime(fmt, bucket_time, f"{q.tz_offset_minutes} minutes")
@@ -822,6 +907,8 @@ class BowSourceService:
             columns.append(AE.id.label("_run_id"))
         if q.dataset == "tool_calls" and derived:
             columns.append(TE.id.label("_call_id"))
+        if q.dataset == "judge_checks" and derived:
+            columns.append(RunJudgeCheck.id.label("_check_id"))
         if "output" in derived:
             columns += [TE.created_step_id.label("_out_step_id"), AE.report_id.label("_out_report_id")]
         with_code = "code" in requested
@@ -831,6 +918,9 @@ class BowSourceService:
         stmt = diagnosis_service._from(select(*columns)).where(*base)
         if q.dataset == "tool_calls":
             stmt = stmt.join(TE, TE.agent_execution_id == AE.id).where(*tool_match_conditions(parsed.ast, ctx))
+        elif q.dataset == "judge_checks":
+            stmt = (stmt.join(RunJudgeCheck, RunJudgeCheck.agent_execution_id == AE.id)
+                    .where(*check_match_conditions(parsed.ast)))
         if with_code:
             stmt = stmt.outerjoin(Step, Step.id == TE.created_step_id)
         expanded = any(k in ("agent_id", "agent_name") for k in requested) or any(m.field in ("agent_id", "agent_name") for m in q.metrics)
@@ -847,6 +937,8 @@ class BowSourceService:
             if q.dataset == "tool_calls":
                 # Calls in the order they ran (the id is a random uuid).
                 stmt = stmt.order_by(func.coalesce(TE.started_at, TE.created_at), TE.action_index, TE.created_at, TE.id)
+            elif q.dataset == "judge_checks":
+                stmt = stmt.order_by(RunJudgeCheck.check_key)
         cap = MAX_GROUPS if q.metrics else MAX_ROWS
         if q.limit and q.limit > cap:
             raise ValueError(f"Maximum result size is {cap}")
@@ -858,7 +950,12 @@ class BowSourceService:
         if "output" in derived and len(records) > MAX_OUTPUT_ROWS:
             raise ValueError(f"output is read per call: this query returns {len(records)} calls; name at most "
                              f"{MAX_OUTPUT_ROWS} (call_id:<id> ...), or drop output and read output_preview")
-        fill_notes = await _fill_derived(db, q.dataset, derived, records, viewer_id=str(user.id)) if derived else []
+        if q.dataset == "judge_checks":
+            fill_notes = []
+            if derived and records:
+                await _fill_checks(db, derived, records, str(user.id), ctx.decision_detail)
+        else:
+            fill_notes = await _fill_derived(db, q.dataset, derived, records, viewer_id=str(user.id)) if derived else []
         if "output" in derived:
             await _fill_output(db, organization, user, records, ctx.decision_detail)
         if (list_fields - derived).intersection(requested):
@@ -877,6 +974,7 @@ class BowSourceService:
         for row in records:
             row.pop("_run_id", None)
             row.pop("_call_id", None)
+            row.pop("_check_id", None)
             for preview in ("args_preview", "output_preview"):
                 if row.get(preview):
                     row[preview] = row[preview][:500]

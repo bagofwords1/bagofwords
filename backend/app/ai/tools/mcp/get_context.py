@@ -120,7 +120,7 @@ class GetContextTool(MCPTool):
         "report ('always' rules with their text; the rest listed for read_instruction). "
         "Useful for searching or explaining metadata. "
         "Optionally filter by regex patterns. Authorized agent managers also see builtin:bow "
-        "tables bow.runs and bow.tool_calls for usage, historical prompts, and execution analysis "
+        "tables bow.runs, bow.tool_calls and bow.judge_checks for usage, historical prompts, and execution analysis "
         "through create_data, scoped to their management permissions; organization admins also see "
         "bow.artifacts (published dashboards, their sharing and views). "
         "Agents may also expose external tools (MCP servers / custom APIs), listed here by name only — "

@@ -45,6 +45,10 @@ _GLOSSARY = """Words users say, and the query that means them (the organization'
 - "failed or empty", "didn't work" -> tool.outcome:(error OR empty).
 - a run/conversation that "failed" or "didn't answer" -> outcome:unanswered (or outcome:partial for half-answered);
   status:error only means the run crashed.
+- "bad", "wrong" or "low quality" answers -> judge_checks with judge.status:confirmed, keeping the rows where problem is
+  true: each has its cause, quote and suggested_fix. judge.issue: names the kind of problem; user.reaction:corrects =
+  the user said the answer was wrong. judge_status empty = not judged yet or judged before this judge; not_scored =
+  the run failed or no model could judge it. Never count either as good.
 - "sub-agent", "agent" a call used -> agent:"Name" keeps the runs that drew on that agent, or made a call on it
   (failed calls included). On tool_calls it keeps all the calls of those runs, so to count per sub-agent group by
   the step_agent_names column (the agents each call itself used), exploded; a call with an empty list is
@@ -105,7 +109,7 @@ def query_reference() -> str:
             aliases = f" [also {', '.join(f.aliases)}]" if f.aliases else ""
             lines.append(f"- {f.name}{values}{aliases}: {help_text}")
     lines.append("Row-only columns (request in columns; no group_by/metrics): runs: answer (the reply text), "
-                 "judge_reasoning, instructions_loaded; tool_calls: step_agent_names, step_agent_ids, step_connection_names, step_number (position in the run, 1 = first), code, "
+                 "judge_reasoning, judge_issues, instructions_loaded; judge_checks: question, why, quote, suggested_fix; tool_calls: step_agent_names, step_agent_ids, step_connection_names, step_number (position in the run, 1 = first), code, "
                  "output (full result; only with call_id:/run_id:/step_id: in query). "
                  "Also on runs: outcome, outcome_source (judge | rules), error_step_count, empty_step_count, "
                  "parent_run_id; on tool_calls: outcome, action_index (within one planner decision), started_at (calls come in run order).")
@@ -135,9 +139,10 @@ class BowClient:
     relative_date_hint = "BOW: time_range={'relative':'7d'} is resolved on each execution; do not freeze today's date."
     description = '''BOW internal training data. Use ONLY execute_query with a Python dict (never SQL).
 Example: ds_clients["bow"].execute_query({"dataset":"runs", "query":"tool:create_data tool.status:error", "time_range":{"relative":"7d"}}).
-Datasets: runs (one row/run), tool_calls (one row/call), artifacts (one row/published dashboard, organization admins only;
-its own rules are in the bow.artifacts table description). For runs and tool_calls, query uses the Diagnosis grammar: status:error, feedback:negative,
-judge.confidence:<3, agent:"Name", tool:create_data tool.status:error, table:customers, tool.args:region.
+Datasets: runs (one row/run), tool_calls (one row/call), judge_checks (one row per question the judge answered about a
+run, with its verdict, cause and suggested fix), artifacts (one row/published dashboard, organization admins only;
+its own rules are in the bow.artifacts table description). For runs, tool_calls and judge_checks, query uses the Diagnosis grammar: status:error, feedback:negative,
+judge.issue:not_grounded, judge.status:confirmed, judge.confidence:<3, agent:"Name", tool:create_data tool.status:error, table:customers, tool.args:region.
 Bare words search the prompt and error messages only; a bare id (uuid) searches the ids (see the id entry below).
 columns selects fields; omit it for defaults. Select only relevant columns, not the entire schema catalog.
 tool_calls has code: the code of the step the call created (create_data), not in the defaults. Request it explicitly,

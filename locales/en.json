@@ -1175,6 +1175,18 @@
         "body_deleted": "The connection \"{connection}\" was deleted. The dashboard's next refresh will fail.",
         "title_several": "\"{dashboard}\" uses connections that were removed",
         "body_several": "The connections {connections} that this dashboard uses were removed. Its next refresh will fail; the details list each one."
+      },
+      "answer_problem": {
+        "title": "The same problem in several answers",
+        "title_not_completed": "Answers leave part of the request undone",
+        "title_not_grounded": "Answers are not supported by the data",
+        "title_ignored_instruction": "Answers ignore an instruction",
+        "title_wrong_data": "Answers use the wrong data",
+        "title_bad_question": "The agent asks unneeded questions",
+        "title_missing_context": "The agent is missing context",
+        "title_user_corrected": "Users correct the answers",
+        "title_custom": "Your judge question found a problem",
+        "body": "The judge confirmed this in {n} answers in the past week."
       }
     },
     "checkin": {
@@ -1202,7 +1214,8 @@
       "history": "Earlier changes",
       "historyEntry": "{added} added · {removed} removed · {modified} changed",
       "showDetails": "Details",
-      "hideDetails": "Hide details"
+      "hideDetails": "Hide details",
+      "openInDiagnosis": "Open in Diagnosis"
     },
     "diff": {
       "addedTables": "Tables added",
@@ -1355,7 +1368,6 @@
     "chipSuggestions": "Suggestions",
     "chipSchema": "Schema",
     "chipSlow": "Slow",
-    "chipLowConfidence": "Low confidence",
     "typeSuggestion": "Suggestion",
     "typeSchema": "Schema change",
     "typeSlow": "Slow query",
@@ -1389,8 +1401,15 @@
       "errorLine": "{q}: {error}",
       "generic": "Review recent conversations on this agent and suggest instructions that improve its answers.",
       "schemaUnnamed": "This agent's connection schema changed. Go over the agent's instructions and saved queries that refer to changed tables or columns, and suggest updates so answers stay correct.",
-      "more": "- …and {n} more changes"
-    }
+      "more": "- …and {n} more changes",
+      "answerProblem": "The judge confirmed the same problem in several answers of this agent: {problem}.\n{examples}\n\nFind the cause and suggest instructions that prevent it.",
+      "answerProblemGeneric": "The judge confirmed the same problem in {n} answers of this agent: {problem}. Review recent conversations, find the cause and suggest instructions that prevent it.",
+      "answerProblemFix": "Suggested fix: {fix}"
+    },
+    "chipAnswerProblems": "Answer problems",
+    "typeAnswerProblem": "Answer problem",
+    "suggestedFix": "Suggested fix:",
+    "noExamples": "There are no examples you can open."
   },
   "auth": {
     "signIn": "Sign in",
@@ -5282,6 +5301,10 @@
         "rate_limits": {
           "title": "Prompt rate limits",
           "description": "How many prompts each user may send. Every user has their own budget."
+        },
+        "judge": {
+          "title": "LLM judge",
+          "description": "Checks every answer after it is sent. Users never wait for it."
         }
       },
       "llmAccessWarning": "Changing this setting affects data privacy. A confirmation will be required.",
@@ -5337,8 +5360,8 @@
           "description": "Allow users to edit and execute the LLM generated code"
         },
         "enable_llm_judgement": {
-          "name": "Enable LLM Judge",
-          "description": "Enable LLM to judge the quality of the analysis and user queries"
+          "name": "Check answers",
+          "description": "After each answer, check in the background whether it did what was asked, is supported by the data and followed the instructions."
         },
         "suggest_instructions": {
           "name": "Autogenerate instructions",
@@ -5819,6 +5842,18 @@
         "enable_bow_help": {
           "name": "BOW Help",
           "description": "Let the agent answer questions about BOW itself — how to do something, what a setting or permission means — from the documentation shipped with this version. Web app only, in chat and training; never in Slack, Teams, WhatsApp, email or embedded apps."
+        },
+        "judge_first_model_id": {
+          "name": "First check",
+          "description": "The model that checks every answer. Automatic uses the default decision model, or else the small default model."
+        },
+        "judge_second_model_id": {
+          "name": "Second look",
+          "description": "Runs only on answers with a possible problem, to confirm it and explain the cause. Automatic uses the small default model."
+        },
+        "judge_recheck_percent": {
+          "name": "Also recheck passing answers (%)",
+          "description": "A random sample of answers without a problem gets a second look too, to catch what the first check missed. 0 turns this off."
         }
       },
       "retention": {
@@ -6699,6 +6734,37 @@
         "teams": "Microsoft Teams",
         "google_chat": "Google Chat",
         "email": "Email"
+      }
+    },
+    "judge": {
+      "automatic": "Automatic",
+      "automaticNow": "Automatic ({model})",
+      "automaticNone": "Automatic (no model available)",
+      "decisionModel": "decision model",
+      "modelsLoadFailed": "Couldn't load the models.",
+      "builtin": {
+        "title": "Built-in checks",
+        "description": "Asked about every answer."
+      },
+      "questions": {
+        "title": "Your questions",
+        "titleHarness": "Judge questions",
+        "descriptionOrg": "Yes or no questions the judge also asks about every answer. Yes is a problem.",
+        "descriptionHarness": "Yes or no questions the judge also asks about answers given with this harness. Yes is a problem.",
+        "add": "Add question",
+        "editTitle": "Edit question",
+        "empty": "No questions yet.",
+        "fromOrganization": "From your organization",
+        "limitReached": "You can have up to {n} questions.",
+        "question": "Question",
+        "placeholder": "Did it give a forecast without a caveat?",
+        "hint": "Write it so that yes means something is wrong.",
+        "yesWhen": "Yes when",
+        "optional": "(optional)",
+        "yesWhenPlaceholder": "The answer predicts future numbers and does not say how uncertain they are",
+        "changedHint": "Changing the question starts a new one. Past results stay with the old wording.",
+        "loadFailed": "Couldn't load the questions",
+        "saveFailed": "Couldn't save the question"
       }
     }
   },
@@ -8541,7 +8607,9 @@
     "secret.name_taken": "A secret with this name already exists",
     "secret.name_invalid": "Use capital letters, digits and underscores, starting with a letter, for example STRIPE_API_KEY",
     "secret.value_invalid": "Enter a value for the secret",
-    "secret.access_invalid": "This secret cannot be shared that way"
+    "secret.access_invalid": "This secret cannot be shared that way",
+    "judge.question_not_found": "Question not found",
+    "judge.question_limit": "At most {limit} questions can be set here"
   },
   "email": {
     "dashboardShare": {
@@ -9485,7 +9553,6 @@
       "chip_failed_queries": "Failed queries",
       "chip_negative_feedback": "Negative feedback",
       "chip_low_confidence": "Low confidence",
-      "chip_low_coverage": "Low coverage",
       "chip_slow": "Slow",
       "chip_expensive": "Expensive",
       "chip_retried": "Retried",
@@ -9557,7 +9624,16 @@
       "removedApp": "Removed app",
       "triedAgent": "Tried, not credited to the run: {failed} of {calls} calls failed or came back empty",
       "pivotFolder": "Show runs from this folder",
-      "triedAgentNoFailure": "No calls were recorded as failed or empty. This agent was not credited to the run."
+      "triedAgentNoFailure": "No calls were recorded as failed or empty. This agent was not credited to the run.",
+      "chip_needs_attention": "Needs attention",
+      "chip_not_grounded": "Not supported by the data",
+      "chip_ignored_instruction": "Ignored instruction",
+      "chip_missing_context": "Missing context",
+      "chip_user_corrected": "User corrected",
+      "problemsInRuns": "Problems in these runs",
+      "problemTitle": "Filter to these {n} runs. A second look confirmed {confirmed}.",
+      "colJudge": "Judge",
+      "pivotJudge": "Show runs with this result"
     },
     "title": "Monitoring",
     "tabExplore": "Explore",
@@ -9613,24 +9689,28 @@
     "cards": {
       "messages": "Messages",
       "queries": "Queries",
-      "accuracy": "Accuracy",
-      "accuracyTooltip": "Overall accuracy as judged by the LLM",
       "judgeDisabled": "LLM Judge agent is turned off",
-      "instructionCoverage": "Instruction Coverage",
-      "instructionCoverageTooltip": "AI judge score for how well instructions cover responses (20-100 scale)",
       "contextCoverage": "Context Coverage",
       "contextCoverageTooltip": "AI judge score for context coverage and relevance (0-100)",
       "responseQuality": "Response Quality",
       "responseQualityTooltip": "AI judge score for overall response quality (0-100)",
       "feedbacks": "Feedbacks",
       "activeUsers": "Active Users",
-      "na": "N/A"
+      "na": "N/A",
+      "taskCompleted": "Task completed",
+      "taskCompletedTooltip": "Of the answers the judge checked, how many gave the user everything they asked for",
+      "followedInstructions": "Followed instructions",
+      "followedInstructionsTooltip": "Of the answers that had an instruction or explicit request to follow, how many followed it"
     },
     "charts": {
-      "performanceTitle": "Performance Metrics",
-      "performanceSubtitle": "Accuracy and efficiency trends",
+      "performanceTitle": "Answer checks over time",
+      "performanceSubtitle": "What the judge found in each day's answers",
       "activityTitle": "Activity Over Time",
-      "activitySubtitle": "Messages and queries trends"
+      "activitySubtitle": "Messages and queries trends",
+      "performanceEmpty": "No checked answers yet",
+      "performanceEmptyHint": "Results appear here after the judge checks an answer in this period.",
+      "coverageEarlier": "Instruction coverage (earlier judge)",
+      "newJudge": "New judge starts"
     },
     "overview": {
       "timePeriod": "Time Period",
@@ -13586,5 +13666,125 @@
         "code": "Given to code"
       }
     }
+  },
+  "judge": {
+    "title": "Judge",
+    "earlier": "Earlier judge",
+    "earlierHint": "This answer was scored before the current checks.",
+    "withheld": "Private conversation: only the names of the problems are shown.",
+    "status": {
+      "passed": "Passed",
+      "flagged": "Possible problem",
+      "confirmed": "Problem",
+      "unconfirmed": "Not confirmed",
+      "not_scored": "Not scored"
+    },
+    "statusHint": {
+      "flagged": "The first check found a possible problem. No second look has confirmed it.",
+      "unconfirmed": "The first check found a possible problem, but the second look did not agree."
+    },
+    "verdict": {
+      "confirmed": "Confirmed",
+      "rejected": "Not confirmed",
+      "unsure": "Unsure",
+      "none": "Not double-checked"
+    },
+    "issues": {
+      "not_completed": "Not completed",
+      "not_grounded": "Not supported by the data",
+      "ignored_instruction": "Ignored instruction",
+      "wrong_data": "Wrong data",
+      "bad_question": "Unneeded question",
+      "missing_context": "Missing context",
+      "user_corrected": "User corrected",
+      "custom": "Custom question"
+    },
+    "checks": {
+      "completed": "Task completed",
+      "grounded": "Claims match the results",
+      "followed_instructions": "Followed instructions",
+      "right_data": "Right tables, filters and metrics",
+      "asked_well": "Right to ask or decline",
+      "missing_context": "Missing context",
+      "reaction": "User's reaction",
+      "custom": "Custom question"
+    },
+    "checkHints": {
+      "completed": "The answer gave the user what they asked for.",
+      "grounded": "Every number and claim is supported by the results of the steps.",
+      "followed_instructions": "The user's explicit requests and the instructions that apply were followed.",
+      "right_data": "The right tables, joins, filters, dates and metric definitions were used.",
+      "asked_well": "When the agent asked a question or declined, it needed to.",
+      "missing_context": "A definition, table or instruction the agent needed was missing, so it had to guess.",
+      "reaction": "What the user's next message says about the answer, for example that it was wrong."
+    },
+    "causes": {
+      "missing_context": "Missing context",
+      "wrong_instruction": "Wrong or unclear instruction",
+      "wrong_data_choice": "Wrong data choice",
+      "tool_failure": "A step failed",
+      "model_mistake": "Model mistake",
+      "unclear_request": "Unclear request"
+    },
+    "answers": {
+      "answered": "Yes",
+      "partial": "In part",
+      "unanswered": "No",
+      "supported": "Yes",
+      "unsupported": "No",
+      "no_claims": "No claims to check",
+      "followed": "Yes",
+      "ignored": "No",
+      "none_apply": "None apply",
+      "right": "Yes",
+      "wrong": "No",
+      "no_data": "No data used",
+      "did_not_ask": "Did not ask",
+      "yes": "Yes",
+      "no": "No",
+      "corrects": "Corrected the answer",
+      "frustrated": "Frustrated",
+      "satisfied": "Satisfied",
+      "none": "No reaction"
+    },
+    "reasons": {
+      "run_failed": {
+        "title": "The run failed before it answered",
+        "hint": "There is no answer to check. Find failed runs by their error."
+      },
+      "stopped": {
+        "title": "The run was stopped",
+        "hint": "There is no finished answer to check."
+      },
+      "no_answer": {
+        "title": "The run ended without an answer",
+        "hint": "There is no text to check."
+      },
+      "no_model": {
+        "title": "No model could check this answer",
+        "hint": "Add a model, or choose one for the judge in AI settings."
+      },
+      "judge_failed": {
+        "title": "The check did not finish",
+        "hint": "The judge's model failed or gave an unusable reply."
+      }
+    },
+    "sureHint": "How sure the first check was",
+    "cause": "Cause",
+    "fix": "Fix",
+    "openStep": "Open step: {step}",
+    "openNext": "Open the next prompt",
+    "passedOne": "1 check passed",
+    "passedMany": "{n} checks passed",
+    "quality": "Quality {n}/5",
+    "answerSure": "{answer}, {percent}",
+    "issuesOne": "1 problem",
+    "issuesMany": "{n} problems",
+    "turnsWithProblemsOne": "1 with a problem",
+    "turnsWithProblemsMany": "{n} with problems",
+    "checkedBy": "Checked by {model}",
+    "doubleChecked": "Double-checked",
+    "doubleCheckedBy": "Double-checked by {model}",
+    "sampled": "Picked at random for a second look"
   }
 }

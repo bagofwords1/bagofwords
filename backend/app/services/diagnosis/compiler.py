@@ -20,12 +20,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import String, and_, cast, exists, func, literal, not_, or_, select
+from sqlalchemy import String, and_, cast, exists, false, func, literal, not_, or_, select
 from sqlalchemy.sql import ColumnElement
 
 from app.models.agent_execution import AgentExecution as AE
 from app.models.completion import Completion
 from app.models.data_source import DataSource
+from app.models.harness import Harness
+from app.models.judge import JudgeQuestion, RunJudgeCheck
 from app.models.llm_usage_record import LLMUsageRecord as LUR
 from app.models.report import Report
 from app.services.folder_monitoring import execution_links
@@ -127,6 +129,8 @@ def _ci_eq(col, s: str):
 #   "ci"        case-insensitive equality
 #   "contains"  substring (error messages)
 _RUN_COLUMNS: Dict[str, Tuple[Any, str]] = {
+    "judge.status": (AE.judge_status, "exact"),
+    "user.reaction": (AE.user_reaction, "exact"),
     "judge.confidence": (AE.judge_response_score, "num"),
     "judge.instructions": (AE.judge_instructions_score, "num"),
     "judge.context": (AE.judge_context_score, "num"),
@@ -352,6 +356,12 @@ def _call_on_agent(agent_condition, ctx: CompileContext):
     return exists(q.correlate(AE))
 
 
+def live_problem():
+    """A judge's check that found a problem the second look did not reject."""
+    return and_(RunJudgeCheck.issue.isnot(None),
+                or_(RunJudgeCheck.verdict.is_(None), RunJudgeCheck.verdict == "confirmed"))
+
+
 def _folder_tree(op: str, values: List[dict]):
     """The folders a folder: term names, with all of their subfolders."""
     from app.models.folder import Folder
@@ -420,6 +430,34 @@ def _run_term(node: dict, ctx: CompileContext):
             else:
                 parts.append(or_(AE.feedback_direction == 0, AE.feedback_direction.is_(None)))
         return parts[0] if len(parts) == 1 else or_(*parts)
+
+    if field == "harness":
+        if op == "has":
+            return AE.harness_id.isnot(None)
+        return AE.harness_id.in_(select(Harness.id).where(Harness.organization_id == AE.organization_id,
+                                                          _named(Harness.name, op, values)).correlate(AE))
+
+    if field in ("judge.issue", "judge.cause", "judge.question"):
+        found = [live_problem()]
+        if field == "judge.cause":
+            found.append(RunJudgeCheck.cause.isnot(None) if op == "has"
+                         else RunJudgeCheck.cause.in_([v["s"] for v in values]))
+        elif field == "judge.question":
+            if not ctx.decision_detail:
+                return false()   # the questions are for the people who write them
+            asked = select(literal("custom:") + JudgeQuestion.id).where(
+                JudgeQuestion.organization_id == AE.organization_id)
+            if op != "has":
+                asked = asked.where(_wild(JudgeQuestion.question, values[0]["s"]) if op == "wild"
+                                    else or_(*[_contains(JudgeQuestion.question, v["s"]) for v in values]))
+            found.append(RunJudgeCheck.check_key.in_(asked.correlate(AE)))
+        elif op != "has":
+            found.append(RunJudgeCheck.issue.in_([v["s"] for v in values]))
+        match = exists(select(RunJudgeCheck.id).where(
+            RunJudgeCheck.organization_id == AE.organization_id, RunJudgeCheck.agent_execution_id == AE.id,
+            *found).correlate(AE))
+        # Of a run private to someone else only its problems' names are shown.
+        return and_(match, _content_visible(ctx)) if field == "judge.cause" else match
 
     if field == "completion_id":
         # The run's own completion is the reply; the Trace also shows the user
@@ -621,6 +659,23 @@ def compile_query(ast: dict, ctx: CompileContext) -> Optional[ColumnElement]:
     if not root:
         return None
     return _compile_node(root, ctx)
+
+
+def check_match_conditions(ast: dict) -> List[Any]:
+    """Conditions on ``run_judge_checks`` for the judge.issue and judge.cause
+    terms the query names at its top level: judge.issue:not_grounded lists
+    those checks, not every check of the runs that have one."""
+    root = ast.get("root")
+    if not root:
+        return []
+    columns = {"judge.issue": RunJudgeCheck.issue, "judge.cause": RunJudgeCheck.cause}
+    conds = []
+    for n in root["c"] if root["t"] == "and" else [root]:
+        if n["t"] == "term" and n["field"] in columns:
+            col = columns[n["field"]]
+            conds.append(and_(live_problem(), col.isnot(None) if n["op"] == "has"
+                              else col.in_([v["s"] for v in n["values"]])))
+    return conds
 
 
 def tool_match_conditions(ast: dict, ctx: CompileContext) -> List[Any]:

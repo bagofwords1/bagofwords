@@ -26,39 +26,19 @@
             </div>
         </div>
 
-        <!-- Accuracy -->
-        <div class="bg-white dark:bg-gray-900 p-6 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm">
+        <!-- Judge: how often the answer did the job, and how often it followed the instructions -->
+        <div v-for="m in judgeCards" :key="m.key" class="bg-white dark:bg-gray-900 p-6 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm" :data-testid="`card-${m.key}`">
             <div class="text-2xl font-bold text-gray-900 dark:text-white">
-                {{ isJudgeEnabled ? (metricsComparison?.current?.accuracy || $t('monitoring.cards.na')) : $t('monitoring.cards.na') }}
+                {{ m.value != null ? `${Math.round(m.value)}%` : $t('monitoring.cards.na') }}
             </div>
             <div class="text-sm font-medium text-gray-600 dark:text-gray-400 mt-1 flex items-center">
-                {{ $t('monitoring.cards.accuracy') }}
-                <UTooltip :text="isJudgeEnabled ? $t('monitoring.cards.accuracyTooltip') : $t('monitoring.cards.judgeDisabled')">
+                {{ m.label }}
+                <UTooltip :text="isJudgeEnabled ? m.hint : $t('monitoring.cards.judgeDisabled')">
                     <Icon name="heroicons-information-circle" class="w-4 h-4 ms-1 text-ink-muted cursor-help" />
                 </UTooltip>
             </div>
-            <div v-if="isJudgeEnabled && metricsComparison?.changes.accuracy" class="text-xs mt-2">
-                <span :class="getChangeClass(metricsComparison.changes.accuracy.percentage)">
-                    {{ formatChange(metricsComparison.changes.accuracy) }}
-                </span>
-            </div>
-        </div>
-
-        <!-- Instruction Coverage -->
-        <div class="bg-white dark:bg-gray-900 p-6 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm">
-            <div class="text-2xl font-bold text-gray-900 dark:text-white">
-               {{ isJudgeEnabled ? (metricsComparison?.current?.instructions_effectiveness != null ? Math.round(metricsComparison.current.instructions_effectiveness) + '%' : $t('monitoring.cards.na')) : $t('monitoring.cards.na') }}
-            </div>
-            <div class="text-sm font-medium text-gray-600 dark:text-gray-400 mt-1 flex items-center">
-                {{ $t('monitoring.cards.instructionCoverage') }}
-                <UTooltip :text="isJudgeEnabled ? $t('monitoring.cards.instructionCoverageTooltip') : $t('monitoring.cards.judgeDisabled')">
-                    <Icon name="heroicons-information-circle" class="w-4 h-4 ms-1 text-ink-muted cursor-help" />
-                </UTooltip>
-            </div>
-            <div v-if="isJudgeEnabled && metricsComparison?.changes.instructions_effectiveness" class="text-xs mt-2">
-                <span :class="getChangeClass(metricsComparison.changes.instructions_effectiveness.percentage)">
-                    {{ formatJudgeChange(metricsComparison.changes.instructions_effectiveness) }}
-                </span>
+            <div v-if="m.change" class="text-xs mt-2">
+                <span :class="getChangeClass(m.change.percentage)">{{ formatJudgeChange(m.change) }}</span>
             </div>
         </div>
 
@@ -141,6 +121,9 @@ interface SimpleMetrics {
     instructions_effectiveness: number
     context_effectiveness: number
     response_quality: number
+    /** Percent of judged answers; null when nothing was judged. */
+    task_completed: number | null
+    followed_instructions: number | null
     active_users: number
 }
 
@@ -155,7 +138,7 @@ interface Props {
     metricsComparison: MetricsComparison | null
 }
 
-defineProps<Props>()
+const props = defineProps<Props>()
 
 const { isJudgeEnabled } = useOrgSettings()
 
@@ -170,6 +153,16 @@ const formatJudgeChange = (change: MetricChange) => {
 }
 
 const { t, locale } = useI18n()
+
+const judgeCards = computed(() => {
+    const m = props.metricsComparison
+    const card = (key: 'task_completed' | 'followed_instructions', label: string, hint: string) =>
+        ({ key, label, hint, value: m?.current?.[key] ?? null, change: m?.changes?.[key] })
+    return [
+        card('task_completed', t('monitoring.cards.taskCompleted'), t('monitoring.cards.taskCompletedTooltip')),
+        card('followed_instructions', t('monitoring.cards.followedInstructions'), t('monitoring.cards.followedInstructionsTooltip')),
+    ]
+})
 
 // Large counts read as 1.2K / 3.4M; the exact value stays in the hover title.
 const formatCompact = (value: number | null | undefined) =>

@@ -77,6 +77,12 @@ class AgentExecution(BaseSchema):
     judge_response_score = Column(Integer, nullable=True)      # completions.response_score
     judge_instructions_score = Column(Integer, nullable=True)  # completions.instructions_effectiveness
     judge_context_score = Column(Integer, nullable=True)       # completions.context_effectiveness
+    # Copied from run_judgements (app/models/judge.py); NULL = not judged by
+    # the per-check judge: it was off, still pending, or the run is older.
+    judge_status = Column(String(16), nullable=True)
+    judge_version = Column(Integer, nullable=True)
+    user_reaction = Column(String(16), nullable=True)  # corrects | frustrated | satisfied | none
+    harness_id = Column(String(36), nullable=True)     # the harness the run used (completions.harness_id)
     primary_model_id = Column(String, nullable=True)   # the planner's model
     primary_provider = Column(String, nullable=True)
     total_cost_usd = Column(Float, nullable=True)

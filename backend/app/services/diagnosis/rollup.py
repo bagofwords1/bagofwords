@@ -22,8 +22,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.llm import pricing
 from app.models.agent_execution import AgentExecution
-from app.models.completion import Completion
+from app.models.completion import Completion, rewound_completions_visible
 from app.models.completion_feedback import CompletionFeedback
+from app.models.judge import RunJudgement
 from app.models.llm_usage_record import LLMUsageRecord
 from app.models.tool_execution import ToolExecution
 from app.services.diagnosis.constants import ROLLUP_VERSION, STALE_AFTER
@@ -140,7 +141,8 @@ def run_outcome(status, judge_json, unrecovered_steps):
     return "answered", "rules"
 
 
-def _rollup_values(ae, head, user_c, sys_c, fb, tool_counts, usage_rows, cost_is_partial, turn_index, now) -> dict:
+def _rollup_values(ae, head, user_c, sys_c, fb, tool_counts, usage_rows, cost_is_partial, turn_index, now,
+                   judgement=None) -> dict:
     """The rollup columns for one run, from already-loaded sources. Shared by
     the single-run refresh and the batched backfill so they cannot drift."""
     prompt_tokens = completion_tokens = total_tokens = 0
@@ -189,6 +191,10 @@ def _rollup_values(ae, head, user_c, sys_c, fb, tool_counts, usage_rows, cost_is
         judge_response_score=getattr(head, "response_score", None) if head is not None else None,
         judge_instructions_score=getattr(head, "instructions_effectiveness", None) if head is not None else None,
         judge_context_score=getattr(head, "context_effectiveness", None) if head is not None else None,
+        judge_status=judgement.status if judgement is not None else None,
+        judge_version=judgement.version if judgement is not None else None,
+        user_reaction=judgement.reaction if judgement is not None else None,
+        harness_id=getattr(head, "harness_id", None) or getattr(sys_c, "harness_id", None),
         primary_model_id=primary_model_id,
         primary_provider=primary_provider,
         total_cost_usd=total_cost,
@@ -211,10 +217,12 @@ async def refresh_rollup(db: AsyncSession, agent_execution_id: str, *, commit: b
     if ae is None:
         return None
 
-    sys_c = await db.get(Completion, ae.completion_id) if ae.completion_id else None
-    user_c = None
-    if sys_c is not None and sys_c.parent_id:
-        user_c = await db.get(Completion, sys_c.parent_id)
+    # A run stays in the console after its turn is rewound, with what it had.
+    with rewound_completions_visible():
+        sys_c = await db.get(Completion, ae.completion_id) if ae.completion_id else None
+        user_c = None
+        if sys_c is not None and sys_c.parent_id:
+            user_c = await db.get(Completion, sys_c.parent_id)
     head = user_c or sys_c
     completion_ids = [c.id for c in (sys_c, user_c) if c is not None]
 
@@ -269,8 +277,10 @@ async def refresh_rollup(db: AsyncSession, agent_execution_id: str, *, commit: b
             )
         )).scalar() or 1)
 
+    judgement = (await db.execute(
+        select(RunJudgement).where(RunJudgement.agent_execution_id == ae.id))).scalar_one_or_none()
     values = _rollup_values(ae, head, user_c, sys_c, (feedback_direction, feedback_message) if completion_ids else None,
-                            tool_counts, usage_rows, cost_is_partial, turn_index, datetime.utcnow())
+                            tool_counts, usage_rows, cost_is_partial, turn_index, datetime.utcnow(), judgement)
     # Targeted UPDATE by id: never touches the hot-path columns and never
     # races a concurrent writer of status/timings on the same row.
     await db.execute(update(AgentExecution).where(AgentExecution.id == ae.id).values(**values))
@@ -351,9 +361,12 @@ async def refresh_rollups_bulk(db: AsyncSession, agent_execution_ids: List[str])
         return 0
 
     sys_ids = [r.completion_id for r in runs if r.completion_id]
-    sys_by_id = {c.id: c for c in (await db.execute(select(Completion).where(Completion.id.in_(sys_ids)))).scalars().all()} if sys_ids else {}
+    everything = {"include_rewound": True}
+    sys_by_id = {c.id: c for c in (await db.execute(
+        select(Completion).where(Completion.id.in_(sys_ids)).execution_options(**everything))).scalars().all()} if sys_ids else {}
     parent_ids = [c.parent_id for c in sys_by_id.values() if c.parent_id]
-    user_by_id = {c.id: c for c in (await db.execute(select(Completion).where(Completion.id.in_(parent_ids)))).scalars().all()} if parent_ids else {}
+    user_by_id = {c.id: c for c in (await db.execute(
+        select(Completion).where(Completion.id.in_(parent_ids)).execution_options(**everything))).scalars().all()} if parent_ids else {}
 
     all_cids = list(sys_by_id.keys()) + list(user_by_id.keys())
     feedback: Dict[str, Tuple[int, Optional[str]]] = {}
@@ -408,6 +421,9 @@ async def refresh_rollups_bulk(db: AsyncSession, agent_execution_ids: List[str])
             counter[rid] = counter.get(rid, 0) + 1
             turn[str(ae_id)] = counter[rid]
 
+    judgements = {str(j.agent_execution_id): j for j in (await db.execute(
+        select(RunJudgement).where(RunJudgement.agent_execution_id.in_(ids)))).scalars().all()}
+
     now = datetime.utcnow()
     updated = 0
     for ae in runs:
@@ -424,7 +440,8 @@ async def refresh_rollups_bulk(db: AsyncSession, agent_execution_ids: List[str])
             rows = windowed.get(str(ae.id)) or []
             partial = bool(rows)
         values = _rollup_values(ae, head, user_c, sys_c, fb, tool_counts.get(str(ae.id), (0, 0, 0, 0, 0)), rows, partial,
-                                turn.get(str(ae.id)) if ae.is_eval_run is False or ae.is_eval_run == 0 else None, now)
+                                turn.get(str(ae.id)) if ae.is_eval_run is False or ae.is_eval_run == 0 else None, now,
+                                judgements.get(str(ae.id)))
         await db.execute(update(AgentExecution).where(AgentExecution.id == ae.id).values(**values))
         updated += 1
     return updated

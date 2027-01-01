@@ -155,7 +155,8 @@ def test_run_item_carries_what_the_table_shows(runs, world):
     assert item["platform"] == "slack"
     assert item["feedback"] == "negative"
     assert item["feedback_message"] == "wrong region"
-    assert item["judge"] == {"confidence": 2, "instructions": 4, "context": 3}
+    # Scored by the earlier judge: the three scores, and no status.
+    assert item["judge"] == {"confidence": 2, "instructions": 4, "context": 3, "status": None, "version": None, "issues": []}
     assert item["model"] == "gpt-4.1" and item["provider"] == "openai"
     assert abs(item["cost_usd"] - 0.44) < 1e-6 and item["cost_is_partial"] is False
     assert item["tokens"] == 17_400
@@ -424,7 +425,7 @@ def test_fields_endpoint_publishes_the_registry_and_quick_filters(test_client, w
     )
     body = _ok(resp)
     names = {f["name"] for f in body["fields"]}
-    assert {"status", "user", "agent", "cost", "tokens", "judge.confidence", "tool", "tool.status", "turn"} <= names
+    assert {"status", "user", "agent", "cost", "tokens", "judge.confidence", "judge.status", "judge.issue", "user.reaction", "tool", "tool.status", "turn"} <= names
     assert body["ast_version"] == 1
     assert {q["id"] for q in body["quick_filters"]} >= {"errors", "failed_queries", "negative_feedback", "slow"}
     assert "cost" in body["sorts"]

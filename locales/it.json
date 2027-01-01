@@ -1051,6 +1051,18 @@
         "body_deleted": "La connessione \"{connection}\" è stata eliminata. Il prossimo aggiornamento della dashboard non riuscirà.",
         "title_several": "\"{dashboard}\" usa connessioni che sono state rimosse",
         "body_several": "Le connessioni {connections} usate da questa dashboard sono state rimosse. Il suo prossimo aggiornamento non riuscirà; i dettagli le elencano una per una."
+      },
+      "answer_problem": {
+        "title": "Lo stesso problema in diverse risposte",
+        "title_not_completed": "Le risposte lasciano incompleta parte della richiesta",
+        "title_not_grounded": "Le risposte non sono supportate dai dati",
+        "title_ignored_instruction": "Le risposte ignorano un'istruzione",
+        "title_wrong_data": "Le risposte usano dati sbagliati",
+        "title_bad_question": "L'agente fa domande non necessarie",
+        "title_missing_context": "All'agente manca contesto",
+        "title_user_corrected": "Gli utenti correggono le risposte",
+        "title_custom": "La tua domanda al giudice ha trovato un problema",
+        "body": "Il giudice lo ha confermato in {n} risposte nell'ultima settimana."
       }
     },
     "checkin": {
@@ -1078,7 +1090,8 @@
       "history": "Modifiche precedenti",
       "historyEntry": "{added} aggiunte · {removed} rimosse · {modified} modificate",
       "showDetails": "Dettagli",
-      "hideDetails": "Nascondi dettagli"
+      "hideDetails": "Nascondi dettagli",
+      "openInDiagnosis": "Apri in Diagnosi"
     },
     "diff": {
       "addedTables": "Tabelle aggiunte",
@@ -1231,7 +1244,6 @@
     "chipSuggestions": "Suggerimenti",
     "chipSchema": "Schema",
     "chipSlow": "Lente",
-    "chipLowConfidence": "Bassa affidabilità",
     "typeSuggestion": "Suggerimento",
     "typeSchema": "Modifica allo schema",
     "typeSlow": "Query lenta",
@@ -1265,8 +1277,15 @@
       "errorLine": "{q}: {error}",
       "generic": "Rivedi le conversazioni recenti di questo agente e suggerisci istruzioni che migliorino le sue risposte.",
       "schemaUnnamed": "Lo schema della connessione di questo agente è cambiato. Rivedi le istruzioni e le query salvate dell'agente che usano tabelle o colonne modificate e suggerisci aggiornamenti perché le risposte restino corrette.",
-      "more": "- …e altre {n} modifiche"
-    }
+      "more": "- …e altre {n} modifiche",
+      "answerProblem": "Il giudice ha confermato lo stesso problema in diverse risposte di questo agente: {problem}.\n{examples}\n\nTrova la causa e suggerisci istruzioni che lo evitino.",
+      "answerProblemGeneric": "Il giudice ha confermato lo stesso problema in {n} risposte di questo agente: {problem}. Esamina le conversazioni recenti, trova la causa e suggerisci istruzioni che lo evitino.",
+      "answerProblemFix": "Soluzione suggerita: {fix}"
+    },
+    "chipAnswerProblems": "Problemi nelle risposte",
+    "typeAnswerProblem": "Problema nelle risposte",
+    "suggestedFix": "Soluzione suggerita:",
+    "noExamples": "Non ci sono esempi che puoi aprire."
   },
   "auth": {
     "signIn": "Accedi",
@@ -4467,6 +4486,10 @@
         "broadcasts": {
           "title": "Comunicazioni",
           "description": "Invia un messaggio a molte persone, ciascuna con i propri numeri"
+        },
+        "judge": {
+          "title": "Giudice LLM",
+          "description": "Controlla ogni risposta dopo l'invio. Gli utenti non aspettano mai."
         }
       },
       "llmAccessWarning": "La modifica di questa impostazione influisce sulla privacy dei dati. Sarà richiesta una conferma.",
@@ -4522,8 +4545,8 @@
           "description": "Consente agli utenti di modificare ed eseguire il codice generato dall'LLM"
         },
         "enable_llm_judgement": {
-          "name": "Attiva il giudice LLM",
-          "description": "Consente all'LLM di valutare la qualità dell'analisi e delle richieste degli utenti"
+          "name": "Controlla le risposte",
+          "description": "Dopo ogni risposta, controlla in background se ha fatto ciò che era richiesto, è supportata dai dati e ha seguito le istruzioni."
         },
         "suggest_instructions": {
           "name": "Genera automaticamente le istruzioni",
@@ -4848,6 +4871,18 @@
         "enforce_private_connectors": {
           "name": "Mantieni privati i connettori personali nel Monitoraggio",
           "description": "I connettori personali (una casella di posta, chat, drive o app a cui ogni persona accede da sé) sono privati in partenza: il Monitoraggio mostra agli altri che una conversazione è avvenuta, non che cosa è stato detto. Attiva questa opzione per imporlo a tutti i connettori personali e bloccare l'impostazione su ogni connessione. Anche le conversazioni che ne hanno già usato uno diventano private."
+        },
+        "judge_first_model_id": {
+          "name": "Primo controllo",
+          "description": "Il modello che controlla ogni risposta. Automatico usa il modello decisionale predefinito, altrimenti il modello piccolo predefinito."
+        },
+        "judge_second_model_id": {
+          "name": "Secondo controllo",
+          "description": "Viene eseguito solo sulle risposte con un possibile problema, per confermarlo e spiegarne la causa. Automatico usa il modello piccolo predefinito."
+        },
+        "judge_recheck_percent": {
+          "name": "Ricontrolla anche le risposte superate (%)",
+          "description": "Anche un campione casuale di risposte senza problemi riceve un secondo controllo, per trovare ciò che il primo non ha visto. 0 lo disattiva."
         }
       },
       "retention": {
@@ -5598,6 +5633,37 @@
         "teams": "Microsoft Teams",
         "google_chat": "Google Chat",
         "email": "Email"
+      }
+    },
+    "judge": {
+      "automatic": "Automatico",
+      "automaticNow": "Automatico ({model})",
+      "automaticNone": "Automatico (nessun modello disponibile)",
+      "decisionModel": "modello decisionale",
+      "modelsLoadFailed": "Impossibile caricare i modelli.",
+      "builtin": {
+        "title": "Controlli integrati",
+        "description": "Eseguiti su ogni risposta."
+      },
+      "questions": {
+        "title": "Le tue domande",
+        "titleHarness": "Domande del giudice",
+        "descriptionOrg": "Domande sì o no che il giudice pone anche su ogni risposta. Sì è un problema.",
+        "descriptionHarness": "Domande sì o no che il giudice pone anche sulle risposte date con questo harness. Sì è un problema.",
+        "add": "Aggiungi domanda",
+        "editTitle": "Modifica domanda",
+        "empty": "Ancora nessuna domanda.",
+        "fromOrganization": "Dalla tua organizzazione",
+        "limitReached": "Puoi avere fino a {n} domande.",
+        "question": "Domanda",
+        "placeholder": "Ha dato una previsione senza alcuna riserva?",
+        "hint": "Scrivila in modo che sì significhi che qualcosa non va.",
+        "yesWhen": "Sì quando",
+        "optional": "(facoltativo)",
+        "yesWhenPlaceholder": "La risposta prevede numeri futuri e non dice quanto sono incerti",
+        "changedHint": "Se cambi la domanda ne crei una nuova. I risultati precedenti restano con il vecchio testo.",
+        "loadFailed": "Impossibile caricare le domande",
+        "saveFailed": "Impossibile salvare la domanda"
       }
     }
   },
@@ -6740,7 +6806,9 @@
     "secret.name_taken": "Esiste già un segreto con questo nome",
     "secret.name_invalid": "Usa lettere maiuscole, cifre e trattini bassi, iniziando con una lettera, ad esempio STRIPE_API_KEY",
     "secret.value_invalid": "Inserisci un valore per il segreto",
-    "secret.access_invalid": "Questo segreto non può essere condiviso in questo modo"
+    "secret.access_invalid": "Questo segreto non può essere condiviso in questo modo",
+    "judge.question_not_found": "Domanda non trovata",
+    "judge.question_limit": "Qui si possono impostare al massimo {limit} domande"
   },
   "email": {
     "dashboardShare": {
@@ -7577,7 +7645,6 @@
       "chip_failed_queries": "Query fallite",
       "chip_negative_feedback": "Feedback negativo",
       "chip_low_confidence": "Bassa confidenza",
-      "chip_low_coverage": "Bassa copertura",
       "chip_slow": "Lente",
       "chip_expensive": "Costose",
       "chip_retried": "Ritentate",
@@ -7646,7 +7713,16 @@
       "tableTitle": "Filtra le esecuzioni che hanno interrogato {table}",
       "triedAgent": "Tentato, non attribuito all'esecuzione: {failed} chiamate su {calls} non riuscite o vuote",
       "pivotFolder": "Mostra le esecuzioni di questa cartella",
-      "triedAgentNoFailure": "Nessuna chiamata è stata registrata come non riuscita o vuota. Questo agente non è stato attribuito all'esecuzione."
+      "triedAgentNoFailure": "Nessuna chiamata è stata registrata come non riuscita o vuota. Questo agente non è stato attribuito all'esecuzione.",
+      "chip_needs_attention": "Da controllare",
+      "chip_not_grounded": "Non supportata dai dati",
+      "chip_ignored_instruction": "Istruzione ignorata",
+      "chip_missing_context": "Contesto mancante",
+      "chip_user_corrected": "Corretta dall'utente",
+      "problemsInRuns": "Problemi in queste esecuzioni",
+      "problemTitle": "Filtra su queste {n} esecuzioni. Un secondo controllo ne ha confermate {confirmed}.",
+      "colJudge": "Giudice",
+      "pivotJudge": "Mostra le esecuzioni con questo risultato"
     },
     "title": "Monitoraggio",
     "tabExplore": "Esplora",
@@ -7701,24 +7777,28 @@
     "cards": {
       "messages": "Messaggi",
       "queries": "Query",
-      "accuracy": "Accuratezza",
-      "accuracyTooltip": "Accuratezza complessiva valutata dall'LLM",
       "judgeDisabled": "L'agente LLM Judge è disattivato",
-      "instructionCoverage": "Copertura delle istruzioni",
-      "instructionCoverageTooltip": "Punteggio del giudice IA su quanto bene le istruzioni coprono le risposte (scala 20-100)",
       "contextCoverage": "Copertura del contesto",
       "contextCoverageTooltip": "Punteggio del giudice IA per copertura e pertinenza del contesto (0-100)",
       "responseQuality": "Qualità della risposta",
       "responseQualityTooltip": "Punteggio del giudice IA per la qualità complessiva della risposta (0-100)",
       "feedbacks": "Feedback",
       "activeUsers": "Utenti attivi",
-      "na": "N/D"
+      "na": "N/D",
+      "taskCompleted": "Attività completata",
+      "taskCompletedTooltip": "Delle risposte controllate dal giudice, quante hanno dato all'utente tutto ciò che aveva chiesto",
+      "followedInstructions": "Istruzioni seguite",
+      "followedInstructionsTooltip": "Delle risposte con un'istruzione o una richiesta esplicita da seguire, quante l'hanno seguita"
     },
     "charts": {
-      "performanceTitle": "Metriche delle prestazioni",
-      "performanceSubtitle": "Tendenze di accuratezza ed efficienza",
+      "performanceTitle": "Controlli delle risposte nel tempo",
+      "performanceSubtitle": "Cosa ha trovato il giudice nelle risposte di ogni giorno",
       "activityTitle": "Attività nel tempo",
-      "activitySubtitle": "Tendenze di messaggi e query"
+      "activitySubtitle": "Tendenze di messaggi e query",
+      "performanceEmpty": "Ancora nessuna risposta controllata",
+      "performanceEmptyHint": "I risultati compaiono qui quando il giudice controlla una risposta in questo periodo.",
+      "coverageEarlier": "Copertura delle istruzioni (giudice precedente)",
+      "newJudge": "Inizia il nuovo giudice"
     },
     "overview": {
       "timePeriod": "Periodo di tempo",
@@ -11419,5 +11499,125 @@
         "code": "Fornito al codice"
       }
     }
+  },
+  "judge": {
+    "title": "Giudice",
+    "earlier": "Giudice precedente",
+    "earlierHint": "Questa risposta è stata valutata prima dei controlli attuali.",
+    "withheld": "Conversazione privata: vengono mostrati solo i nomi dei problemi.",
+    "status": {
+      "passed": "Superata",
+      "flagged": "Possibile problema",
+      "confirmed": "Problema",
+      "unconfirmed": "Non confermato",
+      "not_scored": "Non valutata"
+    },
+    "statusHint": {
+      "flagged": "Il primo controllo ha trovato un possibile problema. Nessun secondo controllo lo ha confermato.",
+      "unconfirmed": "Il primo controllo ha trovato un possibile problema, ma il secondo controllo non era d'accordo."
+    },
+    "verdict": {
+      "confirmed": "Confermato",
+      "rejected": "Non confermato",
+      "unsure": "Incerto",
+      "none": "Senza secondo controllo"
+    },
+    "issues": {
+      "not_completed": "Non completata",
+      "not_grounded": "Non supportata dai dati",
+      "ignored_instruction": "Istruzione ignorata",
+      "wrong_data": "Dati sbagliati",
+      "bad_question": "Domanda non necessaria",
+      "missing_context": "Contesto mancante",
+      "user_corrected": "Corretta dall'utente",
+      "custom": "Domanda personalizzata"
+    },
+    "checks": {
+      "completed": "Attività completata",
+      "grounded": "Le affermazioni corrispondono ai risultati",
+      "followed_instructions": "Istruzioni seguite",
+      "right_data": "Tabelle, filtri e metriche corretti",
+      "asked_well": "Giusto chiedere o rifiutare",
+      "missing_context": "Contesto mancante",
+      "reaction": "Reazione dell'utente",
+      "custom": "Domanda personalizzata"
+    },
+    "checkHints": {
+      "completed": "La risposta ha dato all'utente ciò che aveva chiesto.",
+      "grounded": "Ogni numero e affermazione è supportato dai risultati dei passaggi.",
+      "followed_instructions": "Sono state seguite le richieste esplicite dell'utente e le istruzioni applicabili.",
+      "right_data": "Sono stati usati tabelle, join, filtri, date e definizioni delle metriche corretti.",
+      "asked_well": "Quando l'agente ha fatto una domanda o ha rifiutato, era necessario.",
+      "missing_context": "Mancava una definizione, una tabella o un'istruzione di cui l'agente aveva bisogno, quindi ha dovuto indovinare.",
+      "reaction": "Cosa dice della risposta il messaggio successivo dell'utente, ad esempio che era sbagliata."
+    },
+    "causes": {
+      "missing_context": "Contesto mancante",
+      "wrong_instruction": "Istruzione sbagliata o poco chiara",
+      "wrong_data_choice": "Scelta dei dati sbagliata",
+      "tool_failure": "Un passaggio non è riuscito",
+      "model_mistake": "Errore del modello",
+      "unclear_request": "Richiesta poco chiara"
+    },
+    "answers": {
+      "answered": "Sì",
+      "partial": "In parte",
+      "unanswered": "No",
+      "supported": "Sì",
+      "unsupported": "No",
+      "no_claims": "Nessuna affermazione da verificare",
+      "followed": "Sì",
+      "ignored": "No",
+      "none_apply": "Nessuna applicabile",
+      "right": "Sì",
+      "wrong": "No",
+      "no_data": "Nessun dato usato",
+      "did_not_ask": "Non ha chiesto",
+      "yes": "Sì",
+      "no": "No",
+      "corrects": "Ha corretto la risposta",
+      "frustrated": "Frustrato",
+      "satisfied": "Soddisfatto",
+      "none": "Nessuna reazione"
+    },
+    "reasons": {
+      "run_failed": {
+        "title": "L'esecuzione non è riuscita prima di rispondere",
+        "hint": "Non c'è una risposta da controllare. Cerca le esecuzioni non riuscite in base all'errore."
+      },
+      "stopped": {
+        "title": "L'esecuzione è stata interrotta",
+        "hint": "Non c'è una risposta completa da controllare."
+      },
+      "no_answer": {
+        "title": "L'esecuzione è terminata senza risposta",
+        "hint": "Non c'è testo da controllare."
+      },
+      "no_model": {
+        "title": "Nessun modello ha potuto controllare questa risposta",
+        "hint": "Aggiungi un modello o scegline uno per il giudice nelle impostazioni IA."
+      },
+      "judge_failed": {
+        "title": "Il controllo non è terminato",
+        "hint": "Il modello del giudice non ha funzionato o ha dato una risposta inutilizzabile."
+      }
+    },
+    "sureHint": "Quanto era sicuro il primo controllo",
+    "cause": "Causa",
+    "fix": "Soluzione",
+    "openStep": "Apri passaggio: {step}",
+    "openNext": "Apri il prompt successivo",
+    "passedOne": "1 controllo superato",
+    "passedMany": "{n} controlli superati",
+    "quality": "Qualità {n}/5",
+    "answerSure": "{answer}, {percent}",
+    "issuesOne": "1 problema",
+    "issuesMany": "{n} problemi",
+    "turnsWithProblemsOne": "1 con un problema",
+    "turnsWithProblemsMany": "{n} con problemi",
+    "checkedBy": "Controllata da {model}",
+    "doubleChecked": "Controllata due volte",
+    "doubleCheckedBy": "Secondo controllo di {model}",
+    "sampled": "Scelta a caso per un secondo controllo"
   }
 }

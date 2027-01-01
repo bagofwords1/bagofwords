@@ -940,7 +940,6 @@ from sqlalchemy import select, func, update as sa_update, inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.tool_execution import ToolExecution
 from app.models.agent_execution import AgentExecution
-from app.ai.agents.judge.judge import Judge, judge_model_allowed
 from app.ai.agents.suggest_instructions import InstructionTriggerEvaluator
 from app.dependencies import async_session_maker
 from app.core.telemetry import telemetry, telemetry_model_id
@@ -1751,12 +1750,6 @@ class AgentV2:
             usage_session_maker=async_session_maker,
             usage_context=self.usage_limit_context,
         )
-        # NOTE: no Judge instance is built here. Background scoring constructs
-        # its own short-lived Judge per phase (see _run_early_scoring_background
-        # / _run_late_scoring_background), each on self.small_model. An eagerly
-        # built self.judge sat unused here and only invited scoring paths to
-        # diverge from it on which model they billed.
-
         # Knowledge harness phase replaces the legacy SuggestInstructions post-loop generator.
         # See _run_knowledge_harness for the agentic post-analysis reflection flow.
 
@@ -3160,121 +3153,23 @@ class AgentV2:
                 logger.warning(f"_resolve_file_references: ref {getattr(ref, 'id', '?')} failed: {e}")
 
     def _llm_judgement_enabled(self) -> bool:
-        """Whether the background Judge scoring may run for this completion.
-
-        Requires the org setting, a regular chat report, and a small-default
-        model distinct from the regular default — self.small_model is resolved
-        with a fallback to the regular default, and provider creation often
-        flags one model as both defaults, so the flags on the resolved model
-        are what tell a separate small model apart from either case. (Eval
-        runs use the laxer eval_judge_model_allowed gate instead — this one
-        guards every live chat completion.)
-        """
+        """Whether this run's answer is judged when it is done: the setting
+        (the organization's, or its harness's) on a regular conversation.
+        Which model judges is up to run_judge_service. Eval runs have their
+        own judge (test_run_service)."""
         if getattr(self, "_is_sub_agent", False):
             return False
         setting = self.organization_settings.get_config("enable_llm_judgement")
-        return (
-            bool(setting and setting.value)
-            and self.report_type == 'regular'
-            and judge_model_allowed(self.small_model)
-        )
+        return bool(setting and setting.value) and self.report_type == 'regular'
 
-    async def _run_early_scoring_background(self, planner_input: PlannerInput):
-        """Run instructions/context scoring in a fresh DB session to avoid concurrency conflicts."""
+    def _start_judge(self) -> None:
+        """Judge the finished run in the background. Never fails the turn."""
         try:
-            # Score once, up-front. The Judge LLM call is expensive and must NOT
-            # sit inside the DB retry loop below — a locked-SQLite write should
-            # only retry the write, never re-run the model.
             if self._llm_judgement_enabled():
-                judge = Judge(
-                    # Must be small_model, not self.model: _llm_judgement_enabled()
-                    # gates on judge_model_allowed(self.small_model), whose whole
-                    # point is that background scoring of live chat never gets
-                    # billed to the org's big default. self.model is also mutated
-                    # by _apply_effective_model() on routing escalation/fallback,
-                    # which would make the judge's model vary per run.
-                    model=self.small_model,
-                    organization_settings=self.organization_settings,
-                    usage_session_maker=async_session_maker,
-                    # No usage_context: Judge runs in a worker thread; routing the
-                    # sync quota check through run_blocking() would contend for the
-                    # context's asyncio.Lock across event loops. See note above.
-                )
-                instructions_score, context_score, ic_reasoning = await judge.score_instructions_and_context_from_planner_input(planner_input)
-            else:
-                instructions_score = 3
-                context_score = 3
-                ic_reasoning = ""
+                from app.services import run_judge_service
+                run_judge_service.start(str(self.current_execution.id), self._session_maker)
         except Exception as e:
-            logger.warning(f"Failed to score instructions/context in background: {e}", exc_info=True)
-            return
-
-        await self._persist_completion_score_with_retry(
-            label="early scoring",
-            persist=lambda session, completion: self.project_manager.update_completion_scores(
-                session, completion, instructions_score, context_score, reasoning=ic_reasoning
-            ),
-        )
-
-    async def _run_late_scoring_background(self, messages_context: str, observation_data: dict):
-        """Run response scoring in a fresh DB session to avoid concurrency conflicts."""
-        try:
-            # Score once, up-front — keep the Judge LLM call out of the DB retry
-            # loop so a locked-SQLite write never triggers a redundant model call.
-            if self._llm_judgement_enabled():
-                judge = Judge(
-                    # small_model, not self.model — see note in early scoring.
-                    model=self.small_model,
-                    organization_settings=self.organization_settings,
-                    usage_session_maker=async_session_maker,
-                    # No usage_context: see note above (cross-loop _cache_lock).
-                )
-                original_prompt = self.head_completion.prompt.get("content", "") if getattr(self.head_completion, "prompt", None) else ""
-                verdict = await judge.judge_response(original_prompt, messages_context, observation_data=observation_data)
-                response_score, response_reasoning = verdict["response_score"], verdict["reasoning"]
-                answered = verdict.get("answered")
-            else:
-                response_score = 3
-                response_reasoning = ""
-                answered = None
-        except Exception as e:
-            logger.warning(f"Failed to score response quality in background: {e}", exc_info=True)
-            return
-
-        await self._persist_completion_score_with_retry(
-            label="late scoring",
-            persist=lambda session, completion: self.project_manager.update_completion_response_score(
-                session, completion, response_score, reasoning=response_reasoning, answered=answered
-            ),
-        )
-
-    async def _persist_completion_score_with_retry(self, label: str, persist):
-        """Persist a score to the head completion, retrying only on SQLite lock.
-
-        The LLM scoring is done by the caller before this runs; this helper owns
-        the fresh DB session and the locked-database backoff so a contended write
-        never re-runs the model. `persist(session, completion)` performs the write.
-        """
-        import asyncio as _asyncio
-        _max_attempts = 4
-        for _attempt in range(_max_attempts):
-            try:
-                SessionLocal = self._session_maker
-                async with SessionLocal() as session:
-                    # Re-fetch completion to avoid using objects from another session
-                    completion = await session.get(Completion, str(self.head_completion.id))
-                    if completion is not None:
-                        await persist(session, completion)
-                return  # success (also returns when completion is gone)
-            except Exception as e:
-                _is_locked = "database is locked" in str(e).lower()
-                if _is_locked and _attempt < _max_attempts - 1:
-                    _backoff = 2 ** _attempt  # 1s, 2s, 4s
-                    logger.warning(f"SQLite locked in {label} (attempt {_attempt + 1}), retrying in {_backoff}s")
-                    await _asyncio.sleep(_backoff)
-                    continue
-                logger.warning(f"Failed to persist {label} result in background: {e}", exc_info=True)
-                return
+            logger.warning(f"Judge not started: {e!r}")
 
     async def _run_knowledge_harness(self, conditions: list, session_maturity: Optional[str] = None):
         """Run the Knowledge Harness sub-loop after the main analysis completes.
@@ -9698,12 +9593,6 @@ class AgentV2:
                         # What we are about to send, by our estimate — paired
                         # with the provider's prompt_tokens to calibrate.
                         self._last_request_estimate = estimate_planner_input_tokens(planner_input)
-                        # Kick off early scoring in background without blocking the loop (isolated DB session).
-                        # Only on the first planner step: this scores the *initial* instructions/context
-                        # effectiveness for the turn. It previously fired every iteration, doing N redundant
-                        # Judge LLM calls + DB sessions that all overwrote the same completion.
-                        if loop_index == 0:
-                            asyncio.create_task(self._run_early_scoring_background(planner_input))
                     except ValidationError as ve:
                         if invalid_retry_count >= max_invalid_retries:
                             # Too many retries, exit loop
@@ -12229,18 +12118,6 @@ class AgentV2:
                 import logging
                 logging.getLogger(__name__).warning(f"Follow-up suggestions failed: {e}")
 
-            # Late scoring (non-blocking): capture context string and observation snapshot, then run in isolated session
-            try:
-                final_messages_context = await self.context_hub.get_messages_context(max_messages=20)
-            except Exception:
-                final_messages_context = ""
-            observation_snapshot = self.context_hub.observation_builder.to_dict()
-            # Scoring judges the quality of an ANSWER; an errored turn has none,
-            # and every skipped auxiliary call keeps a failing provider from
-            # burning further quota.
-            if not completion_errored:
-                asyncio.create_task(self._run_late_scoring_background(final_messages_context, observation_snapshot))
-
             # Finish agent execution. A turn whose completion errored (planner
             # retries exhausted, step limit hit) must not record a successful
             # execution — production traces used to show 100 blank decisions,
@@ -12258,6 +12135,7 @@ class AgentV2:
                 agent_execution=self.current_execution,
                 status=status,
             )
+            self._start_judge()
             # Bump conversation activity so the finalized turn re-floats the report
             # to the top of the list. Targeted UPDATE by id (not a mutation of
             # self.report, which may be detached from self.db here — see the title
@@ -12395,6 +12273,7 @@ class AgentV2:
                     status='error',
                     error_json=error_payload,
                 )
+                self._start_judge()
                 # Telemetry: agent execution failed
                 try:
                     await telemetry.capture(

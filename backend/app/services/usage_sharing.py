@@ -31,7 +31,9 @@ SHAREABLE_FIELDS = {
         "completion_id", "user_message_id", "parent_run_id", "agent_ids", "agent_names",
         "user_id", "user_name", "user_email", "platform", "model", "provider", "cost_usd", "cost_is_partial",
         "tokens", "input_tokens", "output_tokens", "cache_read_tokens", "feedback_direction",
-        "judge_confidence", "judge_instructions", "judge_context", "tool_count", "failed_tool_count",
+        "judge_confidence", "judge_instructions", "judge_context", "judge_status", "judge_version", "user_reaction",
+        "judge_grounded", "judge_followed_instructions", "judge_right_data", "judge_asked_well",
+        "judge_missing_context", "judge_issues", "harness", "tool_count", "failed_tool_count",
         "turn", "eval", "outcome_source", "error_step_count", "empty_step_count"},
     "tool_calls": _BOTH | {
         "call_id", "step_id", "step_number", "tool", "action", "attempt", "action_index", "started_at",
