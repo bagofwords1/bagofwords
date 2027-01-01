@@ -2,27 +2,36 @@
   <UModal v-model="isOpen" :ui="{ width: 'sm:max-w-4xl' }">
     <div class="p-6">
       <h2 class="text-lg font-semibold mb-4">{{ isEditMode ? $t('data.capiEditTitle') : $t('data.capiConnectTitle') }}</h2>
-      <CustomAPIConnectionForm
+      <component
+        :is="isEditMode ? ConnectionSettingsTabs : 'div'"
         v-if="isOpen"
-        :editConnection="editConnection"
-        :existingConnections="existingConnections"
-        @saved="handleSaved"
-        @cancel="isOpen = false"
-      />
+        v-bind="isEditMode ? { connection: editConnection, initialTab, onToolsChanged: () => emit('tools-changed') } : {}"
+      >
+        <CustomAPIConnectionForm
+          :editConnection="editConnection"
+          :existingConnections="existingConnections"
+          @saved="handleSaved"
+          @cancel="isOpen = false"
+        />
+      </component>
     </div>
   </UModal>
 </template>
 
 <script setup lang="ts">
+import ConnectionSettingsTabs from '~/components/datasources/ConnectionSettingsTabs.vue'
 import CustomAPIConnectionForm from '~/components/CustomAPIConnectionForm.vue'
 
 const isOpen = defineModel<boolean>({ default: false })
 const props = defineProps<{
   editConnection?: any
   existingConnections?: any[]
+  // The tab an edit opens on.
+  initialTab?: 'settings' | 'tools'
 }>()
 const emit = defineEmits<{
   (e: 'created', connection: any, meta?: { existing?: boolean }): void
+  (e: 'tools-changed'): void
 }>()
 
 const toast = useToast()

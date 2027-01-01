@@ -108,6 +108,7 @@
               :connections="toolConns"
               :can-update="true"
               :show-header="false"
+              @connections-changed="loadConnections"
             />
             <div v-else class="text-chat-2 text-ink-muted py-1">{{ t('tools.createAgent.emptyTab') }}</div>
           </div>
@@ -263,13 +264,16 @@ function instructionLabel(inst: any): string {
   return t.length > 90 ? t.slice(0, 87) + '…' : t
 }
 
+async function loadConnections() {
+  const { data } = await useMyFetch(`/data_sources/${agentId.value}/connections`, { method: 'GET' })
+  if (Array.isArray(data.value)) connRows.value = data.value
+}
+
 async function loadAgentState() {
   if (!agentId.value || loaded.value) return
   loaded.value = true
   try {
-    const { data: connsData } = await useMyFetch(`/data_sources/${agentId.value}/connections`, { method: 'GET' })
-    const conns: any = connsData?.value
-    if (Array.isArray(conns)) connRows.value = conns
+    await loadConnections()
     if (fileConns.value.length) {
       const lists = await Promise.all(fileConns.value.map((c: any) =>
         useMyFetch(`/data_sources/${agentId.value}/connections/${c.id}/files?limit=30`, { method: 'GET' }).then((r: any) => r?.data?.value).catch(() => null)

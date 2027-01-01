@@ -16,7 +16,7 @@ something to analyse (Snowflake + Gmail is an agent with Gmail attached).
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Any, FrozenSet
+from typing import Any, FrozenSet, Iterable
 
 AGENT = "agent"
 CONNECTOR = "connector"
@@ -70,6 +70,22 @@ def data_source_kind(ds: Any) -> str:
     if explicit in KINDS:
         return explicit
     return derived_kind(ds)
+
+
+def keep_agent_kind(ds: Any, connections_after: Iterable[Any]) -> None:
+    """Call before an agent's connections change to ``connections_after``.
+
+    A derived kind follows the connections, so an agent left with (or first
+    given) only connector-type connections would silently turn into a
+    connector: it leaves the agents list and deleting its connection deletes
+    it too. Someone built it as an agent, so it is written down as one. A
+    connector and an explicit kind are left alone.
+    """
+    after = list(connections_after)
+    if getattr(ds, "kind", None) in KINDS or derived_kind(ds) != AGENT:
+        return
+    if after and all(connection_is_connector(c) for c in after):
+        ds.kind = AGENT
 
 
 def is_connector(ds: Any) -> bool:

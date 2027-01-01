@@ -573,6 +573,10 @@ async def serialize_block_v2(db: AsyncSession, block: CompletionBlock) -> Comple
 
 RUNNING_TOOL_STATUSES = ("in_progress", "running")
 
+# block_index = decision seq * 100 + the call's position in the decision
+# (ProjectManager.upsert_block_for_decision).
+BLOCK_INDEX_SLOTS = 100
+
 
 async def running_tools_by_block(db, blocks) -> Dict[str, Any]:
     """Tool executions still running for in-progress blocks, by block id.
@@ -582,13 +586,16 @@ async def running_tools_by_block(db, blocks) -> Dict[str, Any]:
     invisible to every reader: a reload lost the approval card and a shared
     conversation showed a bare "Designing…" line. The execution row exists from
     the start (keyed by plan decision), so read paths look it up from there.
-    Read-only: the block itself is not modified.
+    One decision can hold several calls, each with its own block: they are
+    paired by position in the turn (``action_index``, the last two digits of
+    ``block_index``), so an earlier call waiting for approval is not hidden by
+    the calls queued behind it. Read-only: the block itself is not modified.
     """
     from sqlalchemy import select
     from app.models.tool_execution import ToolExecution
 
     pending = {
-        str(b.plan_decision_id): str(b.id)
+        (str(b.plan_decision_id), (b.block_index or 0) % BLOCK_INDEX_SLOTS): str(b.id)
         for b in blocks
         if not getattr(b, "tool_execution_id", None)
         and getattr(b, "plan_decision_id", None)
@@ -599,14 +606,17 @@ async def running_tools_by_block(db, blocks) -> Dict[str, Any]:
     rows = (await db.execute(
         select(ToolExecution)
         .where(
-            ToolExecution.plan_decision_id.in_(list(pending.keys())),
+            ToolExecution.plan_decision_id.in_({decision_id for decision_id, _ in pending}),
             ToolExecution.status.in_(RUNNING_TOOL_STATUSES),
         )
         .order_by(ToolExecution.created_at)
     )).scalars().all()
     out: Dict[str, Any] = {}
     for te in rows:
-        out[pending[str(te.plan_decision_id)]] = te
+        # No action_index (rows older than the column): the decision's only call.
+        block_id = pending.get((str(te.plan_decision_id), te.action_index or 0))
+        if block_id:
+            out[block_id] = te
     return out
 
 

@@ -271,7 +271,7 @@
                 <EmptyHint v-if="agentTables[agent.id] && activeTables(agent.id).length === 0" :text="$t('agentsPage.noActiveTables')" :pad="48" />
               </TreeGroup>
 
-              <TreeGroup v-if="!agentAccessBlocked(agent) && hasConnections(agent)" :label="$t('agentsPage.tools')" icon="i-heroicons-wrench-screwdriver" :count="agentTools[agent.id]?.length" :indent="1" reloadable :active="panelView?.kind === 'tools' && panelView?.agentId === agent.id" :open="isOpen('tools:' + agent.id)" @toggle="onPanelRowClick('tools', agent.id)" @reload="reloadTools(agent.id)">
+              <TreeGroup v-if="!agentAccessBlocked(agent) && hasConnections(agent)" :label="$t('agentsPage.tools')" icon="i-heroicons-wrench-screwdriver" :count="agentTools[agent.id]?.length" :indent="1" :reloadable="refreshableConnections(agent.id).length > 0" :active="panelView?.kind === 'tools' && panelView?.agentId === agent.id" :open="isOpen('tools:' + agent.id)" @toggle="onPanelRowClick('tools', agent.id)" @reload="reloadTools(agent.id)">
                 <!-- Grouped by connection (MCP / custom API). Click a group to expand its tools. -->
                 <TreeGroup v-for="grp in toolGroups(agent.id)" :key="grp.connId" :label="grp.name" :count="grp.tools.length" :indent="2" :open="isOpen('toolconn:' + agent.id + ':' + grp.connId)" @toggle="expand('toolconn:' + agent.id + ':' + grp.connId)">
                   <template #icon><DataSourceIcon v-if="grp.type" :type="grp.type" :connector-key="grp.connector_key" class="w-4 h-4 shrink-0" /><UIcon v-else name="i-heroicons-wrench-screwdriver" class="w-4 h-4 text-ink-muted shrink-0" /></template>
@@ -279,7 +279,7 @@
                     <UIcon name="i-heroicons-wrench-screwdriver" class="w-3 h-3 text-gray-300 dark:text-gray-600 shrink-0" />
                     <span class="flex-1 text-start truncate font-mono text-xs">{{ tool.name }}</span>
                     <span v-if="tool.is_enabled === false" class="text-2xs px-1 rounded bg-gray-100 dark:bg-gray-800 text-ink-muted">{{ $t('agentsPage.toolOff') }}</span>
-                    <span v-else-if="(tool.effective_policy || tool.policy) && (tool.effective_policy || tool.policy) !== 'allow'" class="text-2xs px-1 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400" :class="tool.user_policy ? 'text-blue-500 dark:text-blue-400' : ''" :title="tool.user_policy ? $t('agentsPage.toolPolicyYours') : ''">{{ tool.effective_policy || tool.policy }}</span>
+                    <span v-else-if="(tool.effective_policy || tool.policy) && (tool.effective_policy || tool.policy) !== 'allow'" class="text-2xs px-1 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400" :class="tool.user_policy ? 'text-blue-500 dark:text-blue-400' : ''" :title="tool.user_policy ? $t('agentsPage.toolPolicyYours') : ''">{{ toolPolicyLabel(tool.effective_policy || tool.policy) }}</span>
                   </div>
                 </TreeGroup>
                 <EmptyHint v-if="(agentTools[agent.id]?.length ?? -1) === 0" :text="$t('agentsPage.noToolsConnected')" :pad="48" />
@@ -800,10 +800,8 @@
                 :ds-id="panelView.agentId"
                 :connections="panelConnections"
                 :can-update="panelCanUpdate"
-                @add-mcp="openAddMcp(panelView.agentId)"
-                @add-custom-api="openAddCustomApi(panelView.agentId)"
-                @edit-connection="openConnectionDetail"
-                @delete-connection="confirmDeleteToolsConnection"
+                @connections-changed="onToolsConnectionChanged(panelView.agentId)"
+                @tools-changed="onAgentToolsChanged(panelView.agentId, $event)"
               />
               <AgentFilesPanel
                 v-else-if="panelView.kind === 'files'"
@@ -1257,23 +1255,6 @@
 
     <ConnectionDetailModal v-model="showConnectionModal" :connection="selectedConnection" @updated="onConnectionChanged" />
 
-    <!-- Delete a connection from the Tools panel's trash button: the shared
-         confirmation, so it shows the same impact and waits for it. -->
-    <UModal v-model="showToolsDeleteModal" :ui="{ width: 'sm:max-w-sm' }">
-      <div class="p-5" data-testid="tools-delete-connection-modal">
-        <h3 class="text-sm font-semibold mb-2">{{ $t('data.deleteConnection') }}</h3>
-        <p class="text-xs text-ink-muted mb-3 break-words" dir="auto">{{ toolsDeletingConnection?.name }}</p>
-        <ConnectionDeleteAction
-          v-if="showToolsDeleteModal && toolsDeletingConnection"
-          :key="toolsDeletingConnection.id"
-          :connection="toolsDeletingConnection"
-          auto-confirm
-          @cancel="showToolsDeleteModal = false"
-          @deleted="onToolsConnectionDeleted"
-        />
-      </div>
-    </UModal>
-
     <!-- Manage (link/unlink/edit/test) the connections attached to an agent.
          Opened from the agent overview and the Tables panel. Mirrors the
          legacy agents Tables view. -->
@@ -1289,8 +1270,6 @@
     <NewAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" v-model="showNewAgent" @finished="onNewAgentFinished" />
     <AgentCloneModal v-model="showCloneAgent" :agent="cloneSource" @finished="onCloneFinished" />
     <ImportAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" v-model="showImportAgent" @finished="onImportAgentFinished" />
-    <AddMCPModal v-model="showAddMCP" :existing-connections="mcpExistingConnections" @created="onConnCreated" />
-    <AddCustomAPIModal v-model="showAddCustomAPI" :existing-connections="customApiExistingConnections" @created="onConnCreated" />
     <input ref="fileInputRef" type="file" multiple class="hidden" @change="onUploadInput" />
     <input ref="markdownInputRef" type="file" accept=".md,.markdown,text/markdown" class="hidden" data-testid="instruction-md-input" @change="onMarkdownPicked" />
 
@@ -1416,8 +1395,6 @@ import AgentFilesPanel from '~/components/datasources/AgentFilesPanel.vue'
 import AgentFileUploader from '~/components/datasources/AgentFileUploader.vue'
 import { fileIcon } from '~/utils/fileTree'
 import { estimateTokens, formatTokens } from '~/utils/tokens'
-import AddMCPModal from '~/components/AddMCPModal.vue'
-import AddCustomAPIModal from '~/components/AddCustomAPIModal.vue'
 import TrackedChangesView from '~/components/instructions/TrackedChangesView.vue'
 import TraceModal from '~/components/console/TraceModal.vue'
 import ReviewFeed from '~/components/ReviewFeed.vue'
@@ -2934,9 +2911,20 @@ const reloadTables = async (id: string) => {
 // The open panel saved a selection or refreshed the catalog: the tree keeps its
 // own copy of the active tables, so bring it along.
 const onAgentTablesChanged = async (id: string) => { agentLoaded.value.delete(id); await loadAgentMeta(id) }
+const toolPolicyLabel = (p: string) => ({ allow: t('toolsSelector.policyAllow'), ask: t('toolsSelector.policyAsk'), confirm: t('toolsSelector.policyAsk'), auto: t('toolsSelector.policyAuto'), deny: t('toolsSelector.policyDeny') } as Record<string, string>)[p] || p
+// The connections whose tools this person can re-discover.
+const DISCOVERED_TOOL_TYPES = ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'gitlab']
+const refreshableConnections = (id: string) => ((agents.value.find(a => a.id === id)?.connections || []) as any[])
+  .filter(c => DISCOVERED_TOOL_TYPES.includes(c.type) && useCan('manage_connection', { type: 'connection', id: String(c.id) }))
 const reloadTools = async (id: string) => {
-  for (const c of (agents.value.find(a => a.id === id)?.connections || [])) { try { await useMyFetch(`/connections/${c.id}/refresh-tools`, { method: 'POST' }) } catch {} }
-  agentLoaded.value.delete(id); await loadAgentMeta(id); toast.add({ title: t('agentsPage.toastToolsReloaded'), color: 'green' })
+  // useMyFetch resolves on HTTP errors: say which connection failed and why.
+  const failed = (await Promise.all(refreshableConnections(id).map(async (c) => {
+    const { error } = await useMyFetch(`/connections/${c.id}/refresh-tools`, { method: 'POST' })
+    return error.value ? { name: c.name, reason: getErrorMessage(error.value, '') } : null
+  }))).filter(f => f !== null)
+  agentLoaded.value.delete(id); await loadAgentMeta(id); toolsRefreshKey.value++
+  if (!failed.length) toast.add({ title: t('agentsPage.toastToolsReloaded'), color: 'green' })
+  for (const f of failed) toast.add({ title: t('toolsSelector.refreshFailedFor', { name: f.name }), description: f.reason, color: 'red' })
 }
 
 // ── File upload (per agent) ─────────────────────────────
@@ -3184,8 +3172,6 @@ const selectedConnection = ref<any>(null)
 const showAddConnection = ref(false)
 const showNewAgent = ref(false)
 const showImportAgent = ref(false)
-const showAddMCP = ref(false)
-const showAddCustomAPI = ref(false)
 
 const showAgentCard = ref(false)
 const agentCardId = ref<string | null>(null)
@@ -3228,15 +3214,6 @@ const toolsRefreshKey = ref(0)
 // When a connection is created from an agent's Tools panel, link it to that agent.
 // Null when creating a brand-new agent (header "New › Agent").
 const connTargetAgentId = ref<string | null>(null)
-const openAddMcp = (agentId: string) => { connTargetAgentId.value = agentId; showAddMCP.value = true }
-const openAddCustomApi = (agentId: string) => { connTargetAgentId.value = agentId; showAddCustomAPI.value = true }
-// Offer only connections not already linked to the target agent — picking a
-// linked one would be a guaranteed "already linked" error.
-const linkedConnIds = computed(() => new Set(
-  (((agents.value.find(a => a.id === connTargetAgentId.value) as any)?.connections) || []).map((c: any) => String(c.id))
-))
-const mcpExistingConnections = computed(() => connections.value.filter((c: any) => c.type === 'mcp' && !linkedConnIds.value.has(String(c.id))))
-const customApiExistingConnections = computed(() => connections.value.filter((c: any) => c.type === 'custom_api' && !linkedConnIds.value.has(String(c.id))))
 // New or existing connection picked: link it to the target agent (if any) and
 // refresh its tools. useMyFetch resolves (never throws) on HTTP errors, so the
 // link outcome must be read from response.error — a 403 here (e.g. the caller
@@ -3258,31 +3235,20 @@ const onConnCreated = async (conn?: any, meta?: { existing?: boolean }) => {
       await useMyFetch(`/connections/${conn.id}/refresh-tools`, { method: 'POST' })
     }
   }
-  showAddMCP.value = false; showAddCustomAPI.value = false; showAddConnection.value = false
+  showAddConnection.value = false
   if (aid) { agentLoaded.value.delete(aid); await loadAgentMeta(aid); if (agentView.value?.agentId === aid) await refreshAgentDetail() }
   await Promise.all([fetchAgents(), fetchConnections()]); toolsRefreshKey.value++
   connTargetAgentId.value = null
 }
-// The Tools panel's trash button: ask first (ConnectionDeleteAction does the
-// delete and reports a failure), then refresh the agent's tools.
-const showToolsDeleteModal = ref(false)
-const toolsDeletingConnection = ref<any>(null)
-const confirmDeleteToolsConnection = (conn: any) => {
-  if (!conn?.id) return
-  toolsDeletingConnection.value = conn
-  showToolsDeleteModal.value = true
+// The Tools panel added, edited or deleted a connection. The panel refreshes
+// itself; the agent's other copies (tree, chips, tables) follow here.
+const onToolsConnectionChanged = async (aid: string) => {
+  await Promise.all([fetchAgents(), fetchConnections(), fetchCounts()])
+  agentLoaded.value.delete(aid); await loadAgentMeta(aid)
 }
-const onToolsConnectionDeleted = async () => {
-  showToolsDeleteModal.value = false
-  toolsDeletingConnection.value = null
-  await onToolsConnectionChanged()
-}
-const onToolsConnectionChanged = async () => {
-  showAddMCP.value = false
-  const aid = panelView.value?.agentId
-  if (aid) { agentLoaded.value.delete(aid); await loadAgentMeta(aid) }
-  await Promise.all([fetchAgents(), fetchConnections()]); toolsRefreshKey.value++
-}
+// The rows the Tools panel shows, after any change there: the tree keeps its
+// own copy and must not go on showing the old state.
+const onAgentToolsChanged = (id: string, tools: any[]) => { agentTools.value = { ...agentTools.value, [id]: tools } }
 
 // "Manage connections" modal — opened from the agent overview and the Tables
 // panel. Linking/unlinking a connection changes the agent's catalog, so refresh

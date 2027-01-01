@@ -7670,7 +7670,7 @@ class DataSourceService:
         
         # Verify domain exists
         data_source = await db.execute(
-            select(DataSource).filter(
+            select(DataSource).options(selectinload(DataSource.connections)).filter(
                 DataSource.id == data_source_id,
                 DataSource.organization_id == organization.id
             )
@@ -7700,6 +7700,9 @@ class DataSourceService:
         if existing.first():
             raise HTTPException(status_code=400, detail="Connection already linked to this agent")
         
+        from app.services.data_source_kind import keep_agent_kind
+        keep_agent_kind(data_source, [*data_source.connections, connection])
+
         # Create link
         await db.execute(
             domain_connection.insert().values(
@@ -7757,7 +7760,7 @@ class DataSourceService:
         # Not for a connector (someone's mailbox, an MCP preset): it is nothing
         # but its connection, so leaving it without one would strand an empty
         # entry. The manager decides whether to delete it instead.
-        from app.services.data_source_kind import is_connector
+        from app.services.data_source_kind import is_connector, keep_agent_kind
         if losing_last and is_connector(data_source):
             raise HTTPException(
                 status_code=409,
@@ -7784,6 +7787,7 @@ class DataSourceService:
         # a refused unlink can be diagnosed from the message alone.
         stage = {"name": "remove_link"}
         try:
+            keep_agent_kind(data_source, [c for c in data_source.connections if str(c.id) != str(connection_id)])
             await self._remove_connection_rows(db, data_source_id, connection_id, losing_last, stage)
             stage["name"] = "commit"
             await db.commit()

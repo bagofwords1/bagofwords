@@ -30,7 +30,7 @@
                   <p class="text-amber-700 mt-1" data-testid="delete-kept">
                     {{ keptNames.slice(0, 3).join(', ') }}{{ keptNames.length > 3 ? ' ' + $t('data.andMore', { n: keptNames.length - 3 }) : '' }}
                   </p>
-                  <p class="text-amber-600 mt-1">{{ $t('data.tablesRemovedNote') }}</p>
+                  <p class="text-amber-600 mt-1">{{ $t(toolsOnly ? 'data.toolsRemovedNote' : 'data.tablesRemovedNote') }}</p>
                   <p class="text-amber-600 mt-1" data-testid="delete-keeps-agents">{{ $t('connectionlessAgent.deleteKeepsAgents') }}</p>
                 </template>
                 <p v-if="impact.connectors_deleted_with_it.length" class="text-red-700 dark:text-red-300 font-medium mt-2" data-testid="delete-removes-connectors">
@@ -82,6 +82,9 @@ const emit = defineEmits(['deleted', 'cancel'])
 const { t } = useI18n()
 const toast = useToast()
 const canManage = computed(() => useCan('manage_connection', { type: 'connection', id: props.connection?.id }))
+
+// A tool connection has no tables to lose.
+const toolsOnly = computed(() => ['mcp', 'custom_api', 'remote_ssh', 'remote_smb'].includes(props.connection?.type))
 
 // What deleting this connection does, read from the connection detail every
 // time (a connection embedded in an agent carries no counts, and no list

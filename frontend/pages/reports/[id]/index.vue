@@ -1448,6 +1448,7 @@ import { parseFixErrorPrompt } from '~/utils/fixErrorPrompt'
 import ClarifyAnswerCard from '~/components/report/ClarifyAnswerCard.vue'
 import { parseClarifyPrompt } from '~/utils/clarifyPrompt'
 import { isToolRunning } from '~/utils/toolOutcome'
+import { adoptPendingTools, keepPendingApproval, keepPendingApprovals } from '~/utils/pendingApproval'
 import { useCanViewReportTrace } from '~/composables/usePermissions'
 import { promptMentionsToRefs } from '~/utils/mentions'
 import { createStreamDeliveryTracker, isBufferedDelivery } from '~/utils/streamDelivery'
@@ -4609,24 +4610,12 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					if (!incomingHasTE && existing.tool_execution) {
 						delete (merged as any).tool_execution
 					}
-					// A mid-run upsert replaces the whole tool_execution object. Keep
-					// the approval this client already received (from the live
-					// tool.confirmation event) while the same tool is still running
-					// and the server copy doesn't carry it — otherwise the card
-					// vanishes while the run keeps waiting on it. Not when the server
-					// says the approval is already answered (e.g. from another tab):
-					// then the card must go.
+					// A mid-run upsert replaces the whole tool_execution object: keep an
+					// approval this client already received while the tool still waits on it.
 					const prevTE = existing.tool_execution as any
 					const nextTE = (merged as any).tool_execution
-					if (incomingHasTE && prevTE?.confirmation && nextTE && !nextTE.confirmation &&
-						// Same tool: same id, or the client-made placeholder (temp id)
-						// that held the card until the real execution arrived.
-						(String(prevTE.id) === String(nextTE.id) || String(prevTE.id).startsWith('temp-')) &&
-						isToolRunning(nextTE.status) &&
-						(!nextTE.review_state || nextTE.review_state === 'pending')) {
-						nextTE.confirmation = prevTE.confirmation
-						if (!nextTE.progress_stage) nextTE.progress_stage = prevTE.progress_stage
-					}
+					if (incomingHasTE) keepPendingApproval(prevTE, nextTE)
+					adoptBuiltinToolName(nextTE, nextTE?.confirmation)
 					// Same for the output a running tool has streamed so far
 					// (run_in_sandbox): only this client holds it until the result lands.
 					if (incomingHasTE && prevTE?.live_output && nextTE && !nextTE.live_output &&
@@ -4643,6 +4632,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					Object.assign(existing, merged)
 					reapplyVizRefinement(existing.tool_execution)
 				} else {
+					adoptBuiltinToolName(block.tool_execution as any, (block.tool_execution as any)?.confirmation)
 					// Stamp client arrival time (naive-UTC, matching server
 					// timestamps): a skeleton upsert can arrive before its
 					// started_at/created_at — without a fallback the steering
@@ -5657,7 +5647,11 @@ async function loadCompletions({ skipEstimate = false } = {}) {
 					backgroundable: b.tool_execution.backgroundable,
 					background_at: b.tool_execution.background_at,
 					background_reason: b.tool_execution.background_reason,
-					progress_json: b.tool_execution.progress_json
+					progress_json: b.tool_execution.progress_json,
+					// A call paused for approval: without these a reload drops the card.
+					review_state: b.tool_execution.review_state,
+					confirmation: b.tool_execution.confirmation,
+					progress_stage: b.tool_execution.progress_stage
 				} : undefined
 			})) || []
 
@@ -5727,6 +5721,10 @@ async function loadCompletions({ skipEstimate = false } = {}) {
 			const prev = messages.value.find(m => m._render_key && String(m.id) === String(f.id))
 			if (prev) f._render_key = prev._render_key
 		}
+		// A snapshot read just before the tool asked must not take down a card
+		// the watch stream has delivered since.
+		keepPendingApprovals(messages.value, freshMessages)
+		adoptPendingTools(freshMessages)
 		messages.value = olderKept.length ? [...olderKept, ...freshMessages] : freshMessages
 		pinDispatchedQueuedPrompts()
 		// Update cursors (unless older pages are kept — their cursor still applies)
@@ -5932,7 +5930,11 @@ async function loadPreviousCompletions(opts: { until?: string } = {}) {
                     backgroundable: b.tool_execution.backgroundable,
                     background_at: b.tool_execution.background_at,
                     background_reason: b.tool_execution.background_reason,
-                    progress_json: b.tool_execution.progress_json
+                    progress_json: b.tool_execution.progress_json,
+                    // A call paused for approval: without these a reload drops the card.
+                    review_state: b.tool_execution.review_state,
+                    confirmation: b.tool_execution.confirmation,
+                    progress_stage: b.tool_execution.progress_stage
                 } : undefined
             })) || []
 
@@ -5970,6 +5972,7 @@ async function loadPreviousCompletions(opts: { until?: string } = {}) {
                 trigger_source: c.trigger_source || null,
             }
         })
+        adoptPendingTools(newItems)
         // Dedupe by id and prepend
         const existingIds = new Set(messages.value.map(m => m.id))
         const toPrepend = newItems.filter(m => !existingIds.has(m.id))
