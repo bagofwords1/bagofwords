@@ -6,6 +6,7 @@ from datetime import datetime
 import yaml
 from fastapi import HTTPException
 
+from app.errors import AppError, ErrorCode
 from app.models.eval import TestSuite, TestCase, TestResult
 from app.models.data_source import DataSource
 from app.models.organization import Organization
@@ -17,11 +18,19 @@ from app.schemas.suite_yaml_schema import (
     CaseYaml,
     merge_tags,
 )
+from app.services.eval_case_validation import require_valid_rules
 from app.services.llm_service import LLMService
+
+
+def _suite_name(name: Optional[str]) -> str:
+    if not (name or "").strip():
+        raise AppError.bad_request(ErrorCode.TEST_SUITE_NAME_REQUIRED, "Give the suite a name.")
+    return name.strip()
 
 
 class TestSuiteService:
     async def create_suite(self, db: AsyncSession, organization_id: str, current_user, name: str, description: Optional[str], data_source_id: Optional[str] = None) -> TestSuite:
+        name = _suite_name(name)
         suite = TestSuite(
             organization_id=str(organization_id),
             name=name,
@@ -89,7 +98,7 @@ class TestSuiteService:
     async def update_suite(self, db: AsyncSession, organization_id: str, current_user, suite_id: str, name: Optional[str], description: Optional[str]) -> TestSuite:
         suite = await self.get_suite(db, organization_id, current_user, suite_id)
         if name is not None:
-            suite.name = name
+            suite.name = _suite_name(name)
         if description is not None:
             suite.description = description
         db.add(suite)
@@ -379,6 +388,20 @@ class TestSuiteService:
 
         # Upsert suite by (org, name)
         suite = await self.find_suite_by_name(db, organization_id, suite_yaml.name)
+
+        # Load existing cases so we can upsert by name and detect removals
+        existing_cases = {c.name: c for c in await db.scalars(
+            select(TestCase).where(TestCase.suite_id == str(suite.id))
+        )} if suite else {}
+
+        # Check every case before writing any, so a refused file changes nothing.
+        for case_yaml in suite_yaml.cases:
+            stored = existing_cases.get(case_yaml.name)
+            try:
+                require_valid_rules(case_yaml.expectations, stored.expectations_json if stored else None)
+            except AppError as e:
+                raise HTTPException(status_code=400, detail=f"Case '{case_yaml.name}': {e.message}")
+
         if suite is None:
             suite = TestSuite(
                 organization_id=str(organization_id),
@@ -391,12 +414,6 @@ class TestSuiteService:
             db.add(suite)
         await db.commit()
         await db.refresh(suite)
-
-        # Load existing cases so we can upsert by name and detect removals
-        res = await db.execute(
-            select(TestCase).where(TestCase.suite_id == str(suite.id))
-        )
-        existing_cases = {c.name: c for c in res.scalars().all()}
 
         seen_names: set[str] = set()
         cases_by_name: Dict[str, str] = {}
@@ -433,6 +450,11 @@ class TestSuiteService:
                 )
                 db.add(tc)
             else:
+                # What YAML can't carry (attachments and mentions are ids)
+                # stays as it is while the prompt does.
+                was = tc.prompt_json or {}
+                if was.get("content") == prompt_json.get("content"):
+                    prompt_json = {**prompt_json, **{k: was[k] for k in ("files", "mentions") if was.get(k)}}
                 tc.prompt_json = prompt_json
                 tc.expectations_json = expectations_json
                 tc.data_source_ids_json = case_ds_ids
@@ -634,6 +656,8 @@ class TestSuiteService:
         )
         if model_slug:
             out["model"] = model_slug
+        if prompt_json.get("reasoning_effort"):
+            out["reasoning_effort"] = prompt_json["reasoning_effort"]
         return out
 
 

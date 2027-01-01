@@ -42,7 +42,9 @@ class DelegateTool(Tool):
                 "folder, e.g. per region or team) — a hard limit: it sees and queries only those; then the "
                 "schemas and instructions, "
                 "read-only notes, and NO way to ask the user — an unanswerable goal returns "
-                "'inconclusive'/'blocked' with a named unknown."
+                "'inconclusive'/'blocked' with a named unknown. Children only read and query: creating, editing "
+                "or running evals, and writing instructions, dashboards or schedules, is refused to them. Do "
+                "that part yourself, with your own tools."
             ),
             category="action",
             version="1.0.0",

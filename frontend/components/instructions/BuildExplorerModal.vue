@@ -559,6 +559,7 @@
                                             <span v-if="testResultsSummary.errors > 0" class="inline-flex items-center px-1.5 py-0.5 rounded border bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
                                                 {{ $t('evals.run.error', { n: testResultsSummary.errors }) }}
                                             </span>
+                                            <span v-if="testResultsSummary.unchecked" class="inline-flex items-center px-1.5 py-0.5 rounded border bg-gray-50 dark:bg-gray-800 text-ink-muted border-gray-200 dark:border-gray-700">{{ $t('evals.run.noChecksCount', { n: testResultsSummary.unchecked }) }}</span>
                                             <span v-if="testResultsSummary.inProgress > 0" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
                                                 <Spinner class="w-2.5 h-2.5" />
                                                 Running: {{ testResultsSummary.inProgress }}
@@ -723,6 +724,7 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
+import { buildTestStatus, countEvalResults } from '~/utils/evalResults'
 import Spinner from '~/components/Spinner.vue'
 import MonacoDiffEditor from '~/components/MonacoDiffEditor.vue'
 import InstructionsTable from '~/components/instructions/InstructionsTable.vue'
@@ -806,6 +808,7 @@ interface TestResult {
     run_id: string
     case_id: string
     status: 'in_progress' | 'pass' | 'fail' | 'error'
+    result_json?: { totals?: { passed?: number; failed?: number } } | null
 }
 
 interface DiffInstructionItem {
@@ -953,6 +956,8 @@ const testResults = ref<TestResult[]>([])
 const pollInterval = ref<ReturnType<typeof setInterval> | null>(null)
 
 const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
+const { toastSkipped } = useEvalRunStart()
 
 // Permission check - use computed for reactivity
 // Approve/reject/publish/rollback are allowed for users with manage_instructions
@@ -1062,15 +1067,9 @@ const testSuiteOptions = computed(() =>
 
 const testResultsSummary = computed(() => {
     const results = testResults.value
-    const total = results.length
-    const passed = results.filter(r => r.status === 'pass').length
-    const failed = results.filter(r => r.status === 'fail').length
-    const errors = results.filter(r => r.status === 'error').length
-    const inProgress = results.filter(r => r.status === 'in_progress').length
-    const completed = passed + failed + errors
-    const progressPercent = total > 0 ? Math.round((completed / total) * 100) : 0
-    
-    return { total, passed, failed, errors, inProgress, progressPercent }
+    const counts = countEvalResults(results)
+    const progressPercent = counts.total > 0 ? Math.round((counts.finished / counts.total) * 100) : 0
+    return { ...counts, progressPercent }
 })
 
 const displayedTestRuns = computed(() => {
@@ -1615,15 +1614,17 @@ const runEval = async () => {
             body: {
                 suite_id: selectedSuiteId.value,
                 build_id: selectedBuild.value.id,
-                trigger_reason: 'manual'
+                trigger_reason: 'manual',
+                skip_unrunnable: true
             }
         })
         
         if (response.error.value) {
-            throw new Error((response.error.value as any)?.data?.detail || 'Failed to start test run')
+            throw response.error.value
         }
         
         if (response.data.value) {
+            toastSkipped(response.data.value)
             activeTestRun.value = response.data.value
             buildTestRuns.value.unshift(response.data.value)
             await fetchTestResults(response.data.value.id)
@@ -1639,8 +1640,8 @@ const runEval = async () => {
     } catch (e: any) {
         console.error('Failed to run eval:', e)
         toast.add({
-            title: 'Failed to start eval',
-            description: e.message || 'An error occurred',
+            title: t('agentsPage.toastEvalStartFailed'),
+            description: getErrorMessage(e),
             color: 'red',
             icon: 'i-heroicons-x-circle'
         })
@@ -1681,7 +1682,7 @@ const updateBuildTestResults = () => {
         // Update the build in the list with test results
         builds.value[buildIndex] = {
             ...builds.value[buildIndex],
-            test_status: summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : 'pending'),
+            test_status: buildTestStatus(summary),
             test_passed: summary.passed,
             test_failed: summary.failed,
             test_errors: summary.errors
@@ -1690,7 +1691,7 @@ const updateBuildTestResults = () => {
     
     // Also update the selected build
     if (selectedBuild.value) {
-        selectedBuild.value.test_status = summary.failed + summary.errors > 0 ? 'failed' : (summary.passed > 0 ? 'passed' : 'pending')
+        selectedBuild.value.test_status = buildTestStatus(summary)
         selectedBuild.value.test_passed = summary.passed
         selectedBuild.value.test_failed = summary.failed
         selectedBuild.value.test_errors = summary.errors

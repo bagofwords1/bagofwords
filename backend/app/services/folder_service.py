@@ -192,6 +192,17 @@ async def load_report_folders(db, report):
     return report_folder_ids(report)
 
 
+async def with_subfolders(db, folder_ids):
+    """These folders and every folder inside them."""
+    found = list(dict.fromkeys(folder_ids))
+    level = found
+    while level:
+        inside = await db.scalars(select(Folder.id).where(Folder.parent_id.in_(level), Folder.deleted_at.is_(None)))
+        level = [f for f in inside if f not in found]
+        found += level
+    return found
+
+
 async def can_read_folder_output(db, report, user, *, author_reads=False):
     """Whether `user` may use `report`'s folder output. `author_reads`: the
     caller only shows the conversation (opening or listing it); its author

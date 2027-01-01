@@ -1444,6 +1444,7 @@ import PolishRequestCard from '~/components/report/PolishRequestCard.vue'
 import FixErrorRequestCard from '~/components/report/FixErrorRequestCard.vue'
 import CollapsiblePrompt from '~/components/report/CollapsiblePrompt.vue'
 import { parsePolishPrompt } from '~/utils/polishPrompt'
+import { evalOutcome, evalRunEventOutcome, evalRunFinishedLabel } from '~/utils/evalResults'
 import { parseFixErrorPrompt } from '~/utils/fixErrorPrompt'
 import ClarifyAnswerCard from '~/components/report/ClarifyAnswerCard.vue'
 import { parseClarifyPrompt } from '~/utils/clarifyPrompt'
@@ -3032,13 +3033,7 @@ function machineEventLabel(m: any): string {
 		const value = valueText(meta, t)
 		return t('watches.eventTitle', { title: meta.title || '' }) + (value ? ` · ${value}` : '')
 	}
-	if (meta && src === 'eval_run') {
-		const label = t('events.evalRunFinished', {
-			title: meta.title || '', passed: meta.passed ?? 0, total: meta.total ?? 0,
-			status: meta.status || '',
-		})
-		return meta.errors ? `${label} · ${t('tools.runEval.error', { count: meta.errors })}` : label
-	}
+	if (meta && src === 'eval_run') return evalRunFinishedLabel(meta, t)
 	if (meta && src === 'wait') {
 		return t('events.waitResumed', { reason: meta.reason || '' })
 	}
@@ -3096,15 +3091,18 @@ function isEventUiVisible(m: any): boolean {
 
 // Whether an eval-run event reports a passing run. `meta.status === 'success'`
 // means every case passed; any failure/error run is stored as 'error'.
-function evalEventPassed(m: any): boolean {
-	return (m?.prompt?.meta?.status || '') === 'success'
+const EVAL_EVENT_ICONS = {
+	success: ['heroicons-check-circle', 'text-green-500'],
+	no_checks: ['heroicons-minus-circle', 'text-ink-muted'],
+	error: ['heroicons-x-circle', 'text-red-400'],
 }
+const evalEventIcon = (m: any) => EVAL_EVENT_ICONS[evalRunEventOutcome(m?.prompt?.meta)]
 // Leading icon for a machine event strip — reflects the EVAL OUTCOME (not the
 // wake-delivery status of the completion, which is always 'success' once the
 // woken agent turn runs).
 function machineEventIcon(m: any): string {
 	const src = (m as any)?.trigger_source
-	if (src === 'eval_run') return evalEventPassed(m) ? 'heroicons-check-circle' : 'heroicons-x-circle'
+	if (src === 'eval_run') return evalEventIcon(m)[0]
 	if (src === 'wait') return 'heroicons-clock'
 	if (src === 'watch') return 'heroicons-eye'
 	if (src === 'tool_job') {
@@ -3122,7 +3120,7 @@ function machineEventIcon(m: any): string {
 }
 function machineEventIconClass(m: any): string {
 	const src = (m as any)?.trigger_source
-	if (src === 'eval_run') return evalEventPassed(m) ? 'text-green-500' : 'text-red-400'
+	if (src === 'eval_run') return evalEventIcon(m)[1]
 	if (src === 'checkin') {
 		const outcome = checkinOutcome(m)
 		if (outcome === 'running') return 'text-blue-400 animate-spin'
@@ -5019,20 +5017,22 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 						} else if (p.kind === 'eval.case_finished') {
 							const row = ep.cases.find((c: any) => c.case_id === p.case_id)
 							if (row) {
-								row.status = p.status
+								row.status = evalOutcome(p)
 								row.failure_reason = p.failure_reason || null
 							} else {
-								ep.cases.push({ case_id: p.case_id, case_name: p.case_name || '', status: p.status, failure_reason: p.failure_reason || null })
+								ep.cases.push({ case_id: p.case_id, case_name: p.case_name || '', status: evalOutcome(p), failure_reason: p.failure_reason || null })
 							}
 							if (typeof p.passed_so_far === 'number') ep.passed = p.passed_so_far
 							if (typeof p.failed_so_far === 'number') ep.failed = p.failed_so_far
 							if (typeof p.errors_so_far === 'number') ep.errors = p.errors_so_far
+							if (typeof p.unchecked_so_far === 'number') ep.unchecked = p.unchecked_so_far
 							if (typeof p.finished_so_far === 'number') ep.finished = p.finished_so_far
 						} else if (p.kind === 'eval.run_finished') {
 							ep.status = p.status || 'success'
 							if (typeof p.passed === 'number') ep.passed = p.passed
 							if (typeof p.failed === 'number') ep.failed = p.failed
 							if (typeof p.errors === 'number') ep.errors = p.errors
+							if (typeof p.unchecked === 'number') ep.unchecked = p.unchecked
 							if (typeof p.finished === 'number') ep.finished = p.finished
 						}
 					}

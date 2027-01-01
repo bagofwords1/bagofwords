@@ -26,10 +26,10 @@ from app.ai.tools.schemas.list_eval_suites import (
     ListEvalSuitesItem,
     ListEvalSuitesOutput,
 )
-from app.core.eval_scope import can_view_case, eval_agent_scope, hidden_suite_ids, holds_any_eval_authority
+from app.core.eval_scope import eval_authority, hidden_suite_ids
 from app.models.data_source import DataSource
+from app.models.folder import Folder
 from app.models.eval import TEST_CASE_STATUS_DRAFT, TestCase, TestSuite
-from app.services.eval_suite_moves import movable_suites_query
 
 logger = logging.getLogger(__name__)
 
@@ -90,22 +90,27 @@ class ListEvalSuitesTool(Tool):
             return
 
         try:
-            unscoped, agent_ids = await eval_agent_scope(db, str(user.id), str(organization.id))
-            if not holds_any_eval_authority(unscoped, agent_ids):
+            authority = await eval_authority(db, str(user.id), str(organization.id))
+            if not authority.any:
                 yield ToolErrorEvent(
                     type="tool.error",
                     payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
                 )
                 return
 
-            stmt = movable_suites_query(str(organization.id))
-            hidden = await hidden_suite_ids(db, str(organization.id), unscoped, agent_ids)
+            stmt = select(TestSuite).where(
+                TestSuite.organization_id == str(organization.id), TestSuite.deleted_at.is_(None),
+                or_(TestSuite.owner_folder_id.is_(None), TestSuite.owner_folder_id.in_(authority.folder_ids)))
+            hidden = await hidden_suite_ids(db, str(organization.id), authority.unscoped, set(authority.agent_ids))
             if hidden:
                 stmt = stmt.where(TestSuite.id.notin_(hidden))
+            from app.services.folder_service import load_report_folders, with_subfolders
+            session_folders = await with_subfolders(db, await load_report_folders(db, report)) if report is not None else []
             if data.data_source_id:
                 stmt = stmt.where(or_(
                     TestSuite.data_source_id == str(data.data_source_id),
-                    TestSuite.data_source_id.is_(None),
+                    TestSuite.data_source_id.is_(None) & TestSuite.owner_folder_id.is_(None),
+                    TestSuite.owner_folder_id.in_(session_folders),
                 ))
             if data.query and data.query.strip():
                 like = f"%{data.query.strip()}%"
@@ -123,12 +128,15 @@ class ListEvalSuitesTool(Tool):
 
             def _rank(s):
                 home = str(s.data_source_id) if s.data_source_id else None
+                if s.owner_folder_id:
+                    return 0 if s.owner_folder_id in session_folders else 2
                 return 0 if home and home in session_ids else (1 if home is None else 2)
 
             suites.sort(key=_rank)
             total = len(suites)
             suites = suites[: data.limit]
 
+            owners = {str(s.id): s.owner_folder_id for s in suites}
             counts: Dict[str, list] = {str(s.id): [0, 0] for s in suites}
             if suites:
                 cases = (await db.execute(
@@ -137,7 +145,7 @@ class ListEvalSuitesTool(Tool):
                     .where(TestCase.deleted_at.is_(None))
                 )).scalars().all()
                 for case in cases:
-                    if not can_view_case(case, unscoped, agent_ids):
+                    if not authority.may_use(case, owners[str(case.suite_id)]):
                         continue
                     c = counts[str(case.suite_id)]
                     c[0] += 1
@@ -152,6 +160,8 @@ class ListEvalSuitesTool(Tool):
                 )).all()
                 names = {str(i): n for i, n in rows}
 
+            folders = {str(i): n for i, n in (await db.execute(
+                select(Folder.id, Folder.name).where(Folder.id.in_({o for o in owners.values() if o})))).all()}
             items = [
                 ListEvalSuitesItem(
                     id=str(s.id),
@@ -159,6 +169,8 @@ class ListEvalSuitesTool(Tool):
                     description=s.description,
                     home_agent_id=str(s.data_source_id) if s.data_source_id else None,
                     home_agent_name=names.get(str(s.data_source_id)) if s.data_source_id else None,
+                    folder_id=s.owner_folder_id,
+                    folder_name=folders.get(str(s.owner_folder_id)) if s.owner_folder_id else None,
                     case_count=counts[str(s.id)][0],
                     draft_count=counts[str(s.id)][1],
                 )

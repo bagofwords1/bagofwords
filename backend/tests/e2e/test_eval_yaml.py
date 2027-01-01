@@ -339,3 +339,24 @@ def test_import_refuses_a_name_that_several_suites_carry(
     resp = import_suite_yaml(SANITY_YAML, user_token=token, org_id=org_id)
     assert resp.status_code == 200, resp.text
     assert resp.json()["suite_id"] == twins[1]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("rule, said", [
+    ("{type: judge, prompt: ''}", "judge"),
+    ("{type: tool.calls, tool: craete_data, min_calls: 1}", "craete_data"),
+])
+def test_import_refuses_a_rule_that_cannot_be_checked_and_changes_nothing(
+    create_user, login_user, whoami, import_suite_yaml, export_suite_yaml, rule, said,
+):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    suite_id = import_suite_yaml(SANITY_YAML, user_token=token, org_id=org_id).json()["suite_id"]
+    before = export_suite_yaml(suite_id, user_token=token, org_id=org_id).text
+
+    broken = SANITY_YAML.replace("Sanity check suite", "Changed") + f"        - {rule}\n"
+    resp = import_suite_yaml(broken, user_token=token, org_id=org_id)
+    assert resp.status_code == 400, resp.text
+    assert "smoke" in resp.json()["detail"] and said in resp.json()["detail"]
+    assert export_suite_yaml(suite_id, user_token=token, org_id=org_id).text == before

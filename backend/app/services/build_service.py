@@ -13,6 +13,7 @@ from app.models.build_content import BuildContent
 from app.models.instruction import Instruction
 from app.models.organization import Organization  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (connection, dashboard_layout_version, external_platform, external_user_mapping …)
 from app.models.eval import TestRun
+from app.core.eval_results import build_test_status
 from app.core.main_build import main_build_select, resolve_main_build
 
 import logging
@@ -570,16 +571,10 @@ class BuildService:
             if run:
                 build_dict["test_run_id"] = str(run.id)
                 summary = run.summary_json or {}
-                passed = summary.get('passed', 0)
-                failed = summary.get('failed', 0)
-                build_dict["test_passed"] = passed
-                build_dict["test_failed"] = failed
-                errors = summary.get('errors', 0)
-                build_dict["test_errors"] = errors
-                if run.status in ('success', 'error', 'stopped'):
-                    build_dict["test_status"] = 'failed' if failed + errors > 0 else ('passed' if passed > 0 else None)
-                elif run.status == 'in_progress':
-                    build_dict["test_status"] = 'pending'
+                build_dict["test_passed"] = summary.get('passed', 0)
+                build_dict["test_failed"] = summary.get('failed', 0)
+                build_dict["test_errors"] = summary.get('errors', 0)
+                build_dict["test_status"] = build_test_status(run.status, summary)
             
             enriched_items.append(build_dict)
         

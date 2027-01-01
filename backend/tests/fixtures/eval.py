@@ -11,7 +11,7 @@ def seed_test_result():
     are only produced by executing a live eval run (an LLM boundary e2e tests
     must not cross), so there is no API surface that can create them.
     """
-    def _seed(*, report_id, case_id, suite_id, status="pass"):
+    def _seed(*, report_id, case_id, suite_id, status="pass", data_source_ids=None):
         from sqlalchemy import create_engine
         from sqlalchemy.orm import Session
         from app.models.completion import Completion
@@ -41,6 +41,7 @@ def seed_test_result():
                     case_id=str(case_id),
                     head_completion_id=head.id,
                     status=status,
+                    data_source_ids_json=data_source_ids,
                 )
                 session.add(result)
                 session.flush()

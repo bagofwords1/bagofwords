@@ -34,7 +34,7 @@
             <div class="mt-1 text-xs text-gray-500 dark:text-gray-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span v-if="suiteName">{{ suiteName }}</span>
               <span v-if="suiteName" class="text-gray-300 dark:text-gray-600">·</span>
-              <span>{{ $t('evals.run.triggered', { when: timeAgo(run?.started_at), adverb: prettyTriggerAdverb(run?.trigger_reason) }) }}</span>
+              <span>{{ $t('evals.run.triggered', { when: timeAgo(run?.started_at), adverb: triggerLabel(run?.trigger_reason) }) }}</span>
               <span class="text-gray-300 dark:text-gray-600">·</span>
               <span>{{ formatDuration(run?.started_at, run?.finished_at) }}</span>
               <template v-if="run?.build_id">
@@ -46,7 +46,7 @@
               </template>
             </div>
           </div>
-          <UButton v-if="run?.status === 'in_progress'" color="red" size="2xs" variant="ghost" icon="i-heroicons-stop" @click="stopRun">{{ $t('evals.run.stop') }}</UButton>
+          <UButton v-if="run?.status === 'in_progress'" color="red" size="2xs" variant="ghost" icon="i-heroicons-stop" :loading="stopping" @click="stopRun">{{ $t('evals.run.stop') }}</UButton>
         </div>
 
         <!-- Run summary -->
@@ -54,6 +54,8 @@
           <span :class="passCount > 0 ? 'text-green-600 dark:text-green-500' : 'text-ink-muted'">{{ $t('evals.run.pass', { n: passCount }) }}</span>
           <span :class="failCount > 0 ? 'text-red-500' : 'text-ink-muted'">{{ $t('evals.run.fail', { n: failCount }) }}</span>
           <span :class="errorCount > 0 ? 'text-red-500' : 'text-ink-muted'">{{ $t('evals.run.error', { n: errorCount }) }}</span>
+          <span v-if="uncheckedCount" class="text-ink-muted">{{ $t('evals.run.noChecksCount', { n: uncheckedCount }) }}</span>
+          <span v-if="stoppedCount" class="text-ink-muted">{{ $t('evals.run.stoppedCount', { n: stoppedCount }) }}</span>
         </div>
 
         <!-- Cases: one flat list, collapsed by default -->
@@ -63,15 +65,16 @@
             <button type="button" class="w-full flex items-center gap-2 px-3 py-2.5 text-start hover:bg-gray-50/70 dark:hover:bg-gray-800/40" @click="toggleRow(row.result.id)">
               <span class="shrink-0 w-4 flex justify-center">
                 <Spinner v-if="row.result.status === 'in_progress'" class="w-3.5 h-3.5 text-ink-muted" />
-                <Icon v-else-if="row.result.status === 'pass'" name="heroicons-check" class="w-4 h-4 text-green-600" />
+                <Icon v-else-if="row.result.status === 'pass'" :name="isUnchecked(row) ? 'heroicons-minus-circle' : 'heroicons-check'" :class="['w-4 h-4', isUnchecked(row) ? 'text-ink-muted' : 'text-green-600']" />
                 <Icon v-else-if="row.result.status === 'fail'" name="heroicons-x-mark" class="w-4 h-4 text-red-500" />
                 <Icon v-else-if="row.result.status === 'error'" name="heroicons-exclamation-triangle" class="w-4 h-4 text-red-500" :title="row.result.failure_reason || ''" />
-                <Icon v-else name="heroicons-clock" class="w-4 h-4 text-gray-300 dark:text-gray-600" />
+                <Icon v-else :name="row.result.status === 'stopped' ? 'heroicons-stop-circle' : 'heroicons-clock'" class="w-4 h-4 text-gray-300 dark:text-gray-600" />
               </span>
               <span v-text-dir class="text-sm text-gray-900 dark:text-white truncate">{{ row.case?.name || row.result.case_name || '—' }}</span>
               <span v-if="row.result.status === 'error' && row.result.failure_reason" v-text-dir data-testid="case-error-reason" class="min-w-0 truncate text-2xs text-red-500" :title="row.result.failure_reason">{{ row.result.failure_reason }}</span>
               <span class="ms-auto flex items-center gap-3 shrink-0 text-2xs text-ink-muted">
-                <span v-if="assertionCount(row)">{{ passedAssertions(row) }}/{{ assertionCount(row) }}</span>
+                <span v-if="assertionCount(row) && !isUnchecked(row)">{{ passedAssertions(row) }}/{{ assertionCount(row) }}</span>
+                <span v-else data-testid="case-no-checks" :title="assertionCount(row) ? undefined : $t('evals.run.noChecksHint')">{{ $t('evals.run.noChecks') }}</span>
                 <span>{{ caseDuration(row) }}</span>
                 <Icon name="heroicons-chevron-down" :class="['w-3.5 h-3.5 transition-transform', isRowExpanded(row.result.id) ? 'rotate-180' : '']" />
               </span>
@@ -143,6 +146,7 @@
                     </div>
                   </div>
                 </div>
+                <div v-else class="text-xs text-ink-muted">{{ $t('evals.run.noRules') }} {{ $t('evals.run.noChecksHint') }}</div>
               </div>
 
               </div>
@@ -185,11 +189,14 @@ import Spinner from '~/components/Spinner.vue'
 import BuildExplorerModal from '~/components/instructions/BuildExplorerModal.vue'
 import { MarkdownRender } from 'markstream-vue'
 import { stripCitations } from '~/composables/useCitations'
+import { evalOutcome } from '~/utils/evalResults'
 
 const { t } = useI18n()
+const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
 
 const props = defineProps<{ runId: string; backTo?: string; embedded?: boolean }>()
-const emit = defineEmits<{ (e: 'back'): void; (e: 'open-case', caseId: string): void }>()
+const emit = defineEmits<{ (e: 'back'): void; (e: 'open-case', caseId: string): void; (e: 'targets', agentIds: string[][]): void }>()
 const runId = computed(() => String(props.runId || ''))
 
 
@@ -373,6 +380,7 @@ const load = async () => {
       if (c?.id) casesById[c.id] = c
     }
     caseRows.value = results.value.map(r => ({ result: r, case: casesById[r.case_id] }))
+    emit('targets', caseRows.value.map(row => row.case?.data_source_ids_json || []))
     // A single-case run has nothing to scan — open it right away.
     if (results.value.length === 1) openRows.value[String(results.value[0].id)] = true
     await refreshTimelines()
@@ -398,21 +406,29 @@ const prettyStatus = (status?: string) => {
   if (status === 'fail') return t('evals.run.statusFailed')
   if (status === 'error') return t('evals.run.statusError')
   if (status === 'stopped') return t('evals.run.statusStopped')
+  if (status === 'no_checks') return t('evals.run.noChecks')
   return status.replace('_', ' ')
 }
 
-const passCount = computed(() => results.value.filter(r => r.status === 'pass').length)
+// A case without rules, or whose rules were all skipped, ends as 'pass', but nothing was checked.
+const isUnchecked = (row: CaseRow) => evalOutcome(row.result) === 'no_checks'
+const uncheckedCount = computed(() => caseRows.value.filter(isUnchecked).length)
+const passCount = computed(() => results.value.filter(r => r.status === 'pass').length - uncheckedCount.value)
 const failCount = computed(() => results.value.filter(r => r.status === 'fail').length)
 const errorCount = computed(() => results.value.filter(r => r.status === 'error').length)
+const stoppedCount = computed(() => results.value.filter(r => r.status === 'stopped').length)
 
-const derivedRunStatus = computed<'in_progress' | 'success' | 'fail' | 'error' | 'stopped'>(() => {
+const derivedRunStatus = computed<'in_progress' | 'success' | 'fail' | 'error' | 'stopped' | 'no_checks'>(() => {
   try {
     if (run.value?.status === 'stopped') return 'stopped'
     const list = results.value || []
     if (list.some(r => r.status === 'in_progress')) return 'in_progress'
     if (list.some(r => r.status === 'error')) return 'error'
     if (list.some(r => r.status === 'fail')) return 'fail'
-    if (list.length > 0 && list.every(r => r.status === 'pass')) return 'success'
+    if (list.length > 0 && list.every(r => r.status === 'pass')) {
+      // Nothing was checked, so nothing passed: not a green run.
+      return caseRows.value.length && caseRows.value.every(isUnchecked) ? 'no_checks' : 'success'
+    }
     return (run.value?.status as any) || 'in_progress'
   } catch {
     return (run.value?.status as any) || 'in_progress'
@@ -424,11 +440,7 @@ const derivedRunStatus = computed<'in_progress' | 'success' | 'fail' | 'error' |
 const { relativeTime } = useRelativeTime()
 const timeAgo = (iso?: string | null) => relativeTime(iso) || '—'
 
-const prettyTriggerAdverb = (reason?: string | null) => {
-  const r = String(reason || 'manual').toLowerCase()
-  if (r === 'manual') return t('evals.run.triggerManually')
-  return r
-}
+const { triggerLabel } = useEvalRunStart()
 
 const { durationMs, elapsed } = useFormatDuration()
 const formatDuration = (start?: string | null, end?: string | null) => elapsed(start, end) || '—'
@@ -628,13 +640,18 @@ const modelDisplayName = (modelId?: string, caseObj?: TestCase) => {
 
 // ---- Stop / refresh -----------------------------------------------------
 
+const stopping = ref(false)
 const stopRun = async () => {
+  if (stopping.value || !run.value?.id || run.value.status !== 'in_progress') return
+  stopping.value = true
   try {
-    if (!run.value?.id || run.value.status !== 'in_progress') return
-    await useMyFetch(`/api/tests/runs/${run.value.id}/stop`, { method: 'POST' })
+    const res: any = await useMyFetch(`/api/tests/runs/${run.value.id}/stop`, { method: 'POST' })
+    if (res?.error?.value) throw res.error.value
     await load()
   } catch (e) {
-    console.error('Failed to stop run', e)
+    toast.add({ title: t('evals.run.stopFailed'), description: getErrorMessage(e), color: 'red' })
+  } finally {
+    stopping.value = false
   }
 }
 
@@ -642,34 +659,34 @@ const refreshTimer = ref<any>(null)
 const timelineTimer = ref<any>(null)
 const isTerminalStatus = (s?: string | null) => ['pass', 'fail', 'error', 'success', 'stopped'].includes(String(s || ''))
 
+// A failed read keeps the last good view: a dropped connection must not blank
+// the page, and the next refresh catches up.
 const reloadRun = async () => {
-  try {
-    const runRes = await useMyFetch<TestRun>(`/api/tests/runs/${runId.value}`)
-    run.value = runRes.data.value as any
-  } catch {}
+  const fresh = (await useMyFetch<TestRun>(`/api/tests/runs/${runId.value}`)).data.value as any
+  if (fresh) run.value = fresh
 }
 const reloadResults = async () => {
+  const fresh = (await useMyFetch<TestResult[]>(`/api/tests/runs/${runId.value}/results`)).data.value as any[] | null
+  if (!fresh) return
+  results.value = fresh
+  const byCase: Record<string, TestCase> = Object.fromEntries(caseRows.value.flatMap(r => r.case ? [[r.case.id, r.case]] : []))
+  caseRows.value = fresh.map(r => ({ result: r, case: byCase[r.case_id] }))
+}
+const refreshAll = async () => {
   try {
-    const resRes = await useMyFetch<TestResult[]>(`/api/tests/runs/${runId.value}/results`)
-    const newResults = (resRes.data.value as any[]) || []
-    results.value = newResults
-    const byCase: Record<string, TestCase> = Object.fromEntries(caseRows.value.flatMap(r => r.case ? [[r.case.id, r.case]] : []))
-    caseRows.value = newResults.map(r => ({ result: r, case: byCase[r.case_id] }))
+    await reloadRun()
+    await reloadResults()
+    await refreshTimelines()
   } catch (e) {
-    console.error('Failed to reload results', e)
+    console.error('Failed to refresh the run', e)
   }
 }
-const scheduleResultsRefresh = (withRun: boolean = false, delayMs: number = 400) => {
+const scheduleRefresh = (delayMs: number = 400) => {
   if (refreshTimer.value) clearTimeout(refreshTimer.value)
   refreshTimer.value = setTimeout(async () => {
-    try {
-      if (withRun) await reloadRun()
-      await reloadResults()
-      await refreshTimelines()
-    } finally {
-      refreshTimer.value = null
-    }
-  }, Math.max(0, delayMs || 0))
+    refreshTimer.value = null
+    await refreshAll()
+  }, delayMs)
 }
 // Debounced conversation refresh while agents stream.
 const scheduleTimelineRefresh = (delayMs: number = 900) => {
@@ -679,83 +696,83 @@ const scheduleTimelineRefresh = (delayMs: number = 900) => {
   }, delayMs)
 }
 
-onMounted(load)
+// ---- Live updates -------------------------------------------------------
+// Statuses arrive as events on the run's stream; conversation content is
+// re-pulled (debounced) from /status, the same source the report page renders.
+// The server executes the run by itself, so when the stream ends early the run
+// goes on: poll until it is over.
 
-// Run-level streaming: statuses arrive as events; conversation content is
-// re-pulled (debounced) from /status — same source the report page renders.
-onMounted(async () => {
-  try {
-    setTimeout(async () => {
+let unmounted = false
+let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
+const POLL_MS = 3000
+
+function onStreamEvent(name: string, payload: any) {
+  if (name === 'run.started') return
+  if (name === 'result.update') {
+    const i = results.value.findIndex(r => String(r.id) === String(payload?.result_id || ''))
+    if (i >= 0) {
+      const next = { ...results.value[i] }
+      if (payload.status) next.status = payload.status
+      if (payload.result_json) next.result_json = payload.result_json
+      if (payload.failure_reason) next.failure_reason = payload.failure_reason
+      results.value = results.value.map((r, at) => at === i ? next : r)
+      caseRows.value = caseRows.value.map(row => row.result.id === next.id ? { ...row, result: next } : row)
+    }
+    if (isTerminalStatus(payload?.status)) scheduleRefresh()
+    else scheduleTimelineRefresh()
+  } else if (name === 'run.finished') {
+    scheduleRefresh(0)
+  } else if (name === 'completion.finished' || name === 'completion.error') {
+    scheduleRefresh(600)
+  } else {
+    // run.progress, block.*, decision.*, tool.*: content changed somewhere.
+    scheduleTimelineRefresh()
+  }
+}
+
+async function followStream() {
+  const raw: any = await useMyFetch(`/tests/runs/${runId.value}/stream`, { method: 'POST', stream: true } as any)
+  const res = (raw?.data?.value ?? raw?.data) as Response | undefined
+  reader = res?.ok ? (res.body?.getReader?.() || null) : null
+  if (!reader) return
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (!unmounted) {
+    const { done, value } = await reader.read()
+    if (done) return
+    buffer += decoder.decode(value, { stream: true })
+    let idx
+    while ((idx = buffer.indexOf('\n\n')) !== -1) {
+      const lines = buffer.slice(0, idx).split('\n')
+      buffer = buffer.slice(idx + 2)
+      const name = lines.find(l => l.startsWith('event:'))?.slice(6).trim() || 'message'
+      const data = lines.filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('')
+      if (!data) continue
       try {
-        await runKnown
-        if (notFound.value) return
-        const raw: any = await useMyFetch(`/tests/runs/${runId.value}/stream`, { method: 'POST', stream: true } as any)
-        const res: Response = (raw?.data?.value ?? raw?.data) as unknown as Response
-        const reader = res?.body?.getReader?.()
-        if (!reader) return
-        const decoder = new TextDecoder()
-        let buffer = ''
-        const processChunk = (text: string) => {
-          buffer += text
-          let idx
-          while ((idx = buffer.indexOf('\n\n')) !== -1) {
-            const rawMsg = buffer.slice(0, idx)
-            buffer = buffer.slice(idx + 2)
-            const lines = rawMsg.split('\n')
-            let eventName = 'message'
-            let data = ''
-            for (const line of lines) {
-              if (line.startsWith('event:')) eventName = line.slice(6).trim()
-              else if (line.startsWith('data:')) data += line.slice(5).trim()
-            }
-            if (!data) continue
-            try {
-              const parsed = JSON.parse(data)
-              const payload = (parsed && typeof parsed === 'object' && 'data' in parsed) ? (parsed as any).data : parsed
-              if (eventName === 'run.started') {
-                if (run.value) run.value.status = 'in_progress'
-              } else if (eventName === 'result.update') {
-                const rid = String((payload as any).result_id || '')
-                const i = results.value.findIndex(r => String(r.id) === rid)
-                if (i >= 0) {
-                  const copy = { ...results.value[i] }
-                  if ((payload as any).status) (copy as any).status = (payload as any).status
-                  if ((payload as any).result_json) (copy as any).result_json = (payload as any).result_json
-                  const tmp = [...results.value]
-                  tmp[i] = copy
-                  results.value = tmp
-                }
-                if (isTerminalStatus((payload as any)?.status)) scheduleResultsRefresh(false)
-                else scheduleTimelineRefresh()
-              } else if (eventName === 'run.finished') {
-                if (run.value && (payload as any)?.status) (run.value as any).status = (payload as any).status
-                scheduleResultsRefresh(true)
-              } else if (eventName === 'completion.finished' || eventName === 'completion.error') {
-                scheduleResultsRefresh(false, 600)
-              } else {
-                // block.*, decision.*, tool.* — content changed somewhere.
-                scheduleTimelineRefresh()
-              }
-            } catch {}
-          }
-        }
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          processChunk(decoder.decode(value, { stream: true }))
-        }
-        if (buffer.length) processChunk(buffer)
-        scheduleResultsRefresh(true)
-      } catch (e: any) {
-        // Navigating away aborts the stream fetch — that's not a failure.
-        const msg = String(e?.message || e)
-        if (!/abort|network error/i.test(msg)) console.error('Run stream failed', e)
-      }
-    }, 100)
-  } catch {}
+        const parsed = JSON.parse(data)
+        onStreamEvent(name, parsed && typeof parsed === 'object' && 'data' in parsed ? parsed.data : parsed)
+      } catch { /* a malformed event: the refreshes carry the state */ }
+    }
+  }
+}
+
+onMounted(async () => {
+  load()
+  await runKnown
+  if (notFound.value || unmounted) return
+  try {
+    await followStream()
+  } catch { /* the connection dropped; polling takes over */ }
+  while (!unmounted) {
+    await refreshAll()
+    if (run.value && run.value.status !== 'in_progress') return
+    await new Promise(resolve => setTimeout(resolve, POLL_MS))
+  }
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
+  reader?.cancel().catch(() => {})
   if (refreshTimer.value) clearTimeout(refreshTimer.value)
   if (timelineTimer.value) clearTimeout(timelineTimer.value)
 })

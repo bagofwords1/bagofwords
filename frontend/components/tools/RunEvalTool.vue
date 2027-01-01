@@ -19,7 +19,9 @@
       <div v-if="notStarted && toolExecution.result_json?.message" class="mb-2 ms-2 text-chat-2 text-ink-muted" dir="auto">{{ toolExecution.result_json.message }}</div>
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted"><span v-if="progress.total > 0" class="ms-2 text-chat-3 text-gray-500 dark:text-gray-400"><span dir="ltr">{{ progress.finished }} / {{ progress.total }}</span><span v-if="progress.passed > 0" class="ms-1 text-green-700">· {{ t('tools.runEval.pass', { count: progress.passed }) }}</span><span
           v-if="progress.failed > 0" class="ms-1 text-red-700">· {{ t('tools.runEval.fail', { count: progress.failed }) }}</span><span
-          v-if="progress.errors" class="ms-1 text-amber-700 dark:text-amber-400">· {{ t('tools.runEval.error', { count: progress.errors }) }}</span></span></div>
+          v-if="progress.errors" class="ms-1 text-amber-700 dark:text-amber-400">· {{ t('tools.runEval.error', { count: progress.errors }) }}</span><span
+          v-if="progress.unchecked" class="ms-1" data-testid="run-eval-unchecked">· {{ t('evals.run.noChecksCount', { n: progress.unchecked }) }}</span><span
+          v-if="progress.stopped" class="ms-1">· {{ t('tools.runEval.stoppedCount', { count: progress.stopped }) }}</span></span></div>
 
     <!-- Progress bar — only while running; once finished the counts + per-case
          rows carry the result, and a solid full-width bar reads as a heavy
@@ -48,10 +50,18 @@
           :class="caseIconColor(c.status)"
         />
         <span class="truncate" :title="c.case_name || c.case_id">{{ c.case_name || c.case_id }}</span>
-        <span class="ms-2 text-chat-3 flex-shrink-0" :class="caseStatusColor(c.status)">{{ c.status }}</span>
+        <span class="ms-2 text-chat-3 flex-shrink-0" :class="caseStatusColor(c.status)">{{ c.status === 'no_checks' ? t('evals.run.noChecks') : c.status }}</span>
         <span v-if="c.failure_reason" class="ms-2 text-chat-2 text-ink-muted truncate" :title="c.failure_reason">
           — {{ c.failure_reason }}
         </span>
+      </li>
+    </ul>
+
+    <!-- Cases left out because they cannot start, each with its reason. -->
+    <ul v-if="skipped.length" class="text-chat-2 text-ink-muted ms-1 mt-1 space-y-1 leading-snug" data-testid="run-eval-skipped">
+      <li v-for="c in skipped" :key="c.case_id" class="flex items-center px-1" dir="auto">
+        <Icon name="heroicons-minus-circle" class="w-3 h-3 me-1 flex-shrink-0" />
+        <span class="truncate" :title="c.reason">{{ c.name }} — {{ c.reason }}</span>
       </li>
     </ul>
 
@@ -75,6 +85,7 @@ const toolHeaderExpanded = activityRef(false)
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useResponseI18n } from '~/composables/useResponseI18n'
+import { countEvalResults, evalOutcome } from '~/utils/evalResults'
 
 const { t } = useResponseI18n()
 
@@ -102,6 +113,8 @@ interface EvalProgress {
   passed: number
   failed: number
   errors?: number
+  stopped?: number
+  unchecked?: number
   status: string
   cases: EvalCaseRow[]
 }
@@ -122,6 +135,7 @@ const props = withDefaults(
 )
 
 const status = computed(() => props.toolExecution?.status || '')
+const skipped = computed<any[]>(() => props.toolExecution?.result_json?.skipped || [])
 const isStopping = ref(false)
 
 // Collapsed by default: the header carries the live status + counts, and the
@@ -147,7 +161,7 @@ const progress = computed<EvalProgress>(() => {
     ? rj.results.map((r: any) => ({
         case_id: r.case_id,
         case_name: r.case_name,
-        status: r.status || '',
+        status: evalOutcome(r),
         failure_reason: r.failure_reason || null,
       }))
     : []
@@ -158,6 +172,8 @@ const progress = computed<EvalProgress>(() => {
     passed: typeof rj.passed === 'number' ? rj.passed : cases.filter(c => c.status === 'pass').length,
     failed: typeof rj.failed === 'number' ? rj.failed : cases.filter(c => c.status === 'fail').length,
     errors: typeof rj.errors === 'number' ? rj.errors : 0,
+    stopped: cases.filter(c => c.status === 'stopped').length,
+    unchecked: cases.filter(c => c.status === 'no_checks').length,
     status: rj.status || '',
     cases,
   }
@@ -176,7 +192,8 @@ const isInProgress = computed(() => {
   // and wrong for a record — hence the early return rather than a guard on
   // `status === 'running'` alone.
   if (props.readonly) return false
-  if (status.value === 'running') return true
+  // Followed through the run itself (see isDetachedInProgress): its end is the end.
+  if (status.value === 'running' && !polled.value) return true
   const s = progress.value.status
   return !s || s === 'in_progress'
 })
@@ -203,6 +220,7 @@ function caseIcon(s: string): string {
   if (s === 'pass') return 'heroicons-check-circle'
   if (s === 'fail' || s === 'error') return 'heroicons-x-circle'
   if (s === 'stopped') return 'heroicons-stop-circle'
+  if (s === 'no_checks') return 'heroicons-minus-circle'
   if (s === 'in_progress') return 'heroicons-arrow-path'
   return 'heroicons-clock'
 }
@@ -224,14 +242,17 @@ function caseStatusColor(s: string): string {
 // A detached run keeps executing server-side after the tool call ends. Follow
 // it via the run API (same source the run detail page uses) so the card's
 // counters keep ticking without any tool events.
-const TERMINAL_RUN = new Set(['success', 'error', 'stopped'])
+const TERMINAL_RUN = new Set(['success', 'fail', 'error', 'stopped'])
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
+// Also a run its tool call is still waiting for, once the conversation was
+// reloaded: the progress events went to the page that is gone, but the call
+// has recorded which run it started.
 const isDetachedInProgress = computed(() => {
   if (props.readonly) return false
-  if (status.value === 'running') return false
   const rj: any = props.toolExecution?.result_json || {}
-  if (!rj.detached || !rj.run_id) return false
+  if (!rj.run_id) return false
+  if (status.value === 'running' ? !!(props.toolExecution as any)?.eval_progress : !rj.detached) return false
   const current = polled.value?.status || rj.status || 'in_progress'
   return !TERMINAL_RUN.has(current)
 })
@@ -248,22 +269,19 @@ async function pollRunOnce() {
     const run = runRes?.data?.value
     const results = (resultsRes?.data?.value || []) as any[]
     if (!run) return
-    const terminalCase = new Set(['pass', 'fail', 'error', 'stopped'])
+    const counts = countEvalResults(results)
     const byCase: Record<string, string> = {}
     for (const c of (rj.results || [])) byCase[c.case_id] = c.case_name || ''
     const cases: EvalCaseRow[] = results.map((r: any) => ({
       case_id: r.case_id,
       case_name: byCase[r.case_id] || r.case_id,
-      status: r.status || '',
+      status: evalOutcome(r),
       failure_reason: r.failure_reason || null,
     }))
     polled.value = {
       run_id: String(runId),
-      total: cases.length || (typeof rj.total === 'number' ? rj.total : 0),
-      finished: cases.filter(c => terminalCase.has(c.status)).length,
-      passed: cases.filter(c => c.status === 'pass').length,
-      failed: cases.filter(c => c.status === 'fail').length,
-      errors: cases.filter(c => c.status === 'error').length,
+      ...counts,
+      total: counts.total || (typeof rj.total === 'number' ? rj.total : 0),
       status: run.status || 'in_progress',
       cases,
     }
@@ -298,7 +316,7 @@ async function stopRun() {
   isStopping.value = true
   try {
     const rj: any = props.toolExecution?.result_json || {}
-    if (rj.detached && rj.run_id) {
+    if (rj.run_id && (rj.detached || !props.systemCompletionId || polled.value)) {
       // Background run: the tool call already ended, so sigkilling the parent
       // completion would do nothing — stop the TestRun directly.
       await useMyFetch(`/api/tests/runs/${rj.run_id}/stop`, { method: 'POST' })

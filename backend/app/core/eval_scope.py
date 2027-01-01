@@ -24,9 +24,10 @@ owner in training mode being offered an eval tool that always failed.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Iterable, Optional, Sequence, Tuple
 
-from sqlalchemy import String, cast, or_
+from sqlalchemy import String, cast, false, or_
 
 
 async def eval_agent_scope(db, user_id: str, org_id: str) -> Tuple[bool, set]:
@@ -66,12 +67,23 @@ def can_edit_case(case: Any, unscoped: bool, agent_ids: set) -> bool:
     return ds <= agent_ids
 
 
+def can_use_suite(suite: Any, unscoped: bool, agent_ids: set) -> bool:
+    """Whether the caller may file cases into a suite: one that lives under an
+    agent takes ``manage_evals`` on that agent, an org-wide one is open to
+    every eval manager. Folder-owned suites follow their folder instead
+    (``folder_knowledge.require_suite_placement_edit``)."""
+    home = getattr(suite, "data_source_id", None)
+    return bool(unscoped or not home or str(home) in agent_ids)
+
+
 # Seeing and changing a case are the same bar (see the module docstring), so
 # this is an alias rather than a second rule that could drift from it.
 can_view_case = can_edit_case
 
 
-def is_relevant_to_session(case: Any, session_ids: set) -> bool:
+def is_relevant_to_session(
+    case: Any, session_ids: set, owner_folder_id: Optional[str] = None, session_folder_ids: Iterable[str] = (),
+) -> bool:
     """Whether a case concerns the agents attached to THIS session.
 
     Deliberately a union where authority is an intersection, because they answer
@@ -83,13 +95,56 @@ def is_relevant_to_session(case: Any, session_ids: set) -> bool:
     Applied AFTER an authority check, never instead of one: it narrows what an
     authorized caller is shown, it never widens what they may see. An empty
     ``session_ids`` (an Auto session pins nothing) imposes no bound at all.
+
+    A folder's own case concerns the sessions in that folder, and those with no
+    agent or folder selected.
     """
+    session_folder_ids = {str(f) for f in session_folder_ids}
+    if owner_folder_id:
+        return str(owner_folder_id) in session_folder_ids if session_folder_ids else not session_ids
     if not session_ids:
         return True
     ds = {str(x) for x in (getattr(case, "data_source_ids_json", None) or [])}
     if not ds:
         return True  # org-wide — it runs against the pinned agent too
     return bool(ds & session_ids)
+
+
+@dataclass(frozen=True)
+class EvalAuthority:
+    """Everything a caller may manage evals on, folders included: what a chat
+    tool needs, since a conversation can work on either kind of case."""
+
+    unscoped: bool
+    agent_ids: frozenset
+    folder_ids: frozenset
+
+    @property
+    def any(self) -> bool:
+        return bool(self.unscoped or self.agent_ids or self.folder_ids)
+
+    def may_use(self, case: Any, owner_folder_id: Optional[str]) -> bool:
+        """See, run or edit a case. A folder's own routing case targets no
+        agent: the folder's ``manage_evals`` covers it."""
+        if owner_folder_id:
+            if str(owner_folder_id) not in self.folder_ids:
+                return False
+            if not (getattr(case, "data_source_ids_json", None) or []):
+                return True
+        return can_edit_case(case, self.unscoped, self.agent_ids)
+
+
+async def eval_authority(db, user_id: str, org_id: str) -> EvalAuthority:
+    from sqlalchemy import select
+    from app.core.permission_resolver import resolve_permissions
+    from app.models.folder import Folder
+
+    unscoped, agent_ids = await eval_agent_scope(db, user_id, org_id)
+    rights = await resolve_permissions(db, str(user_id), str(org_id))
+    folders = await db.scalars(select(Folder.id).where(
+        Folder.organization_id == str(org_id), Folder.deleted_at.is_(None)))
+    return EvalAuthority(unscoped, frozenset(agent_ids), frozenset(
+        f for f in folders if rights.has_resource_permission("folder", f, "manage_evals")))
 
 
 def filter_cases(cases: Iterable[Any], unscoped: bool, agent_ids: set) -> list:
@@ -146,6 +201,20 @@ def agent_scope_clause(column, data_source_id: Optional[str] = None, scope: Opti
     if scope == "global":
         return _targets_no_agent(column)
     return None
+
+
+def _targets_any(column, agent_ids):
+    """The row targets one of these agents: without it a per-agent manager has
+    no authority over the row. ``None`` (no narrowing) for a very long list."""
+    if len(agent_ids) > 100:
+        return None
+    return or_(false(), *(_targets_agent(column, a) for a in sorted(agent_ids)))
+
+
+def may_edit_clause(column, unscoped: bool, agent_ids):
+    """Leaves out, in SQL, most rows ``can_edit_case`` refuses: the org-wide ones
+    and those of other agents. What is left still needs that check."""
+    return None if unscoped else _targets_any(column, agent_ids)
 
 
 def holds_any_eval_authority(unscoped: bool, agent_ids: Sequence | set) -> bool:

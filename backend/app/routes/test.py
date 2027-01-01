@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from typing import List, Optional
 
 from app.dependencies import get_async_db, get_current_organization
@@ -10,7 +10,7 @@ from app.core.permissions_decorator import requires_permission, check_resource_p
 from app.models.organization import Organization
 from app.models.user import User
 from app.models.eval import TestCase, TestResult
-from app.models.report import Report
+from app.models.report import Report, report_folder_ids
 from app.schemas.query_params import PageNumber
 from app.schemas.test_suite_schema import (
     TestSuiteSchema,
@@ -40,7 +40,7 @@ from app.schemas.test_expectations import (
 )
 from app.ai.registry import ToolRegistry
 from app.core.eval_scope import (
-    eval_agent_scope, can_view_case, filter_cases, hidden_suite_ids,
+    eval_agent_scope, eval_authority, can_view_case, filter_cases, hidden_suite_ids, may_edit_clause,
 )
 
 
@@ -137,6 +137,32 @@ async def _require_run_read(
     return unscoped, agent_ids
 
 
+class _RunReader:
+    def __init__(self, db: AsyncSession, user: User, organization: Organization, authority):
+        self._who = (db, user, organization)
+        self._authority = authority
+
+    async def __call__(self, results) -> bool:
+        for result in results:
+            if not await _can_read_result(*self._who, result, self._authority.unscoped, self._authority.agent_ids):
+                return False
+        return bool(results)
+
+    def clause(self):
+        """What every result of a run the caller may read meets, in SQL. None
+        when it leaves nothing out."""
+        mine = may_edit_clause(TestResult.data_source_ids_json, self._authority.unscoped, self._authority.agent_ids)
+        if mine is None:
+            return None
+        return or_(and_(TestResult.folder_id.is_(None), mine), TestResult.folder_id.in_(self._authority.folder_ids))
+
+
+async def run_reader(db: AsyncSession, user: User, organization: Organization) -> _RunReader:
+    """``may_read(results)``: whether the caller may read the run those results
+    belong to, which takes every one of them."""
+    return _RunReader(db, user, organization, await eval_authority(db, str(user.id), str(organization.id)))
+
+
 async def _can_read_result(db, user, org, result, unscoped, agent_ids):
     if not result.folder_id:
         return _can_view_case(result, unscoped, agent_ids)
@@ -189,33 +215,32 @@ async def _require_suite_authority(
     A suite is a folder, not an agent-owned container: its cases carry the agent
     scope, and one case can target several agents (a routing eval), so the suite
     cannot own a single scope of its own. Authority therefore derives from what
-    it holds. An EMPTY suite needs nothing beyond the admission check — creating
-    and removing an empty folder harms no one.
+    it holds — and from its home, which ``_require_suite_home`` checks.
 
     Deleting cascades (``TestSuite.cases`` is ``all, delete-orphan``), which is
     why this is an intersection rather than a union: it destroys every case in
     the suite. Callers that reparent foreign cases out first can therefore pass
     a suite they could not have deleted whole.
-
-    An ORG-WIDE suite (no home agent) is org-level regardless of what it holds.
-    Deriving from contents alone would let a per-agent manager rename or delete
-    an EMPTY org-wide shelf, since an empty suite has no cases to fail on.
     """
     suite = await suite_service.get_suite(db, str(organization.id), user, suite_id)
+    await _require_suite_home(db, user, organization, suite)
+    for case in await _suite_cases(db, suite_id):
+        # A folder's own routing cases target no agent: the folder covers them.
+        if case.data_source_ids_json or not suite.owner_folder_id:
+            await _require_case_authority(db, user, organization, case)
+
+
+async def _require_suite_home(db: AsyncSession, user: User, organization: Organization, suite) -> None:
+    """``manage_evals`` where the suite lives: its folder, its agent, or the
+    organization for an org-wide one, whatever the suite holds."""
     if suite.owner_folder_id:
         from app.services.folder_knowledge import require_capability
         await require_capability(db, organization, user, suite.owner_folder_id, "manage_evals")
-        for case in await _suite_cases(db, suite_id):
-            if case.data_source_ids_json:
-                await _require_case_authority(db, user, organization, case)
-        return
-    if getattr(suite, "data_source_id", None) is None:
-        await require_org_permission(
-            db, str(user.id), str(organization.id), "manage_evals",
-        )
-        return
-    for case in await _suite_cases(db, suite_id):
-        await _require_case_authority(db, user, organization, case)
+    elif suite.data_source_id:
+        await check_resource_permissions(
+            db, str(user.id), str(organization.id), "data_source", [str(suite.data_source_id)], "manage_evals")
+    else:
+        await require_org_permission(db, str(user.id), str(organization.id), "manage_evals")
 
 
 # Suites
@@ -288,7 +313,7 @@ async def get_suite_summaries(db: AsyncSession = Depends(get_async_db), organiza
 
 
 @router.get("/suites/{suite_id}", response_model=TestSuiteSchema)
-@requires_permission('manage_evals', resource_scoped=True)
+@requires_permission('manage_evals', resource_scoped=True, folder_scoped=True)
 async def get_suite(suite_id: str, db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
     suite = await suite_service.get_suite(db, str(organization.id), current_user, suite_id)
     if suite.owner_folder_id:
@@ -299,7 +324,7 @@ async def get_suite(suite_id: str, db: AsyncSession = Depends(get_async_db), org
 
 
 @router.patch("/suites/{suite_id}", response_model=TestSuiteSchema)
-@requires_permission('manage_evals', resource_scoped=True)
+@requires_permission('manage_evals', resource_scoped=True, folder_scoped=True)
 async def update_suite(suite_id: str, payload: TestSuiteUpdate, db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
     from app.services.folder_knowledge import require_suite_placement_edit
     await require_suite_placement_edit(db, organization.id, current_user, suite_id)
@@ -310,7 +335,7 @@ async def update_suite(suite_id: str, payload: TestSuiteUpdate, db: AsyncSession
 
 
 @router.delete("/suites/{suite_id}")
-@requires_permission('manage_evals', resource_scoped=True)
+@requires_permission('manage_evals', resource_scoped=True, folder_scoped=True)
 async def delete_suite(suite_id: str, db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
     # Reparent what the caller may not destroy, then require authority over the
     # rest. Without this, dropping one case into someone else's suite would make
@@ -318,7 +343,9 @@ async def delete_suite(suite_id: str, db: AsyncSession = Depends(get_async_db), 
     # single agent grant could inflict on any suite.
     from app.services.folder_knowledge import require_suite_placement_edit
     await require_suite_placement_edit(db, organization.id, current_user, suite_id)
-    reparented = await suite_service.reparent_unauthorized_cases(
+    suite = await suite_service.get_suite(db, str(organization.id), current_user, suite_id)
+    await _require_suite_home(db, current_user, organization, suite)
+    reparented = 0 if suite.owner_folder_id else await suite_service.reparent_unauthorized_cases(
         db, str(organization.id), current_user, organization, suite_id,
         _require_case_authority,
     )
@@ -433,27 +460,26 @@ async def list_cases_across_suites(
         cases = await case_service.list_cases_multi(
             db, str(organization.id), current_user, suite_ids=suite_ids or None, search=search,
             page=page, limit=limit, data_source_id=data_source_id, scope=scope,
+            case_filter=None if authority[0] else lambda rows: _filter_cases(rows, *authority),
+            case_clause=may_edit_clause(TestCase.data_source_ids_json, *authority),
         )
     return _filter_cases(cases, *authority)
 
 
 @router.get("/cases/{case_id}", response_model=TestCaseSchema)
-@requires_permission('manage_evals', resource_scoped=True)
+@requires_permission('manage_evals', resource_scoped=True, folder_scoped=True)
 async def get_case(case_id: str, db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
-    case = await case_service.get_case(db, str(organization.id), current_user, case_id)
-    await _require_case_authority(db, current_user, organization, case)
-    return case
+    return await _require_case_edit_authority(db, current_user, organization, case_id)
 
 
 @router.patch("/cases/{case_id}", response_model=TestCaseSchema)
-@requires_permission('manage_evals', resource_scoped=True)
+@requires_permission('manage_evals', resource_scoped=True, folder_scoped=True)
 async def update_case(case_id: str, payload: TestCaseUpdate, db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
     # Authority over the case as it stands today — otherwise a manager of agent
     # A could retarget someone else's case onto A and take it over.
-    await _require_case_authority(
-        db, current_user, organization,
-        await case_service.get_case(db, str(organization.id), current_user, case_id),
-    )
+    case = await _require_case_edit_authority(db, current_user, organization, case_id)
+    if payload.data_source_ids_json == (case.data_source_ids_json or []):
+        payload.data_source_ids_json = None  # unchanged: nothing to authorize
     # `is not None`: an empty list is falsy, so a truthiness check let a
     # per-agent evaluator clear the scope and turn their case into an org-wide
     # one, bypassing the create-time gate above.
@@ -477,8 +503,9 @@ async def _require_case_edit_authority(db, user, organization, case_id):
         from app.services.folder_knowledge import require_capability
         await require_capability(db, organization, user, suite.owner_folder_id, "manage_evals")
         if not case.data_source_ids_json:
-            return
+            return case
     await _require_case_authority(db, user, organization, case)
+    return case
 
 
 @router.patch("/cases/{case_id}/status", response_model=TestCaseSchema)
@@ -510,26 +537,35 @@ async def delete_case(case_id: str, db: AsyncSession = Depends(get_async_db), or
 @router.post("/suites/{suite_id}/runs", response_model=TestRunSchema)
 @requires_permission('manage_evals', resource_scoped=True)
 async def run_suite(suite_id: str, background: bool = Query(True), db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
-    for _c in await case_service.list_cases(db, str(organization.id), current_user, suite_id):
-        await _require_case_authority(db, current_user, organization, _c)
-    run = await run_service.run_suite(db, organization, current_user, suite_id, background=background)
-    return run
+    """Run the suite's active cases that the caller may run; the run says what
+    was left out."""
+    suite = await suite_service.get_suite(db, str(organization.id), current_user, suite_id)
+    if not suite.owner_folder_id and str(suite.id) in await _hidden_suite_ids(db, current_user, organization):
+        raise HTTPException(status_code=404, detail="Test suite not found")
+    scope = await _eval_agent_scope(db, current_user, organization)
+    run = await run_service.run_suite(
+        db, organization, current_user, suite_id, background=background,
+        case_filter=lambda cases: _filter_cases(cases, *scope),
+    )
+    return run_service.start_run(run, organization, current_user)
 
 
 @router.post("/runs", response_model=TestRunSchema)
 @requires_permission('manage_evals', resource_scoped=True, folder_scoped=True)
 async def create_run(payload: TestRunCreate, db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
     if payload.folder_id:
-        return await run_service.create_run(db, organization, current_user, case_ids=payload.case_ids,
-                                            folder_id=payload.folder_id, build_id=payload.build_id,
-                                            trigger_reason=payload.trigger_reason or "manual")
+        run = await run_service.create_run(db, organization, current_user, case_ids=payload.case_ids,
+                                           folder_id=payload.folder_id, build_id=payload.build_id,
+                                           trigger_reason=payload.trigger_reason or "manual",
+                                           skip_unrunnable=payload.skip_unrunnable)
+        return run_service.start_run(run, organization, current_user)
     for _cid in (payload.case_ids or []):
         await _require_case_authority(
             db, current_user, organization,
             await case_service.get_case(db, str(organization.id), current_user, _cid),
         )
-    run = await run_service.create_run(db, organization, current_user, case_ids=payload.case_ids, trigger_reason=payload.trigger_reason or "manual", build_id=payload.build_id)
-    return run
+    run = await run_service.create_run(db, organization, current_user, case_ids=payload.case_ids, trigger_reason=payload.trigger_reason or "manual", build_id=payload.build_id, skip_unrunnable=payload.skip_unrunnable)
+    return run_service.start_run(run, organization, current_user)
 
 
 @router.get("/runs", response_model=List[TestRunSchema])
@@ -554,18 +590,11 @@ async def list_runs(
     both. As with cases, the narrowing is in SQL so ``limit`` bounds one agent's
     history rather than the organization's.
     """
-    runs = await run_service.list_runs(
+    may_read = await run_reader(db, current_user, organization)
+    return await run_service.list_runs(
         db, str(organization.id), current_user, suite_id=suite_id, status=status,
-        page=page, limit=limit, data_source_id=data_source_id, scope=scope, folder_id=folder_id,
+        page=page, limit=limit, data_source_id=data_source_id, scope=scope, folder_id=folder_id, may_read=may_read,
     )
-    unscoped, agent_ids = await _eval_agent_scope(db, current_user, organization)
-    visible = []
-    for run in runs:
-        cases = await _run_cases(db, str(run.id))
-        if cases and all([await _can_read_result(db, current_user, organization, case, unscoped, agent_ids)
-                          for case in cases]):
-            visible.append(run)
-    return visible
 
 
 @router.get("/runs/{run_id}", response_model=TestRunSchema)
@@ -750,15 +779,12 @@ async def get_test_catalog(db: AsyncSession = Depends(get_async_db), organizatio
 # ---------------- New Run APIs ----------------
 
 @router.post("/runs/batch", response_model=TestRunSchema)
-@requires_permission('manage_evals', resource_scoped=True)
+@requires_permission('manage_evals', resource_scoped=True, folder_scoped=True)
 async def create_run_batch(payload: TestRunBatchCreate, db: AsyncSession = Depends(get_async_db), organization: Organization = Depends(get_current_organization), current_user: User = Depends(current_user)):
     # Executing a case is a write-shaped act, so this takes the same per-case
     # intersection as POST /runs and /suites/{id}/runs.
     for _cid in (payload.case_ids or []):
-        await _require_case_authority(
-            db, current_user, organization,
-            await case_service.get_case(db, str(organization.id), current_user, _cid),
-        )
+        await _require_case_edit_authority(db, current_user, organization, _cid)
     if payload.suite_id and not payload.case_ids:
         for _c in await _suite_cases(db, str(payload.suite_id)):
             await _require_case_authority(db, current_user, organization, _c)
@@ -792,6 +818,9 @@ async def create_run_batch(payload: TestRunBatchCreate, db: AsyncSession = Depen
         origin_report_id=origin_report_id,
         origin_user_id=str(current_user.id) if origin_report_id else None,
         wake_on_finish=bool(payload.wake_on_finish and origin_report_id),
+        skip_unrunnable=payload.skip_unrunnable,
+        # Folder-owned cases run in the conversation's folder, else their own.
+        scope_folder_ids=report_folder_ids(origin_report) if origin_report is not None else [],
     )
     # Leave a mark in the conversation that a person kicked this off — the same
     # silent, ambient strip a model switch leaves. Deliberately a session event

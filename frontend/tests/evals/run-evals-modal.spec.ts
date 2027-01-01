@@ -73,15 +73,15 @@ test('Run evals modal runs only active cases and ignores the Tests search', asyn
   await page.getByRole('button', { name: 'Test Runs', exact: true }).click();
 
   await page.getByRole('button', { name: 'Run evals', exact: true }).click();
-  await expect(page.getByText('All suites (2 cases)')).toBeVisible();
+  await expect(page.getByText('All suites (2 tests)')).toBeVisible();
   await expect(page.getByText('2 draft or archived cases not included')).toBeVisible();
   const runButton = page.getByRole('button', { name: 'Run 2 evals' });
   await expect(runButton).toBeEnabled();
 
-  await page.getByText('All suites (2 cases)').click();
+  await page.getByText('All suites (2 tests)').click();
   await expect(page.getByRole('option', { name: 'Sales checks (2)' })).toBeVisible();
   await expect(page.getByRole('option', { name: /Draft ideas/ })).toHaveCount(0);
-  await page.getByText('All suites (2 cases)').click();
+  await page.getByText('All suites (2 tests)').click();
 
   await runButton.click();
   await expect.poll(() => sent.length).toBe(1);

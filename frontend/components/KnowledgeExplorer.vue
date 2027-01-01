@@ -241,7 +241,7 @@
 
           <AgentFolders ref="folderExplorer" :knowledge-revision="folderKnowledgeRevision" @knowledge="pickFolderKnowledge" @create-instruction="createFolderInstruction" @upload-files="triggerFolderUpload" :agents="agents" :loading="!agentsLoaded" :show-all="showAllAgents"
             :active-folder="folderPaneVisible ? selectedFolder : null" :active-agent="agentView?.agentId || panelView?.agentId"
-            @changed="fetchAgents" @select="clearRightPane(); selectedFolder = $event; folderSuiteId = undefined; folderSection = undefined"
+            @changed="fetchAgents" :can-leave="leaveEvalCase" @select="clearRightPane(); selectedFolder = $event; folderSuiteId = undefined; folderSection = undefined"
             @create="(parentId) => openDirModal(parentId ? 'subfolder' : 'create', GLOBAL_SCOPE, { kind: 'agent-folder', parentId })">
             <template #header>
             <UTooltip v-if="canViewAllAgents" :text="$t('data.showAllAgentsHint')">
@@ -640,12 +640,12 @@
           <div class="flex items-center gap-2 px-6 py-3 border-b border-gray-100 dark:border-gray-800">
             <UIcon name="i-heroicons-beaker" class="w-4 h-4 text-ink-muted shrink-0" />
             <span class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ evalCaseView.caseId ? $t('agentsPage.editTest') : $t('agentsPage.newTest') }}</span>
-            <span v-if="evalEditorRef?.isDraft" data-testid="eval-draft-badge" class="shrink-0 inline-flex items-center px-1.5 h-5 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium">Draft</span>
+            <span v-if="evalEditorRef?.isDraft" data-testid="eval-draft-badge" class="shrink-0 inline-flex items-center px-1.5 h-5 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium">{{ $t('evals.panel.draft') }}</span>
             <div class="ms-auto flex items-center gap-2">
               <UButton v-if="evalEditorRef?.canPromote" data-testid="eval-promote" :loading="evalEditorRef?.isPromoting" color="green" variant="soft" size="xs" icon="i-heroicons-check-badge" @click="() => evalEditorRef?.promote()">{{ $t('evals.tests.promote') }}</UButton>
-              <UButton :loading="evalEditorRef?.isSaving" :disabled="evalEditorRef?.initialLoading" color="blue" size="xs" @click="() => evalEditorRef?.save()">{{ $t('agentsPage.saveTest') }}</UButton>
-              <UButton :loading="evalEditorRef?.isRunning" :disabled="evalEditorRef?.initialLoading" color="blue" variant="soft" size="xs" @click="() => evalEditorRef?.runNow()">{{ $t('agentsPage.saveAndRun') }}</UButton>
-              <button class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70 shrink-0" @click="closeEvalCase"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
+              <UButton :loading="evalEditorRef?.isSaving" :disabled="!evalEditorRef?.canSave" color="blue" size="xs" @click="() => evalEditorRef?.save()">{{ $t('agentsPage.saveTest') }}</UButton>
+              <UButton :loading="evalEditorRef?.isRunning" :disabled="!evalEditorRef?.canSave" color="blue" variant="soft" size="xs" @click="() => evalEditorRef?.runNow()">{{ $t('agentsPage.saveAndRun') }}</UButton>
+              <button class="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:bg-gray-100 dark:hover:bg-gray-800/70 shrink-0" :aria-label="$t('common.close')" @click="backFromEvalCase"><UIcon name="i-heroicons-x-mark" class="w-4 h-4" /></button>
             </div>
           </div>
           <div class="flex-1 overflow-auto px-6 py-4">
@@ -659,7 +659,7 @@
               :folder-name="isFolderEvalScope(evalCaseView.scope) ? folderExplorer?.folders?.find((f: any) => f.id === folderOfScope(evalCaseView!.scope))?.name : undefined"
               :folder-suites="isFolderEvalScope(evalCaseView.scope) ? suitesForScope(evalCaseView.scope).filter((su: any) => su.owned) : undefined"
               :closable="false"
-              @close="closeEvalCase"
+              @close="backFromEvalCase"
               @created="onEvalCaseSaved"
               @updated="onEvalCaseSaved"
               @promoted="c => setEvalCaseStatus(c.id, c.status)"
@@ -768,13 +768,13 @@
               @changed="fetchListCounts"
             />
             <InstructionsSkillCatalogPanel v-else-if="panelView.kind === 'skills'" key="skills" @changed="onSkillCatalogChanged" @open-instruction="openInstructionById" />
-            <AgentEvalsPanel v-else-if="panelView.kind === 'evals'" :key="'evals-' + panelView.agentId" :agent-id="panelView.agentId" :initial-run-id="pendingRunId" />
+            <AgentEvalsPanel v-else-if="panelView.kind === 'evals'" :key="'evals-' + panelView.agentId" :agent-id="panelView.agentId" v-model:run-id="evalRunId" />
             <div v-else-if="panelView.kind === 'models'" class="min-h-0 flex-1 overflow-y-auto p-5">
               <ModelTrainingSettings v-if="canSeeModels()" :folder="modelView.folder" :run="modelView.run"
                 @select="modelView.run = $event" @changed="refreshAssignments" />
               <p v-else class="text-sm text-ink-muted">{{ $t('modelTraining.trainingUnavailable') }}</p>
             </div>
-            <AgentEvalsPanel v-else-if="panelView.kind === 'global-evals'" key="global-evals" global :initial-run-id="pendingRunId" />
+            <AgentEvalsPanel v-else-if="panelView.kind === 'global-evals'" key="global-evals" global v-model:run-id="evalRunId" />
             <AgentSettingsPanel v-else-if="panelView.kind === 'settings'" :key="'settings-' + panelView.agentId" :agent-id="panelView.agentId" @updated="onAgentSettingsUpdated" @deleted="onAgentDeleted" />
             <div v-else class="px-6 py-4">
               <TablesSelector
@@ -957,8 +957,8 @@
               <div v-if="evalActiveRun" class="mt-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-2.5 space-y-1.5">
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-1.5">
-                    <UIcon :name="evalActiveRun.status === 'in_progress' ? 'i-heroicons-arrow-path' : (evalActiveRun.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle')" :class="['w-3.5 h-3.5', evalActiveRun.status === 'in_progress' ? 'text-blue-500 animate-spin' : (evalActiveRun.status === 'success' ? 'text-green-500' : 'text-red-500')]" />
-                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">{{ evalPrettyStatus(evalActiveRun.status) }}</span>
+                    <UIcon :name="evalActiveRun.status === 'in_progress' ? 'i-heroicons-arrow-path' : evalNothingChecked ? 'i-heroicons-minus-circle' : (evalActiveRun.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle')" :class="['w-3.5 h-3.5', evalActiveRun.status === 'in_progress' ? 'text-blue-500 animate-spin' : evalNothingChecked ? 'text-ink-muted' : (evalActiveRun.status === 'success' ? 'text-green-500' : 'text-red-500')]" />
+                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">{{ evalNothingChecked ? $t('evals.run.noChecks') : evalPrettyStatus(evalActiveRun.status) }}</span>
                   </div>
                   <NuxtLink :to="`/evals/runs/${evalActiveRun.id}`" class="text-2xs text-blue-500 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5">{{ $t('agentsPage.viewDetails') }}<UIcon name="i-heroicons-arrow-top-right-on-square" class="w-2.5 h-2.5" /></NuxtLink>
                 </div>
@@ -966,6 +966,7 @@
                   <span class="px-1.5 py-0.5 rounded border bg-slate-50 dark:bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-500/30">{{ $t('agentsPage.casesLabel') }}: {{ evalSummary.total }}</span>
                   <span class="px-1.5 py-0.5 rounded border bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/30">{{ $t('agentsPage.passLabel') }}: {{ evalSummary.passed }}</span>
                   <span class="px-1.5 py-0.5 rounded border bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/30">{{ $t('agentsPage.failLabel') }}: {{ evalSummary.failed }}</span>
+                  <span v-if="evalSummary.unchecked" class="px-1.5 py-0.5 rounded border bg-gray-50 dark:bg-gray-800 text-ink-muted border-gray-200 dark:border-gray-700">{{ $t('evals.run.noChecksCount', { n: evalSummary.unchecked }) }}</span>
                   <span v-if="evalSummary.inProgress" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30"><UIcon name="i-heroicons-arrow-path" class="w-2.5 h-2.5 animate-spin" />{{ $t('agentsPage.runningLabel') }}: {{ evalSummary.inProgress }}</span>
                 </div>
                 <div v-if="evalActiveRun.status === 'in_progress'" class="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1.5">
@@ -1172,7 +1173,7 @@
           </div>
         </template>
 
-        <FolderKnowledge :bare="isChart" :subfolders="folderExplorer?.folders.filter((f: any) => f.parent_id === selectedFolder)" @folder="folderExplorer.open($event)" @counts="folderCounts = $event" v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openShare('folder', selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @import-instruction="(folderId, titles, file) => importMarkdown({ folderId }, titles, file)" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
+        <FolderKnowledge :bare="isChart" :subfolders="folderExplorer?.folders.filter((f: any) => f.parent_id === selectedFolder)" @folder="folderExplorer.open($event)" @counts="folderCounts = $event" v-else-if="selectedFolder && folderExplorer?.current" :folders="folderExplorer.folders" :access-revision="folderExplorer.accessRevision" @share="folderExplorer.openShare('folder', selectedFolder, $event)" @deleted="folderExplorer.afterDelete(); folderKnowledgeRevision++" :key="selectedFolder + (folderSection || '') + ':' + folderFilesNonce" :section="folderSection" :agents="folderAgents" @agent="openAgent" @section="folderSection = $event" :folder="folderExplorer.current" :suite-id="folderSuiteId" v-model:run-id="evalRunId" @changed="folderKnowledgeRevision++" @access-changed="folderExplorer.reload()" @create-instruction="openCreate({ folderId: $event })" @import-instruction="(folderId, titles, file) => importMarkdown({ folderId }, titles, file)" @file="openFileFrom($event, { kind: 'folder' })" @instruction="openInstructionById">
           <template #instruction="{ item }"><InstrLeaf :ins="item" :indent="0" snippet /></template>
           <template #empty="{search, canAdd, importFile}"><EmptyHint :text="search ? $t('agentsPage.noResults') : $t('agentsPage.noInstructions')" :pad="20" :importable="!search && canAdd" @import="importFile()" /></template>
         </FolderKnowledge>
@@ -1394,6 +1395,7 @@ import ToolsSelector from '~/components/datasources/ToolsSelector.vue'
 import AgentFilesPanel from '~/components/datasources/AgentFilesPanel.vue'
 import AgentFileUploader from '~/components/datasources/AgentFileUploader.vue'
 import { fileIcon } from '~/utils/fileTree'
+import { countEvalResults } from '~/utils/evalResults'
 import { estimateTokens, formatTokens } from '~/utils/tokens'
 import TrackedChangesView from '~/components/instructions/TrackedChangesView.vue'
 import TraceModal from '~/components/console/TraceModal.vue'
@@ -1446,7 +1448,9 @@ const folderSuiteId = ref<string>()
 type FolderSection = 'instructions' | 'files' | 'evals' | 'settings'
 const folderSection = ref<FolderSection>()
 function pickFolderKnowledge(folderId: string, kind: FolderSection, item?: {id:string, name:string}) {
+  if (!leaveEvalCase()) return
   folderExplorer.value?.open(folderId)
+  evalRunId.value = ''
   folderSection.value = kind
   if (!item) return
   if (kind === 'evals') folderSuiteId.value = item.id
@@ -2028,10 +2032,10 @@ async function moveCaseToSuite(scope: string, caseId: string, suiteId: string) {
       method: 'PATCH', body: { suite_id: suiteId },
     })
     if (res?.error?.value) throw res.error.value
+    evalPanelRevision.value++
   } catch (e: any) {
     evalTree.value = { ...evalTree.value, [scope]: { ...evalScopeState(scope), ...prev } }
-    const detail = e?.data?.detail || e?.message
-    toast.add({ title: t('agentsPage.evalMoveFailed'), description: typeof detail === 'string' ? detail : undefined, color: 'red' })
+    toast.add({ title: t('agentsPage.evalMoveFailed'), description: getErrorMessage(e), color: 'red' })
   }
 }
 
@@ -2054,10 +2058,10 @@ const deleteSuite = (scope: string, suite: any) => openDirModal('delete', scope,
 // opening it, ticking every case and using "run selected". The new run opens in
 // the Evals panel for this scope, the same place a single-case run lands.
 const runningSuiteId = ref('')
-const pendingRunId = ref('')
 const { getErrorMessage } = useErrorMessage()
+const { toastSkipped } = useEvalRunStart()
 async function runSuite(scope: string, suite: any) {
-  if (runningSuiteId.value) return
+  if (runningSuiteId.value || !leaveEvalCase()) return
   runningSuiteId.value = String(suite.id)
   try {
     const folderId = isFolderEvalScope(scope) ? folderOfScope(scope) : ''
@@ -2065,11 +2069,12 @@ async function runSuite(scope: string, suite: any) {
     if (res?.error?.value) throw res.error.value
     const run = res?.data?.value
     if (!run?.id) throw new Error('No run returned')
-    pendingRunId.value = String(run.id)
+    toastSkipped(run)
     // A folder suite's runs are listed in the folder's Evals section.
     if (folderId) pickFolderKnowledge(folderId, 'evals', { id: String(suite.id), name: suite.name })
     else if (scope === 'global') openGlobalEvals()
     else openPanel('evals', scope)
+    evalRunId.value = String(run.id)
   } catch (e: any) {
     toast.add({ title: t('agentsPage.runSuiteFailed'), description: getErrorMessage(e), color: 'red' })
   } finally {
@@ -2078,10 +2083,7 @@ async function runSuite(scope: string, suite: any) {
 }
 
 async function submitSuiteModal(m: any, name: string) {
-  const fail = (e: any) => {
-    const detail = e?.data?.detail || e?.response?._data?.detail || e?.message
-    throw new Error(typeof detail === 'string' ? detail : 'Request failed')
-  }
+  const fail = (e: any) => { throw new Error(getErrorMessage(e)) }
   let created = ''
   if (m.mode === 'create') {
     const res: any = isFolderEvalScope(m.scope)
@@ -2111,7 +2113,8 @@ async function submitSuiteModal(m: any, name: string) {
     }
     if (evalCaseView.value?.scope === m.scope) closeEvalCase()
   }
-  await loadEvalTree(m.scope, { force: true })
+  await evalTreeChanged()
+  evalPanelRevision.value++
   if (isFolderEvalScope(m.scope)) {
     folderKnowledgeRevision.value++  // the folder pane's suite list
   }
@@ -2137,14 +2140,30 @@ const onEvalsRowClick = (scope: string) => {
 const evalCaseView = ref<null | { caseId: string | null; suiteId: string; scope: string }>(null)
 const evalEditorRef = ref<any | null>(null)
 const closeEvalCase = () => { evalCaseView.value = null }
+/** Close the open test, asking first when it has unsaved edits. False: stay. */
+function leaveEvalCase(): boolean {
+  if (evalCaseView.value && evalEditorRef.value && !evalEditorRef.value.canLeave()) return false
+  closeEvalCase()
+  return true
+}
+/** Closing a test (or saving it) goes back to the list it belongs to. */
+function backFromEvalCase() {
+  const scope = evalCaseView.value?.scope
+  if (!scope || !leaveEvalCase()) return
+  if (isFolderEvalScope(scope)) pickFolderKnowledge(folderOfScope(scope), 'evals')
+  else if (scope === 'global') openGlobalEvals()
+  else openPanel('evals', scope)
+}
 const openEvalCase = (scope: string, c: EvalCase) => {
+  if (evalCaseView.value?.caseId === String(c.id) || !leaveEvalCase()) return
   // Select the folder first, as a folder instruction row does: opening it
   // clears the right pane, so the case must be set after.
   if (isFolderEvalScope(scope)) folderExplorer.value?.open(folderOfScope(scope))
   clearRightPane()
-  evalCaseView.value = { caseId: String(c.id), suiteId: String(c.suite_id), scope }
+  evalCaseView.value = { caseId: String(c.id), suiteId: String(c.suite_id || ''), scope }
 }
 const openNewEvalCase = (scope: string, suiteId: string) => {
+  if (!leaveEvalCase()) return
   if (isFolderEvalScope(scope)) {
     // A folder test needs a suite the folder owns (the server refuses one in a
     // linked suite). None yet: name one first, then the new test opens in it.
@@ -2154,8 +2173,25 @@ const openNewEvalCase = (scope: string, suiteId: string) => {
   clearRightPane()
   evalCaseView.value = { caseId: null, suiteId, scope }
 }
-const onEvalCaseSaved = async () => {
-  if (evalCaseView.value) await loadEvalTree(evalCaseView.value.scope, { force: true })
+// A saved test can be listed in several groups (its agent, a linked folder, and
+// the one it moved from), so every group on screen is read again.
+const evalTreeChanged = async () => {
+  await Promise.all(Object.keys(evalTree.value).map(scope => loadEvalTree(scope, { force: true })))
+}
+const onEvalCaseSaved = evalTreeChanged
+// Bumped when the tree changes a suite or files a test elsewhere, so an open
+// Evals panel shows it too.
+const evalPanelRevision = ref(0)
+provide('evalTree', { changed: evalTreeChanged, revision: evalPanelRevision })
+// From an address: the tree's copy names the case's suite.
+async function openEvalCaseById(scope: string, caseId: string) {
+  await loadEvalTree(scope)
+  const st = evalScopeState(scope)
+  const c = [...st.cases, ...st.unfiled].find(x => String(x.id) === caseId)
+  if (!c) { toast.add({ title: t('evals.tests.caseNotFound'), color: 'amber' }); return }
+  if (scope !== 'global' && !isFolderEvalScope(scope)) expand('agent:' + scope, true)
+  if (!isFolderEvalScope(scope)) expand('evals:' + scope, true)
+  openEvalCase(scope, c)
 }
 // A case can be listed under more than one scope (its agent, a linked folder).
 const setEvalCaseStatus = (caseId: string, status: string) => {
@@ -2513,8 +2549,10 @@ const setPrimaryForSingleAgent = async (makePrimary: boolean) => {
 }
 
 // right-pane panel for Tables/Tools/Evals/Settings
+// The run open in the Evals panel on screen, if any.
+const evalRunId = ref('')
 const panelView = ref<null | { kind: 'tables' | 'tools' | 'files' | 'instructions' | 'queries' | 'evals' | 'settings' | 'global-evals' | 'skills' | 'models'; agentId: string }>(null)
-const closePanel = () => { panelView.value = null }
+const closePanel = () => { panelView.value = null; evalRunId.value = '' }
 const panelKindLabel = computed(() => ({ tables: t('agentsPage.tables'), tools: t('agentsPage.tools'), files: t('agentsPage.files'), instructions: t('agentsPage.instructions'), queries: t('agentsPage.queries'), lists: t('agentsPage.lists'), evals: t('agentsPage.evals'), settings: t('agentsPage.settings'), 'global-evals': t('agentsPage.globalEvals'), models: t('monitoring.cost.tabModels'), skills: t('agentsPage.skills') } as Record<string, string>)[panelView.value?.kind || ''] || '')
 const panelAgent = computed(() => panelView.value ? agents.value.find(a => a.id === panelView.value!.agentId) : null)
 const panelConnections = computed(() => {
@@ -2524,6 +2562,7 @@ const panelConnections = computed(() => {
   return (a?.connections || []).filter((c: any) => ['mcp', 'custom_api', 'remote_ssh', 'remote_smb', 'outlook_mail', 'teams_messages', 'exchange_onprem', 'freshdesk'].includes(c.type))
 })
 const openPanel = (kind: 'tables' | 'tools' | 'files' | 'instructions' | 'queries' | 'lists' | 'evals' | 'settings', agentId: string) => {
+  if (!leaveEvalCase()) return
   clearRightPane()
   loadAgentMeta(agentId)
   if (kind !== 'lists') listView.value = null
@@ -2553,6 +2592,7 @@ const panelInstructionsLoading = computed(() => {
 })
 const modelView = ref({folder: '', run: ''})
 const openModels = (folder = '', run = '') => {
+  if (!leaveEvalCase()) return
   clearRightPane()
   modelView.value = {folder, run}
   panelView.value = { kind: 'models', agentId: '' }
@@ -2560,11 +2600,13 @@ const openModels = (folder = '', run = '') => {
 provide('openModels', openModels)
 // Org-wide evals view — not bound to any agent.
 const openGlobalEvals = () => {
+  if (!leaveEvalCase()) return
   clearRightPane()
   panelView.value = { kind: 'global-evals', agentId: '' }
 }
 // Pre-built skill catalog — org-wide, not bound to any agent.
 const openSkillCatalog = () => {
+  if (!leaveEvalCase()) return
   clearRightPane()
   panelView.value = { kind: 'skills', agentId: '' }
 }
@@ -2768,6 +2810,7 @@ const setAgentIcon = async (token: string | null) => {
   }
 }
 const openAgent = async (id: string) => {
+  if (!leaveEvalCase()) return
   clearRightPane()
   agentView.value = { agentId: id }; agentDetail.value = null; agentDetailLoading.value = true; starterPrompts.value = []
   creatingPrimary.value = false; editingPrimary.value = false; editingDesc.value = false
@@ -3006,6 +3049,7 @@ const clearRightPane = () => {
 // Opened from the tree's Review row, or deep-linked from a notification:
 // /agents/review[/<item>] (all agents) and /agents/<id>/review[/<item>].
 const openReview = (agentId: string | null = null, itemId: string | null = null) => {
+  if (!leaveEvalCase()) return
   clearRightPane()
   reviewView.value = { agentId, itemId }
 }
@@ -3446,8 +3490,8 @@ const startChartPaneResize = (e: MouseEvent) => {
 const chartFailed = computed(() => agentsFailed.value || !!folderExplorer.value?.foldersFailed)
 const chartReady = computed(() => agentsLoaded.value && !!folderExplorer.value?.foldersLoaded && !chartFailed.value)
 const backToTree = () => {
+  if (!leaveEvalCase()) return
   selectedFolder.value = null
-  closeEvalCase()
   closeReview()
   closeAgentView()
   closePanel()
@@ -3867,14 +3911,12 @@ const evalHasCases = computed(() => {
   return (s?.tests_count || 0) > 0
 })
 const evalSummary = computed(() => {
-  const r = evalResults.value
-  const total = r.length
-  const passed = r.filter((x: any) => x.status === 'pass').length
-  const failed = r.filter((x: any) => x.status === 'fail' || x.status === 'error').length
-  const inProgress = r.filter((x: any) => x.status === 'in_progress').length
-  const progressPercent = total > 0 ? Math.round(((passed + failed) / total) * 100) : 0
-  return { total, passed, failed, inProgress, progressPercent }
+  const { total, passed, failed, errors, unchecked, inProgress, finished } = countEvalResults(evalResults.value)
+  const progressPercent = total > 0 ? Math.round((finished / total) * 100) : 0
+  return { total, passed, failed: failed + errors, unchecked, inProgress, progressPercent }
 })
+// Ended well, but without a single verdict: not a green run.
+const evalNothingChecked = computed(() => evalActiveRun.value?.status === 'success' && !evalSummary.value.passed && evalSummary.value.unchecked > 0)
 const evalPrettyStatus = (s?: string) => s === 'in_progress' ? t('agentsPage.evalStatusRunning') : s === 'success' ? t('agentsPage.evalStatusPassed') : (s === 'fail' || s === 'error') ? t('agentsPage.evalStatusFailed') : (s || '—')
 
 const fetchEvalSuites = async () => {
@@ -3906,15 +3948,16 @@ const runSuggestionEval = async () => {
   if (!buildId || !selectedEvalSuiteId.value || evalRunning.value) return
   evalRunning.value = true
   try {
-    const { data, error } = await useMyFetch<any>('/api/tests/runs/batch', { method: 'POST', body: { suite_id: selectedEvalSuiteId.value, build_id: buildId, trigger_reason: 'manual' } })
-    if (error.value) throw new Error((error.value as any)?.data?.detail || 'Failed to start eval')
+    const { data, error } = await useMyFetch<any>('/api/tests/runs/batch', { method: 'POST', body: { suite_id: selectedEvalSuiteId.value, build_id: buildId, trigger_reason: 'manual', skip_unrunnable: true } })
+    if (error.value) throw error.value
+    toastSkipped(data.value)
     if (data.value) {
       evalActiveRun.value = data.value
       await fetchEvalResults(data.value.id)
       startEvalPoll()
       toast.add({ title: t('agentsPage.toastEvalStarted'), color: 'blue' })
     }
-  } catch (e: any) { toast.add({ title: t('agentsPage.toastEvalStartFailed'), description: e?.message, color: 'red' }) } finally { evalRunning.value = false }
+  } catch (e: any) { toast.add({ title: t('agentsPage.toastEvalStartFailed'), description: getErrorMessage(e), color: 'red' }) } finally { evalRunning.value = false }
 }
 onUnmounted(() => stopEvalPoll())
 
@@ -4315,6 +4358,7 @@ const activeTables = (agentId: string) => (agentTables.value[agentId] || []).fil
 
 // ── Detail / create ─────────────────────────────────────
 const openInstruction = async (ins: Instruction) => {
+  if (!leaveEvalCase()) return
   // Reopening the instruction a save is pending on (a second click on its row,
   // approve/discard) would re-seed the draft from a GET taken before the save
   // landed, and put the old values back on screen.
@@ -4382,6 +4426,7 @@ const syncDraft = (ins: Instruction) => {
 // closeAgentView() below clears it.
 const currentAgentId = () => agentView.value?.agentId || panelView.value?.agentId || null
 const openCreate = (scope?: { agentId?: string; folderId?: string; tableId?: string; tableName?: string; global?: boolean }) => {
+  if (!leaveEvalCase()) return
   // An explicit agent wins; `global: true` (the Global instructions group's own
   // + button) forces no agent; otherwise inherit the agent in view, so New from
   // inside an agent doesn't quietly create an org-wide instruction.
@@ -5107,10 +5152,10 @@ const CaseLeaf = defineComponent({
         createElement(resolveComponent('UIcon'), { name: 'i-heroicons-beaker', class: 'w-4 h-4 text-ink-muted shrink-0' }),
         createElement('span', { class: 'flex-1 text-start truncate bidi-label', title: evalCasePromptOf(c), dir: 'auto' }, evalCasePromptOf(c)),
         c.status === 'draft'
-          ? createElement('span', { class: 'shrink-0 inline-flex items-center px-1.5 h-5 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium' }, 'Draft')
+          ? createElement('span', { class: 'shrink-0 inline-flex items-center px-1.5 h-5 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium' }, t('evals.panel.draft'))
           : null,
         c.auto_generated
-          ? createElement('span', { class: 'shrink-0 inline-flex items-center px-1.5 h-5 rounded bg-purple-100 text-purple-800 dark:bg-purple-500/10 dark:text-purple-400 text-2xs font-medium' }, 'Auto')
+          ? createElement('span', { class: 'shrink-0 inline-flex items-center px-1.5 h-5 rounded bg-purple-100 text-purple-800 dark:bg-purple-500/10 dark:text-purple-400 text-2xs font-medium' }, t('evals.panel.auto'))
           : null,
       ])
     }
@@ -5161,7 +5206,14 @@ const panePath = (): string => {
   // /agents/global-evals rather than /agents//global-evals.
   // A query open inside the queries panel gets the deeper URL, so the link a
   // reader shares opens that query and not the agent's whole list.
-  if (folderPaneVisible.value && selectedFolder.value) return `/agents/folders/${selectedFolder.value}`
+  // A test, and a run inside an Evals panel, have addresses too: reloading the
+  // page, or sharing its link, comes back to them.
+  const evalsPath = (scope: string) => '/agents/' + (scope === 'global' ? 'global-evals' : isFolderEvalScope(scope) ? `folders/${folderOfScope(scope)}/evals` : `${scope}/evals`)
+  const openRun = evalRunId.value ? `/runs/${evalRunId.value}` : ''
+  if (evalCaseView.value?.caseId) return `${evalsPath(evalCaseView.value.scope)}/cases/${evalCaseView.value.caseId}`
+  if (folderPaneVisible.value && selectedFolder.value) return folderSection.value === 'evals'
+    ? evalsPath(FOLDER_EVAL_PREFIX + selectedFolder.value) + openRun : `/agents/folders/${selectedFolder.value}`
+  if (panelView.value?.kind === 'evals' || panelView.value?.kind === 'global-evals') return evalsPath(panelView.value.agentId || 'global') + openRun
   if (reviewView.value) return '/agents/' + [reviewView.value.agentId, 'review', reviewView.value.itemId].filter(Boolean).join('/')
   if (queryView.value) return `/agents/queries/${queryView.value.entityId}`
   if (panelView.value) return `/agents/${[panelView.value.agentId, panelView.value.kind, panelView.value.kind === 'lists' ? listView.value : '', panelView.value.kind === 'lists' && listView.value ? listRowView.value : ''].filter(Boolean).join('/')}`
@@ -5196,13 +5248,30 @@ const syncUrl = () => {
 }
 // Reflect every right-pane state change (agent / panel / instruction / close)
 // in the URL from one place, so all open and close paths stay in sync.
-watch([panelView, () => modelView.value.run, agentView, selectedId, selectedFolder, queryView, listView, listRowView, reviewView, () => creating.value, chartLevel], () => syncUrl())
+watch([panelView, () => modelView.value.run, agentView, selectedId, selectedFolder, folderSection, evalRunId, evalCaseView, queryView, listView, listRowView, reviewView, () => creating.value, chartLevel], () => syncUrl())
 
 // Restore the view from the URL on load and on back/forward navigation.
 const restoreFromRoute = () => {
   const raw = isChart.value ? new URLSearchParams(location.search).get('pane')?.split('/') : route.params.slug
   const seg = (Array.isArray(raw) ? raw : (raw ? [raw] : [])).filter(Boolean) as string[]
   if (seg.length === 0) return
+  // …/evals/cases/<id> and …/evals/runs/<id>, under an agent, a folder or the
+  // org-wide evals.
+  const evalsAt = seg.findIndex(x => x === 'evals' || x === 'global-evals')
+  const evalItem = evalsAt >= 0 ? { kind: seg[evalsAt + 1], id: seg[evalsAt + 2] } : null
+  const openEvalItem = (scope: string) => {
+    if (!evalItem?.id) return
+    if (evalItem.kind === 'runs') evalRunId.value = evalItem.id
+    else if (evalItem.kind === 'cases') openEvalCaseById(scope, evalItem.id)
+  }
+  if (seg[0] === 'folders' && seg[1] && seg[2] === 'evals') {
+    const alreadyOpen = folderSection.value === 'evals' && selectedFolder.value === seg[1]
+    if (!alreadyOpen && !evalCaseView.value && folderExplorer.value?.folders.some((f: ScopeFolder) => f.id === seg[1])) {
+      pickFolderKnowledge(seg[1], 'evals')
+      openEvalItem(FOLDER_EVAL_PREFIX + seg[1])
+    }
+    return
+  }
   if (seg[0] === 'folders' && seg[1]) {
     if (selectedFolder.value !== seg[1] && folderExplorer.value?.folders.some((f: ScopeFolder) => f.id === seg[1])) {
       folderExplorer.value.open(seg[1])
@@ -5259,7 +5328,7 @@ const restoreFromRoute = () => {
   }
   // /agents/global-evals — org-wide evals view, not bound to an agent
   if (seg[0] === 'global-evals') {
-    if (panelView.value?.kind !== 'global-evals') openGlobalEvals()
+    if (panelView.value?.kind !== 'global-evals' && !evalCaseView.value) { openGlobalEvals(); openEvalItem('global') }
     return
   }
   // /agents/skills — the pre-built skill catalog, also not bound to an agent
@@ -5293,9 +5362,11 @@ const restoreFromRoute = () => {
   if (panel && ((PANEL_KINDS as readonly string[]).includes(panel) || (isChart.value && ['instructions', 'files'].includes(panel)))) {
     if (panel === 'lists') { listView.value = seg[2] || null; listRowView.value = seg[3] || null }
     if (panelView.value?.kind === panel && panelView.value?.agentId === agentId) return
+    if (panel === 'evals' && evalCaseView.value?.scope === agentId) return
     expand('agent:' + agentId, true)
     if ((panel === 'tables' || panel === 'tools') && !isOpen(panel + ':' + agentId)) expand(panel + ':' + agentId)
     openPanel(panel, agentId)
+    if (panel === 'evals') openEvalItem(agentId)
     if (panel === 'lists') { listView.value = seg[2] || null; listRowView.value = seg[3] || null }
     return
   }

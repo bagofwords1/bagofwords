@@ -80,6 +80,16 @@ class DBCommitTimeoutError(Exception):
         self.label = label
 
 
+def transcript_of(blocks) -> str:
+    """The text of a reply, composed from its blocks in order."""
+    parts = []
+    for b in blocks:
+        if b.content:
+            status_suffix = ' ✓' if b.status == 'completed' else ' ⏳' if b.status == 'in_progress' else ' ✗'
+            parts.append(f"**{b.icon} {b.title}{status_suffix}**\n{b.content}")
+    return '\n\n'.join(parts)
+
+
 class ProjectManager:
 
     def __init__(self) -> None:
@@ -2045,18 +2055,11 @@ class ProjectManager:
         ).order_by(CompletionBlock.block_index)
         blocks = (await db.execute(stmt)).scalars().all()
 
-        content_parts = []
-        reasoning_parts = []
-        for b in blocks:
-            if b.content:
-                status_suffix = ' ✓' if b.status == 'completed' else ' ⏳' if b.status == 'in_progress' else ' ✗'
-                content_parts.append(f"**{b.icon} {b.title}{status_suffix}**\n{b.content}")
-            if b.reasoning:
-                reasoning_parts.append(b.reasoning)
+        reasoning_parts = [b.reasoning for b in blocks if b.reasoning]
 
         # Ensure dict
         base = completion.completion if isinstance(completion.completion, dict) else {}
-        content = '\n\n'.join(content_parts)
+        content = transcript_of(blocks)
         # A failed turn's content is what the reader is told went wrong; the
         # partial text it streamed before that stays in its blocks.
         failure = base.get('error')

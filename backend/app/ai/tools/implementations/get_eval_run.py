@@ -32,10 +32,8 @@ from app.ai.tools.eval_result_view import (
     rules_view,
 )
 from app.ai.tools.implementations.get_eval_runs import _iso, run_counts
-from app.core.permission_resolver import resolve_permissions
-from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_view_case,
-)
+from app.core.eval_results import is_unchecked, unchecked_text
+from app.core.eval_scope import eval_authority
 from app.models.eval import TestCase, TestResult, TestRun, TestSuite
 
 logger = logging.getLogger(__name__)
@@ -116,17 +114,10 @@ class GetEvalRunTool(Tool):
             return
 
         try:
-            await resolve_permissions(db, str(user.id), str(organization.id))
-            # Admission only: org-level OR a grant on at least one agent, the
-            # same test the routes apply. Testing has_org_permission alone
-            # denied every per-agent eval manager — while the tool catalog,
-            # which does resolve per-agent grants, still offered them the tool.
-            # An agent owner in training mode was handed a tool that could only
-            # fail. What they may then see is decided per case below.
-            _unscoped, _agent_ids = await eval_agent_scope(
-                db, str(user.id), str(organization.id)
-            )
-            if not holds_any_eval_authority(_unscoped, _agent_ids):
+            # Admission: a grant on any agent, folder or the organization. What
+            # the caller may then see or change is decided per case.
+            authority = await eval_authority(db, str(user.id), str(organization.id))
+            if not authority.any:
                 yield ToolErrorEvent(
                     type="tool.error",
                     payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
@@ -149,19 +140,13 @@ class GetEvalRunTool(Tool):
                             .where(TestSuite.organization_id == str(organization.id))
                         )
                     ).first() is not None
-            if run is not None and in_org and not _unscoped:
-                # Same union rule as the HTTP route: not readable reads as not
+            if run is not None and in_org:
+                # The run page's rule: a run the caller can't read reads as not
                 # found, so another agent's run stays unobservable.
-                _res = (await db.execute(
-                    select(TestResult.case_id).where(TestResult.run_id == str(run.id))
-                )).scalars().all()
-                _cases = (await db.execute(
-                    select(TestCase).where(TestCase.id.in_([str(c) for c in _res] or [""]))
-                )).scalars().all()
-                if not _cases or not all(
-                    can_view_case(c, _unscoped, _agent_ids) for c in _cases
-                ):
-                    in_org = False
+                from app.routes.test import run_reader
+                may_read = await run_reader(db, user, organization)
+                in_org = await may_read((await db.scalars(
+                    select(TestResult).where(TestResult.run_id == str(run.id)))).all())
             if run is None or not in_org:
                 output = GetEvalRunOutput(
                     success=False,
@@ -196,6 +181,7 @@ class GetEvalRunTool(Tool):
                         case_id=str(r.case_id),
                         case_name=name,
                         status=r.status,
+                        unchecked=is_unchecked(r),
                         failure_reason=derive_failure_reason(
                             r.status, getattr(r, "failure_reason", None), rj
                         ),
@@ -250,8 +236,10 @@ class GetEvalRunTool(Tool):
             # so the digest that lands in conversation history is actionable.
             first_fail = next((d for d in results if d.status in ("fail", "error")), None)
             summary = (
-                f"Run {run.status}: {counts['passed']}/{counts['total']} passed, "
-                f"{counts['failed']} failed, {counts['errors']} errored ({counts['finished']}/{counts['total']} finished)"
+                f"Run {run.status}: {counts['passed']}/{counts['total']} passed{unchecked_text(counts['unchecked'])}, "
+                f"{counts['failed']} failed, {counts['errors']} errored"
+                + (f", {counts['stopped']} stopped" if counts["stopped"] else "")
+                + f" ({counts['finished']}/{counts['total']} finished)"
             )
             if first_fail is not None and first_fail.failure_reason:
                 summary += f" — {first_fail.case_name or first_fail.case_id}: {first_fail.failure_reason[:160]}"

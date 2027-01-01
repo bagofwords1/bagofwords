@@ -56,6 +56,8 @@ class TestCaseSchema(BaseModel):
     source_feedback_id: Optional[str] = None
     # Derived, not persisted: helpful projection for UI fallbacks
     model_summary: Optional[ModelSummary] = None
+    # The prompt's attached files, named (single-case reads only).
+    prompt_files: Optional[List[Dict[str, str]]] = None
     created_at: UTCDatetime
     updated_at: UTCDatetime
 
@@ -84,10 +86,8 @@ class TestCaseUpdate(BaseModel):
     prompt_json: Optional[Dict[str, Any]] = None
     expectations_json: Optional[ExpectationsSpec] = None
     data_source_ids_json: Optional[List[str]] = None
-    # Move a case between suites. A suite is a folder, so this needs authority
-    # over the CASE only (already checked) — filing your own case into a suite
-    # touches nothing that is already in it. Without this field a case's suite
-    # was fixed at creation and could never be reorganized, by anyone.
+    # Move a case between suites: authority over the case, and over the agent
+    # the destination suite lives under.
     suite_id: Optional[str] = None
 
     @field_validator("prompt_json", mode="after")
@@ -100,6 +100,8 @@ class TestRunCaseResultBrief(BaseModel):
     /runs/{id}/results request per listed run (the old N+1)."""
     case_id: str
     status: str
+    # Ended as "pass" without any rule judged: nothing was verified.
+    unchecked: bool = False
 
 
 class TestRunSchema(BaseModel):
@@ -118,6 +120,10 @@ class TestRunSchema(BaseModel):
     # True when this response is an already-running identical run returned
     # instead of a duplicate (transient, never persisted).
     deduped: Optional[bool] = None
+    # Cases that were asked for and left out: how many, and why for the ones the
+    # caller may see (transient, never persisted).
+    skipped_count: Optional[int] = None
+    skipped_cases: Optional[List[Dict[str, Any]]] = None
     # Populated by list_runs only (transient attribute, never persisted).
     case_results: Optional[List[TestRunCaseResultBrief]] = None
     created_at: UTCDatetime
@@ -128,6 +134,9 @@ class TestRunSchema(BaseModel):
 
 
 class TestRunCreate(BaseModel):
+    # Leave out the cases that can't start (and say so) instead of refusing
+    # the whole run. It is still refused when none can.
+    skip_unrunnable: bool = False
     folder_id: Optional[str] = None
     case_ids: Optional[List[str]] = None
     trigger_reason: Optional[str] = "manual"

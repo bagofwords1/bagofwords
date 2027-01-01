@@ -3789,7 +3789,8 @@ class AgentV2:
 
             # === Submit AI build for review (don't auto-publish) ===
             # Only fires if a tool actually lazy-created a draft this harness run.
-            if self.training_build_id and len(drafts) > 0:
+            # An eval's drafts are discarded with its run, never reviewed.
+            if self.training_build_id and len(drafts) > 0 and not self.is_eval_run:
                 try:
                     from app.services.build_service import BuildService
                     build_service = BuildService()
@@ -12355,6 +12356,11 @@ class AgentV2:
         finally:
             self._presence(False)
             await self._record_exposure()
+            if self.is_eval_run:
+                # The run may have been judged or stopped before this turn's
+                # last work (the knowledge harness) staged its drafts.
+                from app.services.test_run_service import discard_late_eval_output
+                await discard_late_eval_output(str(self.report_id))
             # Sub-agent child: close the sub_agents row exactly once (record +
             # envelope, write-back to the parent's delegate tool execution,
             # wave decrement, fan-in when last). Runs on every exit path.
