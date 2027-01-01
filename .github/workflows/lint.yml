@@ -37,6 +37,17 @@ jobs:
       working-directory: ./backend
       run: ruff check --config ruff-gate.toml --output-format github app
 
+  # A key missing from a catalog falls back to English on screen, so only this
+  # check notices it. Run it locally: python3 tools/check_locales.py
+  locale-catalogs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Every catalog has the keys of en.json
+      run: python3 tools/check_locales.py
+
   # One rule: unused imports and variables in .vue and .ts files
   # (frontend/eslint.config.mjs). A leading underscore marks a name as
   # intentionally unused.
