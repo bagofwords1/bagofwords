@@ -398,3 +398,159 @@ def test_save_query_from_a_chat_result_keeps_the_live_setting(test_client, world
     assert got["auto_refresh_enabled"] is bool(live.get("auto_refresh_enabled"))
     assert got["auto_refresh_interval"] == live.get("auto_refresh_interval")
     assert got["auto_refresh_interval_unit"] == live.get("auto_refresh_interval_unit")
+
+
+# ── results for values a reader chose ────────────────────────────────────
+
+FACTOR = {"name": "factor", "type": "number", "label": "Factor", "default": 1, "required": False, "source": "input"}
+
+
+def _factor_code(extra=0):
+    return f"""
+def generate_df(ds_clients, excel_files, params):
+    client = ds_clients[sorted(ds_clients)[0]]
+    df = client.execute_query("SELECT label, value FROM readings ORDER BY label")
+    df["value"] = df["value"] * int(params["factor"]) + {extra}
+    return df
+"""
+
+
+def _factor_entity(test_client, w):
+    return _entity(test_client, w, code=_factor_code(), parameters=[FACTOR])
+
+
+def _run(test_client, w, ent, who="member", **body):
+    resp = test_client.post(f"/api/entities/{ent['id']}/run", json=body, headers=_hdr(w[who]["token"], w["org_id"]))
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def _edit(test_client, w, ent, **fields):
+    resp = test_client.put(f"/api/entities/{ent['id']}", json=fields, headers=_hdr(w["admin"]["token"], w["org_id"]))
+    assert resp.status_code == 200, resp.text
+
+
+def _tool(w, ent, who="member", **args):
+    from app.ai.tools.implementations.describe_entity import DescribeEntityTool
+
+    async def run():
+        async with async_session_maker() as db:
+            org = await db.get(Organization, w["org_id"])
+            user = await db.get(User, w[who]["user_id"])
+            events = [e async for e in DescribeEntityTool().run_stream(
+                {"name_or_id": ent["id"], **args},
+                {"db": db, "organization": org, "user": user, "settings": await org.get_settings(db)})]
+            return events[-1].payload
+
+    return asyncio.run(run())
+
+
+def _age_results(ent, hours):
+    """Time passes: this query's per-reader results are `hours` older."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.models.entity_user_result import EntityUserResult
+
+    async def run():
+        async with async_session_maker() as db:
+            rows = (await db.execute(
+                select(EntityUserResult).where(EntityUserResult.entity_id == ent["id"]))).scalars().all()
+            assert rows
+            for row in rows:
+                row.last_run_at = row.last_run_at - timedelta(hours=hours)
+            await db.commit()
+
+    asyncio.run(run())
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("edit", ["code", "parameters"])
+def test_an_edited_query_never_answers_from_a_result_of_the_old_one(test_client, world, edit):
+    w = world
+    ent = _factor_entity(test_client, w)
+    assert _values(_run(test_client, w, ent, params={"factor": 3})["data"]) == [3]
+
+    if edit == "code":
+        _edit(test_client, w, ent, code=_factor_code(extra=100))
+        expected = [103]
+    else:
+        # Only the declaration changes; the source did too, which shows the run.
+        _edit(test_client, w, ent, parameters=[{**FACTOR, "default": 2}])
+        _set_value(w["path"], 5)
+        expected = [15]
+    assert _values(_run(test_client, w, ent, params={"factor": 3})["data"]) == expected
+    assert _tool(w, ent, params={"factor": 3})["output"]["data_preview"]["rows"][0]["value"] == expected[0]
+
+
+@pytest.mark.e2e
+def test_an_edit_whose_run_failed_leaves_no_old_rows_to_read(test_client, world):
+    """Saved code that no longer runs: the stored rows are another query's."""
+    w = world
+    ent = _factor_entity(test_client, w)
+    _edit(test_client, w, ent, code=_factor_code(extra=100))  # saved, never run
+    got = _tool(w, ent)
+    assert got["output"]["data_preview"]["rows"][0]["value"] == 101
+    assert _load_entity(w, ent, "member")["value"].tolist() == [101]
+
+    _edit(test_client, w, ent, code="def generate_df(ds_clients, excel_files, params):\n    return undefined_name\n")
+    got = _tool(w, ent)
+    assert got["output"]["success"] is False
+    assert not got["output"]["data_preview"].get("rows")
+
+
+@pytest.mark.e2e
+def test_a_rename_keeps_the_result(test_client, world):
+    w = world
+    ent = _factor_entity(test_client, w)
+    _run(test_client, w, ent, params={"factor": 3})
+    _set_value(w["path"], 7)
+    _edit(test_client, w, ent, title="Another name", description="Why it exists")
+    assert _values(_run(test_client, w, ent, params={"factor": 3})["data"]) == [3]
+
+
+@pytest.mark.e2e
+def test_a_result_for_chosen_values_is_dated_and_grows_old(test_client, world):
+    w = world
+    ent = _factor_entity(test_client, w)
+    first = _run(test_client, w, ent, params={"factor": 3})
+    _set_value(w["path"], 7)
+
+    # Reused, and it says so: to the person by its time, to the agent in words.
+    again = _run(test_client, w, ent, params={"factor": 3})
+    assert _values(again["data"]) == [3]
+    assert again["last_refreshed_at"][:19] == first["last_refreshed_at"][:19]
+    seen = _tool(w, ent, params={"factor": 3})["observation"]
+    assert seen["data_as_of"] in seen["summary"] and "should_rerun" in seen["reused_result"]
+    # Asking for current data runs it.
+    fresh = _tool(w, ent, params={"factor": 3}, should_rerun=True)
+    assert fresh["output"]["data_preview"]["rows"][0]["value"] == 21
+    assert "reused_result" not in fresh["observation"]
+
+    # A Run click never shows an earlier result.
+    _set_value(w["path"], 8)
+    assert _values(_run(test_client, w, ent, params={"factor": 3}, force_refresh=True)["data"]) == [24]
+
+    # An old one is not reused.
+    _set_value(w["path"], 9)
+    _age_results(ent, hours=2)
+    assert _values(_run(test_client, w, ent, params={"factor": 3})["data"]) == [27]
+
+
+@pytest.mark.e2e
+def test_a_failed_reuse_is_reported_as_a_failure(test_client, world):
+    """The agent asks for a chart of a saved query that does not run: the call
+    failed, and nothing says a visualization exists."""
+    w = world
+    ent = _factor_entity(test_client, w)
+    _edit(test_client, w, ent, code="def generate_df(ds_clients, excel_files, params):\n    return undefined_name\n")
+    got = _tool(w, ent, should_create=True, params={"factor": 2})
+    seen = got["observation"]
+    assert got["output"]["success"] is False
+    assert seen["success"] is False and seen["error"]["message"]
+    assert "created visualization" not in seen["summary"]
+    assert "no visualization was created" in seen["summary"]
+
+    from app.ai.agent_v2 import _observation_error_message, _observation_failed
+    assert _observation_failed(seen) and _observation_error_message(seen)

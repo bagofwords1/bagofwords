@@ -299,6 +299,7 @@ class DescribeEntityMCPTool(MCPTool):
         # One that never ran has none and is run too.
         from app.services.entity_live import runs_on_read
         live = runs_on_read(entity)
+        as_of = entity.last_refreshed_at
         if request_values or data.run or withheld or live:
             # The no-codegen path: the saved code runs with defaults <- the
             # requested values <- this caller's identity bindings, cached per
@@ -315,6 +316,7 @@ class DescribeEntityMCPTool(MCPTool):
                     grid = run["data"] or {}
                     applied_params = dict(run["applied_params"] or {}) or None
                     rows_source = "cache" if run.get("cached") else "executed"
+                    as_of = run.get("ran_at")
                 except CallerTransactionLost:
                     # The request's own writes are gone with its transaction.
                     raise
@@ -351,5 +353,6 @@ class DescribeEntityMCPTool(MCPTool):
             total_rows=total_rows,
             truncated=len(returned) < total_rows,
             data_source=rows_source,
+            as_of=as_of.strftime("%Y-%m-%dT%H:%M:%SZ") if as_of is not None and grid else None,
             error_message=error_message,
         ).model_dump()
