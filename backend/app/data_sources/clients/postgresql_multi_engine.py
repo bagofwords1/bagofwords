@@ -10,6 +10,7 @@ from time import monotonic
 
 import duckdb
 
+from app.data_sources.clients._connect_timeout import CONNECT_TIMEOUT_SECONDS
 from app.data_sources.clients.postgresql_multi_catalog import TENANT_COLUMN
 
 DEFAULT_STATEMENT_TIMEOUT_MS = 300_000
@@ -450,6 +451,7 @@ def _attach_string(database: str, conn: PgConn, statement_timeout_ms: int) -> st
     parts = [f"dbname={_libpq_value(database)}"]
     if conn.sslmode:
         parts.append(f"sslmode={_libpq_value(conn.sslmode)}")
+    parts.append(f"connect_timeout={CONNECT_TIMEOUT_SECONDS}")
     parts.append(f"options={_libpq_value(f'-c statement_timeout={int(statement_timeout_ms)}')}")
     return " ".join(parts)
 

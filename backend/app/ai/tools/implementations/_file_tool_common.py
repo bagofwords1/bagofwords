@@ -10,7 +10,6 @@ import io
 import json
 import logging
 import os
-import uuid
 from typing import Any, Dict, Optional, Tuple
 
 import aiofiles
@@ -19,6 +18,7 @@ from app.services import storage
 import pandas as pd
 from sqlalchemy import select
 
+from app.core.path_safety import stored_filename
 from app.data_sources.clients.base import Capability, DataSourceClient
 from app.data_sources.clients._file_source_common import storage_safe_name
 from app.data_sources.clients._office_convert import (
@@ -1183,7 +1183,7 @@ async def attach_drive_file_to_session(
             # open fails on a missing subdir. Flatten for storage; keep
             # `filename` (the display name) intact.
             safe_name = filename.replace("/", "_").replace("\\", "_")
-            unique_filename = f"{uuid.uuid4()}_{safe_name}"
+            unique_filename = stored_filename(safe_name)
             path = f"uploads/files/{unique_filename}"
             async with aiofiles.open(path, "wb") as fh:
                 await fh.write(content_bytes)

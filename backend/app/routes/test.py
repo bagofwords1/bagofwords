@@ -11,6 +11,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.models.eval import TestCase, TestResult
 from app.models.report import Report
+from app.schemas.query_params import PageNumber
 from app.schemas.test_suite_schema import (
     TestSuiteSchema,
     TestSuiteCreate,
@@ -247,7 +248,7 @@ async def create_suite(payload: TestSuiteCreate, db: AsyncSession = Depends(get_
 @router.get("/suites", response_model=List[TestSuiteSchema])
 @requires_permission('manage_evals', resource_scoped=True)
 async def list_suites(
-    page: int = Query(1, ge=1),
+    page: PageNumber = 1,
     limit: int = Query(20, ge=1, le=100),
     search: Optional[str] = None,
     data_source_id: Optional[str] = None,
@@ -405,7 +406,7 @@ async def list_cases_across_suites(
     suite_id: Optional[str] = None,
     suite_ids: Optional[List[str]] = Query(None),
     search: Optional[str] = None,
-    page: int = Query(1, ge=1),
+    page: PageNumber = 1,
     limit: int = Query(100, ge=1, le=1000),
     data_source_id: Optional[str] = None,
     scope: Optional[str] = None,
@@ -537,7 +538,7 @@ async def list_runs(
     folder_id: Optional[str] = None,
     suite_id: Optional[str] = None,
     status: Optional[str] = None,
-    page: int = Query(1, ge=1),
+    page: PageNumber = 1,
     limit: int = Query(20, ge=1, le=100),
     data_source_id: Optional[str] = None,
     scope: Optional[str] = None,

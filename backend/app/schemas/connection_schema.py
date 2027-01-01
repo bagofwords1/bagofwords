@@ -1,10 +1,13 @@
 """
 Connection schemas for database connection management.
 """
-from typing import Any, Dict, Optional, List
+from typing import Any, Dict, Optional, List, Literal
 
 from pydantic import BaseModel, validator
 
+# "system_only": everyone uses the connection's own login. "user_required":
+# each person signs in. Nothing else can be run (Connection.get_credentials).
+AuthPolicy = Literal["system_only", "user_required"]
 
 # Sanity ceilings for the per-connection query limits.
 MAX_QUERY_TIMEOUT_SECONDS = 3600
@@ -17,7 +20,7 @@ class ConnectionCreate(BaseModel):
     type: str
     config: dict
     credentials: Optional[dict] = None
-    auth_policy: str = "system_only"
+    auth_policy: AuthPolicy = "system_only"
     allowed_user_auth_modes: Optional[list] = None
     # member_mapped per-user auth: {credential_field: member_attribute_key}
     member_bindings: Optional[Dict[str, str]] = None
@@ -32,7 +35,7 @@ class ConnectionUpdate(BaseModel):
     config: Optional[dict] = None
     credentials: Optional[dict] = None
     is_active: Optional[bool] = None
-    auth_policy: Optional[str] = None  # system_only, user_required
+    auth_policy: Optional[AuthPolicy] = None
     allowed_user_auth_modes: Optional[list] = None
     # Replaces the whole set; {} clears it.
     member_bindings: Optional[Dict[str, str]] = None

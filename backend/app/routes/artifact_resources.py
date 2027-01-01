@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, Request, UploadFile, File as Upload, Query
 from fastapi.responses import Response, StreamingResponse
+from app.schemas.query_params import PageOffset
 from app.streaming.delivery import NO_BUFFER_HEADERS
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, func, delete, update
@@ -442,7 +443,7 @@ async def analytics(days: int = Query(default=30, ge=1, le=3660), service=Depend
 
 @router.get("/viewers", response_model=DashboardViewersPage)
 async def viewers(
-    limit: int = Query(default=10, ge=1, le=100), offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=10, ge=1, le=100), offset: PageOffset = 0,
     service=Depends(visibility_access),
 ):
     """Who opened the dashboard, by name: the organization's admins only, not

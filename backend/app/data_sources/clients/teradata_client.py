@@ -10,6 +10,7 @@ import sqlalchemy
 from sqlalchemy.engine import URL
 
 from app.ai.prompt_formatters import Table, TableColumn, TableFormatter
+from app.data_sources.clients._connect_timeout import CONNECT_TIMEOUT_SECONDS
 from app.data_sources.clients.base import DataSourceClient
 from app.data_sources.clients.progress import (
     IndexingCancelled,
@@ -222,7 +223,8 @@ class TeradataClient(DataSourceClient):
     def _connect_args(self) -> dict[str, str]:
         """Driver parameters beyond the URI. Every value is a string, as the
         driver requires."""
-        args: dict[str, str] = dict(self.extra_params)
+        # The driver limits the TCP connect only; a logon waits forever.
+        args: dict[str, str] = {"logon_timeout": str(CONNECT_TIMEOUT_SECONDS), **self.extra_params}
         if self.logmech:
             args["logmech"] = self.logmech
         args["sslmode"] = self.sslmode

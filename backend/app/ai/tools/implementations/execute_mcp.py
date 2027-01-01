@@ -195,7 +195,7 @@ async def save_text_artifact(runtime_ctx: dict, filename: str, text: str, *, con
     create_data / inspect_data / read_file can load it by file_id right away
     and later turns find it in the report's files.
     """
-    from uuid import uuid4
+    from app.core.path_safety import stored_filename
     from app.models.file import File
 
     db = runtime_ctx.get("db")
@@ -205,7 +205,7 @@ async def save_text_artifact(runtime_ctx: dict, filename: str, text: str, *, con
     # "current_user" (files.user_id is NOT NULL).
     user = runtime_ctx.get("user") or runtime_ctx.get("current_user")
 
-    path = _upload_path(f"{uuid4()}_{filename}")
+    path = _upload_path(stored_filename(filename))
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     from app.services import storage
@@ -2214,7 +2214,7 @@ Do not use when:
     async def _materialize_to_json(self, data: Any, tool_name: str, runtime_ctx: dict):
         """Save a JSON result as a file so write_csv / create_data can read it."""
         import json
-        from uuid import uuid4
+        from app.core.path_safety import stored_filename
         from app.models.file import File
 
         db = runtime_ctx.get("db")
@@ -2228,7 +2228,7 @@ Do not use when:
         user = runtime_ctx.get("user") or runtime_ctx.get("current_user")
 
         safe_name = tool_name.replace("/", "_").replace(" ", "_")
-        unique_name = f"{uuid4()}_{safe_name}.json"
+        unique_name = stored_filename(f"{safe_name}.json")
         path = _upload_path(unique_name)
 
         with open(path, "w") as f:

@@ -1,8 +1,8 @@
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, List
-from datetime import datetime
 
 from app.schemas.base import UTCDatetime
+from app.schemas.query_params import BoundedDatetime
 
 class MetricsQueryParams(BaseModel):
     _folder_report_ids: Optional[list[str]] = None
@@ -11,8 +11,8 @@ class MetricsQueryParams(BaseModel):
     # Server-set: who is asking, so a run private to someone else shows them
     # its metadata only (app/services/private_content.py).
     _viewer_id: Optional[str] = None
-    start_date: Optional[datetime] = Field(None, description="Start date for metrics query")
-    end_date: Optional[datetime] = Field(None, description="End date for metrics query")
+    start_date: Optional[BoundedDatetime] = Field(None, description="Start date for metrics query")
+    end_date: Optional[BoundedDatetime] = Field(None, description="End date for metrics query")
     data_source_ids: Optional[str] = Field(None, description="Comma-separated data source IDs to filter by")
     user_ids: Optional[str] = Field(None, description="Comma-separated user IDs to filter by")
     # The caller's security scope, distinct from the agent filter above. None

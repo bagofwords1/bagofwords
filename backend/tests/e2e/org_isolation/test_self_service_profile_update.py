@@ -149,3 +149,11 @@ def test_a_password_shorter_than_the_rule_still_signs_in(test_client, monkeypatc
         email = unique_email("old")
         assert register(test_client, email, password="abc").status_code == 201
     assert login(test_client, email, "abc").status_code == 200
+
+
+@pytest.mark.parametrize("name", [None, "", "   "])
+def test_display_name_cannot_be_cleared(test_client, account, name):
+    before = whoami(test_client, account["token"])["name"]
+    resp = _patch_me(test_client, account, {"name": name})
+    assert resp.status_code == 422, resp.text
+    assert whoami(test_client, account["token"])["name"] == before

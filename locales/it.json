@@ -7271,6 +7271,8 @@
     "sampleAdded": "Dati di esempio aggiunti",
     "sampleAddedDesc": "Database di esempio aggiunto con successo.",
     "sampleAddedNamed": "{name} è stato aggiunto con successo.",
+    "sampleFailed": "Impossibile aggiungere i dati di esempio",
+    "sampleFailedNamed": "{name} non è stato aggiunto. Riprova.",
     "sampleDataFallback": "Dati di esempio",
     "connectedSuccess": "Connesso con successo",
     "connectionFailed": "Connessione non riuscita",

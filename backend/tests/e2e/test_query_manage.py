@@ -626,3 +626,71 @@ def test_edit_artifact_binds_new_positional_refs_to_the_saved_order(
     code = edited["code"]
     assert f'<DataTable viz={{vizById("{v2}")}} pageSize={{5}} />' in code
     assert v1 not in code
+
+
+@pytest.mark.e2e
+def test_the_ids_of_a_deleted_query_stop_answering(create_report, create_user, login_user, whoami, test_client):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = _auth(token, org_id)
+    report = create_report(title="Data modal", user_token=token, org_id=org_id)
+    query_id, viz_id = _run(_seed_query(report["id"], failing_rerun=False))
+    urls = [f"/api/visualizations/{viz_id}", f"/api/queries/{query_id}/default_step",
+            f"/api/r/{report['id']}/queries/{query_id}/step"]
+    assert [test_client.get(u, headers=headers).status_code for u in urls] == [200, 200, 200]
+
+    assert test_client.delete(f"/api/queries/{query_id}", headers=headers).status_code == 200
+
+    assert [test_client.get(u, headers=headers).status_code for u in urls] == [404, 404, 404]
+    assert test_client.patch(f"/api/visualizations/{viz_id}", headers=headers, json={"title": "x"}).status_code == 404
+
+
+@pytest.fixture
+def page_with_a_chart(create_report, create_user, login_user, whoami, test_client):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = _auth(token, org_id)
+    report = create_report(title="Data modal", user_token=token, org_id=org_id)
+    vizzes = [_run(_seed_query(report["id"], failing_rerun=False))[1] for _ in range(2)]
+    added = test_client.post(f"/api/artifacts/report/{report['id']}/add-visualization",
+                             json={"visualization_id": vizzes[0]}, headers=headers)
+    assert added.status_code == 200, added.text
+    return headers, report["id"], vizzes, added.json()
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("content", [
+    {}, {"zzz": 1}, {"code": None}, {"code": 3},
+    {"code": "x", "visualization_ids": None}, {"code": "x", "visualization_ids": [1]},
+])
+def test_content_a_page_cannot_render_is_refused(test_client, page_with_a_chart, content):
+    headers, report_id, _vizzes, version = page_with_a_chart
+    patched = test_client.patch(f"/api/artifacts/{version['id']}", headers=headers, json={"content": content})
+    created = test_client.post("/api/artifacts", headers=headers,
+                               json={"report_id": report_id, "mode": "page", "content": content})
+
+    assert (patched.status_code, created.status_code) == (422, 422)
+    kept = test_client.get(f"/api/artifacts/{version['id']}", headers=headers).json()
+    assert kept["content"] == version["content"]
+
+
+@pytest.mark.e2e
+def test_a_chart_can_be_added_to_a_page_stored_without_code(test_client, page_with_a_chart):
+    """Versions written before content was checked can hold a null."""
+    from app.models.artifact import ArtifactVersion
+
+    headers, report_id, vizzes, version = page_with_a_chart
+
+    async def _blank():
+        async with async_session_maker() as db:
+            (await db.get(ArtifactVersion, version["id"])).content = {"code": None, "visualization_ids": None}
+            await db.commit()
+
+    _run(_blank())
+    added = test_client.post(f"/api/artifacts/report/{report_id}/add-visualization",
+                             json={"visualization_id": vizzes[1]}, headers=headers)
+
+    assert added.status_code == 200, added.text
+    assert added.json()["used_visualization_ids"] == [vizzes[1]]

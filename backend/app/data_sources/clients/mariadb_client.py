@@ -9,6 +9,9 @@ import sqlalchemy
 from app.data_sources.engine_pool import get_engine
 from app.data_sources.query_cancellation import track
 from sqlalchemy import text
+from app.data_sources.clients._connect_timeout import (
+    connect_error, lift_pymysql_read_timeout, pymysql_connect_args,
+)
 from app.data_sources.clients._exact_sql import read_sql_exact
 from contextlib import contextmanager
 from typing import List, Generator
@@ -76,14 +79,16 @@ class MariadbClient(DataSourceClient):
         """Yield a connection to a MariaDB database using pymysql."""
         conn = None
         try:
-            engine = get_engine(self._sa_url, connect_args=dict(_CONNECT_ARGS))
+            engine = get_engine(
+                self._sa_url, connect_args={**_CONNECT_ARGS, **pymysql_connect_args(self._sa_url)},
+                on_connect=lift_pymysql_read_timeout(self._sa_url))
             conn = engine.connect()
         except IndexingCancelled:
             raise
         except Exception as e:
             if conn is not None:
                 conn.close()
-            raise RuntimeError(f"Error while connecting to MariaDB: {e}")
+            raise RuntimeError(f"Error while connecting to MariaDB: {connect_error(e, self.host, self.port)}")
         # The yield is deliberately OUTSIDE the try/except above. With it
         # inside, this contextmanager caught whatever the *caller* raised in
         # its `with client.connect()` body and re-raised it as a bare

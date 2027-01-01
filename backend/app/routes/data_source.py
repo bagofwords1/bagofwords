@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.dependencies import get_async_db, release_request_db
-from typing import Literal, Optional, List, Union
+from typing import Optional, List, Union
 
 from pydantic import BaseModel
 
@@ -16,6 +16,7 @@ from app.models.data_source_connection_setting import DataSourceConnectionSettin
 from app.core.auth import current_user
 from app.models.organization import Organization
 from app.dependencies import get_current_organization
+from app.schemas.query_params import ClampedLimit, PageNumber, PageOffset
 from app.services.custom_query_service import is_accelerable_type
 from app.services.data_source_service import DataSourceService
 from app.schemas.data_source_schema import DataSourceCreate, DataSourceSchema, DataSourceUpdate, DataSourceMembershipCreate, DataSourceListItemSchema
@@ -357,7 +358,7 @@ async def get_data_source_full_schema(
     data_source_id: str,
     with_stats: bool = Query(False),
     # Pagination params (optional - if not provided, returns legacy list response)
-    page: Optional[int] = Query(None, ge=1, description="Page number (1-indexed)"),
+    page: Optional[PageNumber] = None,
     page_size: Optional[int] = Query(None, ge=1, le=500, description="Items per page (max 500)"),
     schema_filter: Optional[str] = Query(None, description="Comma-separated schema names to filter"),
     connection_filter: Optional[str] = Query(None, description="Comma-separated connection IDs to filter"),
@@ -651,8 +652,9 @@ async def remove_data_source_member(
     data_source_id: str,
     principal_id: str,
     http_request: Request,
-    principal_type: Literal["user", "group", "role"] = Query(
-        "user", description="Kind of member to remove; defaults to user for older clients."
+    # Not limited to today's kinds: a row stored with any other must stay removable.
+    principal_type: str = Query(
+        "user", description="Kind of member to remove (user, group or role); defaults to user for older clients."
     ),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
@@ -1104,8 +1106,8 @@ async def list_connection_conversations(
 async def list_connection_files(
     data_source_id: str,
     connection_id: str,
-    limit: int = 200,
-    offset: int = 0,
+    limit: ClampedLimit = 200,
+    offset: PageOffset = 0,
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),
@@ -1186,7 +1188,7 @@ async def search_connection_files(
     data_source_id: str,
     connection_id: str,
     q: str,
-    limit: int = 20,
+    limit: ClampedLimit = 20,
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
     current_user: User = Depends(current_user),

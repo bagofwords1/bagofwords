@@ -99,7 +99,7 @@ class BrowserVisionTool(Tool):
             }]
         else:
             # An image sent to a model without vision fails the next planner call.
-            saved = "was saved as a report file the user can see" if file_id else "could not be saved"
+            saved = "was saved as a report file" if file_id else "could not be saved"
             observation["summary"] += (
                 f". The screenshot {saved}, and you cannot see it: the current model does not "
                 "support images. Use browser_extract to read the page."

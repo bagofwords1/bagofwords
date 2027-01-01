@@ -10,6 +10,7 @@ import re
 import tempfile
 from urllib.parse import quote
 
+from app.schemas.query_params import ClampedLimit
 from app.services.file_service import FileService
 from app.schemas.file_schema import (
     AgentFileSchema, FileSchema, FileUsage, FileSchemaWithMetadata, FileSchemaWithCompletionId, FilesDeleteRequest, FilesDeleteResult,
@@ -472,7 +473,7 @@ async def get_files(
     mine: bool = False,
     source_kind: Optional[str] = None,
     q: Optional[str] = None,
-    limit: Optional[int] = None,
+    limit: Optional[ClampedLimit] = None,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),

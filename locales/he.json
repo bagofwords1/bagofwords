@@ -7406,6 +7406,8 @@
     "sampleAdded": "נתוני הדוגמה נוספו",
     "sampleAddedDesc": "מסד הנתונים לדוגמה נוסף בהצלחה.",
     "sampleAddedNamed": "{name} נוסף בהצלחה.",
+    "sampleFailed": "לא ניתן היה להוסיף את נתוני הדוגמה",
+    "sampleFailedNamed": "{name} לא נוסף. נסו שוב.",
     "sampleDataFallback": "נתוני דוגמה",
     "connectedSuccess": "החיבור בוצע בהצלחה",
     "connectionFailed": "החיבור נכשל",

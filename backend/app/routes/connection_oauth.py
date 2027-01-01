@@ -753,7 +753,8 @@ async def teamcenter_sso_confirm(request: Request, db: AsyncSession = Depends(ge
         data = _json.loads(_tcss_fernet().decrypt(pending.encode(), ttl=_TCSS_CONFIRM_TTL_SECONDS)) if pending else None
     except (InvalidToken, ValueError):
         data = None
-    if not data or not code or not hmac.compare_digest(code, _tcss_confirm_code(str(data.get("nonce") or ""))):
+    if not data or not code or not hmac.compare_digest(
+            code.encode("utf-8", "replace"), _tcss_confirm_code(str(data.get("nonce") or "")).encode()):
         return _tcss_error(frontend_url, "The Teamcenter sign-in could not be confirmed. Start it again from Bag of Words.")
     try:
         user, connection = await _tcss_load(db, data["uid"], data["cid"])

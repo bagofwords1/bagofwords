@@ -7271,6 +7271,8 @@
     "sampleAdded": "Exempeldata tillagd",
     "sampleAddedDesc": "Exempeldatabasen har lagts till.",
     "sampleAddedNamed": "{name} har lagts till.",
+    "sampleFailed": "Det gick inte att lägga till exempeldata",
+    "sampleFailedNamed": "{name} lades inte till. Försök igen.",
     "sampleDataFallback": "Exempeldata",
     "connectedSuccess": "Anslutning lyckades",
     "connectionFailed": "Anslutningen misslyckades",

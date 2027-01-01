@@ -11,6 +11,7 @@ from app.core.auth import current_user
 from app.core.permissions_decorator import (
     requires_permission, check_resource_permissions, require_org_permission,
 )
+from app.schemas.query_params import PageOffset
 from app.services.build_service import BuildService
 from app.schemas.build_schema import (
     InstructionBuildCreate,
@@ -175,7 +176,7 @@ async def _instruction_read_filter(
 
 @router.get("", response_model=PaginatedBuildResponse)
 async def list_builds(
-    skip: int = Query(0, ge=0),
+    skip: PageOffset = 0,
     limit: int = Query(50, ge=1, le=200),
     status: Optional[str] = Query(None, description="Filter by status: draft | pending_approval | approved | rejected (defaults to approved)"),
     created_by: Optional[str] = Query(None, description="Filter by creator: 'me' for current user's builds only"),

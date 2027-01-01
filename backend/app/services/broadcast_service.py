@@ -2430,7 +2430,9 @@ class BroadcastService:
             BroadcastDelivery.status == DELIVERY_SENT))).scalars().first()
 
     async def unsubscribe(self, db, delivery_id: str, token: str) -> bool:
-        if not hmac.compare_digest(self.unsubscribe_token(delivery_id), token or ""):
+        # As bytes: compare_digest refuses a str with non-ASCII characters,
+        # which a mail client that re-encodes links can produce.
+        if not hmac.compare_digest(self.unsubscribe_token(delivery_id).encode(), (token or "").encode("utf-8", "replace")):
             return False
         d = await db.get(BroadcastDelivery, str(delivery_id))
         if d is None or not d.email:

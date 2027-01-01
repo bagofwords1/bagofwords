@@ -329,7 +329,7 @@ async def get_completion_plans(completion_id: str, current_user: User = Depends(
 @requires_permission('view_reports', model=Report, owner_only=True)
 async def get_completions_v2(
     report_id: str,
-    limit: int = 10,
+    limit: int = Query(10, ge=1, le=1000),
     before: str | None = None,
     until: str | None = None,
     current_user: User = Depends(current_user),

@@ -28,6 +28,7 @@ from app.schemas.artifact_schema import (
     ArtifactListSchema,
     ArtifactCreate,
     ArtifactUpdate,
+    check_artifact_content,
 )
 # new_artifact is aliased: `new_artifact` is a local row variable in this module
 from app.services.artifact_service import ArtifactService, new_artifact as new_artifact_row, new_version
@@ -415,6 +416,11 @@ async def update_artifact(
     await _assert_may_write_version(db, artifact_id, current_user)
     if payload.content is not None:
         existing = await service.get(db, artifact_id)
+        if existing is not None:
+            try:
+                check_artifact_content(existing.mode, payload.content)
+            except ValueError as e:
+                raise HTTPException(status_code=422, detail=str(e))
         payload = payload.model_copy(update={
             "content": _without_server_owned_keys(payload.content, keep_from=(existing.content if existing else None)),
         })
@@ -910,21 +916,31 @@ async def add_visualization_to_dashboard(
     data_model = step.data_model
     viz_title = viz.title or step.title or "Untitled"
 
+    def _scaffold() -> str:
+        """A page with just this visualization."""
+        if is_table_type(data_model):
+            section_jsx = generate_table_jsx(viz_title, data_model, body.visualization_id)
+        else:
+            option_code = generate_echart_option_code(data_model, body.visualization_id)
+            section_jsx = generate_section_jsx(viz_title, option_code, body.visualization_id)
+        return generate_scaffold([section_jsx])
+
     # 3. Fetch the artifact this add builds on (the one the caller is
     # looking at, else the report's latest)
     latest = await _resolve_base_artifact(db, report_id, body.artifact_id)
 
     if latest:
         # Check for duplicate
-        existing_viz_ids = (latest.content or {}).get("visualization_ids", [])
+        existing_viz_ids = (latest.content or {}).get("visualization_ids") or []
         if body.visualization_id in existing_viz_ids:
             raise HTTPException(status_code=409, detail="Visualization already added to dashboard")
 
-        existing_code = (latest.content or {}).get("code", "")
+        # Older versions can hold null or no code: such a page starts over.
+        existing_code = (latest.content or {}).get("code") or ""
         # A previous remove may have left this viz's original section in
         # place, stubbed and tagged. Restoring the binding relights that
         # card where it was — instead of appending a duplicate at the bottom.
-        new_code = restore_removed_viz_references(existing_code, body.visualization_id)
+        new_code = restore_removed_viz_references(existing_code, body.visualization_id) if existing_code else _scaffold()
         if new_code is None:
             new_code = inject_section_into_code(existing_code, viz_title, data_model, body.visualization_id)
         if new_code is None:
@@ -949,12 +965,7 @@ async def add_visualization_to_dashboard(
         await db.commit()
     else:
         # No artifact yet — generate scaffold from scratch
-        if is_table_type(data_model):
-            section_jsx = generate_table_jsx(viz_title, data_model, body.visualization_id)
-        else:
-            option_code = generate_echart_option_code(data_model, body.visualization_id)
-            section_jsx = generate_section_jsx(viz_title, option_code, body.visualization_id)
-        code = generate_scaffold([section_jsx])
+        code = _scaffold()
 
         new_artifact = await new_artifact_row(
             db,
@@ -1004,7 +1015,7 @@ async def remove_visualization_from_dashboard(
     if not latest:
         raise HTTPException(status_code=404, detail="No dashboard artifact for this report")
 
-    existing_viz_ids = (latest.content or {}).get("visualization_ids", [])
+    existing_viz_ids = (latest.content or {}).get("visualization_ids") or []
     if body.visualization_id not in existing_viz_ids:
         raise HTTPException(status_code=404, detail="Visualization is not on the dashboard")
 

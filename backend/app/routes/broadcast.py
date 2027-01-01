@@ -25,6 +25,7 @@ from app.models.broadcast import (
 )
 from app.models.organization import Organization
 from app.models.user import User
+from app.schemas.query_params import PageOffset
 from app.services.broadcast_service import FILES_DIR, STALE_DATA, _cfg, broadcast_service as svc
 
 router = APIRouter(tags=["broadcasts"])
@@ -319,7 +320,7 @@ def delivery_row(d: BroadcastDelivery) -> Dict[str, Any]:
 @router.get("/broadcasts/runs/{run_id}/deliveries")
 async def run_deliveries(
     run_id: str, status: Optional[str] = None, filter: Optional[str] = None, q: Optional[str] = None,
-    offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500),
+    offset: PageOffset = 0, limit: int = Query(100, ge=1, le=500),
     current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):

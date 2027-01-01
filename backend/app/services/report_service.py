@@ -2428,7 +2428,12 @@ class ReportService:
 
         if starred:
             if existing is None:
-                db.add(ReportStar(report_id=report_id, user_id=current_user.id))
+                try:
+                    async with db.begin_nested():
+                        db.add(ReportStar(report_id=report_id, user_id=current_user.id))
+                except IntegrityError:
+                    # A double click: the other request starred it first.
+                    pass
             elif existing.deleted_at is not None:
                 existing.deleted_at = None
         else:
@@ -2894,7 +2899,7 @@ class ReportService:
         # Fetch query and verify it belongs to this report
         query_result = await db.execute(
             select(Query).options(lazyload("*"))
-            .where(Query.id == query_id, Query.report_id == report_id)
+            .where(Query.id == query_id, Query.report_id == report_id, Query.deleted_at.is_(None))
         )
         query = query_result.scalar_one_or_none()
         if not query:
@@ -4647,16 +4652,20 @@ class ReportService:
         # created_at (bulk inserts, webhook bursts): a plain `created_at < ts`
         # filter either skips those rows or re-serves the same page forever.
         if before:
-            cursor_result = await db.execute(select(Completion).where(Completion.id == before))
+            cursor_result = await db.execute(
+                select(Completion).where(Completion.id == before, Completion.report_id == report.id))
             cursor_completion = cursor_result.scalar_one_or_none()
-            if cursor_completion:
-                completions_query = completions_query.where(
-                    (Completion.created_at < cursor_completion.created_at)
-                    | (
-                        (Completion.created_at == cursor_completion.created_at)
-                        & (Completion.id < cursor_completion.id)
-                    )
+            # Ignoring an unknown cursor would answer with the newest page
+            # again, as if it were an older one.
+            if cursor_completion is None:
+                raise HTTPException(status_code=400, detail="`before` is not a message of this conversation")
+            completions_query = completions_query.where(
+                (Completion.created_at < cursor_completion.created_at)
+                | (
+                    (Completion.created_at == cursor_completion.created_at)
+                    & (Completion.id < cursor_completion.id)
                 )
+            )
 
         # Order by newest first (id desc as tiebreaker for identical timestamps
         # so page boundaries are deterministic), limit, then we'll reverse

@@ -916,6 +916,7 @@ class LLMService:
             select(LLMModel).filter(
                 LLMModel.id == model_id,
                 LLMModel.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = result.scalar_one_or_none()
@@ -1963,7 +1964,8 @@ class LLMService:
         model = await db.execute(
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
-                LLMProvider.organization_id == organization.id
+                LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -2031,7 +2033,8 @@ class LLMService:
         model = await db.execute(
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
-                LLMProvider.organization_id == organization.id
+                LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -2081,7 +2084,8 @@ class LLMService:
         model = await db.execute(
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
-                LLMProvider.organization_id == organization.id
+                LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -2141,6 +2145,7 @@ class LLMService:
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
                 LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -2195,6 +2200,7 @@ class LLMService:
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
                 LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -2232,6 +2238,7 @@ class LLMService:
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
                 LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )).scalar_one_or_none()
         if not model:
@@ -2313,7 +2320,8 @@ class LLMService:
         model = await db.execute(
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
-                LLMProvider.organization_id == organization.id
+                LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -2395,6 +2403,7 @@ class LLMService:
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
                 LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -2484,6 +2493,7 @@ class LLMService:
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
                 LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -2681,6 +2691,7 @@ class LLMService:
             select(LLMModel).join(LLMProvider).filter(
                 LLMModel.id == model_id,
                 LLMProvider.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         model = model.scalar_one_or_none()
@@ -3594,6 +3605,7 @@ class LLMService:
             select(LLMModel).filter(
                 LLMModel.id == model_id,
                 LLMModel.organization_id == organization.id,
+                LLMModel.deleted_at.is_(None),
             )
         )
         default_model = default_model.scalar_one_or_none()

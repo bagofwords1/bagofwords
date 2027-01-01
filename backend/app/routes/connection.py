@@ -15,6 +15,7 @@ from typing import Dict, List, Optional
 
 from app.ee.audit.service import audit_service
 from app.routes.query_run import query_run_id
+from app.schemas.query_params import ClampedLimit, PageOffset
 from app.services import query_run_service
 from app.dependencies import get_async_db, release_request_db
 from app.models.user import User
@@ -1492,7 +1493,7 @@ def _indexing_run(row, users: dict, include_log: bool = False) -> ConnectionInde
 async def list_connection_indexing_runs(
     connection_id: str,
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: PageOffset = 0,
     status: Optional[str] = Query(None, pattern="^(pending|running|completed|failed|cancelled)$"),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
@@ -2187,7 +2188,7 @@ async def stop_custom_query_refresh(
 async def list_custom_query_runs(
     connection_id: str,
     cq_id: str,
-    limit: int = 20,
+    limit: ClampedLimit = 20,
     before: Optional[str] = None,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
@@ -2590,8 +2591,8 @@ async def list_connection_queries(
     status: Optional[str] = None,
     user_id: Optional[str] = None,
     search: Optional[str] = None,
-    limit: int = 50,
-    offset: int = 0,
+    limit: ClampedLimit = 50,
+    offset: PageOffset = 0,
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
@@ -2946,7 +2947,7 @@ class CoverageRequest(BaseModel):
 @router.get("/{connection_id}/company-policy/coverage")
 @requires_resource_permission("connection", "manage_connection")
 async def access_policy_coverage(connection_id: str, search: str = "", status: str = "all",
-                                 inventory_only: bool = False, offset: int = 0, limit: int = 50,
+                                 inventory_only: bool = False, offset: PageOffset = 0, limit: ClampedLimit = 50,
                                  current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
                                  organization: Organization = Depends(get_current_organization)):
     """Count and page the indexed connection catalog independently of agent selection."""
@@ -2957,7 +2958,7 @@ async def access_policy_coverage(connection_id: str, search: str = "", status: s
 @router.post("/{connection_id}/company-policy/coverage")
 @requires_resource_permission("connection", "manage_connection")
 async def access_policy_draft_coverage(connection_id: str, body: CoverageRequest, search: str = "", status: str = "all",
-                                       inventory_only: bool = False, offset: int = 0, limit: int = 50,
+                                       inventory_only: bool = False, offset: PageOffset = 0, limit: ClampedLimit = 50,
                                        current_user: User = Depends(current_user), db: AsyncSession = Depends(get_async_db),
                                        organization: Organization = Depends(get_current_organization)):
     """Coverage of the editor's unpublished draft: where each table's access would come from."""
