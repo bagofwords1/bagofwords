@@ -14193,36 +14193,19 @@
     "eyebrow": "Nouvel agent",
     "eyebrowOnboarding": "Votre premier agent",
     "close": "Fermer",
-    "nameLabel": "Nom de l'agent",
     "namePlaceholder": "Nommez votre agent",
     "untitled": "Agent sans titre",
     "nameTaken": "Un agent porte déjà ce nom.",
     "nameRequired": "Donnez-lui un nom pour le créer.",
-    "add": "ajouter des données, outils ou fichiers",
     "removeConnection": "Retirer {name}",
     "create": "Créer l'agent",
     "created": "{name} est prêt",
-    "openWorkspace": "Ouvrir l'espace de travail",
-    "line": {
-      "reads": "lit {things} depuis {source}",
-      "uses": "utilise {things} de {source}",
-      "knows": "connaît {things} de {source}",
-      "knowsUploads": "connaît {things}",
-      "follows": "suit {things}"
-    },
     "token": {
-      "tables": "{n} table | {n} tables",
-      "chooseTables": "choisir des tables",
-      "tablesUnknown": "des tables",
       "tools": "{n} outil | {n} outils",
-      "files": "des fichiers",
-      "uploads": "{n} fichier importé | {n} fichiers importés",
-      "instructions": "{n} instruction | {n} instructions",
-      "noInstructions": "aucune instruction pour l'instant"
+      "files": "des fichiers"
     },
     "sub": {
-      "learning": "L'IA apprend de vos données. Vous pouvez continuer à travailler.",
-      "suggestions": "{n} suggestion à examiner | {n} suggestions à examiner"
+      "learning": "L'IA apprend de vos données. Vous pouvez continuer à travailler."
     },
     "status": {
       "summary": "{list}.",
@@ -14233,10 +14216,7 @@
       "noInstructions": "aucune instruction pour l'instant",
       "noData": "Pas encore de données"
     },
-    "next": {
-      "instructions": "Suivant : instructions",
-      "source": "Suivant : {name}"
-    },
+    "next": "Suivant",
     "tables": {
       "hint": "Commencez par les quelques tables dont cet agent a besoin. Vous pourrez en ajouter plus tard.",
       "indexing": "Lecture du catalogue. Les tables apparaissent ici au fur et à mesure."
@@ -14311,6 +14291,23 @@
       "publish": "Impossible de créer l'agent. Votre travail est toujours là.",
       "discard": "Impossible d'abandonner l'agent.",
       "rename": "Impossible de renommer l'agent."
+    },
+    "name": "Nom",
+    "back": "Retour",
+    "done": "Terminé",
+    "selected": "Rien de sélectionné | {n} sélectionnée | {n} sélectionnées",
+    "sectionData": "Données, outils et fichiers",
+    "action": {
+      "tables": "Choisir les tables",
+      "tools": "Choisir les outils",
+      "files": "Voir les fichiers",
+      "open": "Ouvrir",
+      "review": "Examiner"
+    },
+    "detail": {
+      "tables": "{n} tables sur {total}",
+      "tools": "{n} outils sur {total}",
+      "noTables": "Aucune table choisie"
     }
   }
 }

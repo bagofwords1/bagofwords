@@ -14197,36 +14197,19 @@
     "eyebrow": "Nuevo agente",
     "eyebrowOnboarding": "Tu primer agente",
     "close": "Cerrar",
-    "nameLabel": "Nombre del agente",
     "namePlaceholder": "Ponle nombre a tu agente",
     "untitled": "Agente sin título",
     "nameTaken": "Ya existe un agente con este nombre.",
     "nameRequired": "Ponle un nombre para crearlo.",
-    "add": "añadir datos, herramientas o archivos",
     "removeConnection": "Quitar {name}",
     "create": "Crear agente",
     "created": "{name} está listo",
-    "openWorkspace": "Abrir el espacio de trabajo",
-    "line": {
-      "reads": "lee {things} de {source}",
-      "uses": "usa {things} de {source}",
-      "knows": "conoce {things} de {source}",
-      "knowsUploads": "conoce {things}",
-      "follows": "sigue {things}"
-    },
     "token": {
-      "tables": "{n} tabla | {n} tablas",
-      "chooseTables": "elegir tablas",
-      "tablesUnknown": "tablas",
       "tools": "{n} herramienta | {n} herramientas",
-      "files": "archivos",
-      "uploads": "{n} archivo subido | {n} archivos subidos",
-      "instructions": "{n} instrucción | {n} instrucciones",
-      "noInstructions": "sin instrucciones todavía"
+      "files": "archivos"
     },
     "sub": {
-      "learning": "La IA está aprendiendo de tus datos. Puedes seguir trabajando.",
-      "suggestions": "{n} sugerencia por revisar | {n} sugerencias por revisar"
+      "learning": "La IA está aprendiendo de tus datos. Puedes seguir trabajando."
     },
     "status": {
       "summary": "{list}.",
@@ -14237,10 +14220,7 @@
       "noInstructions": "sin instrucciones todavía",
       "noData": "Sin datos todavía"
     },
-    "next": {
-      "instructions": "Siguiente: instrucciones",
-      "source": "Siguiente: {name}"
-    },
+    "next": "Siguiente",
     "tables": {
       "hint": "Empieza con las pocas tablas que este agente necesita. Puedes añadir más después.",
       "indexing": "Leyendo el catálogo. Las tablas aparecen aquí a medida que se encuentran."
@@ -14315,6 +14295,23 @@
       "publish": "No se pudo crear el agente. Tu trabajo sigue aquí.",
       "discard": "No se pudo descartar el agente.",
       "rename": "No se pudo cambiar el nombre del agente."
+    },
+    "name": "Nombre",
+    "back": "Atrás",
+    "done": "Listo",
+    "selected": "Nada seleccionado | {n} seleccionada | {n} seleccionadas",
+    "sectionData": "Datos, herramientas y archivos",
+    "action": {
+      "tables": "Elegir tablas",
+      "tools": "Elegir herramientas",
+      "files": "Ver archivos",
+      "open": "Abrir",
+      "review": "Revisar"
+    },
+    "detail": {
+      "tables": "{n} de {total} tablas",
+      "tools": "{n} de {total} herramientas",
+      "noTables": "Aún no hay tablas elegidas"
     }
   }
 }

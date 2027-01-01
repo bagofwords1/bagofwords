@@ -14197,36 +14197,19 @@
     "eyebrow": "New agent",
     "eyebrowOnboarding": "Your first agent",
     "close": "Close",
-    "nameLabel": "Agent name",
     "namePlaceholder": "Name your agent",
     "untitled": "Untitled agent",
     "nameTaken": "An agent with this name already exists.",
     "nameRequired": "Give it a name to create it.",
-    "add": "add data, tools or files",
     "removeConnection": "Remove {name}",
     "create": "Create agent",
     "created": "{name} is ready",
-    "openWorkspace": "Open the workspace",
-    "line": {
-      "reads": "reads {things} from {source}",
-      "uses": "uses {things} from {source}",
-      "knows": "knows {things} from {source}",
-      "knowsUploads": "knows {things}",
-      "follows": "follows {things}"
-    },
     "token": {
-      "tables": "{n} table | {n} tables",
-      "chooseTables": "choose tables",
-      "tablesUnknown": "tables",
       "tools": "{n} tool | {n} tools",
-      "files": "files",
-      "uploads": "{n} uploaded file | {n} uploaded files",
-      "instructions": "{n} instruction | {n} instructions",
-      "noInstructions": "no instructions yet"
+      "files": "files"
     },
     "sub": {
-      "learning": "AI is learning your data. You can keep working.",
-      "suggestions": "{n} suggestion to review | {n} suggestions to review"
+      "learning": "AI is learning your data. You can keep working."
     },
     "status": {
       "summary": "{list}.",
@@ -14237,10 +14220,7 @@
       "noInstructions": "no instructions yet",
       "noData": "No data yet"
     },
-    "next": {
-      "instructions": "Next: instructions",
-      "source": "Next: {name}"
-    },
+    "next": "Next",
     "tables": {
       "hint": "Start with the few tables this agent needs. You can add more later.",
       "indexing": "Reading the catalog. Tables appear here as they are found."
@@ -14315,6 +14295,23 @@
       "publish": "Couldn't create the agent. Your work is still here.",
       "discard": "Couldn't discard the agent.",
       "rename": "Couldn't rename the agent."
+    },
+    "name": "Name",
+    "back": "Back",
+    "done": "Done",
+    "selected": "Nothing selected | {n} selected | {n} selected",
+    "sectionData": "Data, tools and files",
+    "action": {
+      "tables": "Choose tables",
+      "tools": "Choose tools",
+      "files": "View files",
+      "open": "Open",
+      "review": "Review"
+    },
+    "detail": {
+      "tables": "{n} of {total} tables",
+      "tools": "{n} of {total} tools",
+      "noTables": "No tables chosen yet"
     }
   }
 }

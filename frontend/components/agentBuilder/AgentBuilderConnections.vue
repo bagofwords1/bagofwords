@@ -96,7 +96,6 @@
         <UButton color="white" size="sm" icon="i-heroicons-arrow-up-tray" data-testid="agent-builder-upload" @click="$emit('upload')">
           {{ $t('agentBuilder.connections.upload') }}
         </UButton>
-        <span class="ms-auto nums text-xs text-ink-muted">{{ $t('agentBuilder.connections.count', linkedIds.length) }}</span>
       </div>
     </template>
   </div>

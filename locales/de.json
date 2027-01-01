@@ -14193,36 +14193,19 @@
     "eyebrow": "Neuer Agent",
     "eyebrowOnboarding": "Dein erster Agent",
     "close": "Schließen",
-    "nameLabel": "Name des Agenten",
     "namePlaceholder": "Gib deinem Agenten einen Namen",
     "untitled": "Unbenannter Agent",
     "nameTaken": "Ein Agent mit diesem Namen existiert bereits.",
     "nameRequired": "Gib ihm einen Namen, um ihn zu erstellen.",
-    "add": "Daten, Tools oder Dateien hinzufügen",
     "removeConnection": "{name} entfernen",
     "create": "Agent erstellen",
     "created": "{name} ist bereit",
-    "openWorkspace": "Arbeitsbereich öffnen",
-    "line": {
-      "reads": "liest {things} aus {source}",
-      "uses": "nutzt {things} von {source}",
-      "knows": "kennt {things} aus {source}",
-      "knowsUploads": "kennt {things}",
-      "follows": "befolgt {things}"
-    },
     "token": {
-      "tables": "{n} Tabelle | {n} Tabellen",
-      "chooseTables": "Tabellen auswählen",
-      "tablesUnknown": "Tabellen",
       "tools": "{n} Tool | {n} Tools",
-      "files": "Dateien",
-      "uploads": "{n} hochgeladene Datei | {n} hochgeladene Dateien",
-      "instructions": "{n} Anweisung | {n} Anweisungen",
-      "noInstructions": "noch keine Anweisungen"
+      "files": "Dateien"
     },
     "sub": {
-      "learning": "Die KI lernt aus deinen Daten. Du kannst weiterarbeiten.",
-      "suggestions": "{n} Vorschlag zu prüfen | {n} Vorschläge zu prüfen"
+      "learning": "Die KI lernt aus deinen Daten. Du kannst weiterarbeiten."
     },
     "status": {
       "summary": "{list}.",
@@ -14233,10 +14216,7 @@
       "noInstructions": "noch keine Anweisungen",
       "noData": "Noch keine Daten"
     },
-    "next": {
-      "instructions": "Weiter: Anweisungen",
-      "source": "Weiter: {name}"
-    },
+    "next": "Weiter",
     "tables": {
       "hint": "Beginne mit den wenigen Tabellen, die dieser Agent braucht. Du kannst später weitere hinzufügen.",
       "indexing": "Der Katalog wird gelesen. Tabellen erscheinen hier, sobald sie gefunden werden."
@@ -14311,6 +14291,23 @@
       "publish": "Der Agent konnte nicht erstellt werden. Deine Arbeit ist noch da.",
       "discard": "Der Agent konnte nicht verworfen werden.",
       "rename": "Der Agent konnte nicht umbenannt werden."
+    },
+    "name": "Name",
+    "back": "Zurück",
+    "done": "Fertig",
+    "selected": "Nichts ausgewählt | {n} ausgewählt | {n} ausgewählt",
+    "sectionData": "Daten, Tools und Dateien",
+    "action": {
+      "tables": "Tabellen auswählen",
+      "tools": "Tools auswählen",
+      "files": "Dateien ansehen",
+      "open": "Öffnen",
+      "review": "Prüfen"
+    },
+    "detail": {
+      "tables": "{n} von {total} Tabellen",
+      "tools": "{n} von {total} Tools",
+      "noTables": "Noch keine Tabellen gewählt"
     }
   }
 }

@@ -1,26 +1,32 @@
 <template>
-  <!-- One fixed size for the whole flow: the sentence on one side, the
-       workspace on the other. The width never changes while the modal is open
-       (a Nuxt UI modal whose width class changes mid-flight strands its panel),
-       so the table diagram's "full screen" only hides the sentence side. -->
+  <!-- One column, 40rem wide. The modal's own panel is a wider, invisible
+       frame that never changes size (a Nuxt UI modal whose width class changes
+       mid-flight strands its panel); the card inside it is what grows when the
+       table diagram goes full size. -->
   <UModal
     v-model="isOpen"
-    :ui="{ width: 'sm:max-w-[min(64rem,calc(100vw-2rem))]', margin: 'sm:my-4' }"
+    :ui="{ width: 'sm:max-w-[min(76rem,calc(100vw-2rem))]', margin: 'sm:my-4', background: 'bg-transparent dark:bg-transparent', shadow: 'shadow-none', ring: '' }"
     :prevent-close="preventClose"
     @close-prevented="builder?.requestClose()"
   >
-    <div class="h-[calc(100dvh-2rem)] sm:h-[min(42rem,calc(100dvh-2rem))] overflow-hidden rounded-xl" data-testid="new-agent-wizard">
-      <AgentBuilder
-        v-if="isOpen"
-        ref="builder"
-        mode="create"
-        :folder-id="folderId"
-        :folder-name="folderName"
-        @dirty="dirty = $event"
-        @expanded="expanded = $event"
-        @closed="isOpen = false"
-        @created="onCreated"
-      />
+    <div class="flex justify-center" @click.self="onFrameClick">
+      <div
+        class="ab-card h-[calc(100dvh-2rem)] w-full overflow-hidden rounded-xl bg-surface shadow-xl"
+        :class="expanded ? 'sm:h-[min(52rem,calc(100dvh-2rem))] max-w-full' : 'sm:h-[min(42rem,calc(100dvh-2rem))] max-w-[40rem]'"
+        data-testid="new-agent-wizard"
+      >
+        <AgentBuilder
+          v-if="isOpen"
+          ref="builder"
+          mode="create"
+          :folder-id="folderId"
+          :folder-name="folderName"
+          @dirty="dirty = $event"
+          @expanded="expanded = $event"
+          @closed="isOpen = false"
+          @created="onCreated"
+        />
+      </div>
     </div>
   </UModal>
 </template>
@@ -49,9 +55,20 @@ const preventClose = computed(() => dirty.value || expanded.value)
 
 watch(isOpen, (open) => { if (open) dirty.value = false })
 
+// The frame around the card is part of the modal's panel, so a click there
+// does not count as "outside" on its own: treat it as one.
+function onFrameClick() {
+  if (preventClose.value) builder.value?.requestClose()
+  else isOpen.value = false
+}
+
 function onCreated(id: string) {
   dirty.value = false
   isOpen.value = false
   emit('finished', id)
 }
 </script>
+
+<style scoped>
+.ab-card { transition: max-width 200ms ease-out, height 200ms ease-out; }
+</style>

@@ -14199,36 +14199,19 @@
     "eyebrow": "סוכן חדש",
     "eyebrowOnboarding": "הסוכן הראשון שלכם",
     "close": "סגירה",
-    "nameLabel": "שם הסוכן",
     "namePlaceholder": "תנו שם לסוכן",
     "untitled": "סוכן ללא שם",
     "nameTaken": "כבר קיים סוכן בשם הזה.",
     "nameRequired": "תנו לו שם כדי ליצור אותו.",
-    "add": "הוספת נתונים, כלים או קבצים",
     "removeConnection": "הסרת {name}",
     "create": "יצירת סוכן",
     "created": "{name} מוכן",
-    "openWorkspace": "פתיחת סביבת העבודה",
-    "line": {
-      "reads": "קורא {things} מתוך {source}",
-      "uses": "משתמש ב־{things} מתוך {source}",
-      "knows": "מכיר {things} מתוך {source}",
-      "knowsUploads": "מכיר {things}",
-      "follows": "פועל לפי {things}"
-    },
     "token": {
-      "tables": "טבלה אחת | {n} טבלאות",
-      "chooseTables": "בחירת טבלאות",
-      "tablesUnknown": "טבלאות",
       "tools": "כלי אחד | {n} כלים",
-      "files": "קבצים",
-      "uploads": "קובץ אחד שהועלה | {n} קבצים שהועלו",
-      "instructions": "הנחיה אחת | {n} הנחיות",
-      "noInstructions": "אין הנחיות עדיין"
+      "files": "קבצים"
     },
     "sub": {
-      "learning": "ה־AI לומד את הנתונים שלכם. אפשר להמשיך לעבוד.",
-      "suggestions": "הצעה אחת לבדיקה | {n} הצעות לבדיקה"
+      "learning": "ה־AI לומד את הנתונים שלכם. אפשר להמשיך לעבוד."
     },
     "status": {
       "summary": "{list}.",
@@ -14239,10 +14222,7 @@
       "noInstructions": "אין הנחיות עדיין",
       "noData": "אין נתונים עדיין"
     },
-    "next": {
-      "instructions": "הבא: הנחיות",
-      "source": "הבא: {name}"
-    },
+    "next": "הבא",
     "tables": {
       "hint": "התחילו עם הטבלאות המעטות שהסוכן צריך. אפשר להוסיף עוד בהמשך.",
       "indexing": "הקטלוג נקרא כעת. טבלאות יופיעו כאן כשיימצאו."
@@ -14317,6 +14297,23 @@
       "publish": "לא ניתן היה ליצור את הסוכן. העבודה שלכם עדיין כאן.",
       "discard": "לא ניתן היה לבטל את הסוכן.",
       "rename": "לא ניתן היה לשנות את שם הסוכן."
+    },
+    "name": "שם",
+    "back": "חזרה",
+    "done": "סיום",
+    "selected": "לא נבחר דבר | נבחר חיבור אחד | נבחרו {n} חיבורים",
+    "sectionData": "נתונים, כלים וקבצים",
+    "action": {
+      "tables": "בחירת טבלאות",
+      "tools": "בחירת כלים",
+      "files": "הצגת קבצים",
+      "open": "פתיחה",
+      "review": "בדיקה"
+    },
+    "detail": {
+      "tables": "{n} מתוך {total} טבלאות",
+      "tools": "{n} מתוך {total} כלים",
+      "noTables": "עדיין לא נבחרו טבלאות"
     }
   }
 }

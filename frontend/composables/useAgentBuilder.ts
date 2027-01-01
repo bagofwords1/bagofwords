@@ -303,6 +303,43 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     }
   }
 
+  /**
+   * Make the agent's connections exactly `ids`: the pick screen chooses
+   * several at once and applies them on "Next". The first pick creates the
+   * draft with all of them; later ones link what was added and unlink what
+   * was dropped.
+   */
+  async function setConnections(ids: string[]): Promise<boolean> {
+    const want = new Set(ids.map(String))
+    const have = new Set(linked.value.map(c => String(c.id)))
+    const add = [...want].filter(id => !have.has(id))
+    const drop = [...have].filter(id => !want.has(id))
+    if (!add.length && !drop.length) return true
+    if (!dsId.value) return !!(await ensureAgent(add))
+    let ok = true
+    for (const id of add) {
+      const conn = orgConnections.value.find(c => String(c.id) === id) || { id, name: id }
+      const res = await useMyFetch(`/data_sources/${dsId.value}/connections/${id}`, { method: 'POST' })
+      if (res.error.value) {
+        toast.add({ title: t('agentBuilder.errors.link', { name: conn.name }), description: getErrorMessage(res.error.value), color: 'red' })
+        ok = false
+        continue
+      }
+      // Linking later does not discover tools the way creation does.
+      if (hasTools(conn)) await useMyFetch(`/connections/${id}/refresh-tools`, { method: 'POST' })
+    }
+    for (const id of drop) {
+      const conn = linked.value.find(c => String(c.id) === id) || { id, name: id }
+      const res = await useMyFetch(`/data_sources/${dsId.value}/connections/${id}`, { method: 'DELETE' })
+      if (res.error.value) {
+        toast.add({ title: t('agentBuilder.errors.unlink', { name: conn.name }), description: getErrorMessage(res.error.value), color: 'red' })
+        ok = false
+      } else delete tableCounts[id]
+    }
+    await refreshAll()
+    return ok
+  }
+
   async function removeConnection(conn: any): Promise<boolean> {
     const id = String(conn.id)
     if (!dsId.value || busyConnections[id]) return false
@@ -314,7 +351,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
         return false
       }
       delete tableCounts[id]
-      if (active.value.endsWith(`:${id}`)) active.value = 'add'
+      if (active.value.endsWith(`:${id}`)) active.value = 'home'
       await refreshAll()
       return true
     } finally {
@@ -494,7 +531,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     active, loading, creating, publishing, busyConnections, learning, learnMessage, editing, selectedInstructionId, isDraft, isDirty, hasUnsavedInstruction, savingInstruction,
     lines, liveInstructions, suggestions, ownDrafts, indexingConnections,
     shapeOf, hasTables, hasTools, hasFiles,
-    load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, saveName, publish, discard, learn, saveEditing, ensurePrimary,
+    load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, setConnections, saveName, publish, discard, learn, saveEditing, ensurePrimary,
     loadOrgConnections, refreshAgent, refreshLinked, refreshTableCount, refreshTools, refreshUploads, refreshInstructions, refreshCounts, refreshAll,
   }
 }

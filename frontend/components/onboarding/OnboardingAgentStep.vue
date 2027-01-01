@@ -1,7 +1,7 @@
 <template>
   <!-- One screen tall: the builder scrolls inside its panes, the page does not. -->
   <div class="h-dvh min-h-[38rem] overflow-hidden bg-gray-50 dark:bg-gray-900 flex flex-col items-center px-4 py-5" data-testid="onboarding-agent-step">
-    <div class="w-full max-w-6xl h-full min-h-0 flex flex-col">
+    <div class="w-full h-full min-h-0 flex flex-col transition-[max-width] duration-200" :class="wide ? 'max-w-6xl' : 'max-w-2xl'">
       <!-- The same three steps the onboarding sidebar shows, as a header: the
            builder needs the width the sidebar would take. -->
       <header class="shrink-0 flex flex-wrap items-center gap-x-6 gap-y-2 px-1 pb-4">
@@ -29,14 +29,14 @@
         </button>
       </header>
 
-      <div class="flex-1 min-h-0 rounded-2xl border border-line bg-surface shadow-sm overflow-hidden">
+      <div class="flex-1 min-h-0 rounded-xl border border-line bg-surface shadow-sm overflow-hidden" :class="wide ? '' : 'max-h-[46rem]'">
         <AgentBuilder
           v-if="dsId"
           :key="dsId + current"
           mode="onboarding"
           :ds-id="dsId"
           :section="current"
-          @navigate="goTo"
+          @expanded="wide = $event"
           @next="onDataDone"
           @finish="onFinish"
         />
@@ -54,6 +54,8 @@ const { t } = useI18n()
 const router = useRouter()
 const { onboarding, fetchOnboarding, updateOnboarding } = useOnboarding()
 const leaving = ref(false)
+// The table diagram at full size gets the page's width.
+const wide = ref(false)
 // Normally the route decides the step. If the backend already counts
 // onboarding as complete, onboarding routes redirect home, so the other step
 // is then shown in place, without navigating.
@@ -72,11 +74,6 @@ const steps = computed(() => [
 onMounted(() => { fetchOnboarding({ in_onboarding: true }).catch(() => {}) })
 
 const pathFor = (section: 'data' | 'instructions') => `/onboarding/data/${props.dsId}/${section === 'instructions' ? 'context' : 'schema'}`
-
-function goTo(section: 'data' | 'instructions') {
-  if (inPlace.value || onboarding.value?.completed) { inPlace.value = section; return }
-  router.push(pathFor(section))
-}
 
 // The tables step hands over without touching the stored onboarding state.
 // Telling the backend "now on the instructions step" marks every earlier step

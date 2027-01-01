@@ -14193,36 +14193,19 @@
     "eyebrow": "Nuovo agente",
     "eyebrowOnboarding": "Il tuo primo agente",
     "close": "Chiudi",
-    "nameLabel": "Nome dell'agente",
     "namePlaceholder": "Dai un nome al tuo agente",
     "untitled": "Agente senza titolo",
     "nameTaken": "Esiste già un agente con questo nome.",
     "nameRequired": "Dagli un nome per crearlo.",
-    "add": "aggiungi dati, strumenti o file",
     "removeConnection": "Rimuovi {name}",
     "create": "Crea agente",
     "created": "{name} è pronto",
-    "openWorkspace": "Apri l'area di lavoro",
-    "line": {
-      "reads": "legge {things} da {source}",
-      "uses": "usa {things} di {source}",
-      "knows": "conosce {things} da {source}",
-      "knowsUploads": "conosce {things}",
-      "follows": "segue {things}"
-    },
     "token": {
-      "tables": "{n} tabella | {n} tabelle",
-      "chooseTables": "scegli le tabelle",
-      "tablesUnknown": "tabelle",
       "tools": "{n} strumento | {n} strumenti",
-      "files": "file",
-      "uploads": "{n} file caricato | {n} file caricati",
-      "instructions": "{n} istruzione | {n} istruzioni",
-      "noInstructions": "ancora nessuna istruzione"
+      "files": "file"
     },
     "sub": {
-      "learning": "L'IA sta imparando dai tuoi dati. Puoi continuare a lavorare.",
-      "suggestions": "{n} suggerimento da rivedere | {n} suggerimenti da rivedere"
+      "learning": "L'IA sta imparando dai tuoi dati. Puoi continuare a lavorare."
     },
     "status": {
       "summary": "{list}.",
@@ -14233,10 +14216,7 @@
       "noInstructions": "ancora nessuna istruzione",
       "noData": "Ancora nessun dato"
     },
-    "next": {
-      "instructions": "Avanti: istruzioni",
-      "source": "Avanti: {name}"
-    },
+    "next": "Avanti",
     "tables": {
       "hint": "Inizia con le poche tabelle di cui questo agente ha bisogno. Potrai aggiungerne altre in seguito.",
       "indexing": "Lettura del catalogo in corso. Le tabelle compaiono qui man mano che vengono trovate."
@@ -14311,6 +14291,23 @@
       "publish": "Impossibile creare l'agente. Il tuo lavoro è ancora qui.",
       "discard": "Impossibile scartare l'agente.",
       "rename": "Impossibile rinominare l'agente."
+    },
+    "name": "Nome",
+    "back": "Indietro",
+    "done": "Fatto",
+    "selected": "Nessuna selezione | {n} selezionata | {n} selezionate",
+    "sectionData": "Dati, strumenti e file",
+    "action": {
+      "tables": "Scegli le tabelle",
+      "tools": "Scegli gli strumenti",
+      "files": "Vedi i file",
+      "open": "Apri",
+      "review": "Rivedi"
+    },
+    "detail": {
+      "tables": "{n} di {total} tabelle",
+      "tools": "{n} di {total} strumenti",
+      "noTables": "Nessuna tabella scelta"
     }
   }
 }

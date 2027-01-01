@@ -14193,36 +14193,19 @@
     "eyebrow": "Ny agent",
     "eyebrowOnboarding": "Din första agent",
     "close": "Stäng",
-    "nameLabel": "Agentens namn",
     "namePlaceholder": "Ge din agent ett namn",
     "untitled": "Namnlös agent",
     "nameTaken": "Det finns redan en agent med det här namnet.",
     "nameRequired": "Ge den ett namn för att skapa den.",
-    "add": "lägg till data, verktyg eller filer",
     "removeConnection": "Ta bort {name}",
     "create": "Skapa agent",
     "created": "{name} är klar",
-    "openWorkspace": "Öppna arbetsytan",
-    "line": {
-      "reads": "läser {things} från {source}",
-      "uses": "använder {things} från {source}",
-      "knows": "känner till {things} från {source}",
-      "knowsUploads": "känner till {things}",
-      "follows": "följer {things}"
-    },
     "token": {
-      "tables": "{n} tabell | {n} tabeller",
-      "chooseTables": "välj tabeller",
-      "tablesUnknown": "tabeller",
       "tools": "{n} verktyg | {n} verktyg",
-      "files": "filer",
-      "uploads": "{n} uppladdad fil | {n} uppladdade filer",
-      "instructions": "{n} instruktion | {n} instruktioner",
-      "noInstructions": "inga instruktioner ännu"
+      "files": "filer"
     },
     "sub": {
-      "learning": "AI lär sig av din data. Du kan fortsätta arbeta.",
-      "suggestions": "{n} förslag att granska | {n} förslag att granska"
+      "learning": "AI lär sig av din data. Du kan fortsätta arbeta."
     },
     "status": {
       "summary": "{list}.",
@@ -14233,10 +14216,7 @@
       "noInstructions": "inga instruktioner ännu",
       "noData": "Ingen data ännu"
     },
-    "next": {
-      "instructions": "Nästa: instruktioner",
-      "source": "Nästa: {name}"
-    },
+    "next": "Nästa",
     "tables": {
       "hint": "Börja med de få tabeller som agenten behöver. Du kan lägga till fler senare.",
       "indexing": "Läser katalogen. Tabeller visas här allt eftersom de hittas."
@@ -14311,6 +14291,23 @@
       "publish": "Det gick inte att skapa agenten. Ditt arbete finns kvar.",
       "discard": "Det gick inte att kasta agenten.",
       "rename": "Det gick inte att byta namn på agenten."
+    },
+    "name": "Namn",
+    "back": "Tillbaka",
+    "done": "Klar",
+    "selected": "Inget valt | {n} vald | {n} valda",
+    "sectionData": "Data, verktyg och filer",
+    "action": {
+      "tables": "Välj tabeller",
+      "tools": "Välj verktyg",
+      "files": "Visa filer",
+      "open": "Öppna",
+      "review": "Granska"
+    },
+    "detail": {
+      "tables": "{n} av {total} tabeller",
+      "tools": "{n} av {total} verktyg",
+      "noTables": "Inga tabeller valda ännu"
     }
   }
 }

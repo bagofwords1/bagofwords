@@ -1,6 +1,6 @@
 <template>
   <div class="flex-1 min-h-0 flex flex-col" data-testid="agent-builder-instructions">
-    <div class="shrink-0 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+    <div v-if="!detail" class="shrink-0 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div class="min-w-0 basis-56 grow">
         <h2 class="text-base font-semibold text-ink">{{ $t('agentBuilder.instructions.title') }}</h2>
         <p class="mt-0.5 text-xs text-ink-muted">{{ $t('agentBuilder.instructions.subtitle', { name: agentName }) }}</p>
@@ -27,7 +27,7 @@
 
     <Transition name="ab-fade">
       <div
-        v-if="store.learnMessage.value"
+        v-if="store.learnMessage.value && !detail"
         class="shrink-0 mt-3 flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
         :class="store.learnMessage.value.kind === 'error' ? 'bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200' : 'bg-surface-muted text-ink-2'"
         role="status"
@@ -42,7 +42,7 @@
 
     <!-- Nothing yet: say what instructions are and offer both ways in. -->
     <div
-      v-if="isEmpty"
+      v-if="isEmpty && !detail"
       class="flex-1 min-h-0 mt-4 rounded-xl border border-dashed border-line-strong flex flex-col items-center justify-center text-center px-8"
       data-testid="agent-builder-instructions-empty"
     >
@@ -56,9 +56,9 @@
       </div>
     </div>
 
-    <div v-else class="flex-1 min-h-0 mt-3 flex flex-col md:flex-row rounded-lg border border-line-strong overflow-hidden">
+    <div v-else-if="!isEmpty" class="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden" :class="detail ? '' : 'mt-3 rounded-lg border border-line-strong'">
       <!-- Names only. -->
-      <nav class="w-full md:w-44 max-h-32 md:max-h-none shrink-0 border-b md:border-b-0 md:border-e border-line bg-surface-subtle p-2 overflow-y-auto" :aria-label="$t('agentBuilder.instructions.title')">
+      <nav v-if="!detail" class="w-full md:w-44 max-h-32 md:max-h-none shrink-0 border-b md:border-b-0 md:border-e border-line bg-surface-subtle p-2 overflow-y-auto" :aria-label="$t('agentBuilder.instructions.title')">
         <TransitionGroup name="ab-row" tag="div" class="relative flex flex-col gap-0.5">
           <button
             v-if="store.editing.value && !store.editing.value.id"
@@ -103,7 +103,7 @@
         <Transition name="ab-fade" mode="out-in">
           <!-- Writing or editing -->
           <div v-if="store.editing.value" key="edit" class="flex-1 min-h-0 flex flex-col">
-            <div class="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-5">
+            <div class="flex-1 min-h-0 overflow-y-auto px-5 py-5">
               <input
                 v-model="store.editing.value.title"
                 dir="auto"
@@ -124,7 +124,7 @@
                 />
               </div>
             </div>
-            <div class="shrink-0 flex items-center gap-2 px-4 md:px-6 py-3 border-t border-line">
+            <div class="shrink-0 flex items-center gap-2 px-5 py-3 border-t border-line">
               <UButton color="blue" size="sm" :loading="saving" :disabled="!canSave" data-testid="agent-builder-instruction-save" @click="save">
                 {{ $t('agentBuilder.instructions.save') }}
               </UButton>
@@ -139,7 +139,7 @@
           <div v-else-if="current" :key="'view-' + current.id" class="flex-1 min-h-0 flex flex-col">
             <div
               v-if="isSuggestion(current)"
-              class="shrink-0 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 md:px-6 py-2.5 bg-blue-50 dark:bg-blue-500/10"
+              class="shrink-0 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-5 py-2.5 bg-blue-50 dark:bg-blue-500/10"
               data-testid="agent-builder-suggestion-banner"
             >
               <span class="flex-1 basis-48 text-xs text-ink-2">{{ $t('agentBuilder.instructions.suggestedBanner', { name: agentName }) }}</span>
@@ -150,7 +150,7 @@
                 {{ $t('agentBuilder.instructions.remove') }}
               </UButton>
             </div>
-            <div class="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-5">
+            <div class="flex-1 min-h-0 overflow-y-auto px-5 py-5">
               <div class="flex items-start gap-3">
                 <h3 dir="auto" class="flex-1 min-w-0 text-base font-semibold text-ink mb-2 break-words" data-testid="agent-builder-instruction-heading">
                   {{ current.title || $t('agentsPage.untitledInstruction') }}
@@ -168,13 +168,13 @@
               </div>
             </div>
             <Transition name="ab-fade">
-              <div v-if="confirmingDelete" class="shrink-0 flex items-center gap-3 px-4 md:px-6 py-2.5 border-t border-line bg-surface-subtle" data-testid="agent-builder-delete-confirm">
+              <div v-if="confirmingDelete" class="shrink-0 flex items-center gap-3 px-5 py-2.5 border-t border-line bg-surface-subtle" data-testid="agent-builder-delete-confirm">
                 <span class="flex-1 text-sm text-ink-2">{{ $t('agentBuilder.instructions.deleteConfirm') }}</span>
                 <UButton color="red" size="xs" :loading="acting === 'delete'" data-testid="agent-builder-delete-yes" @click="destroy(current)">{{ $t('agentBuilder.instructions.delete') }}</UButton>
                 <UButton color="white" size="xs" @click="confirmingDelete = false">{{ $t('agentBuilder.instructions.cancel') }}</UButton>
               </div>
             </Transition>
-            <div class="shrink-0 flex flex-wrap items-center gap-1.5 px-4 md:px-6 py-2.5 border-t border-line bg-surface-subtle">
+            <div class="shrink-0 flex flex-wrap items-center gap-1.5 px-5 py-2.5 border-t border-line bg-surface-subtle">
               <span class="ab-pill">{{ statusLabel(current) }}</span>
               <span class="ab-pill"><UIcon name="i-heroicons-bolt" class="w-3 h-3 me-1 text-ink-muted" />{{ loadLabel(current) }}</span>
               <span v-if="isGit(current)" class="ab-pill">{{ $t('onboarding.context.gitSourced') }}</span>
@@ -200,7 +200,7 @@
       </div>
     </div>
 
-    <div v-if="!store.agent.value?.git_repository" class="shrink-0 mt-3 flex items-center gap-2 text-xs text-ink-muted">
+    <div v-if="!detail && !store.agent.value?.git_repository" class="shrink-0 mt-3 flex items-center gap-2 text-xs text-ink-muted">
       <GitBranchIcon class="w-3.5 h-3.5 shrink-0" />
       <span>{{ $t('agentBuilder.instructions.git') }}</span>
       <button type="button" class="font-medium text-blue-600 hover:text-blue-700 hover:underline underline-offset-2" data-testid="agent-builder-git" @click="openGit">
@@ -234,7 +234,11 @@ const props = defineProps<{
   agentName: string
   // Runs before AI learning starts (the host saves pending table picks).
   beforeLearn?: () => Promise<boolean>
+  // One instruction at a time, with no list beside it: the host lists them.
+  detail?: boolean
 }>()
+// Detail mode: nothing is open any more (deleted, removed, or a new one cancelled).
+const emit = defineEmits<{ (e: 'empty'): void }>()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -271,6 +275,7 @@ watch(
   () => [store.instructions.value.length, store.selectedInstructionId.value, !!store.editing.value],
   () => {
     if (store.editing.value || current.value) return
+    if (props.detail) { if (!store.learning.value) emit('empty'); return }
     const first = mainList.value[0] || store.suggestions.value[0]
     if (first) store.selectedInstructionId.value = first.id
   },
