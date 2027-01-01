@@ -114,9 +114,9 @@ for (const [served, when] of [[true, 'the server reports it'], [false, 'the snap
   const turn=tool_execution=>({id:'sys',role:'system',status:'in_progress',completion_blocks:[{id:'b1',status:'in_progress',tool_execution}]});
   Object.assign(ctx,{currentController:null,pageLimit:20,hasMore:{value:true},
     messages:{value:served?[]:[turn(waiting)]},
-    cursorBefore:{value:null},compactionWatermarkId:{value:null},expandedScheduledIds:{value:new Set()},
+    cursorBefore:{value:null},completionsLoaded:{value:false},compactionWatermarkId:{value:null},expandedScheduledIds:{value:new Set()},
     manuallyToggledReasoning:{value:new Set()},collapsedReasoning:{value:new Set()},
-    nextTick:async()=>{},followScrollToBottom(){},enrichForkedQueries:async()=>{},pinDispatchedQueuedPrompts(){},
+    nextTick:async()=>{},observeStepContainers(){},scrollContainer:{value:null},followScrollToBottom(){},enrichForkedQueries:async()=>{},pinDispatchedQueuedPrompts(){},
     keepPendingApprovals,
     useMyFetch:async()=>({data:{value:{completions:[turn(served?waiting:null)]}}}),
   });
