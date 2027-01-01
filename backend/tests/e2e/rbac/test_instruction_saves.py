@@ -141,7 +141,7 @@ def test_a_save_that_could_not_be_published_can_simply_be_repeated(org, busy_sto
     edit = {"text": "Edited.", "base_version_id": opened["current_version_id"]}
     busy_store(2)
     failed = org.call("PUT", f"/{opened['id']}", **edit)
-    assert failed.status_code == 503 and "save again" in failed.text
+    assert (failed.status_code, failed.json()["error_code"]) == (503, "instruction.store_busy")
     assert {b["id"] for b in org.builds()} == builds  # nothing half-published is left
     # The same save, from the version the editor still shows: no false conflict.
     again = org.call("PUT", f"/{opened['id']}", **edit)

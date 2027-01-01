@@ -8277,6 +8277,7 @@
     "resource.conflict": "La ressource existe déjà ou entre en conflit avec l'état actuel",
     "folder.not_empty": "Ce dossier n’est pas vide. Sous-dossiers : {folders}. Agents : {agents}. Instructions : {instructions}. Fichiers : {files}. Suites de tests : {evals}.",
     "instruction.changed": "Quelqu'un d'autre a modifié cette instruction après que vous l’avez ouverte.",
+    "instruction.store_busy": "La modification n’a pas été publiée, car une autre mise à jour est en cours. Enregistrez à nouveau.",
     "review.stale_main": "Ceci a changé depuis votre dernière consultation. Actualisez et réessayez.",
     "resource.duplicate": "Ressource en double",
     "setting.update_failed": "Échec de la mise à jour du paramètre",

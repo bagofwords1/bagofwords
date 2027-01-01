@@ -1429,8 +1429,12 @@ class InstructionService:
                 await db.commit()
             if isinstance(failure, HTTPException):
                 raise failure
-            raise HTTPException(503, "Could not publish the change because the instruction store is busy with "
-                                     "another update. Please save again.")
+            raise AppError(
+                ErrorCode.INSTRUCTION_STORE_BUSY,
+                "Could not publish the change because the instruction store is busy with another update. "
+                "Please save again.",
+                status_code=503,
+            )
 
         # Re-fetch instruction with proper eager loading to avoid lazy loading issues
         fresh_instruction = await db.execute(

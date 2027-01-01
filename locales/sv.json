@@ -8277,6 +8277,7 @@
     "resource.conflict": "Resursen finns redan eller står i konflikt med befintligt tillstånd",
     "folder.not_empty": "Mappen är inte tom. Undermappar: {folders}. Agenter: {agents}. Instruktioner: {instructions}. Filer: {files}. Testsviter: {evals}.",
     "instruction.changed": "Någon annan ändrade den här instruktionen efter att du öppnade den.",
+    "instruction.store_busy": "Ändringen publicerades inte eftersom en annan uppdatering pågår. Spara igen.",
     "review.stale_main": "Detta har ändrats sedan du senast såg det. Uppdatera och försök igen.",
     "resource.duplicate": "Duplicerad resurs",
     "setting.update_failed": "Det gick inte att uppdatera inställningen",

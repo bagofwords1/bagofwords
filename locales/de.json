@@ -8277,6 +8277,7 @@
     "resource.conflict": "Ressource existiert bereits oder steht im Konflikt mit dem aktuellen Zustand",
     "folder.not_empty": "Dieser Ordner ist nicht leer. Unterordner: {folders}. Agenten: {agents}. Anweisungen: {instructions}. Dateien: {files}. Testsuiten: {evals}.",
     "instruction.changed": "Jemand anderes hat diese Anweisung geändert, nachdem Sie sie geöffnet haben.",
+    "instruction.store_busy": "Die Änderung wurde nicht veröffentlicht, weil gerade eine andere Aktualisierung läuft. Speichern Sie erneut.",
     "review.stale_main": "Dies hat sich seit Ihrer letzten Ansicht geändert. Aktualisieren und erneut versuchen.",
     "resource.duplicate": "Doppelte Ressource",
     "setting.update_failed": "Einstellung konnte nicht aktualisiert werden",

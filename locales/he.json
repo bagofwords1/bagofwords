@@ -8416,6 +8416,7 @@
     "resource.conflict": "המשאב כבר קיים או סותר את המצב הקיים",
     "folder.not_empty": "התיקייה אינה ריקה. תיקיות משנה: {folders}. סוכנים: {agents}. הנחיות: {instructions}. קבצים: {files}. חבילות בדיקות איכות: {evals}.",
     "instruction.changed": "מישהו אחר שינה את ההנחיה הזו אחרי שפתחתם אותה.",
+    "instruction.store_busy": "השינוי לא פורסם כי עדכון אחר מתבצע כרגע. שמרו שוב.",
     "review.stale_main": "זה השתנה מאז שצפית בו לאחרונה. רעננו ונסו שוב.",
     "resource.duplicate": "משאב כפול",
     "setting.update_failed": "עדכון ההגדרה נכשל",

@@ -8500,6 +8500,7 @@
     "resource.conflict": "Resource already exists or conflicts with existing state",
     "folder.not_empty": "This folder is not empty. Subfolders: {folders}. Agents: {agents}. Instructions: {instructions}. Files: {files}. Test suites: {evals}.",
     "instruction.changed": "Someone else changed this instruction after you opened it.",
+    "instruction.store_busy": "The change was not published because another update is running. Save again.",
     "review.stale_main": "This changed since you last viewed it. Refresh and try again.",
     "resource.duplicate": "Duplicate resource",
     "setting.update_failed": "Failed to update setting",

@@ -8277,6 +8277,7 @@
     "resource.conflict": "La risorsa esiste già o è in conflitto con lo stato attuale",
     "folder.not_empty": "Questa cartella non è vuota. Sottocartelle: {folders}. Agenti: {agents}. Istruzioni: {instructions}. File: {files}. Suite di test: {evals}.",
     "instruction.changed": "Qualcun altro ha modificato questa istruzione dopo che l’hai aperta.",
+    "instruction.store_busy": "La modifica non è stata pubblicata perché è in corso un altro aggiornamento. Salva di nuovo.",
     "review.stale_main": "Questo è cambiato dall'ultima volta che l'hai visto. Aggiorna e riprova.",
     "resource.duplicate": "Risorsa duplicata",
     "setting.update_failed": "Impossibile aggiornare l'impostazione",

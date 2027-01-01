@@ -8277,6 +8277,7 @@
     "resource.conflict": "O recurso já existe ou conflita com o estado atual",
     "folder.not_empty": "Esta pasta não está vazia. Subpastas: {folders}. Agentes: {agents}. Instruções: {instructions}. Ficheiros: {files}. Conjuntos de testes: {evals}.",
     "instruction.changed": "Outra pessoa alterou esta instrução depois de você a abrir.",
+    "instruction.store_busy": "A alteração não foi publicada porque há outra atualização em andamento. Salve novamente.",
     "review.stale_main": "Isto mudou desde a última vez que você viu. Atualize e tente novamente.",
     "resource.duplicate": "Recurso duplicado",
     "setting.update_failed": "Falha ao atualizar configuração",
