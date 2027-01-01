@@ -1,6 +1,7 @@
 # Release Notes
 
 ## Version 0.0.671 (January 1, 2027)
+- Fixed the tool approval card disappearing after a page refresh (#2417)
 - Fixed agents disappearing from the list when only tool connections were left on them (#2418)
 - Fixed agent tool settings that looked saved when the change was refused (#2418) — the control goes back and says why
 - Fixed tools that could be switched on for an agent while off on the connection (#2418) — they are marked, with a link to change it
