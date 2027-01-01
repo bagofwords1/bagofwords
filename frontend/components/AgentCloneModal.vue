@@ -166,6 +166,9 @@ async function submit() {
       if (status === 409) { nameError.value = t('agentClone.nameTaken'); return }
       throw new Error(typeof detail === 'string' ? detail : t('agentClone.failed'))
     }
+    // The cloner now manages the clone: refresh per-agent permissions, or it
+    // opens read-only until the page reloads.
+    try { await useAuth().getSession() } catch {}
     // What a clone can leave behind: its folder, when the cloner doesn't
     // manage it (the clone then sits at the top level), instruction changes
     // waiting for approval that couldn't come along, and saved queries that

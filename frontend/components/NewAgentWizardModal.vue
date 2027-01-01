@@ -360,6 +360,8 @@ async function createAgentFromExistingConnection() {
     }
     const result = response.data.value as any
     if (result?.id) {
+      // The creator now manages the agent: refresh per-agent permissions.
+      try { await useAuth().getSession() } catch {}
       createdWithoutConnections.value = noConnections
       dsId.value = result.id
       step.value = noConnections ? 'context' : 'schema'
