@@ -5,6 +5,7 @@
                 <button
                     class="inline-flex items-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 rounded-md p-2 text-xs"
                     :disabled="isLoading"
+                    @click="measurePanelRoom"
                     data-testid="agent-scope-trigger"
                     :data-auto="isAutoMode ? 'true' : 'false'"
                 >
@@ -52,13 +53,14 @@
                 </button>
             </UTooltip>
             <template #panel>
-                <div ref="panelRef" class="agent-scope-panel text-xs w-max min-w-[260px] max-w-[420px] rounded-xl" data-testid="agent-scope-panel" @keydown="onPanelKeydown">
+                <div ref="panelRef" class="agent-scope-panel flex overflow-y-auto w-max min-w-[260px] max-w-[420px] flex-col rounded-xl text-xs" data-testid="agent-scope-panel" @keydown="onPanelKeydown"
+                    :style="{ maxHeight: panelMaxHeight + 'px' }" @vue:mounted="panelOpen = true" @vue:unmounted="panelOpen = false">
                     <!-- Search — same affordance as the model picker. Mounts with
                          the panel, so focus on mount == focus on open; the query
                          is reset when the panel closes so it never carries over. -->
                     <div
                         v-if="!isLoading && (visibleDataSources.length > 0 || connectableDataSources.length > 0 || availableFolders.length > 0)"
-                        class="p-2 border-b border-gray-100 dark:border-gray-800"
+                        class="shrink-0 p-2 border-b border-gray-100 dark:border-gray-800"
                     >
                         <div class="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-gray-50 dark:bg-gray-800/60">
                             <Icon name="heroicons-magnifying-glass" class="w-3.5 h-3.5 text-ink-muted flex-shrink-0" />
@@ -73,7 +75,7 @@
                             />
                         </div>
                     </div>
-                    <div class="p-2 max-h-64 overflow-y-auto">
+                    <div class="shrink-0 px-2 pt-2 pb-1 border-b border-gray-100 dark:border-gray-800">
                     <button type="button"
                         class="w-full px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer flex items-center justify-between"
                         @click="toggleAutoMode"
@@ -93,12 +95,49 @@
                         </div>
                         <Icon v-if="isAutoMode" name="heroicons-check" class="w-4 h-4 text-blue-500" />
                     </button>
-                    <div class="my-1 border-t border-gray-100 dark:border-gray-800" />
-                    <AgentFolderTree :folders="pickerFolders" :selected="checkedFolders" :search="agentQuery"
+                    </div>
+                    <!-- What is selected, flat, however deep its folder is. Outside the
+                         scrolling list, so dropping an agent is always one click. -->
+                    <div v-if="selectionRows.length" class="shrink-0 border-b border-gray-100 dark:border-gray-800 px-2 pt-1 pb-1" data-testid="agent-scope-selection">
+                        <div class="flex items-center justify-between gap-2 px-2 py-0.5">
+                            <span class="nums text-2xs font-medium text-ink-muted">{{ $t('prompt.selectedCount', { count: selectionRows.filter(row => row.on).length }) }}</span>
+                            <button v-if="!isAutoMode" type="button" class="rounded px-1 py-0.5 text-2xs text-blue-600 dark:text-blue-300 hover:underline" data-testid="agent-scope-reset" @click="toggleAutoMode">
+                                {{ $t('prompt.resetToAuto') }}
+                            </button>
+                        </div>
+                        <div class="max-h-36 overflow-y-auto">
+                            <button v-for="row in selectionRows" :key="row.key" type="button"
+                                class="group w-full text-start px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-2"
+                                data-kbd-option
+                                data-kbd-pinned
+                                data-testid="agent-scope-selected"
+                                :data-selected="row.on ? 'true' : 'false'"
+                                :aria-label="$t(row.on ? 'prompt.removeFromScope' : 'prompt.addBackToScope', { name: row.name })"
+                                @click="toggleSelectionRow(row)"
+                            >
+                                <UIcon v-if="row.folder" name="i-heroicons-folder" class="size-4 flex-shrink-0 text-ink-muted" />
+                                <DataSourceIcon v-else :type="row.ds?.type" :connector-key="row.ds?.connector_key" :icon-token="row.ds?.icon_token" :icon="row.ds?.icon" class="h-4 flex-shrink-0" />
+                                <span class="min-w-0 flex-1 truncate" :class="row.on ? '' : 'text-ink-muted line-through'">{{ row.name }}<span v-if="row.path" :title="row.path" class="block truncate text-2xs text-ink-muted">{{ shortenFolderPath(row.path) }}</span></span>
+                                <Icon v-if="row.on" name="heroicons-x-mark" class="w-4 h-4 flex-shrink-0 text-ink-muted group-hover:text-ink" />
+                                <span v-else class="flex-shrink-0 text-2xs text-blue-600 dark:text-blue-300">{{ $t('prompt.undoRemove') }}</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="p-2 max-h-64 min-h-[8rem] overflow-y-auto">
+                    <!-- Project defaults and recents lead the folders; a search lists
+                         matching folders first instead. -->
+                    <template v-for="group in headGroups" :key="group.key">
+                        <div class="px-2 pt-1 pb-0.5 text-start text-2xs font-medium uppercase tracking-wide text-ink-muted">{{ group.label }}</div>
+                        <AgentScopeRow v-for="ds in group.items" :key="ds.id" :parent-path="folderNames.get(ds.folder_id || '')" :ds="ds" :selected="!isAutoMode && isSelected(ds)" :covered-by="coveredBy(ds)" :stage="stageOf(ds)" :service-account="isServiceAccount(ds)"
+                            @select="toggleDataSource(ds)" @hover="onDataSourceHover(ds.id, $event)" @leave="onDataSourceHoverLeave" />
+                        <div class="my-1 border-t border-gray-100 dark:border-gray-800" />
+                    </template>
+                    <AgentFolderTree v-model:expanded="expandedFolders" :folders="pickerFolders" :selected="checkedFolders" :search="agentQuery"
+                        :covered-by="coveredFolders" :inside-counts="insideCounts"
                         :member-folders="[...folderMembers.keys()]" @select="pickFolder">
                         <template #members="{folderId}">
-                            <AgentScopeRow v-for="ds in folderMembers.get(folderId)" :key="ds.id" :ds="ds" :selected="!isAutoMode && isSelected(ds)" :stage="stageOf(ds)" :service-account="isServiceAccount(ds)"
-                                    @select="toggleDataSource(ds)" @hover="onDataSourceHover(ds.id, $event)" @leave="onDataSourceHoverLeave" />
+                            <AgentScopeRow v-for="ds in folderMembers.get(folderId)" :key="ds.id" :ds="ds" :selected="!isAutoMode && isSelected(ds)" :covered-by="coveredBy(ds)" :stage="stageOf(ds)" :service-account="isServiceAccount(ds)"
+                                @select="toggleDataSource(ds)" @hover="onDataSourceHover(ds.id, $event)" @leave="onDataSourceHoverLeave" />
                         </template>
                     </AgentFolderTree>
                     <div v-if="isLoading" class="flex items-center justify-center py-6 text-gray-500 dark:text-gray-400 space-x-2">
@@ -118,12 +157,12 @@
                         </div>
                         <template v-else>
                             <template v-if="visibleDataSources.length > 0">
-                                <template v-for="group in filteredGroups" :key="group.key">
+                                <template v-for="group in listGroups" :key="group.key">
                                 <div v-if="group.divider" class="my-1 border-t border-gray-100 dark:border-gray-800" />
                                 <div v-if="group.label" class="px-2 pt-1 pb-0.5 text-start text-2xs font-medium uppercase tracking-wide text-ink-muted">
                                     {{ group.label }}
                                 </div>
-                                <AgentScopeRow v-for="ds in group.items" :key="ds.id" :parent-path="hasQuery ? folderNames.get(ds.folder_id || '') : undefined" :ds="ds" :selected="!isAutoMode && isSelected(ds)" :stage="stageOf(ds)" :service-account="isServiceAccount(ds)"
+                                <AgentScopeRow v-for="ds in group.items" :key="ds.id" :parent-path="hasQuery ? folderNames.get(ds.folder_id || '') : undefined" :ds="ds" :selected="!isAutoMode && isSelected(ds)" :covered-by="coveredBy(ds)" :stage="stageOf(ds)" :service-account="isServiceAccount(ds)"
                                     @select="toggleDataSource(ds)" @hover="onDataSourceHover(ds.id, $event)" @leave="onDataSourceHoverLeave" />
                                 </template>
                             </template>
@@ -186,7 +225,7 @@
 <script lang="ts" setup>
 import AgentScopeRow from './AgentScopeRow.vue'
 import { useListKeyboardNav } from '~/composables/useListKeyboardNav'
-import { loadAgentFolderOptions } from '~/composables/useAgentFolderOptions'
+import { coveringFolders, loadAgentFolderOptions, selectedInsideFolders, shortenFolderPath } from '~/composables/useAgentFolderOptions'
 import Spinner from '@/components/Spinner.vue'
 import AgentFlyout from '~/components/AgentFlyout.vue'
 import AgentIcon from '~/components/icons/AgentIcon.vue'
@@ -499,9 +538,16 @@ function matchesQuery(ds: DataSource) {
 }
 const filteredGroups = computed(() => {
     return sourceGroups.value
-        .map(g => ({ ...g, items: g.items.filter((ds: DataSource) => hasQuery.value ? matchesQuery(ds) : !folderMembers.value.has(ds.folder_id || '')) }))
+        .map(g => ({ ...g, items: g.items.filter((ds: DataSource) => hasQuery.value
+            ? matchesQuery(ds)
+            // The tree lists foldered agents, so the A–Z tail skips them.
+            : g.key !== 'rest' || !folderMembers.value.has(ds.folder_id || '')) }))
         .filter((g: any) => g.items.length > 0)
 })
+const headGroups = computed(() => hasQuery.value ? [] : filteredGroups.value.filter((g: any) => g.key !== 'rest'))
+const listGroups = computed(() => filteredGroups.value
+    .filter((g: any) => !headGroups.value.includes(g))
+    .map((g: any, i: number) => ({ ...g, divider: hasQuery.value && i > 0 })))
 const filteredConnectable = computed(() => connectableDataSources.value.filter(matchesQuery))
 function focusSearch(vnode: any) {
     nextTick(() => vnode?.el?.focus?.())
@@ -601,6 +647,58 @@ const pickerFolders = computed(() => props.expandFolderSelection
 const checkedFolders = computed(() => props.expandFolderSelection
     ? pickerFolders.value.filter(f => eligibleFolderMembers.value.get(f.id)!.every(id => internalSelectedDataSources.value.some(ds => ds.id === id))).map(f => f.id)
     : props.folderIds)
+// Agents and folders already in scope through a selected folder.
+const covering = computed(() => coveringFolders(props.folderIds, availableFolders.value))
+const folderName = (id: string) => availableFolders.value.find(f => f.id === id)?.name || t('sharedFolders.title')
+const coveredFolders = computed(() => Object.fromEntries(
+    [...covering.value].filter(([id]) => !props.folderIds.includes(id)).map(([id, by]) => [id, folderName(by)])))
+function coveredBy(ds: DataSource) {
+    const by = isSelected(ds) ? undefined : covering.value.get(ds.folder_id || '')
+    return by && folderName(by)
+}
+const insideCounts = computed(() => selectedInsideFolders(internalSelectedDataSources.value, props.folderIds, availableFolders.value))
+const expandedFolders = ref<string[]>([])
+
+// Rows of the panel's Selected section. One that is taken off stays, struck
+// through, until the panel closes: nothing jumps under the cursor, and a second
+// click puts it back.
+type SelectionEntry = { key: string; folder?: string; ds?: DataSource }
+const panelOpen = ref(false)
+// Keep the whole panel on screen: it opens on whichever side of the trigger has
+// room (the popover flips), so it may be as tall as the roomier side.
+const panelMaxHeight = ref(480)
+function measurePanelRoom(evt: MouseEvent) {
+    const trigger = (evt.currentTarget as HTMLElement).getBoundingClientRect()
+    panelMaxHeight.value = Math.max(trigger.top, window.innerHeight - trigger.bottom) - 20
+}
+const currentSelection = computed<SelectionEntry[]>(() => [
+    ...props.folderIds.map(id => ({ key: 'folder:' + id, folder: id })),
+    ...internalSelectedDataSources.value.map(ds => ({ key: 'agent:' + ds.id, ds })),
+])
+const selectionEntries = ref<SelectionEntry[]>([])
+watch([currentSelection, panelOpen], () => {
+    const now = new Map(currentSelection.value.map(entry => [entry.key, entry]))
+    const kept = panelOpen.value ? selectionEntries.value.map(entry => now.get(entry.key) || entry) : []
+    const keys = new Set(kept.map(entry => entry.key))
+    selectionEntries.value = [...kept, ...[...now.values()].filter(entry => !keys.has(entry.key))]
+// post: the folder half of the selection is a prop, updated by the parent's render.
+}, { immediate: true, flush: 'post' })
+const selectionRows = computed(() => {
+    const on = new Set(currentSelection.value.map(entry => entry.key))
+    return selectionEntries.value.map(entry => ({
+        ...entry,
+        on: on.has(entry.key),
+        name: entry.folder ? folderName(entry.folder) : entry.ds?.name || '',
+        path: entry.folder
+            ? availableFolders.value.find(f => f.id === entry.folder)?.parentPath
+            : folderNames.value.get(entry.ds?.folder_id || ''),
+    // Taken off because a selected folder covers it now: that folder's row says it.
+    })).filter(row => row.on || !covering.value.has(row.folder || row.ds?.folder_id || ''))
+})
+function toggleSelectionRow(row: SelectionEntry) {
+    if (row.folder) chooseFolder(row.folder)
+    else if (row.ds) toggleDataSource(row.ds)
+}
 function pickFolder(id: string) {
     if (!props.expandFolderSelection) return chooseFolder(id)
     const ids = eligibleFolderMembers.value.get(id) || []
@@ -634,9 +732,13 @@ function selectFolderMembers(ids: string[]) {
     persistSelectionIfReport()
 }
 function chooseFolder(id: string) {
-    if (!props.allowFolderScope || !availableFolders.value.some(f => f.id === id)) return
     const removing = props.folderIds.includes(id)
-    const ids = removing ? props.folderIds.filter(f => f !== id) : [...props.folderIds, id]
+    // A folder the user lost access to can still be taken out of scope.
+    if (!props.allowFolderScope || (!removing && !availableFolders.value.some(f => f.id === id))) return
+    // Selecting a folder absorbs what was selected inside it, which it covers.
+    const inside = coveringFolders([id], availableFolders.value)
+    const ids = removing ? props.folderIds.filter(f => f !== id) : [...props.folderIds.filter(f => !inside.has(f)), id]
+    if (!removing) dropAgents(internalSelectedDataSources.value.filter(ds => inside.has(ds.folder_id || '')).map(ds => ds.id))
     // Taking a folder out of scope takes its agents (whole branch) with it, so
     // an agent pinned from inside it doesn't stay behind as a stray pin.
     if (removing) dropAgents(eligibleFolderMembers.value.get(id) || [])
@@ -648,6 +750,7 @@ function toggleAutoMode() {
     // Materializing it into today's roster would freeze it into a manual scope
     // that never picks up an agent added later.
     if (isAutoMode.value) return
+    selectionEntries.value = []
     emit('update:folderIds', [])
     internalSelectedDataSources.value = []
     handleSelectionChange()
