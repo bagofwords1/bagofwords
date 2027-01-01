@@ -1,5 +1,6 @@
 // A tool call paused for a person's approval (its `confirmation` payload) can be
 // newer on this page than in the server copy replacing it. These keep the card.
+import { adoptBuiltinToolName } from './toolConfirmation.ts'
 import { isToolRunning } from './toolOutcome.ts'
 
 /** Carry the approval from the tool execution on screen to its replacement,
@@ -36,5 +37,14 @@ export function keepPendingApprovals(current: any[], fresh: any[]): void {
       if (b.tool_execution) keepPendingApproval(prev, b.tool_execution)
       else if (b.status === 'in_progress') b.tool_execution = prev
     }
+  }
+}
+
+/** A built-in reached through search must show its own card (the rows to delete),
+ *  never call_tool's generic prompt. The server saves such a call under its real
+ *  name; this holds a copy that still says `call_tool` to the live stream's rule. */
+export function adoptPendingTools(messages: any[]): void {
+  for (const m of messages) {
+    for (const b of m?.completion_blocks || []) adoptBuiltinToolName(b?.tool_execution, b?.tool_execution?.confirmation)
   }
 }

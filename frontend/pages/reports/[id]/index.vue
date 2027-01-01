@@ -1448,7 +1448,7 @@ import { parseFixErrorPrompt } from '~/utils/fixErrorPrompt'
 import ClarifyAnswerCard from '~/components/report/ClarifyAnswerCard.vue'
 import { parseClarifyPrompt } from '~/utils/clarifyPrompt'
 import { isToolRunning } from '~/utils/toolOutcome'
-import { keepPendingApproval, keepPendingApprovals } from '~/utils/pendingApproval'
+import { adoptPendingTools, keepPendingApproval, keepPendingApprovals } from '~/utils/pendingApproval'
 import { useCanViewReportTrace } from '~/composables/usePermissions'
 import { promptMentionsToRefs } from '~/utils/mentions'
 import { createStreamDeliveryTracker, isBufferedDelivery } from '~/utils/streamDelivery'
@@ -4615,6 +4615,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					const prevTE = existing.tool_execution as any
 					const nextTE = (merged as any).tool_execution
 					if (incomingHasTE) keepPendingApproval(prevTE, nextTE)
+					adoptBuiltinToolName(nextTE, nextTE?.confirmation)
 					// Same for the output a running tool has streamed so far
 					// (run_in_sandbox): only this client holds it until the result lands.
 					if (incomingHasTE && prevTE?.live_output && nextTE && !nextTE.live_output &&
@@ -4631,6 +4632,7 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 					Object.assign(existing, merged)
 					reapplyVizRefinement(existing.tool_execution)
 				} else {
+					adoptBuiltinToolName(block.tool_execution as any, (block.tool_execution as any)?.confirmation)
 					// Stamp client arrival time (naive-UTC, matching server
 					// timestamps): a skeleton upsert can arrive before its
 					// started_at/created_at — without a fallback the steering
@@ -5722,6 +5724,7 @@ async function loadCompletions({ skipEstimate = false } = {}) {
 		// A snapshot read just before the tool asked must not take down a card
 		// the watch stream has delivered since.
 		keepPendingApprovals(messages.value, freshMessages)
+		adoptPendingTools(freshMessages)
 		messages.value = olderKept.length ? [...olderKept, ...freshMessages] : freshMessages
 		pinDispatchedQueuedPrompts()
 		// Update cursors (unless older pages are kept — their cursor still applies)
@@ -5969,6 +5972,7 @@ async function loadPreviousCompletions(opts: { until?: string } = {}) {
                 trigger_source: c.trigger_source || null,
             }
         })
+        adoptPendingTools(newItems)
         // Dedupe by id and prepend
         const existingIds = new Set(messages.value.map(m => m.id))
         const toPrepend = newItems.filter(m => !existingIds.has(m.id))
