@@ -11,14 +11,14 @@
         size="sm"
         class="w-full"
       />
-      <div v-if="!selectedExistingId" class="relative my-4">
+      <div v-if="!selectedExistingId && canCreate" class="relative my-4">
         <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-gray-200 dark:border-gray-700" /></div>
         <div class="relative flex justify-center"><span class="bg-white dark:bg-gray-900 px-2 text-xs text-ink-muted">{{ $t('settings.mcpModal.orCreateNew') }}</span></div>
       </div>
     </div>
 
     <form @submit.prevent="handleSubmit" class="space-y-4">
-      <template v-if="!selectedExistingId">
+      <template v-if="!selectedExistingId && canCreate">
         <!-- Connector header: description + example tools, as clean text (no box). -->
         <div v-if="presetDescription || sampleTools.length" class="-mt-2 space-y-2">
           <p v-if="presetDescription" class="text-sm text-gray-500 dark:text-gray-400">{{ presetDescription }}</p>
@@ -300,14 +300,14 @@
       </template>
 
       <div class="flex items-center justify-between pt-2">
-        <button v-if="!selectedExistingId" type="button" @click="testConnection" :disabled="testing || !form.server_url" class="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50">
+        <button v-if="!selectedExistingId && canCreate" type="button" @click="testConnection" :disabled="testing || !form.server_url" class="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50">
           <Spinner v-if="testing" class="w-3 h-3 inline me-1" />
           {{ testLabel }}
         </button>
         <span v-else />
         <div class="flex items-center gap-2">
           <UButton color="gray" variant="ghost" size="sm" @click="emit('cancel')">{{ $t('settings.mcpModal.cancel') }}</UButton>
-          <UButton type="submit" color="blue" size="sm" :loading="submitting" :disabled="selectedExistingId ? false : (!form.server_url || !form.name || !!dynError)">
+          <UButton type="submit" color="blue" size="sm" :loading="submitting" :disabled="selectedExistingId ? false : (!canCreate || !form.server_url || !form.name || !!dynError)">
             {{ submitLabel }}
           </UButton>
         </div>
@@ -352,11 +352,14 @@ const existingConnectionOptions = computed(() =>
 )
 const selectedExistingId = computed(() => selectedExisting.value?.id || '')
 const isEditMode = computed(() => !!props.editConnection)
+// Without it a new connection is refused: only existing ones are offered.
+const canCreate = computed(() => isEditMode.value || useCan('create_connections'))
 
 const form = reactive({
   name: '',
   server_url: '',
-  transport: 'sse',
+  // What current MCP servers speak. SSE, its deprecated predecessor, stays selectable.
+  transport: 'streamable_http',
   auth_type: 'none',
   token: '',
   api_key: '',
@@ -673,10 +676,21 @@ async function testConnection() {
   testResult.value = null
   try {
     const config = { server_url: form.server_url, transport: form.transport, auth_type: form.auth_type, ...buildForwarding(), ...tlsConfig() }
-    const response = await useMyFetch('/connections/test-params', {
-      method: 'POST',
-      body: { name: 'test', type: 'mcp', config, credentials: buildCredentials() || {} },
-    })
+    const credentials = buildCredentials()
+    // A saved connection is tested through its own endpoint, which fills a
+    // secret left blank ("unchanged") from the saved one; test-params would
+    // test without it. Per-user OAuth has no shared secret to fill in, and its
+    // test is the discovery test-params runs. verify_ssl is spelled out: an
+    // override that omits a key keeps the saved value.
+    const response = isEditMode.value && !isPerUser.value
+      ? await useMyFetch(`/connections/${props.editConnection.id}/test`, {
+          method: 'POST',
+          body: { config: { ...config, verify_ssl: form.verify_ssl }, ...(credentials ? { credentials } : {}) },
+        })
+      : await useMyFetch('/connections/test-params', {
+          method: 'POST',
+          body: { name: 'test', type: 'mcp', config, credentials: credentials || {} },
+        })
     // useMyFetch resolves (never throws) on HTTP errors — surface them as a
     // failed test instead of showing nothing.
     if (response.error?.value) {

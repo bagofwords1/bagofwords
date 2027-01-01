@@ -61,7 +61,7 @@
       >
         <div class="min-w-0 flex-1 basis-64">
           <div class="flex items-center gap-1.5">
-            <code class="text-xs font-medium text-ink" dir="ltr">{{ tool.name }}</code>
+            <code class="min-w-0 text-xs font-medium text-ink break-all" dir="ltr">{{ tool.name }}</code>
             <span
               v-for="scope in missingFor(tool)"
               :key="scope"
@@ -125,6 +125,8 @@ type Tool = {
 }
 
 const props = defineProps<{ connectionId: string; connectionType?: string; active: boolean; canManage: boolean; canSignIn?: boolean }>()
+// The saved settings changed (never emitted for a failed save).
+const emit = defineEmits<{ (e: 'changed'): void }>()
 const { t } = useI18n()
 const route = useRoute()
 
@@ -231,6 +233,7 @@ async function update(tool: Tool, body: Partial<Tool>) {
     const { data, error: err } = await useMyFetch(`/connections/${props.connectionId}/tools/${tool.id}`, { method: 'PUT', body })
     if (err.value) { error.value = (err.value as any)?.data?.detail || t('connectionTools.saveFailed'); return }
     if (data.value) replace(data.value as Tool)
+    emit('changed')
   } finally { busy[tool.id] = false }
   if ('is_enabled' in body) loadPermissions()
 }
@@ -243,6 +246,7 @@ async function setGroup(group: { tools: Tool[] }, value: boolean) {
     const { data, error: err } = await useMyFetch(`/connections/${props.connectionId}/tools/batch`, { method: 'PUT', body: { tool_ids: ids, is_enabled: value } })
     if (err.value) { error.value = (err.value as any)?.data?.detail || t('connectionTools.saveFailed'); return }
     for (const row of (data.value as Tool[]) || []) replace(row)
+    emit('changed')
   } finally { ids.forEach(id => { busy[id] = false }) }
   loadPermissions()
 }

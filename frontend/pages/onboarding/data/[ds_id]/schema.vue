@@ -35,6 +35,7 @@
                 :show-continue="!anyIndexing"
                 :continue-label="$t('onboarding.schema.save')"
                 @saved="onSaved"
+                @connections-changed="fetchScopeMeta"
               />
             </template>
           </div>

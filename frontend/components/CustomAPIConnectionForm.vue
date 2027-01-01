@@ -11,7 +11,7 @@
         size="sm"
         class="w-full"
       />
-      <div v-if="!selectedExistingId" class="relative my-4">
+      <div v-if="!selectedExistingId && canCreate" class="relative my-4">
         <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-gray-200 dark:border-gray-800" /></div>
         <div class="relative flex justify-center"><span class="bg-white dark:bg-gray-900 px-2 text-xs text-ink-muted">{{ $t('settings.mcpModal.orCreateNew') }}</span></div>
       </div>
@@ -30,7 +30,7 @@
     />
 
     <form v-show="!importOpen" @submit.prevent="handleSubmit">
-      <template v-if="!selectedExistingId">
+      <template v-if="!selectedExistingId && canCreate">
         <div class="md:grid md:grid-cols-5 md:gap-6 space-y-4 md:space-y-0">
           <!-- ═══ Left pane: connection details ═══ -->
           <div class="md:col-span-2 space-y-4">
@@ -400,7 +400,7 @@
 
       <div class="flex items-center justify-end gap-2 pt-4">
         <UButton color="gray" variant="ghost" size="sm" @click="emit('cancel')">{{ $t('data.cancel') }}</UButton>
-        <UButton type="submit" color="blue" size="sm" :loading="submitting" :disabled="selectedExistingId ? false : (!form.base_url || !form.name)">
+        <UButton type="submit" color="blue" size="sm" :loading="submitting" :disabled="selectedExistingId ? false : (!canCreate || !form.base_url || !form.name)">
           {{ isEditMode ? $t('data.save') : $t('data.connect') }}
         </UButton>
       </div>
@@ -441,6 +441,8 @@ const existingConnectionOptions = computed(() =>
 )
 const selectedExistingId = computed(() => selectedExisting.value?.id || '')
 const isEditMode = computed(() => !!props.editConnection)
+// Without it a new connection is refused: only existing ones are offered.
+const canCreate = computed(() => isEditMode.value || useCan('create_connections'))
 
 const form = reactive({
   name: '',

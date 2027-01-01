@@ -38,7 +38,7 @@
       </aside>
 
       <!-- Right: Step details -->
-      <main class="p-8 md:p-10" :class="props.hideSidebar ? 'md:col-span-3' : 'md:col-span-2'">
+      <main class="min-w-0 p-8 md:p-10" :class="props.hideSidebar ? 'md:col-span-3' : 'md:col-span-2'">
         <div :class="props.hideSidebar ? '' : ''">
         <Transition name="fade" mode="out-in">
           <div v-if="loading" key="loading" class="flex items-center justify-center h-full text-gray-500 dark:text-gray-400">{{ $t('onboarding.loading') }}</div>
@@ -49,7 +49,7 @@
 
           <div v-else :key="'step-' + currentStepKey" class="max-w-xl">
             <div class="flex items-start space-x-4">
-              <div class="flex-1">
+              <div class="flex-1 min-w-0">
                 <img src="/assets/logo-128.png" alt="Logo" class="w-10 h-10 mb-5" v-if="props.hideSidebar" />
                 <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">{{ getCurrentStepTitle() }}</h2>
                 <p class="text-gray-600 dark:text-gray-400 mb-6">{{ getCurrentStepDescription() }}</p>

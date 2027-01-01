@@ -1,6 +1,6 @@
 <template>
   <div :class="fill ? 'flex-1 min-h-0 flex flex-col' : ''">
-    <div v-if="!ready" class="py-10 text-center text-ink-muted text-sm">Loading…</div>
+    <div v-if="!ready" class="py-10 text-center text-ink-muted text-sm">{{ $t('common.loading') }}</div>
     <div v-else :class="fill ? 'flex-1 min-h-0 flex flex-col' : ''">
       <!-- Category tabs — only the ones this agent has (Files always available). -->
       <div v-if="tabs.length > 1" class="shrink-0 flex gap-1 border-b border-gray-200 dark:border-gray-700 mb-4">
@@ -13,32 +13,30 @@
       <div v-show="active === 'tables'" class="bg-white dark:bg-gray-900 rounded-lg" :class="fill ? 'flex-1 min-h-0 flex flex-col' : ''">
         <TablesSelector ref="tablesRef" :ds-id="dsId" schema="full" :connection-filter="tableConnectionIds"
           :fill="fill" :fullscreen-in-place="fullscreenInPlace" @fullscreen-change="$emit('fullscreen-change', $event)" :can-update="true" :show-refresh="true" :show-save="false" :show-header="true"
-          header-title="Select tables" header-subtitle="Choose which tables to enable. Start focused, you can always add more later."
+          :header-title="$t('agentSetup.tablesTitle')" :header-subtitle="$t('agentSetup.tablesSubtitle')"
           :show-stats="true" :skip-refresh-on-save="true" />
       </div>
 
       <div v-show="active === 'files'" class="bg-white dark:bg-gray-900 rounded-lg px-1" :class="fill ? 'flex-1 min-h-0 overflow-y-auto' : ''">
-        <AgentFilesPanel :ds-id="dsId" :can-update="true" @edit-connection="(c) => $emit('edit-connection', c)" />
+        <AgentFilesPanel :key="filesKey" :ds-id="dsId" :can-update="true" @edit-connection="openFileConnection" />
       </div>
 
       <div v-show="active === 'tools'" class="bg-white dark:bg-gray-900 rounded-lg" :class="fill ? 'flex-1 min-h-0 overflow-y-auto' : ''">
         <ToolsSelector
           :ds-id="dsId" :connections="toolConns" :can-update="true"
-          @edit-connection="(c) => $emit('edit-connection', c)"
-          @add-mcp="$emit('add-mcp')"
-          @add-custom-api="$emit('add-custom-api')"
-          @delete-connection="(c) => $emit('delete-connection', c)"
+          @connections-changed="loadConnections"
         />
       </div>
 
       <div v-if="showContinue" class="shrink-0 mt-4 flex items-center gap-3 justify-start rtl:flex-row-reverse">
         <button type="button" :disabled="saving" @click="saveAndContinue"
           class="px-4 py-2 text-sm font-medium text-white rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400">
-          {{ saving ? 'Saving…' : continueLabel }}
+          {{ saving ? $t('data.saving') : continueLabel || $t('agentSetup.saveAndContinue') }}
         </button>
         <slot name="continue-actions" />
       </div>
     </div>
+    <ConnectionDetailModal v-model="fileConnectionOpen" :connection="fileConnection" @updated="onFileConnectionUpdated" />
   </div>
 </template>
 
@@ -46,13 +44,15 @@
 import TablesSelector from '@/components/datasources/TablesSelector.vue'
 import AgentFilesPanel from '@/components/datasources/AgentFilesPanel.vue'
 import ToolsSelector from '@/components/datasources/ToolsSelector.vue'
+import ConnectionDetailModal from '~/components/ConnectionDetailModal.vue'
 
 // `fill`: stretch to the parent's height (a bounded flex column) and let the
 // active panel scroll or grow inside it, instead of sizing to content.
 const props = withDefaults(defineProps<{ dsId: string; fill?: boolean; fullscreenInPlace?: boolean; showContinue?: boolean; continueLabel?: string }>(), {
-  showContinue: true, continueLabel: 'Save & Continue',
+  showContinue: true,
 })
-const emit = defineEmits(['saved', 'fullscreen-change', 'edit-connection', 'add-mcp', 'add-custom-api', 'delete-connection'])
+const emit = defineEmits(['saved', 'fullscreen-change'])
+const { t } = useI18n()
 
 const connections = ref<any[]>([])
 const registryByType = ref<Record<string, any>>({})
@@ -73,26 +73,44 @@ const tableConnectionIds = computed(() => tableConns.value.map((c: any) => Strin
 
 const tabs = computed(() => {
   const out: { key: 'tables' | 'files' | 'tools'; label: string }[] = []
-  if (tableConns.value.length) out.push({ key: 'tables', label: 'Tables' })
-  out.push({ key: 'files', label: 'Files' })
-  if (toolConns.value.length) out.push({ key: 'tools', label: 'Tools' })
+  if (tableConns.value.length) out.push({ key: 'tables', label: t('agentsPage.tables') })
+  out.push({ key: 'files', label: t('agentsPage.files') })
+  if (toolConns.value.length) out.push({ key: 'tools', label: t('agentsPage.tools') })
   return out
 })
 
+/** Re-read the agent's connections; the open tab stays unless it is gone. */
+async function loadConnections() {
+  const { data, error } = await useMyFetch<any[]>(`/data_sources/${props.dsId}/connections`, { method: 'GET' })
+  if (!error.value) connections.value = data.value || []
+  if (!tabs.value.some(tab => tab.key === active.value)) active.value = tabs.value[0]?.key || 'files'
+}
 async function load() {
   try {
-    const [reg, conns] = await Promise.all([
+    const [reg] = await Promise.all([
       useMyFetch('/available_data_sources', { method: 'GET' }),
-      useMyFetch(`/data_sources/${props.dsId}/connections`, { method: 'GET' }),
+      loadConnections(),
     ])
     for (const entry of (reg.data.value as any[]) || []) registryByType.value[entry.type] = entry
-    connections.value = (conns.data.value as any[]) || []
   } catch (e) { /* non-fatal */ } finally {
     ready.value = true
     active.value = tabs.value[0]?.key || 'files'
   }
 }
 watch(() => props.dsId, load, { immediate: true })
+
+// "Edit scope" on a file connection.
+const fileConnectionOpen = ref(false)
+const fileConnection = ref<any>(null)
+const filesKey = ref(0)
+function openFileConnection(conn: any) {
+  fileConnection.value = conn
+  fileConnectionOpen.value = true
+}
+async function onFileConnectionUpdated() {
+  await loadConnections()
+  filesKey.value++
+}
 
 async function saveAndContinue() {
   if (saving.value) return
