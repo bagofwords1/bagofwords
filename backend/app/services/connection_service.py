@@ -263,6 +263,34 @@ def _overrides_change_settings(connection, config_overrides: Optional[dict], cre
     return False
 
 
+# The Ask/Allow a custom API endpoint carried when it last set its tool's policy,
+# kept in the tool's metadata. Two places write that policy: the endpoint and the
+# connection's Tools tab. The endpoint's value is applied again only when it
+# changed, so the latest choice stands whichever place it was made in.
+_AUTHORED_POLICY = "authored_policy"
+
+
+def _authored_policies(config) -> Dict[str, Optional[str]]:
+    """``{endpoint name: its explicit policy, or None when left on Auto}``."""
+    from app.data_sources.clients.custom_api_client import authored_policy
+
+    config = json.loads(config) if isinstance(config, str) else config
+    endpoints = config.get("endpoints") if isinstance(config, dict) else None
+    return {ep["name"]: authored_policy(ep) for ep in endpoints or [] if isinstance(ep, dict) and ep.get("name")}
+
+
+async def _note_authored_policies(db: AsyncSession, connection) -> None:
+    """Call before a custom API's config is replaced: tools saved before the
+    authored policy was recorded get the one of the config they came from, so
+    the refresh that follows can tell an edit from a value that was there."""
+    authored = _authored_policies(connection.config)
+    rows = await db.execute(select(ConnectionTool).where(ConnectionTool.connection_id == str(connection.id)))
+    for tool in rows.scalars().all():
+        metadata = tool.metadata_json if isinstance(tool.metadata_json, dict) else {}
+        if _AUTHORED_POLICY not in metadata and tool.name in authored:
+            tool.metadata_json = {**metadata, _AUTHORED_POLICY: authored[tool.name]}
+
+
 def _renamed_custom_api_tools(existing: dict, incoming: dict) -> Dict[str, str]:
     """``{old name: new name}`` for custom API tools whose endpoint was only
     renamed: the HTTP method and path of a tool that disappeared match exactly
@@ -1664,6 +1692,9 @@ class ConnectionService:
             elif updates["monitoring_level"] != private_content.MONITORING_METADATA:
                 await private_content.require_level_change(
                     db, organization, current_user, final_type, final_policy, updates["monitoring_level"])
+
+        if connection.type == "custom_api" and updates.get("config") is not None:
+            await _note_authored_policies(db, connection)
 
         for field, value in updates.items():
             if value is not None and hasattr(connection, field):
@@ -4667,10 +4698,9 @@ class ConnectionService:
                     # should default to (e.g. custom_api write endpoints → "ask"
                     # so a post/delete requires confirmation). Absent → "allow".
                     "default_policy": t.get("default_policy") if isinstance(t, dict) else None,
-                    # An explicitly-authored policy (custom_api endpoint with
-                    # confirm: true/false) writes through on every refresh —
-                    # the authoring UI is the source of truth for it. Tools
-                    # left on "Auto" keep whatever an admin set post-connect.
+                    # An explicitly-authored policy. A custom_api endpoint's
+                    # (confirm: true/false) writes through when it changed
+                    # (see _AUTHORED_POLICY); other providers' on every refresh.
                     "explicit_policy": t.get("explicit_policy") if isinstance(t, dict) else None,
                 }
 
@@ -4694,6 +4724,8 @@ class ConnectionService:
             # agent's and person's rules, which hang off the row's id. As a
             # removal plus an addition it would come back on, with defaults.
             if connection.type == "custom_api":
+                for payload in incoming.values():
+                    payload["metadata"] = {**(payload["metadata"] or {}), _AUTHORED_POLICY: payload["explicit_policy"]}
                 for old_name, new_name in _renamed_custom_api_tools(existing_tools, incoming).items():
                     tool = existing_tools.pop(old_name)
                     tool.name = new_name
@@ -4711,9 +4743,11 @@ class ConnectionService:
                     tool.description = payload["description"]
                     tool.input_schema = payload["input_schema"]
                     tool.output_schema = payload["output_schema"]
+                    unchanged = connection.type == "custom_api" and payload["explicit_policy"] == (
+                        tool.metadata_json or {}).get(_AUTHORED_POLICY, payload["explicit_policy"])
                     if payload.get("metadata") is not None:
                         tool.metadata_json = payload["metadata"]
-                    if payload.get("explicit_policy"):
+                    if payload.get("explicit_policy") and not unchanged:
                         tool.policy = payload["explicit_policy"]
                     tool.effect = effect_from_hints(payload.get("metadata")) or tool.effect
                     tool.source = _tool_source(connection.type)

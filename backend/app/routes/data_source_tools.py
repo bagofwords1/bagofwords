@@ -181,6 +181,14 @@ async def _overlays(db: AsyncSession, data_source_id: str, tools: List[Connectio
     return {str(o.connection_tool_id): o for o in rows.scalars().all()}
 
 
+def _by_policy(policies: dict) -> dict:
+    """``{policy: [tool ids]}`` from ``{tool id: policy}``, for the audit log."""
+    out: dict = {}
+    for tool_id, policy in policies.items():
+        out.setdefault(policy, []).append(tool_id)
+    return out
+
+
 async def _load_agent(db: AsyncSession, data_source_id: str, organization: Organization) -> DataSource:
     q = await db.execute(
         select(DataSource)
@@ -348,13 +356,23 @@ async def update_agent_tools_batch(
 
     overlays = await _overlays(db, data_source_id, tools)
 
+    # What was really stored, for the audit log: not always what was asked.
+    switched: List[str] = []
+    off_on_connection: List[str] = []
+    policies: dict = {}
     for tool in tools:
         overlay = overlays.get(str(tool.id))
         # A tool that is off on the connection cannot be switched on here: it
         # is skipped (the returned row says so) rather than stored as "on",
         # which would go live unasked once the connection turns it on.
         is_enabled = None if data.is_enabled and not tool.is_enabled else data.is_enabled
+        if is_enabled is not None:
+            switched.append(str(tool.id))
+        elif data.is_enabled is not None:
+            off_on_connection.append(str(tool.id))
         tool_policy = _within_lock(tool, policy)
+        if tool_policy is not None:
+            policies[str(tool.id)] = tool_policy
         if is_enabled is None and tool_policy is None:
             continue
         if overlay is None:
@@ -383,10 +401,12 @@ async def update_agent_tools_batch(
             user_id=current_user.id, resource_type="data_source",
             resource_id=str(data_source_id),
             details={
-                "tool_ids": [str(t.id) for t in tools],
-                "count": len(tools),
-                "is_enabled": data.is_enabled,
-                "policy": policy,
+                "requested": {"tool_ids": [str(t.id) for t in tools],
+                              "is_enabled": data.is_enabled, "policy": policy},
+                "applied": {"count": len({*switched, *policies}),
+                            "is_enabled": {str(data.is_enabled).lower(): switched} if switched else {},
+                            "policy": _by_policy(policies)},
+                "skipped": {"off_on_connection": off_on_connection},
             },
             request=request,
         )
@@ -422,7 +442,9 @@ async def reset_agent_tools_batch(
             action="data_source.tool_overlay_bulk_reset",
             user_id=current_user.id, resource_type="data_source",
             resource_id=str(data_source_id),
-            details={"tool_ids": [str(t.id) for t in tools], "count": len(overlays)},
+            details={"requested": {"tool_ids": [str(t.id) for t in tools]},
+                     "applied": {"count": len(overlays),
+                                 "tool_ids": [str(o.connection_tool_id) for o in overlays]}},
             request=request,
         )
     except Exception:
@@ -461,18 +483,16 @@ async def set_my_tool_policies_batch(
 
     policy_svc = ToolPolicyService()
     overlays = await _overlays(db, data_source_id, tools) if normalized else {}
-    changed = 0
+    applied: dict = {}
     for tool in tools:
         if normalized is None:
             if await policy_svc.clear_user_preference(db, str(current_user.id), str(tool.id)):
-                changed += 1
+                applied[str(tool.id)] = "cleared"
         else:
-            await policy_svc.set_user_preference(
-                db, str(current_user.id), str(tool.id),
-                _within_lock(tool, normalized, agent_admin_setting(tool, overlays.get(str(tool.id)))[1]),
-            )
-            changed += 1
-    if changed:
+            own = _within_lock(tool, normalized, agent_admin_setting(tool, overlays.get(str(tool.id)))[1])
+            await policy_svc.set_user_preference(db, str(current_user.id), str(tool.id), own)
+            applied[str(tool.id)] = own
+    if applied:
         await db.commit()
 
     try:
@@ -482,9 +502,8 @@ async def set_my_tool_policies_batch(
             user_id=current_user.id, resource_type="data_source",
             resource_id=str(data_source_id),
             details={
-                "tool_ids": [str(t.id) for t in tools],
-                "count": len(tools),
-                "policy": normalized,
+                "requested": {"tool_ids": [str(t.id) for t in tools], "policy": normalized},
+                "applied": {"count": len(applied), "policy": _by_policy(applied)},
             },
             request=request,
         )

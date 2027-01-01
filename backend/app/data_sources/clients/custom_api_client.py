@@ -49,6 +49,13 @@ def looks_like_json(text: Any) -> bool:
     return head in ("{", "[")
 
 
+def authored_policy(ep: Dict[str, Any]) -> Optional[str]:
+    """The policy an endpoint definition asks for (``confirm: true/false``);
+    None when it is left on Auto."""
+    confirm = ep.get("confirm")
+    return ("ask" if confirm else "allow") if isinstance(confirm, bool) else None
+
+
 class CustomApiClient(ToolProviderClient):
     """
     Client for connecting to custom REST API endpoints.
@@ -260,11 +267,12 @@ class CustomApiClient(ToolProviderClient):
             default_policy = self._endpoint_default_policy(ep)
             if default_policy:
                 tool["default_policy"] = default_policy
-            # An admin's explicit Ask/Allow choice (confirm: true/false in the
-            # endpoint definition) writes through on every refresh; the
-            # method-inferred default above only seeds newly-created tools.
-            if isinstance(ep.get("confirm"), bool):
-                tool["explicit_policy"] = "ask" if ep["confirm"] else "allow"
+            # An admin's explicit Ask/Allow choice writes through when it
+            # changes; the method-inferred default above only seeds
+            # newly-created tools.
+            explicit = authored_policy(ep)
+            if explicit:
+                tool["explicit_policy"] = explicit
             tools.append(tool)
         return tools
 

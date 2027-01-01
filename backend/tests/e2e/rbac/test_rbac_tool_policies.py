@@ -607,6 +607,63 @@ def test_a_looser_choice_on_a_locked_tool_never_takes_effect(
         assert "allow" in row["allowed_policies"] and "allow" in row["my_allowed_policies"]
 
 
+@pytest.mark.e2e
+def test_a_lock_placed_after_a_personal_choice_overrules_it(test_client, tools_agent, invite_user_to_org):
+    """The member's row tells the two apart, and the choice can be cleared."""
+    ctx = tools_agent
+    org_id, ds_id = ctx["org_id"], ctx["ds_id"]
+    member = invite_user_to_org(org_id=org_id, admin_token=ctx["admin_token"])["token"]
+    tool_id = next(iter(_get_tools(test_client, ds_id, member, org_id).values()))["id"]
+    url = f"/api/data_sources/{ds_id}/tools/{tool_id}/my_policy"
+    assert test_client.put(url, json={"policy": "allow"}, headers=_headers(member, org_id)).status_code == 200
+    _connection_tool(test_client, ctx, tool_id, policy="ask", policy_locked=True)
+
+    row = next(t for t in _get_tools(test_client, ds_id, member, org_id).values() if t["id"] == tool_id)
+    assert (row["user_policy"], row["effective_policy"]) == ("allow", "ask")
+    assert set(row["my_allowed_policies"]) == {"ask", "deny"}
+    row = test_client.delete(url, headers=_headers(member, org_id)).json()
+    assert (row["user_policy"], row["effective_policy"]) == (None, "ask")
+
+
+@pytest.mark.e2e
+def test_bulk_audit_records_what_was_stored(test_client, tools_agent, alembic_config):
+    """Not only what was asked: a skipped enable and a policy held back by the
+    connection's lock are told apart from the changes that were made."""
+    from sqlalchemy import select
+    from app.ee.audit.models import AuditLog
+
+    ctx = tools_agent
+    h, base = _headers(ctx["admin_token"], ctx["org_id"]), f"/api/data_sources/{ctx['ds_id']}/tools/batch"
+    off, locked = [t["id"] for t in _get_tools(
+        test_client, ctx["ds_id"], ctx["admin_token"], ctx["org_id"]).values()][:2]
+    _connection_tool(test_client, ctx, off, is_enabled=False)
+    _connection_tool(test_client, ctx, locked, policy="ask", policy_locked=True)
+
+    def logged(suffix, **body):
+        r = test_client.put(base + suffix, json=body, headers=h)
+        assert r.status_code == 200, r.text
+        engine = _sync_engine(alembic_config)
+        action = "data_source.tool_user_policy_bulk_updated" if suffix else "data_source.tool_overlay_bulk_updated"
+        with engine.connect() as conn:
+            details = conn.execute(select(AuditLog.__table__.c.details).where(
+                AuditLog.__table__.c.action == action).order_by(AuditLog.__table__.c.created_at.desc())).scalars().first()
+        engine.dispose()
+        return details
+
+    d = logged("", tool_ids=[off], is_enabled=True)
+    assert d["requested"] == {"tool_ids": [off], "is_enabled": True, "policy": None}
+    assert d["applied"] == {"count": 0, "is_enabled": {}, "policy": {}}
+    assert d["skipped"] == {"off_on_connection": [off]}
+
+    d = logged("", tool_ids=[off, locked], is_enabled=True, policy="allow")
+    assert d["applied"] == {"count": 2, "is_enabled": {"true": [locked]}, "policy": {"allow": [off], "ask": [locked]}}
+    assert d["skipped"] == {"off_on_connection": [off]}
+
+    d = logged("/my_policy", tool_ids=[off, locked], policy="allow")
+    assert d["requested"]["policy"] == "allow"
+    assert d["applied"] == {"count": 2, "policy": {"allow": [off], "ask": [locked]}}
+
+
 # ────────────────────────────────────────────────────────────────────────
 # 'ask' approvals must resolve from any worker
 # ────────────────────────────────────────────────────────────────────────

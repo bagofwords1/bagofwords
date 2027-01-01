@@ -138,13 +138,13 @@
               <span class="h-3 w-px bg-gray-200 dark:bg-gray-700"></span>
               <button
                 class="px-1.5 py-0.5 rounded text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 disabled:opacity-50"
-                :disabled="bulkBusy"
+                :disabled="bulkBlocked(conn.id)"
                 data-testid="tools-bulk-enable"
                 @click="bulkSetEnabled(conn.id, true)"
               >{{ $t('toolsSelector.bulkEnable') }}</button>
               <button
                 class="px-1.5 py-0.5 rounded text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 disabled:opacity-50"
-                :disabled="bulkBusy"
+                :disabled="bulkBlocked(conn.id)"
                 data-testid="tools-bulk-disable"
                 @click="bulkSetEnabled(conn.id, false)"
               >{{ $t('toolsSelector.bulkDisable') }}</button>
@@ -152,7 +152,7 @@
               <span class="text-2xs uppercase tracking-wide text-ink-muted">{{ $t('toolsSelector.adminPolicy') }}</span>
               <select
                 :value="''"
-                :disabled="bulkBusy"
+                :disabled="bulkBlocked(conn.id)"
                 :aria-label="$t('toolsSelector.adminPolicyTip')"
                 class="text-2xs border border-gray-200 dark:border-gray-700 rounded px-1 py-0.5 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 focus:outline-none focus:border-blue-400 disabled:opacity-50"
                 data-testid="tools-bulk-policy"
@@ -163,7 +163,7 @@
               </select>
               <button
                 class="px-1.5 py-0.5 rounded text-gray-500 dark:text-gray-400 hover:bg-white dark:hover:bg-gray-800 disabled:opacity-50"
-                :disabled="bulkBusy"
+                :disabled="bulkBlocked(conn.id)"
                 :title="$t('toolsSelector.resetTip')"
                 data-testid="tools-bulk-reset"
                 @click="bulkReset(conn.id)"
@@ -173,7 +173,7 @@
             <span class="text-2xs uppercase tracking-wide text-ink-muted">{{ $t('toolsSelector.myPolicy') }}</span>
             <select
               :value="''"
-              :disabled="bulkBusy"
+              :disabled="bulkBlocked(conn.id)"
               :aria-label="$t('toolsSelector.myPolicyTip')"
               class="text-2xs border border-gray-200 dark:border-gray-700 rounded px-1 py-0.5 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-400 focus:outline-none focus:border-blue-400 disabled:opacity-50"
               data-testid="tools-bulk-my-policy"
@@ -294,15 +294,19 @@
                     data-testid="admin-policy-readonly"
                   >{{ policyLabel(tool.policy) }}</span>
                 </label>
+                <span v-if="myPolicyOverridden(tool)" class="text-2xs text-amber-700 dark:text-amber-400" :title="$t('toolsSelector.myPolicyOverriddenTip')" data-testid="my-policy-overridden">
+                  {{ $t('toolsSelector.myPolicyOverridden', { policy: policyLabel(tool.user_policy || '') }) }}
+                  <button type="button" :disabled="isBusy(tool)" class="text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50" data-testid="my-policy-clear" @click="clearMyPolicy(tool)">{{ $t('toolsSelector.myPolicyClear') }}</button>
+                </span>
                 <!-- Per-user policy: every member controls their own -->
                 <label v-if="tool.policy !== 'deny'" class="flex items-center gap-1" :title="$t('toolsSelector.myPolicyTip')">
                   <span class="text-2xs text-ink-muted">{{ $t('toolsSelector.myPolicy') }}</span>
                   <select
-                    :value="tool.user_policy || ''"
+                    :value="myPolicyShown(tool)"
                     :disabled="isBusy(tool)"
                     :aria-label="$t('toolsSelector.myPolicyFor', { name: tool.name })"
                     class="text-2xs border border-gray-200 dark:border-gray-700 rounded px-1 py-0.5 bg-white dark:bg-gray-900 focus:outline-none focus:border-blue-400 disabled:opacity-50"
-                    :class="tool.user_policy ? 'text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800' : 'text-gray-600 dark:text-gray-400'"
+                    :class="myPolicyShown(tool) ? 'text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800' : 'text-gray-600 dark:text-gray-400'"
                     data-testid="my-policy-select"
                     @change="(e: Event) => setMyPolicy(tool, e.target as HTMLSelectElement)"
                   >
@@ -370,7 +374,7 @@
 
 <script setup lang="ts">
 import { useCan } from '~/composables/usePermissions'
-import { commonPolicies, filterTools, groupByConnection, offOnConnection, policyOptions, type AgentTool } from '~/utils/agentTools'
+import { commonPolicies, filterTools, groupByConnection, myPolicyOverridden, myPolicyShown, offOnConnection, policyOptions, saveExclusively, type AgentTool } from '~/utils/agentTools'
 import Spinner from '~/components/Spinner.vue'
 import ToolConnectionDialogs from '~/components/datasources/ToolConnectionDialogs.vue'
 
@@ -529,9 +533,10 @@ function clearSelection(connectionId: string) {
 }
 
 // ── Saving ──────────────────────────────────────────────────────────
-// A tool being saved: its controls wait, so two quick clicks cannot cross.
+// A tool being saved: its controls, and a bulk change that includes it, wait.
 const busy = ref<Record<string, boolean>>({})
 const isBusy = (tool: AgentTool) => !!busy.value[tool.id]
+const bulkBlocked = (connectionId: string) => bulkBusy.value || selectedTools(connectionId).some(isBusy)
 
 /** Put the rows the server returned in place of the ones shown. */
 function applyRows(rows: AgentTool[]) {
@@ -544,9 +549,8 @@ function applyRows(rows: AgentTool[]) {
 }
 
 /** One save. Returns the server's rows, or null after saying why it failed. */
-async function save(tools: AgentTool[], url: string, opts: Record<string, any>, failedTitle: string): Promise<AgentTool[] | null> {
-  tools.forEach(tool => { busy.value[tool.id] = true })
-  try {
+function save(tools: AgentTool[], url: string, opts: Record<string, any>, failedTitle: string): Promise<AgentTool[] | null> {
+  return saveExclusively(busy.value, tools, async () => {
     const response = await useMyFetch<any>(`/data_sources/${props.dsId}/tools/${url}`, opts)
     if (response.error.value || !response.data.value) {
       toast.add({ title: failedTitle, description: getErrorMessage(response.error.value, ''), color: 'red' })
@@ -555,36 +559,33 @@ async function save(tools: AgentTool[], url: string, opts: Record<string, any>, 
     const rows: AgentTool[] = Array.isArray(response.data.value) ? response.data.value : [response.data.value]
     applyRows(rows)
     return rows
-  } finally {
-    tools.forEach(tool => { delete busy.value[tool.id] })
-  }
+  })
 }
 
 const saveFailed = () => t('connectionTools.saveFailed')
 
 function toggleTool(tool: AgentTool, enabled: boolean) {
-  if (isBusy(tool)) return
   return save([tool], tool.id, { method: 'PUT', body: { is_enabled: enabled } }, saveFailed())
 }
 /** Drop this agent's own rule: the tool follows the connection again. */
 function resetTool(tool: AgentTool) {
-  if (isBusy(tool)) return
   return save([tool], tool.id, { method: 'DELETE' }, saveFailed())
 }
 async function setToolPolicy(tool: AgentTool, el: HTMLSelectElement) {
   // A native select already shows the new choice: put the saved one back if it failed.
   if (!await save([tool], tool.id, { method: 'PUT', body: { policy: el.value } }, saveFailed())) el.value = tool.policy
 }
+const clearMyPolicy = (tool: AgentTool) => save([tool], `${tool.id}/my_policy`, { method: 'DELETE' }, t('toolsSelector.myPolicyFailed'))
 async function setMyPolicy(tool: AgentTool, el: HTMLSelectElement) {
   // Empty value = no personal rule: follow the agent's.
   const opts = el.value ? { method: 'PUT', body: { policy: el.value } } : { method: 'DELETE' }
-  if (!await save([tool], `${tool.id}/my_policy`, opts, t('toolsSelector.myPolicyFailed'))) el.value = tool.user_policy || ''
+  if (!await save([tool], `${tool.id}/my_policy`, opts, t('toolsSelector.myPolicyFailed'))) el.value = myPolicyShown(tool)
 }
 
 /** A change to every selected tool. `done` words the result from the rows that came back. */
 async function runBulk(connectionId: string, url: string, method: string, body: Record<string, any>, done: (rows: AgentTool[]) => string) {
   const tools = selectedTools(connectionId)
-  if (!tools.length || bulkBusy.value) return
+  if (!tools.length || bulkBlocked(connectionId)) return
   bulkBusy.value = true
   try {
     const rows = await save(tools, url, { method, body: { tool_ids: tools.map(tool => tool.id), ...body } }, t('toolsSelector.bulkFailed'))
