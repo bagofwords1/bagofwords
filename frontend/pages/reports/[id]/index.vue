@@ -24,6 +24,16 @@
 		<NuxtLink to="/reports" class="mt-4 text-sm text-blue-500 hover:underline">{{ $t('reportView.backToReports') }}</NuxtLink>
 	</div>
 
+	<!-- Deleted: nothing here can be written to any more, so no composer and no
+	     Share. A new fork retired because none of its queries could run says
+	     that instead (ForkPreparing below). -->
+	<div v-else-if="reportDeleted && !retiredFork" class="h-app w-full flex flex-col items-center justify-center px-6 text-center text-ink-muted" data-testid="report-deleted">
+		<UIcon name="i-heroicons-trash" class="w-8 h-8" />
+		<h1 class="mt-3 text-sm font-medium text-ink">{{ $t('reportView.reportDeletedTitle') }}</h1>
+		<p class="mt-1 text-sm max-w-md">{{ $t('reportView.reportDeletedBody') }}</p>
+		<UButton to="/reports" color="gray" variant="ghost" class="mt-4">{{ $t('reportView.backToReports') }}</UButton>
+	</div>
+
 	<SplitScreenLayout v-else
 		:isSplitScreen="isSplitScreen && !isMobile"
 		:leftPanelWidth="leftPanelWidth"
@@ -95,7 +105,7 @@
 					     phone's stand-in for the desktop file side panel. -->
 					<div v-else-if="mobileView === 'file' && panelFile" class="h-full min-h-0 flex flex-col overflow-hidden" data-testid="mobile-file-view">
 						<div class="flex items-center gap-2 px-3 py-2 border-b border-black/[0.08] text-xs font-medium text-ink-2">
-							<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
+							<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : panelFile.kind === 'model' ? 'heroicons:cube' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
 							<span class="truncate">{{ panelFile.name || $t('filePreview.document') }}</span>
 						</div>
 						<div class="flex-1 min-h-0 p-2 flex flex-col overflow-hidden">
@@ -240,6 +250,12 @@
 									<span class="truncate min-w-0" dir="auto">{{ machineEventLabel(m) }}</span>
 									<Icon v-if="isQuietCheckinStrip(m)" :name="expandedCheckinIds.has(m.id) ? 'heroicons-chevron-up' : 'heroicons-chevron-down'" class="w-3 h-3 flex-shrink-0" />
 									<span v-if="m.created_at" class="text-chat-3 text-ink-muted flex-shrink-0 ms-auto">{{ formatMessageDate(m.created_at) }}</span>
+								</div>
+								<!-- A tripped watch: its rule, and the prompt this run answers. -->
+								<div v-if="watchEvent(m)" class="mt-1 ms-5 text-chat-3 text-ink-muted" data-testid="watch-event">
+									<span>{{ ruleText(watchEvent(m).rule, t) }}</span>
+									<NuxtLink v-if="watchEvent(m).watch_id" :to="`/automations?tab=watches&watch=${watchEvent(m).watch_id}`" class="ms-2 text-blue-600 hover:underline dark:text-blue-400">{{ t('watches.open') }}</NuxtLink>
+									<p v-if="watchEvent(m).prompt" class="mt-1 whitespace-pre-line text-chat-2 text-ink-2" dir="auto">{{ watchEvent(m).prompt }}</p>
 								</div>
 							</div>
 						</div>
@@ -976,7 +992,7 @@
 			</div>
 		</div>
 		<!-- Read-only bar for project collaborators: view + fork, no composer -->
-		<div v-if="report && !isReportOwner" class="shrink-0 bg-white dark:bg-gray-900">
+		<div v-if="report && !isReportOwner && !reportDeleted" class="shrink-0 bg-white dark:bg-gray-900">
 			<div :class="['mx-auto w-full pb-4', isExcel ? 'px-0' : 'px-0 max-w-none sm:px-4 sm:max-w-chat']">
 				<div class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 dark:border-gray-800 px-4 py-3" data-testid="readonly-bar">
 					<div class="flex items-center gap-2 min-w-0 text-sm text-gray-500 dark:text-gray-400">
@@ -997,7 +1013,7 @@
 			</div>
 		</div>
 		<!-- Prompt box (in normal flow at the bottom of the left column) -->
-		<div v-else class="shrink-0 bg-white dark:bg-gray-900">
+		<div v-else-if="!reportDeleted" class="shrink-0 bg-white dark:bg-gray-900">
 			<div :class="['mx-auto w-full', isExcel ? 'px-0' : 'px-0 max-w-none sm:px-4 sm:max-w-chat']">
 				<!-- An older version is open in the editor: the next edit builds
 				     on it (collab01). Said only then, with the way back. -->
@@ -1096,42 +1112,7 @@
 		</template>
 		<template #right-header>
 			<div class="flex items-center gap-1">
-				<button
-					@click="rightPanelView = 'summary'"
-					class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
-					:class="rightPanelView === 'summary'
-						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
-						: 'text-ink-muted hover:text-ink-2'"
-				>
-					<Icon name="heroicons:queue-list" class="w-3.5 h-3.5" />
-					{{ $t('reportView.tabSummary') }}
-				</button>
-				<button
-					@click="rightPanelView = 'artifact'"
-					class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
-					:class="rightPanelView === 'artifact'
-						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
-						: 'text-ink-muted hover:text-ink-2'"
-				>
-					<Icon name="heroicons:chart-bar-square" class="w-3.5 h-3.5" />
-					{{ $t('reportView.tabDashboard') }}
-				</button>
-				<button
-					@click="rightPanelView = 'agent'"
-					class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors"
-					:class="rightPanelView === 'agent'
-						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
-						: 'text-ink-muted hover:text-ink-2'"
-				>
-					<DataSourceIcon
-						v-if="currentAgents.length === 1"
-						:type="currentAgents[0].type || currentAgents[0].connections?.[0]?.type"
-						:icon-token="currentAgents[0].icon_token" :icon="currentAgents[0].icon"
-						class="h-3.5 flex-shrink-0"
-					/>
-					<Icon v-else name="heroicons:cog-6-tooth" class="w-3.5 h-3.5" />
-					{{ currentAgents.length > 1 ? $t('reportView.tabAgents') : (currentAgents[0]?.name || $t('reportView.tabAgent')) }}
-				</button>
+				<ReportPanelTabs :view="rightPanelView" :agents="currentAgents" @update:view="rightPanelView = $event" />
 				<!-- Only while a query result is open in the pane. Transient, with
 				     its own dismiss; closing returns to the view that was open. -->
 				<button
@@ -1223,7 +1204,7 @@
 						? 'text-gray-900 dark:text-white bg-gray-100 dark:bg-gray-800'
 						: 'text-ink-muted hover:text-ink-2'"
 				>
-					<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
+					<Icon :name="panelFile.kind === 'image' ? 'heroicons:photo' : panelFile.kind === 'model' ? 'heroicons:cube' : 'heroicons:document-text'" class="w-3.5 h-3.5 shrink-0" />
 					<span class="truncate">{{ panelFile.name || $t('filePreview.document') }}</span>
 					<Icon
 						name="heroicons:x-mark"
@@ -1394,6 +1375,8 @@
 		:translate="t"
 		:can-open="canOpenHere(citationChips.active.value?.source)"
 		can-view-files
+		can-act
+		@hold="citationChips.hold($event)"
 		@enter="citationChips.keep()"
 		@leave="citationChips.hideSoon()"
 		@open="openActiveCitation"
@@ -1402,6 +1385,7 @@
 
 <script setup lang="ts">
 import { copyText } from '~/utils/clipboard'
+import { ruleText, valueText } from '~/utils/watches'
 import RunToolGroupRow from '~/components/RunToolGroupRow.vue'
 import RunLiveIndicator from '~/components/RunLiveIndicator.vue'
 import { useModelLabels } from '~/composables/useModelLabels'
@@ -1412,7 +1396,7 @@ import { placeSteers, isSteerApplied, groupSteersByParent } from '~/composables/
 import { describeDataOutput, isDataResultCall, isPendingWait, type RunActivity } from '~/composables/useRunActivity'
 import { createRunActivityMemo, useRunFold } from '~/composables/useRunFold'
 import { isRunWorking } from '~/composables/runWorkingDot'
-import { citeText, requestedFilePreviews, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
+import { citeText, requestedFilePreviews, isViewableFileKind, createBlockSourceMemo, isFileReadCall, mergeFileSources, stripCitations, FIGURE_TAGS, type CitationSource } from '~/composables/useCitations'
 import { FIGURE_CONTEXT } from '~/composables/figureModel'
 import { useCitationChips } from '~/composables/useCitationChips'
 import type { SourceItem } from '~/components/RunSourcesRow.vue'
@@ -1433,6 +1417,7 @@ import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import ListRowsView from '~/components/lists/ListRowsView.vue'
 import SplitScreenLayout from '~/components/report/SplitScreenLayout.vue'
+import ReportPanelTabs from '~/components/report/ReportPanelTabs.vue'
 import ReportHeader from '~/components/report/ReportHeader.vue'
 import ReportAgentPanel from '~/components/report/ReportAgentPanel.vue'
 import ReportEmptyState from '~/components/report/ReportEmptyState.vue'
@@ -1583,7 +1568,7 @@ interface ChatMessage {
 
 const { t, locale: i18nLocale } = useI18n({ useScope: 'global' })
 const toast = useToast()
-const { getErrorMessage: getRewindErrorMessage } = useErrorMessage()
+const { getErrorMessage } = useErrorMessage()
 const RTL_LOCALES = new Set(['he', 'ar', 'fa', 'ur'])
 const isRtl = computed(() => RTL_LOCALES.has(i18nLocale.value))
 const route = useRoute()
@@ -1934,7 +1919,7 @@ function runFoldDuration(m: ChatMessage): string {
 // any data result (isDataResultCall) loaded in this conversation, so a follow-up can cite
 // an earlier turn's table — and any file the agent read (read_file), cited
 // with the page a finding is on and opened in the file panel at that page,
-// and each file a sandbox run saved (run_in_sandbox).
+// each file a sandbox run saved (run_in_sandbox), and each browser screenshot.
 // ---------------------------------------------------------------------------
 // Memoized per block and per message: a streamed token re-runs the rewrite
 // for the one message it lands in, and no result is re-described.
@@ -2019,7 +2004,7 @@ function runSources(m: ChatMessage): SourceItem[] {
 // only a document or a picture has something to open there.
 function canOpenSource(source: CitationSource | null | undefined): boolean {
 	if (!source?.file) return true
-	return (source.file.kind === 'pdf' || source.file.kind === 'image') && !!source.file.fileId
+	return isViewableFileKind(source.file.kind) && !!source.file.fileId
 }
 // On a phone only files have somewhere to open (the full-screen file view);
 // data results still have no mobile surface, so they stay pinned previews.
@@ -2082,6 +2067,9 @@ const citationChips = useCitationChips<ChatMessage>({
 	// file with nothing to open (a text or table read).
 	canOpen: (source) => canOpenHere(source),
 })
+// "Create watch" in the preview opens a form over the page: the preview is done.
+const { form: watchForm } = useWatches()
+watch(watchForm, (v) => { if (v) citationChips.hide() })
 
 function effortLabel(effort: string): string {
     const key = `prompt.effort.levels.${effort}`
@@ -2544,7 +2532,7 @@ const forkThisReport = async () => {
 		const forked = resp.data?.value as any
 		if (forked?.id) await navigateTo(`/reports/${forked.id}`)
 	} catch (e: any) {
-		toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+		toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
 	} finally {
 		isForking.value = false
 	}
@@ -3034,15 +3022,21 @@ function webhookSourceIcon(source?: string): string {
 // Locale-aware label for machine-turn event strips; the server-side summary
 // (English) is only the fallback for webhook events / older rows. Keyed on
 // trigger_source (exposed by completions_v2; message_type is not).
+const watchEvent = (m: any) => (m?.trigger_source === 'watch' ? m?.prompt?.meta || m?.prompt?.event?.meta || null : null)
 function machineEventLabel(m: any): string {
 	const meta = m?.prompt?.meta
 	const src = (m as any)?.trigger_source
 	if (src === 'sub_agent_message') return t('events.subAgentQuestion')
+	if (meta && src === 'watch') {
+		const value = valueText(meta, t)
+		return t('watches.eventTitle', { title: meta.title || '' }) + (value ? ` · ${value}` : '')
+	}
 	if (meta && src === 'eval_run') {
-		return t('events.evalRunFinished', {
+		const label = t('events.evalRunFinished', {
 			title: meta.title || '', passed: meta.passed ?? 0, total: meta.total ?? 0,
 			status: meta.status || '',
 		})
+		return meta.errors ? `${label} · ${t('tools.runEval.error', { count: meta.errors })}` : label
 	}
 	if (meta && src === 'wait') {
 		return t('events.waitResumed', { reason: meta.reason || '' })
@@ -3111,6 +3105,7 @@ function machineEventIcon(m: any): string {
 	const src = (m as any)?.trigger_source
 	if (src === 'eval_run') return evalEventPassed(m) ? 'heroicons-check-circle' : 'heroicons-x-circle'
 	if (src === 'wait') return 'heroicons-clock'
+	if (src === 'watch') return 'heroicons-eye'
 	if (src === 'tool_job') {
 		const st = m?.prompt?.meta?.status
 		return st === 'success' ? 'heroicons-check-circle' : st === 'stopped' ? 'heroicons-stop-circle' : 'heroicons-exclamation-triangle'
@@ -3393,6 +3388,10 @@ const forkMayHydrate = computed(() => {
     return Date.now() - created < FORK_HYDRATION_WINDOW_MS
 })
 
+const reportDeleted = computed(() => report.value?.status === 'archived')
+// A fork whose queries could not run is retired by the server; its page says so.
+const retiredFork = computed(() => isFork.value && (forkMayHydrate.value || forkNothingRan.value))
+
 // Non-forks never wait; a fresh fork waits until its status is known and
 // settled. A fork none of whose queries ran stays on its explanation whatever
 // else is true — the window above can lapse while a slow hydration finishes,
@@ -3502,7 +3501,7 @@ const rightPanelView = ref<'artifact' | 'agent' | 'summary' | 'file' | 'data' | 
 // user can come back; the tab's close button is what clears it.
 const panelFile = ref<{
 	fileId: string
-	kind: 'pdf' | 'image'
+	kind: 'pdf' | 'image' | 'model'
 	targetPage?: number | null
 	pagesTotal?: number | null
 	imageFileIds?: string[] | null
@@ -5037,11 +5036,13 @@ async function handleStreamingEvent(eventType: string | null, payload: any, sysM
 							}
 							if (typeof p.passed_so_far === 'number') ep.passed = p.passed_so_far
 							if (typeof p.failed_so_far === 'number') ep.failed = p.failed_so_far
+							if (typeof p.errors_so_far === 'number') ep.errors = p.errors_so_far
 							if (typeof p.finished_so_far === 'number') ep.finished = p.finished_so_far
 						} else if (p.kind === 'eval.run_finished') {
 							ep.status = p.status || 'success'
 							if (typeof p.passed === 'number') ep.passed = p.passed
 							if (typeof p.failed === 'number') ep.failed = p.failed
+							if (typeof p.errors === 'number') ep.errors = p.errors
 							if (typeof p.finished === 'number') ep.finished = p.finished
 						}
 					}
@@ -6475,7 +6476,7 @@ async function onQueuePrompt(data: { text: string, mentions: any[]; mode?: strin
 		})
 		if (queueError.value) {
 			const limited = (queueError.value as any)?.data?.error_code === 'prompt.rate_limited'
-			toast.add({ title: limited ? t('errors.promptRateLimitedTitle') : t('errors.generic'), description: getRewindErrorMessage(queueError.value), color: limited ? 'amber' : 'red' })
+			toast.add({ title: limited ? t('errors.promptRateLimitedTitle') : t('errors.generic'), description: getErrorMessage(queueError.value), color: limited ? 'amber' : 'red' })
 			return
 		}
 		const created = (resp.value as any)?.completions?.[0]
@@ -6652,7 +6653,7 @@ async function confirmRewind() {
 			body: { completion_id: target.id },
 		})
 		if (error.value) {
-			toast.add({ title: t('reportView.rewindFailed'), description: getRewindErrorMessage(error.value, t('errors.generic')), color: 'red' })
+			toast.add({ title: t('reportView.rewindFailed'), description: getErrorMessage(error.value, t('errors.generic')), color: 'red' })
 			return
 		}
 		const result = data.value as any
@@ -6671,7 +6672,7 @@ async function confirmRewind() {
 		promptBoxRef.value?.refreshContextEstimate?.(true)
 	} catch (e) {
 		console.error('Failed to rewind:', e)
-		toast.add({ title: t('reportView.rewindFailed'), description: getRewindErrorMessage(e, t('errors.generic')), color: 'red' })
+		toast.add({ title: t('reportView.rewindFailed'), description: getErrorMessage(e, t('errors.generic')), color: 'red' })
 	} finally {
 		rewinding.value = false
 		if (!showRewindConfirm.value) rewindTarget.value = null
@@ -6895,7 +6896,7 @@ async function startStreaming(requestBody: any, sysId: string) {
 			let body: any = {}
 			try { body = await res.json() } catch { /* not JSON */ }
 			if (!ownsStream()) return
-			showPromptRefused(ensureSys(), getRewindErrorMessage({ data: body }, t('errors.promptRateLimitedGeneric')))
+			showPromptRefused(ensureSys(), getErrorMessage({ data: body }, t('errors.promptRateLimitedGeneric')))
 			return
 		}
 		if (!res?.ok || !res?.body) throw new Error(`Stream HTTP error: ${res?.status}`)

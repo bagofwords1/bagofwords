@@ -18,7 +18,8 @@
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
       <div v-if="notStarted && toolExecution.result_json?.message" class="mb-2 ms-2 text-chat-2 text-ink-muted" dir="auto">{{ toolExecution.result_json.message }}</div>
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted"><span v-if="progress.total > 0" class="ms-2 text-chat-3 text-gray-500 dark:text-gray-400"><span dir="ltr">{{ progress.finished }} / {{ progress.total }}</span><span v-if="progress.passed > 0" class="ms-1 text-green-700">· {{ t('tools.runEval.pass', { count: progress.passed }) }}</span><span
-          v-if="progress.failed > 0" class="ms-1 text-red-700">· {{ t('tools.runEval.fail', { count: progress.failed }) }}</span></span></div>
+          v-if="progress.failed > 0" class="ms-1 text-red-700">· {{ t('tools.runEval.fail', { count: progress.failed }) }}</span><span
+          v-if="progress.errors" class="ms-1 text-amber-700 dark:text-amber-400">· {{ t('tools.runEval.error', { count: progress.errors }) }}</span></span></div>
 
     <!-- Progress bar — only while running; once finished the counts + per-case
          rows carry the result, and a solid full-width bar reads as a heavy
@@ -100,6 +101,7 @@ interface EvalProgress {
   finished: number
   passed: number
   failed: number
+  errors?: number
   status: string
   cases: EvalCaseRow[]
 }
@@ -154,7 +156,8 @@ const progress = computed<EvalProgress>(() => {
     total: typeof rj.total === 'number' ? rj.total : cases.length,
     finished: typeof rj.finished === 'number' ? rj.finished : cases.filter(c => c.status && c.status !== 'init' && c.status !== 'in_progress').length,
     passed: typeof rj.passed === 'number' ? rj.passed : cases.filter(c => c.status === 'pass').length,
-    failed: typeof rj.failed === 'number' ? rj.failed : cases.filter(c => c.status === 'fail' || c.status === 'error').length,
+    failed: typeof rj.failed === 'number' ? rj.failed : cases.filter(c => c.status === 'fail').length,
+    errors: typeof rj.errors === 'number' ? rj.errors : 0,
     status: rj.status || '',
     cases,
   }
@@ -259,7 +262,8 @@ async function pollRunOnce() {
       total: cases.length || (typeof rj.total === 'number' ? rj.total : 0),
       finished: cases.filter(c => terminalCase.has(c.status)).length,
       passed: cases.filter(c => c.status === 'pass').length,
-      failed: cases.filter(c => c.status === 'fail' || c.status === 'error').length,
+      failed: cases.filter(c => c.status === 'fail').length,
+      errors: cases.filter(c => c.status === 'error').length,
       status: run.status || 'in_progress',
       cases,
     }

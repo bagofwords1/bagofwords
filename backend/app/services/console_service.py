@@ -8,6 +8,8 @@ from app.models.report import Report
 from app.models.step import Step
 from app.models.widget import Widget
 from app.models.completion_feedback import CompletionFeedback
+from app.models.judge import RunJudgeCheck
+from app.services.diagnosis.compiler import live_problem
 from app.models.table_stats import TableStats
 from app.schemas.console_schema import (
     SimpleMetrics, MetricsQueryParams, MetricsComparison, 
@@ -235,6 +237,10 @@ async def mark_failed_outcomes(db, block_schemas) -> None:
                 b.status = "error"
 
 
+def _percent(good, total) -> Optional[float]:
+    return float(good) / float(total) * 100 if total else None
+
+
 # The console reports on runs that really happened: messages, feedback, judge
 # scores and traces of turns a user later rewound still count and still open.
 @sees_rewound_completions
@@ -456,7 +462,9 @@ class ConsoleService:
         users_result = await db.execute(users_query)
         active_users = users_result.scalar() or 0
 
-        # Calculate judge metrics averages
+        # Averages of the judge's 1-5 scores. Each is over the answers that have
+        # that score: the current judge gives an answer one overall score, the
+        # earlier one also scored instructions and context.
         judge_metrics_query = (
             select(
                 func.avg(Completion.instructions_effectiveness).label('avg_instructions_effectiveness'),
@@ -468,7 +476,6 @@ class ConsoleService:
                 report_filter,
                 Completion.created_at >= start_date,
                 Completion.created_at <= end_date,
-                Completion.instructions_effectiveness.isnot(None)  # Only include completions with judge scores
             )
         )
         if ds_filter_subquery is not None:
@@ -476,56 +483,47 @@ class ConsoleService:
 
         judge_result = await db.execute(judge_metrics_query)
         judge_data = judge_result.first()
-
-        # Calculate accuracy rate from response scores
-        # Count ALL completions
-        total_completions_query = (
-            select(func.count(Completion.id))
-            .join(Report)
-            .where(
-                report_filter,
-                Completion.created_at >= start_date,
-                Completion.created_at <= end_date
-            )
-        )
-        if ds_filter_subquery is not None:
-            total_completions_query = total_completions_query.where(Report.id.in_(ds_filter_subquery))
-
-        total_completions_result = await db.execute(total_completions_query)
-        total_completions = total_completions_result.scalar() or 0
-
-        # Sum response scores (only non-null ones)
-        response_score_query = (
-            select(func.sum(Completion.response_score))
-            .join(Report)
-            .where(
-                report_filter,
-                Completion.created_at >= start_date,
-                Completion.created_at <= end_date,
-                Completion.response_score.isnot(None)
-            )
-        )
-        if ds_filter_subquery is not None:
-            response_score_query = response_score_query.where(Report.id.in_(ds_filter_subquery))
-
-        response_score_result = await db.execute(response_score_query)
-        response_score_sum = response_score_result.scalar() or 0
-
-        # Calculate accuracy: sum of scores / total completions * 20
-        accuracy_rate = (response_score_sum / total_completions * 20) if total_completions > 0 else 0
-
+        judged = self._judged_rates([
+            report_filter, AgentExecution.created_at >= start_date, AgentExecution.created_at <= end_date,
+            *([Report.id.in_(ds_filter_subquery)] if ds_filter_subquery is not None else []),
+        ])
+        completed, followed = [(await db.execute(q)).one() for q in judged]
 
         return SimpleMetrics(
             total_messages=total_messages,
             total_queries=total_queries,
             total_feedbacks=total_feedbacks,
             active_users=active_users,
-            accuracy=f"{accuracy_rate:.1f}%",
+            accuracy=f"{float(judge_data.avg_response_score or 0.0) * 20:.1f}%",
             instructions_coverage="90%",  # Placeholder for instruction template coverage
-            instructions_effectiveness=(judge_data.avg_instructions_effectiveness or 0.0) * 20,
-            context_effectiveness=(judge_data.avg_context_effectiveness or 0.0) * 20,
-            response_quality=(judge_data.avg_response_score or 0.0) * 20
+            instructions_effectiveness=float(judge_data.avg_instructions_effectiveness or 0.0) * 20,
+            context_effectiveness=float(judge_data.avg_context_effectiveness or 0.0) * 20,
+            response_quality=float(judge_data.avg_response_score or 0.0) * 20,
+            task_completed=_percent(completed.good, completed.total),
+            followed_instructions=_percent(followed.good, followed.total),
         )
+
+    @staticmethod
+    def _judged_rates(where, *extra):
+        """(answers that did everything asked, answers that followed what
+        applied), each as a good/total query over judged runs. ``extra``:
+        columns to group by. Sub-agent and eval runs are not answers to a user."""
+        runs = [*where, AgentExecution.is_eval_run.is_(False), AgentExecution.parent_agent_execution_id.is_(None)]
+        completed = (
+            select(*extra, func.count(AgentExecution.id).label('total'),
+                   func.coalesce(func.sum(case((AgentExecution.outcome == 'answered', 1), else_=0)), 0).label('good'))
+            .join(Report, Report.id == AgentExecution.report_id)
+            .where(*runs, AgentExecution.outcome_source == 'judge')
+        )
+        followed = (
+            select(*extra, func.count(RunJudgeCheck.id).label('total'),
+                   func.coalesce(func.sum(case((live_problem(), 0), else_=1)), 0).label('good'))
+            .select_from(AgentExecution)
+            .join(Report, Report.id == AgentExecution.report_id)
+            .join(RunJudgeCheck, RunJudgeCheck.agent_execution_id == AgentExecution.id)
+            .where(*runs, RunJudgeCheck.check_key == 'followed_instructions', RunJudgeCheck.answer != 'none_apply')
+        )
+        return tuple(q.group_by(*extra) if extra else q for q in (completed, followed))
 
     async def get_metrics_with_comparison(
         self, 
@@ -568,12 +566,15 @@ class ConsoleService:
         
         changes = {}
         numeric_fields = ["total_messages", "total_queries", "total_feedbacks", "active_users", 
-                         "instructions_effectiveness", "context_effectiveness", "response_quality"]
+                         "instructions_effectiveness", "context_effectiveness", "response_quality",
+                         "task_completed", "followed_instructions"]
         
         for field in numeric_fields:
             current_val = getattr(current, field)
             previous_val = getattr(previous, field)
-            
+            if current_val is None or previous_val is None:
+                continue  # nothing was judged in one of the periods: no trend to show
+
             absolute_change = current_val - previous_val
             percentage_change = (absolute_change / previous_val * 100) if previous_val > 0 else 0
             
@@ -623,20 +624,16 @@ class ConsoleService:
         def _day_key(dt):
             return dt.strftime('%Y-%m-%d')
 
-        # 1) Completions: messages/total + response-score sum + judge averages
-        #    (judge averages are over rows where instructions_effectiveness is set).
+        # 1) Completions: messages/total + judge averages, each over the rows
+        #    that have that score.
         comp_day = func.date(Completion.created_at)
         comp_query = (
             select(
                 comp_day.label('day'),
                 func.count(Completion.id).label('messages'),
-                func.sum(Completion.response_score).label('score_sum'),
-                func.avg(case((Completion.instructions_effectiveness.isnot(None),
-                               Completion.instructions_effectiveness))).label('avg_ie'),
-                func.avg(case((Completion.instructions_effectiveness.isnot(None),
-                               Completion.context_effectiveness))).label('avg_ce'),
-                func.avg(case((Completion.instructions_effectiveness.isnot(None),
-                               Completion.response_score))).label('avg_rs'),
+                func.avg(Completion.instructions_effectiveness).label('avg_ie'),
+                func.avg(Completion.context_effectiveness).label('avg_ce'),
+                func.avg(Completion.response_score).label('avg_rs'),
             )
             .join(Report)
             .where(
@@ -691,6 +688,24 @@ class ConsoleService:
         for r in (await db.execute(fb_query)).all():
             fb_by_day[str(r.day)] = (r.total or 0, r.positive or 0)
 
+        # 4) Judged answers: did they do what was asked, and follow what applied.
+        run_day = func.date(AgentExecution.created_at)
+        run_where = [Report.organization_id == organization.id,
+                     *([Report.id.in_(ds_filter_subquery)] if ds_filter_subquery is not None else [])]
+        in_range = [*run_where, AgentExecution.created_at >= start_date, AgentExecution.created_at <= end_date]
+        completed_points, followed_points = [
+            sorted((TimeSeriesPointFloat(date=str(r.day), value=_percent(r.good, r.total))
+                    for r in (await db.execute(q)).all() if r.total), key=lambda point: point.date)
+            for q in self._judged_rates(in_range, run_day.label('day'))]
+        changed = (await db.execute(
+            select(func.min(AgentExecution.created_at)).join(Report, Report.id == AgentExecution.report_id)
+            .where(*run_where, AgentExecution.judge_version.isnot(None)))).scalar()
+        earlier = changed is not None and start_date <= changed <= end_date and (await db.execute(
+            select(AgentExecution.id).join(Report, Report.id == AgentExecution.report_id)
+            .where(*run_where, AgentExecution.created_at < changed, AgentExecution.created_at >= start_date,
+                   AgentExecution.judge_response_score.isnot(None), AgentExecution.judge_version.is_(None))
+            .limit(1))).scalar() is not None
+
         # Build the dense day series (unchanged output shape + smoothing).
         messages_data = []
         queries_data = []
@@ -710,20 +725,15 @@ class ConsoleService:
             day_key = _day_key(interval_start)
             comp_row = comp_by_day.get(day_key)
             messages_count = (comp_row.messages if comp_row else 0) or 0
-            total_completions = messages_count
-            response_score_sum = (comp_row.score_sum if comp_row else 0) or 0
             queries_count = steps_by_day.get(day_key, 0)
-
-            # Calculate accuracy: sum of scores / total completions * 20
-            accuracy_rate = (response_score_sum / total_completions * 20) if total_completions > 0 else 0
 
             total_feedbacks, positive_feedbacks = fb_by_day.get(day_key, (0, 0))
             positive_rate = (positive_feedbacks / total_feedbacks * 100) if total_feedbacks > 0 else 0
 
             # Apply smoothing logic and convert to 1-100 scale
-            current_instructions_effectiveness = ((comp_row.avg_ie if comp_row else 0.0) or 0.0) * 20
-            current_context_effectiveness = ((comp_row.avg_ce if comp_row else 0.0) or 0.0) * 20
-            current_response_quality = ((comp_row.avg_rs if comp_row else 0.0) or 0.0) * 20
+            current_instructions_effectiveness = float((comp_row.avg_ie if comp_row else 0.0) or 0.0) * 20
+            current_context_effectiveness = float((comp_row.avg_ce if comp_row else 0.0) or 0.0) * 20
+            current_response_quality = float((comp_row.avg_rs if comp_row else 0.0) or 0.0) * 20
             
             # For smoothing: if no queries (scores are 0), keep last non-zero value
             if current_instructions_effectiveness > 0:
@@ -752,7 +762,7 @@ class ConsoleService:
                 queries_data.append(TimeSeriesPoint(date=date_str, value=queries_count))
                 
                 # Create TimeSeriesPointFloat objects for percentages
-                accuracy_data.append(TimeSeriesPointFloat(date=date_str, value=accuracy_rate))
+                accuracy_data.append(TimeSeriesPointFloat(date=date_str, value=current_response_quality))
                 coverage_data.append(TimeSeriesPointFloat(date=date_str, value=90.0))  # Placeholder for instruction coverage
                 instructions_effectiveness_data.append(TimeSeriesPointFloat(date=date_str, value=current_instructions_effectiveness))
                 context_effectiveness_data.append(TimeSeriesPointFloat(date=date_str, value=current_context_effectiveness))
@@ -774,7 +784,10 @@ class ConsoleService:
                 instructions_effectiveness=instructions_effectiveness_data,
                 context_effectiveness=context_effectiveness_data,
                 response_quality=response_quality_data,
-                positive_feedback_rate=feedback_data
+                positive_feedback_rate=feedback_data,
+                task_completed=completed_points,
+                followed_instructions=followed_points,
+                judge_changed_on=changed.strftime('%Y-%m-%d') if earlier else None,
             )
         )
 
@@ -2747,6 +2760,11 @@ class ConsoleService:
 
         sub_agent_by_ae, wave_by_turn = await self._sub_agent_links(db, str(report.id), rows)
 
+        from app.core.decision_visibility import decision_detail_visible
+        from app.services.run_judge_service import judgements_for_trace
+        judgements = await judgements_for_trace(
+            db, organization.id, ae_ids, withheld=withheld_ae, decision_detail=decision_detail_visible())
+
         turns: List[ConversationTurnSchema] = []
         failed_turns = 0
         negative_feedback_turns = 0
@@ -2774,7 +2792,9 @@ class ConsoleService:
                 negative_feedback_turns += 1
 
             withheld = str(r.ae_id) in withheld_ae
-            judge = r.judge_json if isinstance(r.judge_json, dict) else None
+            judgement = judgements.get(str(r.ae_id))
+            # The earlier judge's three scores; the current one has `judgement`.
+            judge = r.judge_json if isinstance(r.judge_json, dict) and "version" not in r.judge_json else None
             turns.append(ConversationTurnSchema(
                 content_withheld=withheld,
                 user_completion_id=str(r.user_completion_id) if r.user_completion_id else None,
@@ -2803,6 +2823,7 @@ class ConsoleService:
                 context_effectiveness=r.context_effectiveness,
                 response_score=r.response_score,
                 judge=None if withheld else judge,
+                judgement=judgement,
                 total_duration_ms=r.total_duration_ms,
                 llm_tokens=turn_llm_tokens,
                 llm_cost_usd=turn_llm_cost_usd,

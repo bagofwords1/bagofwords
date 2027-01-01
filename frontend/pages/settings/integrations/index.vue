@@ -145,6 +145,8 @@ const analystName = computed<string>(() => (settings.value as any)?.config?.gene
 const signupDomains = ref<string[]>([])
 
 async function fetchSignupDomains() {
+  // The sign-up policy is for full admins; without it the email form just has no prefill.
+  if (!useCan('full_admin_access')) return
   try {
     const res = await useMyFetch('/organization/signup-policy')
     const policy = res.data.value as any

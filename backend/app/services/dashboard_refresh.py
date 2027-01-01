@@ -33,11 +33,10 @@ import contextlib
 import logging
 from datetime import datetime
 
-from apscheduler.jobstores.base import JobLookupError
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import lazyload
 
-from app.core.scheduler import claim_scheduled_run, scheduler
+from app.core.scheduler import claim_scheduled_run, cron_fields, drop_job, put_job, scheduler, write_jobs_async
 from app.errors import AppError, ErrorCode
 from app.models.artifact import Artifact
 from app.models.artifact_release import ArtifactRelease
@@ -61,13 +60,12 @@ def job_id(artifact_id: str) -> str:
 
 
 def parse_cron(expression: str | None) -> dict | None:
-    """The trigger fields of a 5- or 6-field cron, as a conversation's
-    schedule reads it; None to unschedule. ValueError when malformed."""
+    """The trigger fields of a stored cron, as a conversation's schedule
+    reads it; None to unschedule. ValueError when malformed. A cron someone
+    sends is checked with app.core.scheduler.validate_cron."""
     from apscheduler.triggers.cron import CronTrigger
 
-    from app.services.report_service import ReportService
-
-    fields = ReportService()._parse_cron_expression(expression)
+    fields = cron_fields(expression)
     if fields is not None:
         CronTrigger(**fields)  # every field valid, not only the count
     return fields
@@ -91,21 +89,25 @@ async def org_timezone(db, organization_id: str) -> str | None:
 
 
 def remove_job(artifact_id: str) -> None:
-    with contextlib.suppress(JobLookupError):
-        scheduler.remove_job(job_id(artifact_id))
+    drop_job(job_id(artifact_id))
 
 
 def register_job(artifact_id: str, cron: str | None, timezone: str | None) -> None:
     """The dashboard's job for `cron` in `timezone` (None: the server's
     clock), or none."""
-    remove_job(artifact_id)
     fields = parse_cron(cron)
     if fields is None:
+        remove_job(artifact_id)
         return
     if timezone:
         fields = {**fields, "timezone": timezone}
-    scheduler.add_job(func=scheduled_refresh, trigger="cron", id=job_id(artifact_id), args=[str(artifact_id)],
-                      replace_existing=True, **fields)
+    put_job(job_id(artifact_id), scheduled_refresh, "cron", args=[str(artifact_id)], **fields)
+
+
+async def sync_job(artifact_id: str, cron: str | None, timezone: str | None) -> None:
+    """`register_job` for a request whose dashboard is already committed: off
+    the event loop, a refusing job store logged (keep_jobs puts it right)."""
+    await write_jobs_async(lambda _id: register_job(artifact_id, cron, timezone), job_id(artifact_id))
 
 
 async def _scheduled_dashboards() -> list:
@@ -147,6 +149,11 @@ async def keep_jobs(interval_seconds: int = 300) -> None:
             await restore_missing_jobs()
         except Exception:
             logger.warning("Dashboard schedules were not checked", exc_info=True)
+        try:
+            from app.services.scheduled_prompt_service import scheduled_prompt_service
+            await scheduled_prompt_service.reconcile_jobs()
+        except Exception:
+            logger.warning("Scheduled tasks were not checked", exc_info=True)
         try:
             from app.services import dashboard_refresh_retry
             await dashboard_refresh_retry.restore_missing_jobs()
@@ -526,7 +533,7 @@ async def scheduled_refresh(artifact_id: str) -> None:
     async with async_session_maker() as db:
         artifact = await db.get(Artifact, str(artifact_id))
         if artifact is None or artifact.deleted_at is not None or not artifact.cron_schedule:
-            remove_job(artifact_id)
+            await sync_job(artifact_id, None, None)
             return
         organization = await db.get(Organization, str(artifact.organization_id))
         # The last publisher while they can still edit it, else the owner

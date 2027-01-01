@@ -885,3 +885,92 @@ def test_unified_athena_query_through_the_api_sends_one_branch_per_tenant(
     refused = preview("SELECT * FROM alerts")
     assert refused.get("error"), refused
     assert len(wrangler.calls) == calls
+
+
+def _org(create_user, login_user, whoami):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    return org_id, {"Authorization": f"Bearer {token}", "X-Organization-Id": org_id}
+
+
+def _new_connection(test_client, headers, **fields):
+    return test_client.post("/api/connections", headers=headers, json={
+        "name": "warehouse", "type": "sqlite", "config": {"database": str(CONNECTION_TEST_DB_PATH)}, "credentials": {}, **fields})
+
+
+def _agent_with_own_connection(test_client, headers, name):
+    return test_client.post("/api/data_sources", headers=headers, json={
+        "name": name, "type": "sqlite", "config": {"database": str(CONNECTION_TEST_DB_PATH)}, "credentials": {},
+        "auth_policy": "system_only", "is_public": False})
+
+
+@pytest.mark.e2e
+def test_automatic_connection_names_skip_the_ones_still_in_use(test_client, create_user, login_user, whoami):
+    """Deleting an earlier connection makes the count lower than the highest
+    number in use; the next automatic name must not repeat one."""
+    _, headers = _org(create_user, login_user, whoami)
+    made = []
+    for n in range(3):
+        r = _agent_with_own_connection(test_client, headers, f"agent {n}")
+        assert r.status_code == 200, r.text
+        made.append(r.json())
+    first = made[0]
+    assert test_client.delete(f"/api/data_sources/{first['id']}", headers=headers).status_code == 200
+    r = test_client.delete(f"/api/connections/{first['connections'][0]['id']}", headers=headers)
+    assert r.status_code in (200, 204), r.text
+
+    by_agent = _agent_with_own_connection(test_client, headers, "agent after")
+    blank = _new_connection(test_client, headers, name="")
+
+    assert by_agent.status_code == 200, by_agent.text
+    assert blank.status_code == 200, blank.text
+    names = [c["name"] for c in test_client.get("/api/connections", headers=headers).json()]
+    assert len(names) == len(set(names)) == 4
+    assert all(names)
+
+
+@pytest.mark.e2e
+def test_renaming_a_connection_to_a_taken_or_blank_name_is_refused(test_client, create_user, login_user, whoami):
+    _, headers = _org(create_user, login_user, whoami)
+    _new_connection(test_client, headers, name="sales")
+    other = _new_connection(test_client, headers, name="finance").json()["id"]
+
+    taken = test_client.put(f"/api/connections/{other}", headers=headers, json={"name": "sales"})
+    blank = test_client.put(f"/api/connections/{other}", headers=headers, json={"name": "  "})
+    unchanged = test_client.put(f"/api/connections/{other}", headers=headers, json={"name": "finance"})
+
+    assert (taken.status_code, blank.status_code, unchanged.status_code) == (409, 400, 200)
+    assert test_client.get(f"/api/connections/{other}", headers=headers).json()["name"] == "finance"
+
+
+@pytest.mark.e2e
+def test_an_unknown_auth_policy_is_refused_and_a_stored_one_can_be_repaired(
+    test_client, create_user, login_user, whoami,
+):
+    _, headers = _org(create_user, login_user, whoami)
+    assert _new_connection(test_client, headers, auth_policy="whatever").status_code == 422
+    created = _new_connection(test_client, headers)
+    assert created.status_code == 200, created.text
+    url = f"/api/connections/{created.json()['id']}"
+    assert test_client.put(url, headers=headers, json={"auth_policy": "whatever"}).status_code == 422
+
+    async def _store_old_value():
+        from app.dependencies import async_session_maker
+        from app.models.connection import Connection
+        async with async_session_maker() as db:
+            (await db.get(Connection, created.json()["id"])).auth_policy = "whatever"
+            await db.commit()
+
+    from tests.fixtures.aio import run
+    run(_store_old_value())
+    assert test_client.get(url, headers=headers).status_code == 200
+    assert test_client.get("/api/connections", headers=headers).status_code == 200
+    assert test_client.put(url, headers=headers, json={"auth_policy": "system_only"}).status_code == 200
+
+
+@pytest.mark.e2e
+def test_fields_of_an_unknown_source_type_are_not_found(test_client, create_user, login_user, whoami):
+    _, headers = _org(create_user, login_user, whoami)
+    assert test_client.get("/api/data_sources/nosuchtype/fields", headers=headers).status_code == 404
+    assert test_client.get("/api/data_sources/sqlite/fields", headers=headers).status_code == 200

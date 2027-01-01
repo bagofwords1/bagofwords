@@ -80,6 +80,14 @@ def effect_from_hints(metadata: Any) -> Optional[str]:
 class ActionError(Exception):
     """A refusal or failure to report back to the agent as-is."""
 
+    error_code = "refused"
+
+
+class ActionUncertain(ActionError):
+    """A change was sent and its outcome is not known: it must not read as "not made"."""
+
+    error_code = "execution_unknown"
+
 
 @dataclass(frozen=True)
 class ConnectorAction:
@@ -102,6 +110,9 @@ class ConnectorAction:
     # transcript read with their own token): the agent sees it, but no copy is
     # left for anyone the report is shared with to open.
     keep_copy: bool = True
+    # The action runs only with the calling person's own credentials, never
+    # the connection's shared ones: it changes something in that person's name.
+    own_credentials_only: bool = False
 
     def scope_names(self) -> List[str]:
         return [alts[0] for alts in self.required_scopes]
@@ -123,6 +134,7 @@ class ConnectorAction:
                 "effect": self.effect,
                 "required_scopes": [list(a) for a in self.required_scopes],
                 **({} if self.keep_copy else {"keep_copy": False}),
+                **({"own_credentials_only": True} if self.own_credentials_only else {}),
                 "annotations": {
                     "readOnlyHint": self.effect == EFFECT_READ,
                     "destructiveHint": self.effect == EFFECT_DESTRUCTIVE,
@@ -172,6 +184,13 @@ class ConnectorActionsMixin:
     """Gives a built-in client the tool-provider surface execute_mcp calls."""
 
     actions: ClassVar[Sequence[ConnectorAction]] = ()
+    # Whose credentials this client carries: "user" (the caller's own) or
+    # "system" (the connection's shared ones). ConnectionService.construct_client
+    # sets it; any other way of building a client stays on the refusing side.
+    credential_identity: str = "system"
+    own_credentials_message: ClassVar[str] = (
+        "This action acts as a person, so it needs your own sign-in; the connection's shared one is never used for it."
+    )
 
     @classmethod
     def action_by_name(cls, name: str) -> Optional[ConnectorAction]:
@@ -198,6 +217,8 @@ class ConnectorActionsMixin:
         if action is None:
             return {"success": False, "error": f"Unknown action '{tool_name}'.", "content_type": "text"}
         try:
+            if action.own_credentials_only and self.credential_identity != "user":
+                raise ActionError(self.own_credentials_message)
             # Mint (or read) the token first, so the permission check sees it.
             if hasattr(self, "_token"):
                 self._token()
@@ -208,7 +229,7 @@ class ConnectorActionsMixin:
             return {"success": True, "data": data,
                     "content_type": "text" if isinstance(data, str) else "json", "error": None}
         except ActionError as e:
-            return {"success": False, "error": str(e), "content_type": "text", "error_code": "refused"}
+            return {"success": False, "error": str(e), "content_type": "text", "error_code": e.error_code}
         except TypeError as e:
             return {"success": False, "error": f"Invalid arguments for {tool_name}: {e}", "content_type": "text"}
         except Exception as e:  # surfaced to the agent, never retried
@@ -225,7 +246,7 @@ def client_actions(client_cls) -> Sequence[ConnectorAction]:
 
 # Kept explicit (not discovered by importing every client): adding actions to a
 # connector means adding its type here, next to the client change.
-_ACTION_TYPES_HINT = {"outlook_mail", "teams_messages", "gitlab", "exchange_onprem"}
+_ACTION_TYPES_HINT = {"outlook_mail", "teams_messages", "gitlab", "exchange_onprem", "freshdesk"}
 
 
 def actions_for_type(conn_type: str) -> Sequence[ConnectorAction]:
@@ -241,6 +262,9 @@ def actions_for_type(conn_type: str) -> Sequence[ConnectorAction]:
     if conn_type == "exchange_onprem":
         from app.data_sources.clients.exchange_onprem_client import ExchangeOnpremClient
         return client_actions(ExchangeOnpremClient)
+    if conn_type == "freshdesk":
+        from app.data_sources.clients.freshdesk_client import FreshdeskClient
+        return client_actions(FreshdeskClient)
     return ()
 
 

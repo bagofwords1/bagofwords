@@ -47,7 +47,13 @@
                 <!-- Which policy each LLM provider uses -->
                 <SettingsSection :title="$t('settings.pii.providersTitle')" :description="$t('settings.pii.providersDesc')">
                     <div data-testid="pii-provider-policies" :class="{ 'opacity-50 pointer-events-none': !pii.enabled }">
-                        <div v-if="providers.length === 0" class="rounded-lg border border-dashed border-line">
+                        <p v-if="providersState !== 'ok'" class="rounded-lg border border-dashed border-line px-5 py-4 text-sm text-ink-muted"
+                           data-testid="pii-providers-unavailable">
+                            {{ providersState === 'forbidden'
+                                ? $t('settings.pii.providersNoAccess', { permission: $t('rolesManager.permissions.manage_llm') })
+                                : $t('settings.pii.providersLoadFailed') }}
+                        </p>
+                        <div v-else-if="providers.length === 0" class="rounded-lg border border-dashed border-line">
                             <SettingsEmpty icon="i-heroicons-cpu-chip" :title="$t('settings.pii.noProviders')" compact />
                         </div>
                         <div v-else class="bow-table-card divide-y divide-line-subtle">
@@ -62,7 +68,7 @@
                                     :options="policyOptions"
                                     :aria-label="$t('settings.pii.providerPolicyFor', { name: provider.name })"
                                     data-testid="pii-provider-policy"
-                                    size="sm" class="w-64 shrink-0"
+                                    size="sm" class="w-64 max-w-[50%] shrink-0"
                                     @update:model-value="setProviderPolicy(provider.id, $event); save()" />
                             </div>
                         </div>
@@ -236,9 +242,9 @@ definePageMeta({ auth: true, permissions: ['manage_settings'] })
 const { t } = useI18n()
 const { hasFeature } = useEnterprise()
 const {
-    pii, loading, providers, agents, policyIds, policyLabel, providerPolicy, setProviderPolicy, providersOf,
+    pii, loading, providers, providersState, agents, policyIds, policyLabel, providerPolicy, setProviderPolicy, providersOf,
     agentPolicy, setAgentPolicy, agentsOf,
-    enabledRuleCount, createPolicy, deleteCustomRule, load, save,
+    enabledRuleCount, createPolicy, deleteCustomRule, snapshotPolicies, load, save,
 } = usePiiSettings()
 
 const policyOptions = computed(() => [
@@ -265,7 +271,8 @@ const usedBy = (id: string) => {
     const parts = []
     if (names.length) parts.push(t('settings.pii.usedBy', { providers: names.join(', ') }))
     if (agentCount) parts.push(t('settings.pii.usedByAgents', { n: agentCount }, agentCount))
-    return parts.length ? parts.join(' · ') : t('settings.pii.usedByNone')
+    if (parts.length) return parts.join(' · ')
+    return providersState.value === 'ok' ? t('settings.pii.usedByNone') : ''
 }
 
 // --- new policy ---
@@ -281,10 +288,14 @@ const openNewPolicy = () => {
 const confirmNewPolicy = async () => {
     const name = newPolicyName.value.trim()
     if (!name) return
+    const restore = snapshotPolicies()
     const id = createPolicy(name, newPolicyCopy.value)
     showNewPolicy.value = false
-    await save()
-    await navigateTo(`/settings/pii/${id}`)
+    if (await save()) await navigateTo(`/settings/pii/${id}`)
+    else {
+        restore()
+        showNewPolicy.value = true
+    }
 }
 
 // --- custom rules ---
@@ -336,11 +347,12 @@ const confirmRule = async () => {
     if (ok) showRule.value = false
     else pii.custom_rules = before
 }
-const confirmDeleteRule = () => {
+const confirmDeleteRule = async () => {
     if (!ruleToDelete.value) return
+    const restore = snapshotPolicies()
     deleteCustomRule(ruleToDelete.value.id)
     ruleToDelete.value = null
-    save()
+    if (!await save()) restore()
 }
 
 onMounted(load)

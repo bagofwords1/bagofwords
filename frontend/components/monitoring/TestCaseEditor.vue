@@ -350,6 +350,7 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'created', payload: any): void
   (e: 'updated', payload: any): void
+  (e: 'promoted', payload: { id: string, status: string }): void
 }>()
 
 // Mounted means open. A host that unmounts the editor closes it.
@@ -364,6 +365,16 @@ const persistedCaseId = computed(() => props.caseId || savedCaseId.value)
 const promptText = ref('')
 const isSaving = ref(false)
 const isRunning = ref(false)
+// Set from the loaded case. A draft is left out of suite runs until promoted.
+const caseStatus = ref('')
+const caseAgentIds = ref<string[]>([])
+const isPromoting = ref(false)
+const isDraft = computed(() => caseStatus.value === 'draft')
+// The server's rule: a folder's case follows the suite it is in (folderSuites
+// lists the owned ones), any other needs every agent the case targets.
+const canPromote = computed(() => isDraft.value && (props.folderId
+  ? !!props.folderSuites?.some(s => String(s.id) === String(props.suiteId))
+  : useCanAll('manage_evals', 'data_source', caseAgentIds.value)))
 // True while the modal is fetching the data it needs to render (suites,
 // builds, catalog, and — when editing — the case itself).
 const caseLoading = ref(false)
@@ -1096,12 +1107,32 @@ const runNow = async () => {
   }
 }
 
+// Status only: unsaved edits stay in the editor for Save.
+async function promote() {
+  const id = persistedCaseId.value
+  if (!id || isPromoting.value) return
+  isPromoting.value = true
+  try {
+    const res: any = await useMyFetch(`/api/tests/cases/${id}/status`, { method: 'PATCH', body: { status: 'active' } })
+    if (res?.error?.value) throw res.error.value
+    caseStatus.value = res?.data?.value?.status || 'active'
+    emit('promoted', { id, status: caseStatus.value })
+    toast.add({ title: t('evals.tests.toastPromoted'), color: 'green' })
+  } catch (e: any) {
+    toast.add({ title: t('evals.tests.toastPromoteFailed'), description: errorDetail(e), color: 'red' })
+  } finally {
+    isPromoting.value = false
+  }
+}
+
 async function loadCaseForEdit(caseId: string) {
   caseLoading.value = true
   try {
     const res: any = await useMyFetch(props.folderId ? folderCasesPath.value : `/api/tests/cases/${caseId}`)
     const c = props.folderId ? res?.data?.value?.find((item:any) => item.id === caseId) : res?.data?.value
     if (!c) return
+    caseStatus.value = c.status || ''
+    caseAgentIds.value = (c.data_source_ids_json || []).map(String)
     // Suite
     selectedSuiteIdLocal.value = c.suite_id || selectedSuiteIdLocal.value
     await ensureSuiteListed(selectedSuiteIdLocal.value)
@@ -1212,5 +1243,5 @@ async function loadCaseForEdit(caseId: string) {
 // The host owns the footer — a modal renders Cancel/Save/Save-and-Run, the
 // right-hand pane renders its own — so the actions and their pending state are
 // exposed rather than duplicated in both.
-defineExpose({ save, runNow, isSaving, isRunning, initialLoading, isEditing })
+defineExpose({ save, runNow, promote, isSaving, isRunning, isPromoting, isDraft, canPromote, initialLoading, isEditing })
 </script>

@@ -1,7 +1,7 @@
 <!--
-  Clone agent: name + description for the new agent, and three choices —
-  instructions (own copy / shared / none), saved queries (own copy / none) and
-  access (same people / only me).
+  Clone agent: name + description for the new agent, and four choices —
+  instructions (own copy / shared / none), saved queries and evals (own copy /
+  none) and access (same people / only me).
   Settings, tables, tool policies, prompts and files always come along
   (server side); one line under each row says what the current choice does.
 -->
@@ -96,7 +96,7 @@ import Spinner from '~/components/Spinner.vue'
 import LibraryIcon from '~/components/icons/LibraryIcon.vue'
 import { useMyFetch } from '~/composables/useMyFetch'
 
-type Part = 'instructions' | 'queries' | 'access'
+type Part = 'instructions' | 'queries' | 'evals' | 'access'
 
 const props = defineProps<{ modelValue: boolean; agent: { id: string; name: string; description?: string | null } | null }>()
 const emit = defineEmits<{
@@ -115,12 +115,16 @@ const ROWS: { key: Part; icon?: string; options: { value: string; label: string 
   { key: 'queries', options: [
     { value: 'copy', label: 'copy' }, { value: 'none', label: 'none' },
   ] },
+  // No "Share": one eval on two agents runs against both together.
+  { key: 'evals', icon: 'i-heroicons-check-circle', options: [
+    { value: 'copy', label: 'copy' }, { value: 'none', label: 'none' },
+  ] },
   { key: 'access', icon: 'i-heroicons-user-group', options: [
     { value: 'same', label: 'sameAccess' }, { value: 'only_me', label: 'onlyMe' },
   ] },
 ]
 const ALWAYS = ['settings', 'tables', 'tools', 'prompts', 'files']
-const DEFAULTS: Record<Part, string> = { instructions: 'copy', queries: 'copy', access: 'only_me' }
+const DEFAULTS: Record<Part, string> = { instructions: 'copy', queries: 'copy', evals: 'copy', access: 'only_me' }
 
 const name = ref('')
 const description = ref('')
@@ -166,11 +170,17 @@ async function submit() {
       if (status === 409) { nameError.value = t('agentClone.nameTaken'); return }
       throw new Error(typeof detail === 'string' ? detail : t('agentClone.failed'))
     }
+    // The cloner now manages the clone: refresh per-agent permissions, or it
+    // opens read-only until the page reloads.
+    try { await useAuth().getSession() } catch {}
     // What a clone can leave behind: its folder, when the cloner doesn't
     // manage it (the clone then sits at the top level), instruction changes
     // waiting for approval that couldn't come along, and saved queries that
-    // also use agents where the cloner can't create queries. And copied queries
-    // whose code may still look for the original agent.
+    // also use agents where the cloner can't create queries. Copied queries
+    // whose code may still look for the original agent. And evals that also
+    // test agents whose evals they can't manage (they can't see those: counted,
+    // not named). Copied evals that wait as drafts, or may still look for the
+    // original agent, are named.
     const notes: string[] = []
     const summary = data.value?.summary
     if (summary?.folder?.skipped?.length) notes.push(t('agentClone.notInFolder', { name: props.agent.name }))
@@ -184,6 +194,13 @@ async function submit() {
     const queries = summary?.queries
     if (queries?.skipped?.length) notes.push(t('agentClone.queriesSkipped', { names: listed(queries.skipped) }))
     if (queries?.to_check?.length) notes.push(t('agentClone.queriesToCheck', { agent: props.agent.name, names: listed(queries.to_check) }))
+    const evalsSkipped = summary?.evals?.skipped?.length
+    if (evalsSkipped) notes.push(t('agentClone.evalsSkipped', { count: evalsSkipped }))
+    const evalsToCheck: { reason: string; name?: string | null }[] = summary?.evals?.to_check || []
+    for (const [reason, key] of [['also_tests_other_agents', 'evalsDrafted'], ['names_source_agent', 'evalsToCheck']]) {
+      const items = evalsToCheck.filter(e => e.reason === reason)
+      if (items.length) notes.push(t(`agentClone.${key}`, { agent: props.agent.name, names: listed(items) }))
+    }
     toast.add({
       title: t('agentClone.done', { name: data.value?.data_source?.name }),
       description: notes.join(' ') || undefined,

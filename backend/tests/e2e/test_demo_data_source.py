@@ -356,3 +356,46 @@ def test_demo_creates_connection(
         user_token=user_token,
         org_id=org_id,
     )
+
+
+@pytest.mark.e2e
+def test_a_removed_demo_can_be_installed_again(
+    install_demo_data_source, delete_data_source, get_schema, get_connections, create_user, login_user, whoami,
+):
+    """Deleting the agent keeps its connection, which must not block the next install."""
+    if not CHINOOK_DB_PATH.exists():
+        pytest.skip(f"Chinook demo database missing at {CHINOOK_DB_PATH}")
+    user = create_user()
+    who = {"user_token": login_user(user["email"], user["password"])}
+    who["org_id"] = whoami(who["user_token"])["organizations"][0]["id"]
+
+    first = install_demo_data_source(demo_id="chinook", **who)
+    delete_data_source(data_source_id=first["data_source_id"], **who)
+    second = install_demo_data_source(demo_id="chinook", **who)
+
+    assert second["success"] is True, second
+    assert second["already_installed"] is False
+    assert second["data_source_id"] != first["data_source_id"]
+    assert get_schema(data_source_id=second["data_source_id"], **who)
+    names = [c["name"] for c in get_connections(**who)]
+    assert len(names) == len(set(names))
+
+
+@pytest.mark.e2e
+def test_a_failed_demo_install_says_so_without_internals(
+    monkeypatch, install_demo_data_source, create_user, login_user, whoami,
+):
+    from app.services.demo_data_source_service import DemoDataSourceService
+
+    async def _boom(self, *args, **kwargs):
+        raise RuntimeError("INSERT INTO connections failed: secret detail")
+
+    monkeypatch.setattr(DemoDataSourceService, "_leftover_connection", _boom)
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    result = install_demo_data_source(
+        demo_id="chinook", user_token=token, org_id=whoami(token)["organizations"][0]["id"])
+
+    assert result["success"] is False
+    assert result["message"]
+    assert "INSERT" not in result["message"]

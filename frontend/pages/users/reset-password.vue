@@ -15,7 +15,7 @@
               type="password"
               class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500 bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
               required
-              minlength="6"
+              :minlength="MIN_PASSWORD_LENGTH"
             />
           </div>
           <div class="field mt-3">
@@ -26,7 +26,7 @@
               type="password"
               class="border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 w-full h-9 text-sm focus:outline-none focus:border-blue-500 bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
               required
-              minlength="6"
+              :minlength="MIN_PASSWORD_LENGTH"
             />
           </div>
           <p v-if="error_message" class="mt-1 text-red-500 text-sm text-center">{{ error_message }}</p>
@@ -66,6 +66,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { definePageMeta, useRoute } from '#imports'
+import { MIN_PASSWORD_LENGTH, isPasswordRefused } from '~/utils/password'
 
 const { t } = useI18n()
 
@@ -86,7 +87,7 @@ const passwordReset = ref(false)
 const token = ref('')
 
 const isValid = computed(() => {
-  return password.value.length >= 6 && password.value === confirmPassword.value
+  return password.value.length >= MIN_PASSWORD_LENGTH && password.value === confirmPassword.value
 })
 
 onMounted(() => {
@@ -109,7 +110,7 @@ async function submit() {
     return
   }
 
-  if (password.value.length < 6) {
+  if (password.value.length < MIN_PASSWORD_LENGTH) {
     error_message.value = t('auth.passwordTooShort')
     return
   }
@@ -133,7 +134,9 @@ async function submit() {
   } catch (error: any) {
     console.error('Error resetting password:', error)
 
-    if (error.data?.detail) {
+    if (isPasswordRefused(error)) {
+      error_message.value = t('auth.passwordTooShort')
+    } else if (typeof error.data?.detail === 'string' && error.data.detail !== 'RESET_PASSWORD_BAD_TOKEN') {
       error_message.value = error.data.detail
     } else if (error.status === 400) {
       error_message.value = t('auth.invalidResetToken')

@@ -60,11 +60,9 @@ def _json_default(o):
     import datetime as _dt
     if isinstance(o, (_dt.datetime, _dt.date, _dt.time)):
         return o.isoformat()
-    if isinstance(o, (bytes, bytearray)):
-        try:
-            return o.decode("utf-8", errors="replace")
-        except Exception:
-            return str(o)
+    if isinstance(o, (bytes, bytearray, memoryview)):
+        from app.utils.jsonable import bytes_text
+        return bytes_text(o)
     for attr in ("to_dict", "tolist", "item"):
         fn = getattr(o, attr, None)
         if callable(fn):
@@ -1094,58 +1092,6 @@ class ProjectManager:
         await db.refresh(completion)
         return completion
         
-    async def update_completion_scores(self, db, completion, instructions_score=None, context_score=None, reasoning=None):
-        """Update instructions/context scores (+ judge rationale) for a completion.
-
-        Scores go to the queryable scalar columns; the judge's combined
-        rationale is merged into judge_json under the instructions/context keys.
-        """
-        if instructions_score is not None:
-            completion.instructions_effectiveness = instructions_score
-        if context_score is not None:
-            completion.context_effectiveness = context_score
-
-        judge = dict(completion.judge_json or {})
-        if instructions_score is not None:
-            judge["instructions"] = {"score": instructions_score, "reasoning": reasoning or ""}
-        if context_score is not None:
-            judge["context"] = {"score": context_score, "reasoning": reasoning or ""}
-        completion.judge_json = judge  # reassign so SQLAlchemy detects the JSON change
-
-        db.add(completion)
-        await db.commit()
-        await db.refresh(completion)
-        from app.services.diagnosis.rollup import refresh_for_completion
-        await refresh_for_completion(db, str(completion.id))
-        return completion
-
-    async def update_completion_response_score(self, db, completion, response_score, reasoning=None, answered=None):
-        """Update response score (+ judge rationale) for a completion.
-
-        ``answered`` (answered | partial | unanswered) feeds the run's outcome
-        in monitoring; None when the judge did not run or did not say."""
-        completion.response_score = response_score
-
-        judge = dict(completion.judge_json or {})
-        judge["response"] = {"score": response_score, "reasoning": reasoning or ""}
-        if answered:
-            judge["response"]["answered"] = answered
-        completion.judge_json = judge  # reassign so SQLAlchemy detects the JSON change
-
-        db.add(completion)
-        await db.commit()
-        await db.refresh(completion)
-        from app.services.diagnosis.rollup import refresh_for_completion
-        await refresh_for_completion(db, str(completion.id))
-        # Surface a Review item when the judge scored this answer low (<3/5).
-        # Cheap-guarded inside the emitter; never fatal to scoring.
-        try:
-            from app.services.review_producers import emit_low_confidence_for_completion
-            await emit_low_confidence_for_completion(db, completion)
-        except Exception as e:  # noqa: BLE001
-            self.logger.warning("review: emit_low_confidence failed for completion %s: %s", completion.id, e)
-        return completion
-
     async def create_instruction_from_draft(
         self,
         db,
@@ -2110,9 +2056,15 @@ class ProjectManager:
 
         # Ensure dict
         base = completion.completion if isinstance(completion.completion, dict) else {}
+        content = '\n\n'.join(content_parts)
+        # A failed turn's content is what the reader is told went wrong; the
+        # partial text it streamed before that stays in its blocks.
+        failure = base.get('error')
+        if completion.status == 'error' and isinstance(failure, dict) and failure.get('message'):
+            content = failure['message']
         completion.completion = {
             **base,
-            'content': '\n\n'.join(content_parts),
+            'content': content,
             'reasoning': ' | '.join(reasoning_parts[-3:]) if reasoning_parts else base.get('reasoning') if isinstance(base, dict) else None,
         }
         db.add(completion)

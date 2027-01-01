@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,7 @@ from app.dependencies import get_async_db, get_current_organization
 from app.models.organization import Organization
 from app.models.organization_settings import OrganizationSettings
 from app.models.user import User
+from app.schemas.query_params import PageOffset
 from app.services.world_service import WorldService
 
 router = APIRouter(tags=["world"], dependencies=[Depends(forbid_service_account_principal)])
@@ -37,7 +38,7 @@ async def world(
     folder_id: str | None = None,
     agent_id: str | None = None,
     report_id: str | None = None,
-    offset: int = Query(0, ge=0),
+    offset: PageOffset = 0,
     db: AsyncSession = Depends(get_async_db),
     user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),

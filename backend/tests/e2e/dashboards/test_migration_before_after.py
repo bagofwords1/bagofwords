@@ -155,6 +155,10 @@ def test_every_reader_lists_the_same_conversations(migrated_corpus, corpus_rows,
         internal = {f"<{key_of[str(r[0])]}>" for r in conn.execute(text(
             "SELECT legacy_report_id FROM artifacts WHERE legacy_report_id IS NOT NULL "
             "AND visibility = 'internal'")) if str(r[0]) in key_of}
+        link_only = {f"<{key_of[str(r[0])]}>" for r in conn.execute(text(
+            "SELECT id FROM reports WHERE conversation_visibility = 'public' AND artifact_visibility = 'none' "
+            "AND project_id IS NULL")) if str(r[0]) in key_of}
+    assert link_only, "the corpus has a conversation shared by link"
     snapper = Snapshotter(TestClient(app, raise_server_exceptions=False), c)
     bodies = load_bodies()
     problems = []
@@ -166,6 +170,11 @@ def test_every_reader_lists_the_same_conversations(migrated_corpus, corpus_rows,
             # rows of agents they do not manage; it is theirs and listed now.
             assert not [k for k in before if k[2] == "<bow_source>"]
             after = {k: v for k, v in after.items() if k[2] != "<bow_source>"}
+        # Main also listed conversations shared with "anyone with the link" for
+        # everyone; now only the link finds them, and their author's own list.
+        before = {k: v for k, v in before.items()
+                  if k[2] not in link_only or (reader == "owner" and k in after)}
+        assert not [k for k in after if k[2] in link_only and reader != "owner"]
         # Card order within each list (the files sort the list labels).
         if sorted(before, key=lambda k: k[0]) != sorted(after, key=lambda k: k[0]):
             problems.append(f"{reader}: the lists hold other cards or another order")
@@ -193,6 +202,9 @@ def test_every_reader_lists_the_same_conversations(migrated_corpus, corpus_rows,
                 # dashboard's "Show details on widgets" setting, off by default
                 # on existing dashboards too.
                 if field == "show_widget_info" and old is None and new is False:
+                    continue
+                # The link of a shared conversation is its author's to give.
+                if field == "conversation_share_token" and new is None and reader != "owner":
                     continue
                 # Added to every card after main's record (#2275): whether a
                 # shared conversation carries its code and rows. Must be off

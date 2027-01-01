@@ -156,3 +156,34 @@ def holds_any_eval_authority(unscoped: bool, agent_ids: Sequence | set) -> bool:
     see or change is decided per case by the predicates above — never by this.
     """
     return bool(unscoped or agent_ids)
+
+
+async def hidden_suite_ids(db, org_id: str, unscoped: bool, agent_ids: set) -> set:
+    """Suites on the shelf of an agent this caller has no eval authority on.
+
+    The home names the agent, so such a suite's name and description are that
+    agent's business, as its cases are. Two kinds stay visible: org-wide suites
+    (no home), which every eval manager files cases into, and a foreign-homed
+    suite that holds a case the caller may see.
+    """
+    if unscoped:
+        return set()
+    from sqlalchemy import select
+    from app.models.eval import TestCase, TestSuite
+
+    foreign = set((await db.execute(
+        select(TestSuite.id).where(
+            TestSuite.organization_id == str(org_id),
+            TestSuite.deleted_at.is_(None),
+            TestSuite.data_source_id.is_not(None),
+            TestSuite.data_source_id.notin_(sorted(agent_ids)),
+        )
+    )).scalars().all())
+    if not foreign:
+        return set()
+    cases = (await db.execute(
+        select(TestCase.suite_id, TestCase.data_source_ids_json).where(
+            TestCase.suite_id.in_(foreign), TestCase.deleted_at.is_(None)
+        )
+    )).all()
+    return foreign - {c.suite_id for c in cases if can_view_case(c, unscoped, agent_ids)}

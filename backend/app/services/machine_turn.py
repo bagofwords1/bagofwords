@@ -87,6 +87,11 @@ async def run_machine_turn(
     original_request: Optional[str] = None,
     platform=None,
     platform_context=None,
+    model_id: Optional[str] = None,
+    reasoning_effort: Optional[str] = None,
+    mentions: Optional[list] = None,
+    run_data_source_ids: Optional[list] = None,
+    run_folder_ids: Optional[list] = None,
 ):
     """Post a visible machine event on ``report`` and run the agent on
     ``instruction`` as a hidden trigger. Blocks until the agent turn ends;
@@ -97,6 +102,8 @@ async def run_machine_turn(
     if the run raises."""
     from app.schemas.completion_v2_schema import CompletionCreate, PromptSchema
     from app.services.completion_service import CompletionService
+    from app.services.report_lifecycle import assert_live
+    assert_live(report)  # before the visible event is written
 
     from app.services.response_language_context import machine_response_context
     language_context = await machine_response_context(
@@ -175,13 +182,17 @@ async def run_machine_turn(
             db=session,
             report_id=str(report.id),
             completion_data=CompletionCreate(
-                prompt=PromptSchema(content=instruction, mode=mode, platform=platform, platform_context=platform_context, **language_context)
+                prompt=PromptSchema(content=instruction, mode=mode, platform=platform, platform_context=platform_context,
+                                    model_id=model_id, reasoning_effort=reasoning_effort, mentions=mentions, **language_context)
             ),
             current_user=user,
             organization=organization,
             background=False,
             trigger_source=trigger_source,
             started_via=started_via,
+            # Named only when given: this turn uses them instead of the report's.
+            **({"run_data_source_ids": run_data_source_ids} if run_data_source_ids else {}),
+            **({"run_folder_ids": run_folder_ids} if run_folder_ids else {}),
         )
         event.status = "success"
         await session.commit()

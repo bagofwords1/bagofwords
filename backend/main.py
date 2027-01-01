@@ -30,7 +30,7 @@ if args.config:
 # at import, and the shared httpx context is cached on first use. Loading
 # settings here imports nothing that builds a context.
 from app.settings.config import settings
-from app.core.tls import configure_process_tls
+from app.core.tls import configure_process_tls, log_pq_key_exchange_status
 configure_process_tls(strict_x509=settings.bow_config.security.tls_strict_x509)
 
 import app.core.mime_types  # noqa: F401  Office types, on every machine
@@ -123,10 +123,12 @@ from app.routes import (
     rbac,
     usage_limits,
     scheduled_prompt,
+    watch,
     shared_scheduled_task,
     trigger_sharing,
     prompt as prompt_routes,
     harness as harness_routes,
+    judge as judge_routes,
     secret as secret_routes,
     excel,
     agent_yaml,
@@ -144,6 +146,8 @@ from app.ee.license import get_license_info, has_feature
 
 # Initialize logging
 loggers = setup_logging()
+# After logging is set up, so the line reaches the configured handlers.
+log_pq_key_exchange_status()
 # Settings → System logs (only when turned on): buffers log records once the
 # app has started.
 if settings.bow_config.system_logs.enabled:
@@ -347,12 +351,14 @@ from app.routes import run_jobs as _run_job_routes  # noqa: E402
 app.include_router(_run_job_routes.router, prefix="/api")
 app.include_router(project.router, prefix="/api")
 app.include_router(scheduled_prompt.router, prefix="/api")
+app.include_router(watch.router, prefix="/api")
 app.include_router(shared_scheduled_task.router, prefix="/api")
 app.include_router(trigger_sharing.router, prefix="/api")
 from app.routes import broadcast as _broadcast_routes  # noqa: E402
 app.include_router(_broadcast_routes.router, prefix="/api")
 app.include_router(prompt_routes.router, prefix="/api")
 app.include_router(harness_routes.router, prefix="/api")
+app.include_router(judge_routes.router, prefix="/api")
 app.include_router(secret_routes.router, prefix="/api")
 app.include_router(test.router, prefix="/api")
 app.include_router(query.router, prefix="/api")
@@ -682,6 +688,18 @@ async def startup_event():
         except Exception as e:
             logger.error(f"Failed to start default skill backfill: {e}")
 
+    # Watches: one job starts every check that is due (watch_runner.py).
+    if is_scheduler_leader:
+        try:
+            from app.services.watch_runner import scheduled_purge_watch_history, scheduled_watch_tick
+            scheduler.add_job(scheduled_watch_tick, trigger="cron", minute="*", id="watch_tick",
+                              replace_existing=True, coalesce=True, max_instances=1, misfire_grace_time=60)
+            scheduler.add_job(scheduled_purge_watch_history, trigger="cron", hour=3, minute=40,
+                              id="purge_watch_history_daily", replace_existing=True, coalesce=True,
+                              max_instances=1, misfire_grace_time=3600)
+        except Exception:
+            logger.exception("Failed to schedule watches")
+
     # Register daily maintenance jobs
     if is_scheduler_leader:
         try:
@@ -910,6 +928,24 @@ async def startup_event():
             logger.info("Scheduled job: checkin_stale_sweep every 1 hour")
         except Exception as e:
             logger.error(f"Failed to schedule check-in stale sweep: {e}")
+
+    # Eval runs: close the ones a restart/crash left in progress.
+    if is_scheduler_leader:
+        try:
+            from app.services.test_run_service import sweep_stale_eval_runs
+            scheduler.add_job(
+                sweep_stale_eval_runs,
+                trigger="interval",
+                minutes=10,
+                id="eval_run_stale_sweep",
+                replace_existing=True,
+                coalesce=True,
+                max_instances=1,
+                misfire_grace_time=600,
+            )
+            logger.info("Scheduled job: eval_run_stale_sweep every 10 min")
+        except Exception as e:
+            logger.error(f"Failed to schedule eval run stale sweep: {e}")
 
     # Overnight learning: hourly sweep that runs the nightly user dreams
     # (01:00-03:00 org-local) and agent dreams (03:00-05:00 org-local).

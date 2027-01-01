@@ -103,6 +103,7 @@ class InstructionBuildListSchema(BaseModel):
     test_status: Optional[str] = None
     test_passed: Optional[int] = None
     test_failed: Optional[int] = None
+    test_errors: Optional[int] = None
     
     # User info
     created_by_user_id: Optional[str] = None

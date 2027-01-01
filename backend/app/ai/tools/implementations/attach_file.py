@@ -12,9 +12,9 @@ so the attached file isn't a reparsed/serialized copy.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
-import uuid
 from typing import Any, AsyncIterator, Dict, List, Optional, Type
 
 import aiofiles
@@ -25,6 +25,7 @@ from app.ai.tools.base import Tool
 from app.ai.tools.metadata import ToolMetadata
 from app.ai.tools.schemas import ToolEndEvent, ToolEvent, ToolStartEvent
 from app.ai.tools.schemas.file_tools import AttachedFile, AttachFileInput, AttachFileOutput
+from app.core.path_safety import stored_filename
 from app.data_sources.clients.base import Capability
 
 from app.data_sources.clients._file_source_common import GlobScopeError, storage_safe_name
@@ -223,7 +224,7 @@ class AttachFileTool(Tool):
         # surrogateescape'd bytes Postgres cannot store, and it must be scrubbed
         # before the on-disk path is derived from it so both carry one string.
         safe = storage_safe_name(filename or "file").replace("/", "_") or "file"
-        path = f"uploads/files/{uuid.uuid4()}_{safe}"
+        path = f"uploads/files/{stored_filename(safe)}"
         async with aiofiles.open(path, "wb") as fh:
             await fh.write(content)
         from app.services import storage
@@ -257,7 +258,7 @@ class AttachFileTool(Tool):
 
         try:
             from app.services.file_preview import generate_file_preview
-            db_file.preview = generate_file_preview(db_file)
+            db_file.preview = await asyncio.to_thread(generate_file_preview, db_file)
             db.add(db_file)
             await db.commit()
         except Exception:

@@ -400,6 +400,8 @@ function onEntityOverwritten(event: Event) {
 }
 onMounted(() => window.addEventListener('entity:overwritten', onEntityOverwritten))
 onBeforeUnmount(() => window.removeEventListener('entity:overwritten', onEntityOverwritten))
+const { enabled: watchesEnabled, ensure: loadWatches, watchOnStep, openForm } = useWatches()
+onMounted(() => { if (canEdit.value) loadWatches() })
 const canSave = computed(() => canEdit.value && !!stepId.value)
 const code = computed(() => (canViewCode.value ? String(te.value?.created_step?.code || te.value?.result_json?.code || '') : ''))
 const codeOpen = ref(false)
@@ -479,6 +481,12 @@ const menuItems = computed(() => {
     write.push(saved.value
       ? { label: t('figure.savedQuery'), icon: 'i-heroicons-check-badge', disabled: true }
       : { label: t('figure.saveQuery'), icon: 'i-heroicons-bookmark', click: () => { saveOpen.value = true } })
+  }
+  if (canSave.value && watchesEnabled.value) {
+    const mine = watchOnStep(stepId.value)
+    write.push(mine
+      ? { label: t('watches.watching'), icon: 'i-heroicons-check-circle', click: () => navigateTo(`/automations?tab=watches&watch=${mine.id}`) }
+      : { label: t('watches.create'), icon: 'i-heroicons-eye', click: () => openForm({ source: { step_id: String(stepId.value) }, title: title.value }) })
   }
   if (write.length) groups.push(write)
   const files: any[] = [{ label: t('figure.downloadCsv'), icon: 'i-heroicons-document-text', click: downloadCsv }]

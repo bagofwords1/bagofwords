@@ -601,6 +601,7 @@ class ExternalPlatformManager:
                     Report.organization_id == organization_id,
                     Report.user_id == user_id,
                     Report.created_at >= cutoff,
+                    Report.status != "archived",
                 )
             )
             .order_by(Report.created_at.desc())
@@ -693,7 +694,8 @@ class ExternalPlatformManager:
                         Report.external_platform_id == instance_id,
                         Report.organization_id == organization.id,
                         Report.user_id == user.id,
-                        Report.created_at >= reuse_cutoff
+                        Report.created_at >= reuse_cutoff,
+                        Report.status != "archived",
                     )
                 )
                 .order_by(Report.created_at.desc())
@@ -776,6 +778,8 @@ class ExternalPlatformManager:
                 Report.id == completion.report_id,
                 Report.organization_id == organization_id,
                 Report.user_id == user_id,
+                # A deleted conversation is not continued: the reply starts a new one.
+                Report.status != "archived",
             )
             report_result = await db.execute(report_stmt)
             return report_result.scalar_one_or_none()

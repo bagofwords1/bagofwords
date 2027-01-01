@@ -31,6 +31,9 @@ export const useMyFetch: typeof useFetch = async (request, opts?) => {
   const embed = useEmbedCredential().value
 
   const isClient = process.client
+  // A stream is not a $fetch, so it tells the session guard itself
+  // (plugins/00.session-guard.client.ts). Read before the first await.
+  const reportRefused = (opts as any)?.stream ? useNuxtApp().$reportRefused : null
 
   // Ensure organization is loaded before making the request
   const orgResult = embed ? { id: embed.organizationId } : await ensureOrganization()
@@ -61,7 +64,10 @@ export const useMyFetch: typeof useFetch = async (request, opts?) => {
       fetch(`${config.public.baseURL}${request}`, {
         ...fetchOpts,
         headers,
-      }).then(response => {
+      }).then(async (response) => {
+        if (response.status === 401) {
+          await reportRefused?.({ status: 401, authorization: headers.Authorization })
+        }
         if (!response.ok && !(passStatuses || []).includes(response.status)) {
           reject(new Error(`HTTP error! status: ${response.status}`))
         } else {

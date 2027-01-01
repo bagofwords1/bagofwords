@@ -16,6 +16,8 @@ READ_TEXT_REFUSES = {
     "pdf", "docx", "pptx", "xlsx", "xls", "png", "jpg", "jpeg", "gif", "webp",
     # Binary BI app files (Qlik app, packaged Tableau) — read_file outlines them.
     "qvf", "tdsx", "twbx",
+    # CAD files — read_file outlines them.
+    "sldprt", "sldasm", "slddrw", "step", "stp",
 }
 
 # A single text read is capped so one call can't blow out memory or the frame

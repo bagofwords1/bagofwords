@@ -9,18 +9,18 @@
 		data-testid="citation-chip"
 		@click.prevent
 	>{{ node.text }}</a>
-	<LinkNode v-else v-bind="$attrs" :node="node" />
+	<ChatSafeLink v-else v-bind="$attrs" :node="node" />
 </template>
 
 <script setup lang="ts">
 /**
  * Link renderer for every markstream-vue surface (registered in
  * plugins/markdown-mermaid-png.ts). Ordinary links go to the library's own
- * LinkNode untouched; `#cite-…` links are drawn as numbered source chips.
+ * LinkNode (through ChatSafeLink); `#cite-…` links are drawn as numbered source chips.
  */
 import { computed } from 'vue'
-import { LinkNode } from 'markstream-vue'
 import { CITATION_HREF_PREFIX } from '~/composables/useCitations'
+import { ChatSafeLink } from '~/utils/chatHtml'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{ node: { href?: string; title?: string | null; text?: string; [key: string]: any } }>()

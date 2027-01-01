@@ -337,6 +337,7 @@
       :scheduled-prompt="editingTask"
       :shared-task="editingSharedDef"
       @saved="onTaskSaved"
+      @keep-report="onKeepReport"
     />
   </div>
 </template>
@@ -656,6 +657,9 @@ const openNewTask = async () => {
     editingTask.value = null
     editingSharedDef.value = null
     modalReportId.value = data.id
+    draftReportId = data.id
+    // Left the page while the report was being created.
+    if (unmounted) { discardDraftReport(); return }
     showModal.value = true
   } catch {
     toast.add({ title: t('common.error'), description: t('scheduled.createFailed'), color: 'red' })
@@ -663,6 +667,39 @@ const openNewTask = async () => {
     creatingTask.value = false
   }
 }
+
+// "New task" needs a report before the form opens (the composer attaches agents
+// and files to it). Closing the form without saving a task removes it again, so
+// an abandoned attempt leaves nothing in the conversations list.
+let draftReportId: string | null = null
+let unmounted = false
+
+function discardDraftReport(keepalive = false) {
+  const id = draftReportId
+  if (!id) return
+  draftReportId = null
+  // Best effort: if it fails the empty conversation stays, deletable by hand.
+  useMyFetch(`/reports/${id}`, { method: 'DELETE', keepalive } as any).catch(() => {})
+}
+
+// A save under way owns the report, even if the form is closed meanwhile.
+function onKeepReport(keep: boolean) {
+  if (keep) draftReportId = null
+  else if (!editingTask.value) {
+    draftReportId = modalReportId.value || null
+    if (!showModal.value || unmounted) discardDraftReport()
+  }
+}
+
+watch(showModal, (open) => { if (!open) discardDraftReport() })
+// Closing the browser tab or reloading: no unmount runs then.
+const onPageHide = () => discardDraftReport(true)
+onMounted(() => window.addEventListener('pagehide', onPageHide))
+onBeforeUnmount(() => {
+  unmounted = true
+  window.removeEventListener('pagehide', onPageHide)
+  discardDraftReport()
+})
 
 const onTaskSaved = () => {
   showModal.value = false

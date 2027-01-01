@@ -493,6 +493,7 @@ defineProps({
 });
 
 const { t } = useI18n();
+const { getErrorMessage } = useErrorMessage();
 const toast = useToast();
 const searchQuery = ref('');
 
@@ -947,7 +948,7 @@ const openAddProvider = () => {
 const updateErrorDetail = (response: any): string => {
     const errAny = (response.error as any);
     const err = (errAny && (errAny.value || errAny)) || {};
-    return String(err?.data?.detail || err?.data?.message || err?.message || 'Could not update model');
+    return getErrorMessage(err, err?.message || 'Could not update model');
 };
 
 const setDefaultModel = async (modelId: string, small = false) => {
@@ -1022,8 +1023,7 @@ const confirmDeleteModel = async () => {
         } else {
             const errAny = (response.error as any);
             const err = (errAny && (errAny.value || errAny)) || {};
-            const detail = err?.data?.detail || err?.data?.message || err?.message || 'Could not delete model';
-            toast.add({ title: 'Error', description: String(detail), color: 'red' });
+            toast.add({ title: 'Error', description: getErrorMessage(err, err?.message || 'Could not delete model'), color: 'red' });
         }
     } finally {
         isDeletingModel.value = false;

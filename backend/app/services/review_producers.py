@@ -15,7 +15,7 @@ from typing import List, Optional, Tuple
 from sqlalchemy import select, and_, func
 
 from app.models.review_item import (
-    TYPE_SLOW_QUERY, TYPE_LOW_CONFIDENCE, TYPE_INSTRUCTION_SUGGESTION, TYPE_SCHEMA_CHANGED,
+    TYPE_ANSWER_PROBLEM, TYPE_SLOW_QUERY, TYPE_INSTRUCTION_SUGGESTION, TYPE_SCHEMA_CHANGED,
     SEVERITY_WARNING, SEVERITY_INFO,
 )
 from app.services.review_service import review_service
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_WINDOW_HOURS = 24 * 7
 SLOW_QUERY_MS = 90_000                        # > 90s is "slow"
 QUERY_TOOLS = ("create_data", "read_query", "run_query")  # tools that run a data query
-LOW_CONFIDENCE_MIN_OCCURRENCES = 5            # only notify after the 5th low score in the window
+ANSWER_PROBLEM_MIN_RUNS = 5                   # the same confirmed problem in this many answers within the window
 
 
 async def _org_and_data_sources_for_report(db, report_id) -> Tuple[Optional[str], List[str]]:
@@ -85,63 +85,78 @@ async def emit_slow_query_for_tool_execution(db, te) -> int:
     return n
 
 
-# ── low confidence (event emitter, fired when the judge scores a completion) ──
-async def _recent_low_confidence_count(db, data_source_id: str) -> int:
-    """Count distinct completions scored below 3/5 on this agent within the
-    rolling window. Drives the 'notify only after N in a week' floor — the
-    completions table is the ledger, so no per-event state is needed."""
-    from app.models.completion import Completion
-    from app.models.report_data_source_association import report_data_source_association as assoc
-    window_start = datetime.utcnow() - timedelta(hours=DEFAULT_WINDOW_HOURS)
-    return (await db.execute(
-        select(func.count(func.distinct(Completion.id)))
-        .join(assoc, assoc.c.report_id == Completion.report_id)
-        .where(and_(
-            assoc.c.data_source_id == str(data_source_id),
-            Completion.response_score.isnot(None),
-            Completion.response_score < 3,
-            Completion.created_at >= window_start,
-        ))
-    )).scalar() or 0
+# ── answer problems (event emitter, fired when the judge confirms one) ────────
+ANSWER_PROBLEM_TITLES = {
+    "not_completed": "Answers that did not do what was asked",
+    "not_grounded": "Answers not supported by the data",
+    "ignored_instruction": "Answers that ignored an instruction",
+    "wrong_data": "Answers from the wrong data",
+    "bad_question": "Needless questions back to the user",
+    "missing_context": "Answers missing context",
+    "user_corrected": "Answers users had to correct",
+    "custom": "Answers that failed one of your own checks",
+}
 
 
-async def emit_low_confidence_for_completion(db, completion) -> int:
-    """Surface a per-agent low-confidence item once an agent accumulates
-    ``LOW_CONFIDENCE_MIN_OCCURRENCES`` answers scored below 3/5 within the
-    rolling week window. Fired once per low score from the judge-score persist
-    path; below the floor the low score is tracked silently (it lives in the
-    completions table) and no item/notification is emitted. ``group_count``
-    reflects the windowed occurrence count."""
-    score = getattr(completion, "response_score", None)
-    if score is None or score >= 3:
-        return 0
-    # Skip eval/test runs — synthetic, shouldn't surface in the feed.
+def confirmed_problem_runs(data_source_id: str, check_key: str, since: datetime, until: Optional[datetime] = None):
+    """(check, run) pairs: this agent's real runs in which the judge's second
+    look confirmed this problem. The one definition behind an item's count
+    and its examples."""
     from app.models.agent_execution import AgentExecution
-    ae = (await db.execute(
-        select(AgentExecution).where(AgentExecution.completion_id == str(completion.id)).limit(1)
-    )).scalar_one_or_none()
-    if ae is not None and getattr(ae, "is_eval_run", False):
-        return 0
-    org_id, ds_ids = await _org_and_data_sources_for_report(db, completion.report_id)
-    if not org_id or not ds_ids:
-        return 0
-    n = 0
-    for ds_id in ds_ids:
-        recent = await _recent_low_confidence_count(db, ds_id)
-        if recent < LOW_CONFIDENCE_MIN_OCCURRENCES:
-            continue  # below the weekly floor — track silently, don't notify yet
-        await review_service.emit(
-            db, organization_id=org_id, type=TYPE_LOW_CONFIDENCE,
-            data_source_id=ds_id, severity=SEVERITY_WARNING,
-            title="Low-confidence answers",
-            why=f"{recent} answers on this agent were scored below 3/5 in the past week. Improve it in training mode to close the gaps.",
-            group_key=f"low_confidence:{ds_id}",
-            subject={"kind": "low_confidence", "i18n": {"n": recent}},
-            occurrences=recent,
-            respect_dismissal=True, resurface_after_hours=DEFAULT_WINDOW_HOURS,
+    from app.models.judge import RunJudgeCheck
+    from app.services.folder_monitoring import execution_links
+    links = execution_links()
+    stmt = (
+        select(RunJudgeCheck, AgentExecution)
+        .join(AgentExecution, AgentExecution.id == RunJudgeCheck.agent_execution_id)
+        .where(
+            AgentExecution.id.in_(select(links.c.execution_id).where(links.c.data_source_id == str(data_source_id))),
+            AgentExecution.is_eval_run.is_(False),
+            AgentExecution.created_at >= since,
+            RunJudgeCheck.check_key == check_key,
+            RunJudgeCheck.issue.isnot(None),
+            RunJudgeCheck.verdict == "confirmed",
         )
-        n += 1
-    return n
+    )
+    return stmt if until is None else stmt.where(AgentExecution.created_at <= until)
+
+
+async def emit_answer_problems(db, run_id: str, check_keys: List[str]) -> int:
+    """Surface a problem once the judge confirmed it in
+    ``ANSWER_PROBLEM_MIN_RUNS`` of an agent's answers within a week: one item
+    per agent and kind of problem. Below that it stays on the Diagnosis page.
+    The item carries no conversation text; examples are read on demand, with
+    the reader's own access (review_service.training_context)."""
+    from app.ai.agents.judge.checks import ISSUE_CUSTOM, ISSUE_OF
+    from app.models.agent_execution import AgentExecution
+    from app.services.folder_monitoring import execution_links
+    run = await db.get(AgentExecution, str(run_id))
+    if run is None or run.is_eval_run or not run.organization_id:
+        return 0
+    links = execution_links()
+    ds_ids = sorted({str(d) for d in (await db.execute(
+        select(links.c.data_source_id).where(links.c.execution_id == str(run.id)))).scalars().all()})
+    org_id = str(run.organization_id)
+    since = datetime.utcnow() - timedelta(hours=DEFAULT_WINDOW_HOURS)
+    emitted = 0
+    for ds_id in ds_ids:
+        for key in check_keys:
+            runs = (await db.execute(
+                select(func.count()).select_from(confirmed_problem_runs(ds_id, key, since).subquery()))).scalar() or 0
+            if runs < ANSWER_PROBLEM_MIN_RUNS:
+                continue
+            issue = ISSUE_OF.get(key, ISSUE_CUSTOM)
+            await review_service.emit(
+                db, organization_id=org_id, type=TYPE_ANSWER_PROBLEM, data_source_id=ds_id, severity=SEVERITY_WARNING,
+                title=ANSWER_PROBLEM_TITLES[issue],
+                why=f"The judge confirmed this in {runs} answers in the past week.",
+                group_key=f"answer_problem:{ds_id}:{key}",
+                subject={"kind": "answer_problem", "issue": issue, "check_key": key,
+                         "i18n": {"title_variant": issue, "n": runs}},
+                occurrences=runs, respect_dismissal=True, resurface_after_hours=DEFAULT_WINDOW_HOURS,
+            )
+            emitted += 1
+    return emitted
 
 
 # ── instruction suggestions (non-admin user edits + AI/harness) ─────────────

@@ -67,6 +67,8 @@ class ErrorCode(str, Enum):
     HARNESS_DECISION_LOCKED = "harness.decision_locked"
     HARNESS_DECISION_LIMIT = "harness.decision_limit"
     HARNESS_DECISION_TARGET_INVALID = "harness.decision_target_invalid"
+    JUDGE_QUESTION_NOT_FOUND = "judge.question_not_found"
+    JUDGE_QUESTION_LIMIT = "judge.question_limit"
 
     # Organization
     ORG_NOT_FOUND = "organization.not_found"
@@ -124,6 +126,7 @@ class ErrorCode(str, Enum):
 
     # Resources (common CRUD)
     REPORT_NOT_FOUND = "report.not_found"
+    REPORT_DELETED = "report.deleted"
     COMPLETION_NOT_FOUND = "completion.not_found"
     # Broadcasts (/api/broadcasts, create_broadcast tool)
     BROADCASTS_DISABLED = "broadcast.disabled"
@@ -254,6 +257,10 @@ class ErrorCode(str, Enum):
     CONNECTION_JIRA_LOGIN_CAPTCHA = "connection.jira_login_captcha"
     # Teamcenter member credentials (raised only for type teamcenter)
     CONNECTION_TEAMCENTER_LOGIN_REJECTED = "connection.teamcenter_login_rejected"
+    # Freshdesk member credentials (raised only for type freshdesk)
+    CONNECTION_FRESHDESK_KEY_REJECTED = "connection.freshdesk_key_rejected"
+    # SOLIDWORKS PDM member credentials (raised only for type solidworks_pdm)
+    CONNECTION_SOLIDWORKS_PDM_LOGIN_REJECTED = "connection.solidworks_pdm_login_rejected"
     CONNECTION_TABLE_NOT_FOUND = "connection.table_not_found"
     # Connection Queries view (query_executions)
     CONNECTION_QUERY_NOT_FOUND = "connection.query_not_found"
@@ -263,9 +270,13 @@ class ErrorCode(str, Enum):
     TABLE_PREVIEW_FAILED = "connection.table_preview_failed"
     USER_NOT_FOUND = "user.not_found"
     MEMBERSHIP_NOT_FOUND = "membership.not_found"
+    MEMBERSHIP_EMAIL_INVALID = "membership.email_invalid"
+    SERVICE_ACCOUNT_NAME_TAKEN = "service_account.name_taken"
     ROLE_NOT_FOUND = "role.not_found"
+    ROLE_NAME_TAKEN = "role.name_taken"
     ROLE_APP_USER_NO_WORKSPACE = "role.app_user_no_workspace"
     GROUP_NOT_FOUND = "group.not_found"
+    GROUP_NAME_TAKEN = "group.name_taken"
     GROUP_MANAGED_BY_SCIM = "group.managed_by_scim"
     GROUP_MANAGED_EXTERNALLY = "group.managed_externally"
     GROUP_MANAGER_NOT_MEMBER = "group.manager_not_member"
@@ -399,3 +410,24 @@ class ErrorCode(str, Enum):
     SLACK_CHANNELS_UNAVAILABLE = "connection.slack_channels_unavailable"
     NEW_TABLES_UNSUPPORTED = "data_source.new_tables_unsupported"
     NEW_TABLES_PATTERNS_INVALID = "data_source.new_tables_patterns_invalid"
+
+    # Watches (app/services/watch_service.py)
+    WATCH_NOT_FOUND = "watch.not_found"
+    WATCH_DISABLED = "watch.disabled"
+    WATCH_LIMIT = "watch.limit"
+    WATCH_INTERVAL_MIN = "watch.interval_min"
+    WATCH_SCHEDULE_INVALID = "watch.schedule_invalid"
+    WATCH_PROMPT_MISSING = "watch.prompt_missing"
+    WATCH_AGENTS_INVALID = "watch.agents_invalid"
+    WATCH_QUERY_WITHHELD = "watch.query_withheld"
+    WATCH_QUERY_FILES = "watch.query_files"
+    WATCH_QUERY_STEPS = "watch.query_steps"
+    WATCH_NO_ACCESS = "watch.no_access"
+    WATCH_SHARED_EDIT = "watch.shared_edit"
+    WATCH_SHARED_FULL = "watch.shared_full"
+    WATCH_ADMIN_SHARES = "watch.admin_shares"
+    WATCH_NOT_TRIPPED = "watch.not_tripped"
+    WATCH_PROMPT_STARTED = "watch.prompt_started"
+    WATCH_TRIP_OVER = "watch.trip_over"
+    WATCH_REPORT_INVALID = "watch.report_invalid"
+    WATCH_BUSY = "watch.busy"

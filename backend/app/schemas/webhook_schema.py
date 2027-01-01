@@ -196,7 +196,7 @@ class TriggerEnrollmentUpdate(BaseModel):
 
 
 class AutomationTransferCreate(BaseModel):
-    automation_type: Literal["trigger", "scheduled_task"]
+    automation_type: Literal["trigger", "scheduled_task", "watch"]
     automation_id: str
     to_user_id: str
     # Triggers: issue a new secret (and a new URL for secret-URL triggers) on accept.

@@ -23,6 +23,8 @@ import CreateInstructionTool from '~/components/tools/CreateInstructionTool.vue'
 import CreateNoteTool from '~/components/tools/CreateNoteTool.vue'
 import CreatePromptTool from '~/components/tools/CreatePromptTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
+import CreateWatchTool from '~/components/tools/CreateWatchTool.vue'
+import EditWatchTool from '~/components/tools/EditWatchTool.vue'
 import CreateWidgetTool from '~/components/tools/CreateWidgetTool.vue'
 import DecisionTool from '~/components/tools/DecisionTool.vue'
 import DelegateTool from '~/components/tools/DelegateTool.vue'
@@ -222,6 +224,10 @@ export function getToolComponent(toolName: string): any {
 			return NotifyTool
 		case 'create_scheduled_task':
 			return CreateScheduledTaskTool
+		case 'create_watch':
+			return CreateWatchTool
+		case 'edit_watch':
+			return EditWatchTool
 		case 'wait':
 			return WaitTool
 		case 'delegate':

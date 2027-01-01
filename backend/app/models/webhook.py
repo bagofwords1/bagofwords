@@ -1,12 +1,11 @@
 import secrets
 
-from cryptography.fernet import Fernet
+from app.core.crypto import at_rest_cipher
 from sqlalchemy import Column, String, ForeignKey, Boolean, Text, DateTime, JSON
 from sqlalchemy.orm import relationship
 
 from app.models.base import BaseSchema
 from app.models.webhook_data_source_association import webhook_data_source_association  # noqa: F401 (registers the M2M table)
-from app.settings.config import settings
 
 
 class Webhook(BaseSchema):
@@ -100,7 +99,7 @@ class Webhook(BaseSchema):
         return f"whsec_{secrets.token_urlsafe(32)}"
 
     def set_secret(self, secret: str) -> None:
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         self.secret_encrypted = fernet.encrypt(secret.encode()).decode()
 
     def clear_secret(self) -> None:
@@ -111,5 +110,5 @@ class Webhook(BaseSchema):
         return bool(self.secret_encrypted)
 
     def get_secret(self) -> str:
-        fernet = Fernet(settings.bow_config.encryption_key)
+        fernet = at_rest_cipher()
         return fernet.decrypt(self.secret_encrypted.encode()).decode()

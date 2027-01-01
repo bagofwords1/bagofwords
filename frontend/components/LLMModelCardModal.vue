@@ -595,8 +595,7 @@ const deleteModel = async () => {
         } else {
             const errAny = (response.error as any);
             const err = (errAny && (errAny.value || errAny)) || {};
-            const detail = err?.data?.detail || err?.data?.message || err?.message || 'Could not delete model';
-            fail(String(detail));
+            fail(getErrorMessage(err, err?.message || 'Could not delete model'));
         }
     } finally {
         deleting.value = false;

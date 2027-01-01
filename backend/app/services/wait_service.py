@@ -68,7 +68,7 @@ async def run_wait_wake(
 
     async with async_session_maker() as db:
         report = await db.get(Report, report_id)
-        if not report or report.deleted_at:
+        if not report or report.deleted_at or report.status == "archived":
             logger.warning("wait wake %s: report gone", job_id)
             return
         user = await db.get(User, user_id)
@@ -214,11 +214,13 @@ class WaitService:
 
     def cancel_waits_for_report(self, report_id: str) -> list[str]:
         """Cancel every pending wait on a report. Returns the cancelled job ids."""
-        cancelled: list[str] = []
-        for j in self.list_waits(report_id):
-            if self.cancel_wait(j["job_id"]):
-                cancelled.append(j["job_id"])
-        return cancelled
+        return self.cancel_waits_for_reports([report_id])
+
+    def cancel_waits_for_reports(self, report_ids: list[str]) -> list[str]:
+        """Cancel every pending wait on these reports. Returns the cancelled job ids."""
+        prefixes = tuple(f"{_JOB_PREFIX}{rid}:" for rid in report_ids)
+        waits = [str(job.id) for job in scheduler.get_jobs() if str(job.id).startswith(prefixes)]
+        return [job_id for job_id in waits if self.cancel_wait(job_id)]
 
 
 wait_service = WaitService()

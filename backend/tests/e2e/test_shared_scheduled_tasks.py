@@ -142,13 +142,14 @@ def test_only_admin_publishes_and_edits(test_client, create_user, login_user, wh
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("cron", ["*/15 * * * *", "0 * * * *", "not a cron"])
+@pytest.mark.parametrize("cron", ["*/15 * * * *", "0 * * * *", "not a cron", "61 8 * * *", "0 8 31 2 *", "0 0 8 * * *"])
 def test_shared_task_needs_fixed_time_of_day(test_client, create_user, login_user, whoami, cron):
     ctx = _org_with_member(test_client, create_user, login_user, whoami)
     resp = test_client.post("/api/shared-scheduled-tasks", json={
         "title": "x", "prompt": {"content": "x"}, "cron_schedule": cron,
     }, headers=_headers(ctx["admin_token"], ctx["org_id"]))
     assert resp.status_code == 400
+    assert _list(test_client, ctx["admin_token"], ctx["org_id"]) == {}
 
 
 @pytest.mark.e2e

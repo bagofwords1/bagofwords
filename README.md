@@ -188,7 +188,9 @@ Use your own API keys, endpoints, and model deployments. Multiple providers and 
 | Elasticsearch | Search and observability |
 | OpenSearch | Search and observability |
 | Splunk | Search and observability |
+| XPLG (XpoLog) | Search and observability |
 | Zabbix | Monitoring and observability |
+| SolarWinds Platform (Orion) | Monitoring and observability |
 | AppDynamics | Monitoring and observability |
 | Prometheus | Monitoring and observability |
 | AWS CloudWatch | Monitoring and observability |
@@ -234,6 +236,7 @@ Use your own API keys, endpoints, and model deployments. Multiple providers and 
 | SharePoint | Files |
 | SharePoint Server (on-prem) | Files |
 | SharePoint Lists | Business app |
+| SOLIDWORKS PDM | Business app |
 | Google Drive | Files |
 | OpenText Documentum | Files |
 | KMS Lighthouse | Files |

@@ -150,6 +150,8 @@ class ConversationTurnSchema(BaseModel):
     # LLM judge per-dimension score + reasoning (preferred over the scalar
     # scores above when present). None when the judge didn't run.
     judge: Optional[Dict[str, Any]] = None
+    # What the current judge found (run_judge_service.judgements_for_trace).
+    judgement: Optional[Dict[str, Any]] = None
     total_duration_ms: Optional[float] = None
     # Per-turn LLM usage from the quota pipeline (usage_events rows written by
     # the agent's UsageLimitContext, keyed by the head/user completion id).

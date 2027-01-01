@@ -197,6 +197,9 @@ class Report(BaseSchema):
     # string like webhook_id; powers the 🕐 origin indicator.
     scheduled_prompt_id = Column(String(36), nullable=True, index=True, default=None)
 
+    # Set when a watch started this session (its prompt, after a trip).
+    watch_id = Column(String(36), nullable=True, index=True, default=None)
+
     widgets = relationship("Widget", back_populates="report", lazy="selectin")
     text_widgets = relationship("TextWidget", back_populates="report", lazy="selectin")
     completions = relationship("Completion", back_populates="report", lazy="selectin")

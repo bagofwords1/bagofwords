@@ -4,7 +4,7 @@
             <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                 <thead class="bg-gray-50 dark:bg-gray-900">
                     <tr>
-                        <th v-for="col in columns" :key="col.key" :class="['px-3 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap', col.align === 'right' ? 'text-end' : 'text-start']">
+                        <th v-for="col in columns" :key="col.key" :class="['px-2 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap', col.align === 'right' ? 'text-end' : 'text-start']">
                             <button v-if="col.sort" type="button" class="inline-flex items-center gap-1 uppercase tracking-wider hover:text-gray-700 dark:hover:text-gray-200" @click="$emit('sort', col.sort)">
                                 {{ col.label }}
                                 <UIcon v-if="sort === col.sort" :name="dir === 'asc' ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-3 h-3" />
@@ -16,8 +16,8 @@
                 <tbody class="divide-y divide-gray-200 dark:divide-gray-700 text-xs">
                     <template v-for="item in items" :key="item.id">
                         <tr class="hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer" data-testid="run-row" @click="$emit('open', item)">
-                            <td class="px-3 py-3 whitespace-nowrap text-gray-500 dark:text-gray-400 align-top tabular-nums">{{ fmtWhen(item.created_at, locale) }}</td>
-                            <td class="px-3 py-3 align-top">
+                            <td class="px-2 py-3 whitespace-nowrap text-gray-500 dark:text-gray-400 align-top tabular-nums">{{ fmtWhen(item.created_at, locale) }}</td>
+                            <td class="px-2 py-3 align-top">
                                 <UTooltip v-if="item.status === 'stale'" :text="$t('monitoring.diagnosis.staleHelp')">
                                     <span class="inline-flex px-2 py-0.5 rounded-full font-medium" :class="statusClass(item.status)">{{ $t('monitoring.diagnosis.statusStale') }}</span>
                                 </UTooltip>
@@ -25,7 +25,7 @@
                             </td>
                             <!-- w-full + max-w-0 lets this column absorb the remaining width and
                                  truncate, so the fixed columns to its right always fit. -->
-                            <td class="px-3 py-3 align-top w-full max-w-0">
+                            <td class="px-2 py-3 align-top w-full max-w-0">
                                 <div class="flex items-start gap-2 min-w-0">
                                     <button type="button" class="mt-0.5 text-ink-muted hover:text-ink-2 flex-shrink-0" :aria-label="$t('monitoring.diagnosis.expandRow')" data-testid="expand-row" @click.stop="toggle(item)">
                                         <UIcon :name="expanded.has(item.id) ? 'i-heroicons-chevron-down' : 'i-heroicons-chevron-right'" class="w-3 h-3" />
@@ -68,10 +68,10 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-3 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[120px] truncate">
+                            <td class="px-2 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[120px] truncate">
                                 <button type="button" class="hover:underline truncate max-w-full" :title="item.user.email || ''" @click.stop="$emit('pivot', item.user.name ? `user:${quote(item.user.name)}` : '')">{{ item.user.name || '—' }}</button>
                             </td>
-                            <td class="px-3 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[160px]" :title="[...item.agents, ...(item.tried_agents || [])].map(a => a.name).join(', ')">
+                            <td class="px-2 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[160px]" :title="[...item.agents, ...(item.tried_agents || [])].map(a => a.name).join(', ')">
                                 <button
                                     v-if="item.folder"
                                     type="button"
@@ -116,7 +116,7 @@
                                 </div>
                                 <span v-else-if="!item.folder" class="text-ink-muted">—</span>
                             </td>
-                            <td class="px-3 py-3 whitespace-nowrap align-top">
+                            <td class="px-2 py-3 whitespace-nowrap align-top">
                                 <UTooltip v-if="!item.indexed" :text="$t('monitoring.diagnosis.notIndexed')"><span class="text-gray-300 dark:text-gray-600">…</span></UTooltip>
                                 <div v-else-if="item.tools.total" class="flex items-center gap-2">
                                     <div class="flex gap-0.5">
@@ -127,28 +127,42 @@
                                 </div>
                                 <span v-else class="text-ink-muted">—</span>
                             </td>
-                            <td class="px-3 py-3 whitespace-nowrap align-top text-end tabular-nums text-gray-900 dark:text-white">{{ fmtDuration(item.duration_ms) }}</td>
-                            <td class="px-3 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[160px]" data-testid="run-model">
+                            <td class="px-2 py-3 whitespace-nowrap align-top text-end tabular-nums text-gray-900 dark:text-white">{{ fmtDuration(item.duration_ms) }}</td>
+                            <td class="px-2 py-3 whitespace-nowrap align-top text-gray-900 dark:text-white max-w-[160px]" data-testid="run-model">
                                 <span v-if="!item.indexed" class="text-gray-300 dark:text-gray-600">…</span>
                                 <button v-else-if="item.model" type="button" class="font-mono truncate max-w-full hover:underline" dir="ltr" :title="$t('monitoring.diagnosis.pivotModel')" @click.stop="$emit('pivot', `llm:${quote(item.model)}`)">{{ item.model }}</button>
                                 <span v-else class="text-ink-muted">—</span>
                             </td>
-                            <td class="px-3 py-3 whitespace-nowrap align-top text-end tabular-nums text-gray-900 dark:text-white" :title="item.model ? `${item.model} · ${fmtTokens(item.tokens)} tokens` : (item.indexed ? '' : $t('monitoring.diagnosis.notIndexed'))">
+                            <td class="px-2 py-3 whitespace-nowrap align-top text-end tabular-nums text-gray-900 dark:text-white" :title="item.model ? `${item.model} · ${fmtTokens(item.tokens)} tokens` : (item.indexed ? '' : $t('monitoring.diagnosis.notIndexed'))">
                                 <span v-if="!item.indexed" class="text-gray-300 dark:text-gray-600">…</span>
                                 <template v-else>{{ fmtCost(item.cost_usd, item.cost_is_partial) }}</template>
                             </td>
-                            <td class="px-3 py-3 whitespace-nowrap align-top">
-                                <UTooltip :text="judgeText(item)">
+                            <td class="px-2 py-3 whitespace-nowrap align-top">
+                                <UTooltip :text="feedbackText(item)" :prevent="!feedbackText(item)">
                                     <span v-if="item.feedback !== 'none'" class="inline-flex px-2 py-0.5 rounded-full font-medium" :class="item.feedback === 'positive' ? 'bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300' : 'bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-300'">
                                         {{ item.feedback === 'positive' ? $t('monitoring.diagnosis.feedbackPositive') : $t('monitoring.diagnosis.feedbackNegative') }}
                                     </span>
                                     <span v-else class="text-ink-muted">—</span>
                                 </UTooltip>
                             </td>
+                            <!-- What the judge found; a click keeps the runs like this one. -->
+                            <td class="px-2 py-3 whitespace-nowrap align-top" data-testid="run-judge">
+                                <UTooltip v-if="judgeCell(item)" :text="judgeCell(item)!.hint" :prevent="!judgeCell(item)!.hint">
+                                    <button
+                                        type="button"
+                                        :class="[PILL, PILL_TONE[judgeCell(item)!.tone], 'hover:underline']"
+                                        :title="$t('monitoring.diagnosis.pivotJudge')"
+                                        @click.stop="$emit('pivot', judgeCell(item)!.terms)"
+                                    >
+                                        {{ judgeCell(item)!.label }}<span v-if="judgeCell(item)!.more" class="ms-1">+{{ judgeCell(item)!.more }}</span>
+                                    </button>
+                                </UTooltip>
+                                <span v-else class="text-ink-muted">—</span>
+                            </td>
                         </tr>
                         <!-- Child rows: the run's tool calls -->
                         <tr v-if="expanded.has(item.id)" :key="item.id + ':calls'" data-testid="tool-calls">
-                            <td colspan="10" class="p-0">
+                            <td colspan="11" class="p-0">
                                 <div v-if="!calls[item.id]" class="px-12 py-2 text-2xs text-ink-muted bg-gray-50 dark:bg-gray-800/50">{{ $t('monitoring.diagnosis.loadingCalls') }}</div>
                                 <div v-else-if="!calls[item.id].length" class="px-12 py-2 text-2xs text-ink-muted bg-gray-50 dark:bg-gray-800/50">{{ $t('monitoring.diagnosis.noCalls') }}</div>
                                 <div
@@ -209,6 +223,7 @@
 <script setup lang="ts">
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import { fmtCost, fmtDuration, fmtTime, fmtTokens, fmtWhen, type RunItem, type ToolCall } from '~/composables/useDiagnosisQuery'
+import { issueLabel, PILL, PILL_TONE } from '~/utils/judge'
 
 const props = defineProps<{
     items: RunItem[]
@@ -232,7 +247,7 @@ const emit = defineEmits<{
     (e: 'more'): void
     (e: 'example', q: string): void
 }>()
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 
 const columns = computed(() => [
     { key: 'time', label: t('monitoring.diagnosis.colTime'), sort: 'created' },
@@ -245,9 +260,10 @@ const columns = computed(() => [
     { key: 'model', label: t('monitoring.diagnosis.colModel') },
     { key: 'cost', label: t('monitoring.diagnosis.colCost'), sort: 'cost', align: 'right' },
     { key: 'feedback', label: t('monitoring.diagnosis.colFeedback') },
+    { key: 'judge', label: t('monitoring.diagnosis.colJudge') },
 ])
 
-const examples = ['status:error', 'tool:create_data tool.status:error', 'duration:>30s', 'feedback:negative']
+const examples = ['status:error', 'tool:create_data tool.status:error', 'duration:>30s', 'judge.status:confirmed']
 
 const expanded = ref<Set<string>>(new Set())
 // Matched rows (a tool.* query) open on load; reset when the page changes.
@@ -280,15 +296,40 @@ const statusClass = (s: string) => {
     return 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
 }
 
-const judgeText = (item: RunItem) => {
+// What the person wrote with their thumbs up or down.
+const feedbackText = (item: RunItem) => (item.feedback_message ? `"${item.feedback_message}"` : '')
+
+interface JudgeCell { label: string; more: number; tone: keyof typeof PILL_TONE; terms: string; hint: string }
+const judgeCell = (item: RunItem): JudgeCell | null => {
     const j = item.judge
-    const parts = [
-        `${t('monitoring.diagnosis.judgeConfidence')} ${j.confidence ?? '—'}`,
-        `${t('monitoring.diagnosis.judgeInstructions')} ${j.instructions ?? '—'}`,
-        `${t('monitoring.diagnosis.judgeContext')} ${j.context ?? '—'}`,
-    ]
-    if (item.feedback_message) parts.push(`"${item.feedback_message}"`)
-    return parts.join(' · ')
+    const cell = (key: string, tone: keyof typeof PILL_TONE, terms: string, hint = '') =>
+        ({ label: t(`judge.status.${key}`), more: 0, tone, terms, hint })
+    if (j.status === 'passed') return cell('passed', 'good', 'judge.status:passed')
+    if (j.status === 'unconfirmed') return cell('unconfirmed', 'neutral', 'judge.status:unconfirmed', t('judge.statusHint.unconfirmed'))
+    if (j.status === 'not_scored') return cell('not_scored', 'neutral', 'judge.status:not_scored')
+    if (j.status && j.issues.length) {
+        return {
+            label: issueLabel(j.issues[0], t, te),
+            more: j.issues.length - 1,
+            tone: j.status === 'confirmed' ? 'bad' : 'warn',
+            terms: `judge.issue:${j.issues[0]}`,
+            hint: [
+                ...(j.issues.length > 1 ? [j.issues.map(i => issueLabel(i, t, te)).join(', ')] : []),
+                ...(j.status === 'flagged' ? [t('judge.statusHint.flagged')] : []),
+            ].join(' · '),
+        }
+    }
+    if (j.status) return cell(j.status, j.status === 'confirmed' ? 'bad' : 'warn', `judge.status:${j.status}`)
+    // Scored before the current checks: the three 1-5 scores.
+    if (j.confidence == null) return null
+    return {
+        label: t('judge.earlier'), more: 0, tone: 'neutral', terms: `judge.confidence:${j.confidence}`,
+        hint: [
+            `${t('monitoring.diagnosis.judgeConfidence')} ${j.confidence}`,
+            `${t('monitoring.diagnosis.judgeInstructions')} ${j.instructions ?? '—'}`,
+            `${t('monitoring.diagnosis.judgeContext')} ${j.context ?? '—'}`,
+        ].join(' · '),
+    }
 }
 
 const PLATFORM_LABELS: Record<string, string> = { slack: 'Slack', teams: 'Microsoft Teams', email: 'Email', mcp: 'MCP', api: 'API' }

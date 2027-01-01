@@ -26,6 +26,24 @@ class SharedWith(BaseModel):
     groups: int = 0
 
 
+class DashboardAgent(BaseModel):
+    id: str
+    name: str
+    type: Optional[str] = None
+    icon_token: Optional[str] = None
+
+
+# partial: some of its queries were recorded; not_recorded: none was.
+SourcesStatus = Literal["recorded", "partial", "not_recorded"]
+
+
+class SourcesSummary(BaseModel):
+    """How many tables and files a published dashboard reads."""
+    status: SourcesStatus
+    tables: int
+    files: int
+
+
 class MonitoredDashboard(BaseModel):
     id: str
     title: Optional[str] = None
@@ -36,6 +54,8 @@ class MonitoredDashboard(BaseModel):
     shared_with: SharedWith
     views: int
     last_viewed_at: Optional[UTCDatetime] = None
+    agents: list[DashboardAgent]
+    sources: SourcesSummary
 
 
 class DashboardMonitoringPage(BaseModel):
@@ -55,3 +75,46 @@ class DashboardViewer(BaseModel):
 class DashboardViewersPage(BaseModel):
     items: list[DashboardViewer]
     total_items: int
+
+
+class DashboardSource(BaseModel):
+    """A table or a file published dashboards read."""
+    key: str                     # what GET /console/dashboards?source= takes
+    kind: Literal["table", "file"]
+    name: str                    # "" for a file deleted since
+    connection_name: Optional[str] = None
+    connection_type: Optional[str] = None
+    origin: Optional[str] = None  # a file's: upload, connector or artifact
+    available: bool              # still in the agent's catalog, or still stored
+    dashboards: int              # how many published dashboards read it
+
+
+class DashboardSourcesPage(BaseModel):
+    items: list[DashboardSource]
+    total_items: int
+
+
+class QuerySource(DashboardSource):
+    columns: list[str]
+    certain: bool                # false: a file the query was given and may read
+
+
+class DashboardQuery(BaseModel):
+    id: str
+    title: str
+    # Why what it reads is not (all) known; null when it is.
+    reason: Optional[Literal["slides", "per_viewer", "failed", "viewer_input", "saved_query", "older"]] = None
+    agents: list[str]            # the names of the agents its tables belong to
+    sources: list[QuerySource]
+    saved_queries: list[str]     # the saved queries it reads, by title
+    statements: list[str]        # what it ran at the last publish
+
+
+class DashboardLineage(BaseModel):
+    """What one published dashboard reads, query by query."""
+    id: str
+    published_at: Optional[UTCDatetime] = None
+    published_by: Optional[str] = None
+    agents: list[DashboardAgent]
+    status: SourcesStatus
+    queries: list[DashboardQuery]

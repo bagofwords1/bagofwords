@@ -378,6 +378,8 @@ class ForkService:
         from app.services.folder_service import can_read_folder_output, record_output_scope
         if not await can_read_folder_output(db, original, user):
             raise HTTPException(403, detail="Report unavailable")
+        from app.services.report_lifecycle import assert_live
+        assert_live(original)
         # Check eligibility
         eligibility = await self.check_eligibility(db, original, user)
         if not eligibility.can_fork:

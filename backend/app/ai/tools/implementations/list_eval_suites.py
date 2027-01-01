@@ -26,7 +26,7 @@ from app.ai.tools.schemas.list_eval_suites import (
     ListEvalSuitesItem,
     ListEvalSuitesOutput,
 )
-from app.core.eval_scope import can_view_case, eval_agent_scope, holds_any_eval_authority
+from app.core.eval_scope import can_view_case, eval_agent_scope, hidden_suite_ids, holds_any_eval_authority
 from app.models.data_source import DataSource
 from app.models.eval import TEST_CASE_STATUS_DRAFT, TestCase, TestSuite
 from app.services.eval_suite_moves import movable_suites_query
@@ -99,6 +99,9 @@ class ListEvalSuitesTool(Tool):
                 return
 
             stmt = movable_suites_query(str(organization.id))
+            hidden = await hidden_suite_ids(db, str(organization.id), unscoped, agent_ids)
+            if hidden:
+                stmt = stmt.where(TestSuite.id.notin_(hidden))
             if data.data_source_id:
                 stmt = stmt.where(or_(
                     TestSuite.data_source_id == str(data.data_source_id),

@@ -17,10 +17,13 @@
           @close="close"
           @created="(v: any) => emit('created', v)"
           @updated="(v: any) => emit('updated', v)"
+          @promoted="(v: any) => emit('promoted', v)"
         />
 
         <template #footer>
           <div class="flex items-center justify-end space-x-2">
+            <span v-if="editorRef?.isDraft" class="inline-flex items-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium px-2 py-0.5">Draft</span>
+            <UButton v-if="editorRef?.canPromote" :loading="editorRef?.isPromoting" color="green" variant="soft" icon="i-heroicons-check-badge" @click="() => editorRef?.promote()">{{ $t('evals.tests.promote') }}</UButton>
             <UButton color="gray" variant="soft" @click="close">Cancel</UButton>
             <UButton
               :loading="editorRef?.isSaving"
@@ -52,6 +55,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'created', value: any): void
   (e: 'updated', value: any): void
+  (e: 'promoted', value: any): void
 }>()
 
 const editorRef = ref<any | null>(null)

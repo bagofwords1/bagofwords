@@ -41,7 +41,7 @@ _NOT_COPIED = ("data", "applied_params", "source_step_id", "reviewed_by_user_id"
 _running: set = set()  # the loop keeps only weak references to its tasks
 
 
-async def _clone_keys(ctx) -> Dict[str, str]:
+async def client_key_map(ctx) -> Dict[str, str]:
     """{client key of the source: the clone's}, the keys the source answers
     to by a former name of its own or of a connection included."""
     from app.models.former_names import former_bare_connections, former_names, names_of
@@ -105,7 +105,7 @@ async def clone_entities(ctx) -> None:
     )).all():
         agents.setdefault(str(eid), []).append(str(ds_id))
     unscoped, mine = await entity_authority_scope(db, str(ctx.user.id), org_id)
-    keys = await _clone_keys(ctx)
+    keys = await client_key_map(ctx)
     old_names = [ctx.source.name, *former_names(ctx.source)]
     # Deleted ones too: restoring one must not find its slug taken.
     taken = {(s or "").lower() for s in (await db.execute(

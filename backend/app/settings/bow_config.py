@@ -633,6 +633,22 @@ class SecurityConfig(BaseModel):
         default_factory=lambda: (os.getenv("BOW_TLS_STRICT_X509") or "").strip().lower()
         not in ("0", "false", "no", "off")
     )
+    # Format of NEW ciphertext written with ``encryption_key`` (connection
+    # credentials, LLM keys, tokens, payload envelopes; app/core/crypto.py).
+    # "aes256gcm" (default) writes AES-256-GCM tokens, whose 256-bit key keeps
+    # a full security margin against a quantum attacker. "fernet" keeps writing
+    # the older AES-128 format. Both formats are always READ, so this is safe
+    # to flip either way at any time. A release that predates app/core/crypto.py
+    # cannot read aes256gcm tokens: set "fernet" for as long as a downgrade to
+    # such a release must stay possible. Env: BOW_ENCRYPTION_AT_REST_FORMAT.
+    encryption_at_rest_format: Literal["aes256gcm", "fernet"] = Field(
+        default_factory=lambda: (
+            (os.getenv("BOW_ENCRYPTION_AT_REST_FORMAT") or "").strip().lower() or "aes256gcm"
+        ),
+        # A value from the env is checked like one from the file: a typo stops
+        # the app at startup, it does not silently pick a format.
+        validate_default=True,
+    )
     # Lets a connection authenticate to Google Cloud as the deployment itself
     # (Application Default Credentials: an attached service account, GKE
     # Workload Identity, or a Workload Identity Federation config file named by
@@ -923,6 +939,19 @@ class BowConfig(BaseModel):
         validate_default=True,
         description="Encryption key for sensitive data",
     )
+    # Retired encryption keys, newest first. They decrypt what they once wrote
+    # and never encrypt, so ``encryption_key`` can be replaced without losing
+    # stored credentials: move the old key here, set the new one, restart.
+    # Rows move to the new key as they are rewritten; keep an old key listed
+    # until nothing written under it remains. Signed sessions and links are
+    # keyed by ``encryption_key`` alone, so a rotation signs everyone out.
+    # Env: BOW_ENCRYPTION_KEYS_PREVIOUS (comma separated).
+    encryption_keys_previous: List[str] = Field(
+        default_factory=lambda: [
+            k.strip() for k in (os.getenv("BOW_ENCRYPTION_KEYS_PREVIOUS") or "").split(",") if k.strip()
+        ],
+        validate_default=True,
+    )
     data_encryption: DataEncryptionConfig = DataEncryptionConfig()
     stripe: Stripe = Stripe()
     database: Database = Database()
@@ -950,6 +979,23 @@ class BowConfig(BaseModel):
             if url.scheme != "https" or not url.hostname or url.query or url.fragment or url.username or url.password or url.path not in ("", "/"):
                 raise ValueError("Enabled SAML requires an HTTPS base_url origin")
         return self
+
+    @field_validator('encryption_keys_previous')
+    @classmethod
+    def validate_encryption_keys_previous(cls, v):
+        # Fail at startup, not on the first credential read: a malformed entry
+        # would otherwise make every stored secret unreadable at run time.
+        for index, key in enumerate(v):
+            try:
+                valid = len(base64.urlsafe_b64decode(key)) == 32
+            except Exception:
+                valid = False
+            if not valid:
+                raise ValueError(
+                    f"encryption_keys_previous[{index}] is not a valid key "
+                    "(32 url-safe base64-encoded bytes)"
+                )
+        return v
 
     @field_validator('encryption_key', mode='before')
     @classmethod

@@ -730,6 +730,7 @@ import { viewingPath } from '~/utils/dashboardViewing';
 provide(CHAT_VIZ_TEXT_PX, ref(0))
 
 const { t } = useI18n();
+const { getErrorMessage } = useErrorMessage();
 const { tm } = useArtifactWording();
 const toast = useToast();
 const config = useRuntimeConfig();
@@ -1066,7 +1067,7 @@ async function exportPdf() {
       let detail = `HTTP error! status: ${response.status}`;
       try {
         const body = await response.json();
-        if (body?.detail) detail = String(body.detail);
+        if (body?.detail) detail = getErrorMessage({ data: body }, detail);
       } catch {
         /* non-JSON error body */
       }
@@ -1200,7 +1201,7 @@ async function exportHtml() {
       let detail = `HTTP error! status: ${response.status}`;
       try {
         const body = await response.json();
-        if (body?.detail) detail = String(body.detail);
+        if (body?.detail) detail = getErrorMessage({ data: body }, detail);
       } catch {
         /* non-JSON error body */
       }
@@ -2786,8 +2787,7 @@ async function saveDocEdit(markdown: string) {
       body: { markdown },
     });
     if (error.value) {
-      const detail = (error.value as any)?.data?.detail || t('docEditor.saveFailed');
-      docEditorRef.value?.setError(String(detail));
+      docEditorRef.value?.setError(getErrorMessage(error.value, t('docEditor.saveFailed')));
       return;
     }
     const newArtifact: any = data.value;

@@ -1,6 +1,7 @@
 """Enforce browser authorization at entry and at the evidence boundary."""
 from functools import wraps
 import logging
+from urllib.parse import urlsplit
 
 from app.ai.tools.schemas import ToolEndEvent
 from app.ai.tools.schemas.browser import BrowserOutput
@@ -11,6 +12,10 @@ logger = logging.getLogger(__name__)
 
 
 class _SessionScopeError(PermissionError):
+    pass
+
+
+class _PageOutsideAllowlist(PermissionError):
     pass
 
 
@@ -56,7 +61,15 @@ def guard_browser_tool(run_stream):
                     reads_current_page = returning or self.metadata.name != "browser_navigate"
                     if (reads_current_page and session.page and session.page.url != "about:blank"
                             and not url_matches_patterns(session.page.url, session.patterns)):
-                        raise PermissionError("The current page is no longer allowed by the browser connection")
+                        # A redirect can land outside the allowlist. Keep credentials,
+                        # paths and query tokens out of the tool observation.
+                        page = urlsplit(session.page.url)
+                        host = page.hostname if page.scheme in ("http", "https") else None
+                        destination = f" on {host}" if host else ""
+                        raise _PageOutsideAllowlist(
+                            f"The page{destination} is outside this browser connection's allowed URLs. "
+                            "Check the final destination after redirects against the connection's allowlist."
+                        )
 
         try:
             await check()
@@ -82,6 +95,9 @@ def guard_browser_tool(run_stream):
             if isinstance(exc, _SessionScopeError):
                 message = "This browser session cannot be used in the current scope."
                 code = "session_scope_mismatch"
+            elif isinstance(exc, _PageOutsideAllowlist):
+                message = str(exc)
+                code = "not_allowed"
             output = BrowserOutput(success=False, error_message=message,
                                    error_code=code).model_dump()
             yield ToolEndEvent(type="tool.end", payload={"output": output,

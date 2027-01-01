@@ -31,14 +31,14 @@
           </i18n-t>
         </template>
         <template v-else>
-          <i18n-t keypath="sharedTasks.invite.line" tag="span">
+          <i18n-t :keypath="inv.kind === 'watch' ? 'watches.inviteLine' : 'sharedTasks.invite.line'" tag="span">
             <template #actor><bdi>{{ inv.task.shared_by || $t('sharedTasks.invite.anAdmin') }}</bdi></template>
-            <template #task><bdi class="font-medium text-gray-800 dark:text-gray-200">{{ inv.task.title }}</bdi></template>
+            <template #[slotOf(inv)]><bdi class="font-medium text-gray-800 dark:text-gray-200">{{ inv.task.title }}</bdi></template>
           </i18n-t>
-          <span class="text-ink-subtle"> &middot; {{ getCronLabel(inv.task.cron_schedule, null) }}</span>
+          <span class="text-ink-subtle"> &middot; {{ inv.kind === 'watch' ? watchSchedule(inv.task) : getCronLabel(inv.task.cron_schedule, null) }}</span>
           <NuxtLink
             v-if="variant === 'bar' && moreCount > 0"
-            to="/automations?tab=scheduled&filter=shared"
+            :to="invites.some((i) => !i.done && i !== shown[0] && i.kind === 'task') ? '/automations?tab=scheduled&filter=shared' : '/automations?tab=watches'"
             class="ms-2 text-blue-600 hover:underline dark:text-blue-400"
             data-testid="shared-task-invites-more"
           >{{ $t('sharedTasks.invite.more', { n: moreCount }) }}</NuxtLink>
@@ -68,6 +68,8 @@
 const props = withDefaults(defineProps<{ variant?: 'bar' | 'card' }>(), { variant: 'card' })
 
 const { getCronLabel } = useCronLabel()
+const watchSchedule = useWatchSchedule()
+const slotOf = (inv: { kind: string }) => (inv.kind === 'watch' ? 'title' : 'task')
 const { invites, busyId, load, turnOn, notNow } = useSharedTaskInvites()
 
 // The bar has room for one task; the rest are a link to the filtered list.

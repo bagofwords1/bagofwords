@@ -70,6 +70,7 @@
 <script setup lang="ts">
 const props = defineProps<{ model: any }>();
 const { t } = useI18n();
+const { getErrorMessage } = useErrorMessage();
 
 const KEYS = ['decision_format', 'decision_path', 'api_model_id', 'max_questions', 'timeout_ms', 'keep_alive', 'prompt_caching'] as const;
 type Draft = Record<(typeof KEYS)[number], any>;
@@ -110,7 +111,7 @@ const save = async (): Promise<string | null> => {
     if (response.status.value === 'success') return null;
     const errAny = response.error as any;
     const err = (errAny && (errAny.value || errAny)) || {};
-    return String(err?.data?.detail || err?.message || t('settings.llms.decision.saveError'));
+    return getErrorMessage(err, err?.message || t('settings.llms.decision.saveError'));
 };
 
 const testing = ref(false);
@@ -129,7 +130,7 @@ const runTest = async () => {
         } else {
             const errAny = response.error as any;
             const err = (errAny && (errAny.value || errAny)) || {};
-            testResult.value = { ok: false, text: String(err?.data?.detail || t('settings.llms.decision.testFailed')) };
+            testResult.value = { ok: false, text: getErrorMessage(err, t('settings.llms.decision.testFailed')) };
         }
     } finally {
         testing.value = false;

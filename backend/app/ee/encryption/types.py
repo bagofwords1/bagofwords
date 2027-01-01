@@ -8,7 +8,7 @@ Storage envelope
 ----------------
 An encrypted value is persisted as a small, *valid JSON object*::
 
-    {"__bow_enc__": 1, "z": 1, "v": "<fernet token>"}
+    {"__bow_enc__": 1, "z": 1, "v": "<token>"}
 
 Keeping the envelope valid JSON is deliberate: the column stays a ``JSON``
 column on both PostgreSQL and SQLite, so adopting the feature needs **no schema
@@ -45,12 +45,13 @@ import logging
 import zlib
 from typing import Any
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
 from sqlalchemy import JSON, String, Text
 from sqlalchemy.sql import ColumnElement
 from sqlalchemy.types import TypeDecorator
 
 from app.core import fast_json
+from app.core.crypto import AtRestCipher, at_rest_cipher
 
 logger = logging.getLogger(__name__)
 
@@ -63,9 +64,9 @@ _ENVELOPE_COMPRESSED = "z"
 # Text-column envelope. A ``Text``/``String`` column cannot hold a JSON object,
 # so its ciphertext is a prefixed string instead::
 #
-#     $bow_enc$1$<z>$<fernet token>
+#     $bow_enc$1$<z>$<token>
 #
-# A Fernet token is url-safe base64, which never contains ``$``, so the split
+# A token (app/core/crypto.py) is url-safe base64 and ``.``, never ``$``, so the split
 # below is unambiguous; and no real SQL, Python or prose starts with this
 # prefix, so a plaintext row is never mistaken for ciphertext. The ``_`` in the
 # prefix is a LIKE wildcard: always test for it through ``text_envelope_expr``
@@ -89,10 +90,6 @@ _ENTERPRISE_FEATURE = "data_encryption"
 # One-shot latch for the ephemeral-key warning below.
 _warned_ephemeral = False
 
-# Fernet construction base64-decodes and splits the key on every call. These
-# types sit on the hottest read paths in the app, so the instance is memoized
-# against the key it was built from (and rebuilt if the key ever changes).
-_fernet_cache: dict[str, Fernet] = {}
 
 
 def _dumps(value: Any) -> bytes:
@@ -134,27 +131,25 @@ def _loads(raw: bytes) -> Any:
         return json.loads(raw.decode("utf-8"))
 
 
-def _get_fernet() -> Fernet | None:
-    """The Fernet built from ``bow_config.encryption_key``, or None if unusable.
+def _get_fernet() -> AtRestCipher | None:
+    """The cipher for ``bow_config.encryption_key``, or None if unusable.
 
-    Deliberately the *same* key that protects data-source credentials: one key
-    for an operator to pin, back up and rotate, not two.
+    Deliberately the *same* key and cipher that protect data-source
+    credentials (app/core/crypto.py, which memoizes the instance): one key for
+    an operator to pin, back up and rotate, not two. The name is historical;
+    new envelopes hold whichever token format that cipher writes, old ones
+    hold Fernet tokens, and both are read.
     """
     from app.settings.config import settings
 
     key = getattr(settings.bow_config, "encryption_key", None)
     if not key:
         return None
-    cached = _fernet_cache.get(key)
-    if cached is None:
-        try:
-            cached = Fernet(key)
-        except Exception as exc:
-            logger.error("Invalid encryption_key; payload encryption unavailable: %s", exc)
-            return None
-        _fernet_cache.clear()
-        _fernet_cache[key] = cached
-    return cached
+    try:
+        return at_rest_cipher(key)
+    except Exception as exc:
+        logger.error("Invalid encryption_key; payload encryption unavailable: %s", exc)
+        return None
 
 
 def encryption_active() -> bool:

@@ -360,3 +360,49 @@ def test_general_settings_writer_does_not_touch_icon(
     general = get_organization_settings(user_token=token, org_id=org_id)["config"]["general"]
     assert general["icon_key"] == icon_key
     assert general["icon_url"] == icon_url
+
+
+@pytest.mark.e2e
+def test_admin_only_settings_reach_settings_managers_alone(
+    test_client, get_organization_settings, create_user, login_user, whoami, monkeypatch
+):
+    """Who may join, security and usage limits are for settings managers. A
+    member still gets what the app itself runs on, in a response of the same
+    shape, and the stored values are untouched by their reading it."""
+    from app.ee import license as ee_license  # the sign-up policy is a licensed feature
+    monkeypatch.setattr(ee_license, "_cached_license", ee_license.LicenseInfo(
+        licensed=True, tier="enterprise", org_name="settings-tests"))
+    monkeypatch.setattr(ee_license, "_cache_initialized", True)
+    admin = create_user()
+    admin_token = login_user(admin["email"], admin["password"])
+    org_id = whoami(admin_token)['organizations'][0]['id']
+    headers = {"Authorization": f"Bearer {admin_token}", "X-Organization-Id": org_id}
+
+    r = test_client.put("/api/organization/signup-policy", headers=headers, json={
+        "enabled": True, "allowed_domains": ["internal.example"], "auto_invite_role": "member"})
+    assert r.status_code == 200, r.text
+    assert _put_settings(test_client, admin_token, org_id, {
+        "general": {"ai_analyst_name": "Ada"},
+        "session_lifetime_hours": 5,
+        "prompt_rate_limit_per_hour": 41,
+        "suggest_instructions": {"value": False},
+    }).status_code == 200
+    r = test_client.post(f"/api/organizations/{org_id}/members", headers=headers,
+                         json={"organization_id": org_id, "email": "reader@internal.example", "role": "member"})
+    assert r.status_code == 200, r.text
+    create_user(email="reader@internal.example", password="test123")
+    member_token = login_user("reader@internal.example", "test123")
+
+    seen = get_organization_settings(user_token=member_token, org_id=org_id)["config"]
+    full = get_organization_settings(user_token=admin_token, org_id=org_id)["config"]
+
+    assert full["signup_policy"]["allowed_domains"] == ["internal.example"]
+    assert full["session_lifetime_hours"] == 5
+    assert full["prompt_rate_limit_per_hour"]["value"] == 41
+    assert "internal.example" not in str(seen)
+    assert seen["session_lifetime_hours"] != 5
+    assert seen["prompt_rate_limit_per_hour"]["value"] != 41
+
+    assert seen["general"]["ai_analyst_name"] == "Ada"
+    assert seen["suggest_instructions"]["value"] is False
+    assert set(seen) == set(full)

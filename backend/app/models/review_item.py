@@ -11,13 +11,15 @@ from app.models.base import BaseSchema
 TYPE_INSTRUCTION_SUGGESTION = "instruction_suggestion"  # AI/non-admin proposed an instruction change
 TYPE_SCHEMA_CHANGED = "schema_changed"                  # a connection's schema changed
 TYPE_SLOW_QUERY = "slow_query"                          # queries running over the latency budget
-TYPE_LOW_CONFIDENCE = "low_confidence"                  # agent answers scored low (<3/5)
+TYPE_LOW_CONFIDENCE = "low_confidence"                  # earlier judge: answers scored low (<3/5); no longer emitted
+TYPE_ANSWER_PROBLEM = "answer_problem"                  # the judge confirmed the same problem in several answers
 TYPE_QUERY_ERROR = "query_error"                        # data query tool errored
 EVENT_TYPES = {
     TYPE_INSTRUCTION_SUGGESTION,
     TYPE_SCHEMA_CHANGED,
     TYPE_SLOW_QUERY,
     TYPE_LOW_CONFIDENCE,
+    TYPE_ANSWER_PROBLEM,
     TYPE_QUERY_ERROR,
 }
 

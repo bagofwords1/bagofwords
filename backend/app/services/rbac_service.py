@@ -3,7 +3,8 @@ RBAC service — CRUD for roles, groups, role assignments, and resource grants.
 """
 import logging
 from typing import List, Optional
-from sqlalchemy import select, and_, or_, delete, update
+from sqlalchemy import select, and_, or_, delete, func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -47,6 +48,29 @@ RESERVED_ROLE_NAMES = frozenset({"member", "admin", APP_USER_ROLE})
 # the org into a workspace member while their membership still says app_user;
 # the way to give one person the workspace is to change their role.
 APP_USER_FORBIDDEN_PERMISSIONS = frozenset({WORKSPACE_ACCESS, FULL_ADMIN})
+
+
+async def assert_name_available(
+    db: AsyncSession, model, org_id: str, name: str, taken: ErrorCode, exclude_id: Optional[str] = None,
+) -> None:
+    """409 when another live ``model`` row of the organization has this name,
+    ignoring case: names that differ only in case look the same in a picker.
+
+    The organization row stays locked until the caller commits (Postgres), so
+    two requests cannot both find the name free."""
+    from app.models.organization import Organization
+
+    # key_share: do not block inserts that only reference the organization.
+    await db.execute(select(Organization.id).where(Organization.id == org_id).with_for_update(key_share=True))
+    stmt = select(model.id).where(
+        model.organization_id == org_id,
+        func.lower(model.name) == name.lower(),
+        model.deleted_at.is_(None),
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(model.id != exclude_id)
+    if (await db.execute(stmt.limit(1))).first() is not None:
+        raise AppError.conflict(taken, f"The name '{name}' is already taken", name=name)
 
 
 async def principals_in_org(db: AsyncSession, org_id: str, principal_type: str, principal_ids) -> set:
@@ -101,6 +125,16 @@ async def assert_principal_in_org(db: AsyncSession, org_id: str, principal_type:
     """404 unless the principal belongs to the organization."""
     if str(principal_id) not in await principals_in_org(db, org_id, principal_type, [principal_id]):
         raise HTTPException(status_code=404, detail=f"{str(principal_type).capitalize()} not found")
+
+
+async def delete_grants_on(db: AsyncSession, org_id: str, resource_type: str, resource_id: str) -> None:
+    """Remove every grant on one resource, in the caller's transaction: grants
+    name their resource by type and id, with no foreign key to clear them."""
+    await db.execute(delete(ResourceGrant).where(
+        ResourceGrant.organization_id == str(org_id),
+        ResourceGrant.resource_type == resource_type,
+        ResourceGrant.resource_id == str(resource_id),
+    ).execution_options(synchronize_session=False))
 
 
 def _refuse_group_grant(grant) -> None:
@@ -273,18 +307,33 @@ class RBACService:
             )
         return perms
 
+    @staticmethod
+    async def _flush_name(db: AsyncSession, name: str, taken: ErrorCode) -> None:
+        """Write a new name now; the unique (organization_id, name) constraint
+        covers writers that skip ``assert_name_available`` (directory sync)."""
+        try:
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            raise AppError.conflict(taken, f"The name '{name}' is already taken", name=name) from None
+
+    @staticmethod
+    def _assert_role_name_allowed(name: str) -> None:
+        if (name or "").strip().lower() in RESERVED_ROLE_NAMES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"'{name}' is a reserved built-in role name",
+            )
+
     async def create_role(
         self, db: AsyncSession, org_id: str, data: RoleCreate, actor_id: Optional[str] = None,
     ) -> RoleSchema:
-        if (data.name or "").strip().lower() in RESERVED_ROLE_NAMES:
-            raise HTTPException(
-                status_code=422,
-                detail=f"'{data.name}' is a reserved built-in role name",
-            )
+        self._assert_role_name_allowed(data.name)
         await self._assert_can_grant(
             db, org_id, actor_id, permissions=data.permissions or [],
             resource_grants=data.resource_grants or [], action="role.create",
         )
+        await assert_name_available(db, Role, org_id, data.name, ErrorCode.ROLE_NAME_TAKEN)
         role = Role(
             organization_id=org_id,
             name=data.name,
@@ -293,7 +342,7 @@ class RBACService:
             is_system=False,
         )
         db.add(role)
-        await db.flush()
+        await self._flush_name(db, data.name, ErrorCode.ROLE_NAME_TAKEN)
         await self._sync_role_grants(db, org_id, role.id, data.resource_grants or [])
         await db.commit()
         await db.refresh(role)
@@ -346,8 +395,13 @@ class RBACService:
         # An override of a built-in role keeps its canonical name, so the legacy
         # resolver net and the provisioning paths keep resolving it by name;
         # only permissions and description are customizable.
-        if data.name is not None and not role.overrides_system_role:
+        if data.name is not None and not role.overrides_system_role and data.name != role.name:
+            if data.name.lower() != role.name.lower():
+                self._assert_role_name_allowed(data.name)
+            await assert_name_available(
+                db, Role, org_id, data.name, ErrorCode.ROLE_NAME_TAKEN, exclude_id=role.id)
             role.name = data.name
+            await self._flush_name(db, data.name, ErrorCode.ROLE_NAME_TAKEN)
         if data.description is not None:
             role.description = data.description
         if data.permissions is not None:
@@ -569,12 +623,14 @@ class RBACService:
         return schemas
 
     async def create_group(self, db: AsyncSession, org_id: str, data: GroupCreate) -> GroupSchema:
+        await assert_name_available(db, Group, org_id, data.name, ErrorCode.GROUP_NAME_TAKEN)
         group = Group(
             organization_id=org_id,
             name=data.name,
             description=data.description,
         )
         db.add(group)
+        await self._flush_name(db, data.name, ErrorCode.GROUP_NAME_TAKEN)
         await db.commit()
         await db.refresh(group)
         schema = GroupSchema.model_validate(group)
@@ -583,8 +639,11 @@ class RBACService:
 
     async def update_group(self, db: AsyncSession, org_id: str, group_id: str, data: GroupUpdate) -> GroupSchema:
         group = await self._get_editable_group(db, org_id, group_id)
-        if data.name is not None:
+        if data.name is not None and data.name != group.name:
+            await assert_name_available(
+                db, Group, org_id, data.name, ErrorCode.GROUP_NAME_TAKEN, exclude_id=group.id)
             group.name = data.name
+            await self._flush_name(db, data.name, ErrorCode.GROUP_NAME_TAKEN)
         if data.description is not None:
             group.description = data.description
         await db.commit()

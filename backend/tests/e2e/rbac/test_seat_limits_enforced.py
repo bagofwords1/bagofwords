@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.ee import license as ee_license
+from app.settings.config import settings
 from tests.fixtures.http import auth_headers as _h
 
 FEATURES = ["audit_logs", "scim", "custom_roles", "ldap", "usage_limits", "domain_signup"]
@@ -361,3 +362,23 @@ async def test_concurrent_promotions_cannot_both_take_the_last_builder_seat(
 
     outcomes = await asyncio.gather(*(promote(u["user_id"]) for u in users))
     assert sorted(outcomes) == ["ok", "refused"]
+
+
+def test_domain_sign_up_without_a_free_seat_leaves_no_account(test_client, org, seat_license, monkeypatch):
+    for allowed in ("allow_uninvited_signups", "allow_multiple_organizations"):
+        monkeypatch.setattr(settings.bow_config.features, allowed, False)
+    domain = f"{uuid.uuid4().hex[:8]}.example"
+    policy = test_client.put(
+        "/api/organization/signup-policy", headers=_h(org["token"], org["org_id"]),
+        json={"enabled": True, "allowed_domains": [domain], "auto_invite_role": "member"},
+    )
+    assert policy.status_code == 200, policy.text
+    person = {"name": "Walk In", "email": f"walkin@{domain}", "password": "test123"}
+    seat_license(total=1)
+
+    refused = test_client.post("/api/auth/register", json=person)
+
+    assert refused.status_code == 400, refused.text
+    seat_license(total=2)
+    assert test_client.post("/api/auth/register", json=person).status_code == 201
+    assert _usage(test_client, org)["current_regular_users"] == 1

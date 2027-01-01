@@ -6,6 +6,7 @@ from app.ee.audit.service import audit_service
 
 from typing import List, Optional
 from pydantic import BaseModel
+from app.schemas.query_params import PageNumber
 from app.services.report_service import ReportService
 from app.services.notification_service import notification_service
 from app.services.fork_service import fork_service
@@ -117,7 +118,7 @@ async def create_report(
 @router.get("/reports", dependencies=[Depends(require_stored_company_content)], response_model=ReportListResponse)
 @requires_permission('view_reports')
 async def get_reports(
-    page: int = Query(1, ge=1, description="Page number"),
+    page: PageNumber = 1,
     limit: int = Query(10, ge=1, le=100, description="Number of items per page"),
     filter: str = Query("my", description="Filter: 'my' or 'published'"),
     search: str | None = Query(None, description="Optional search term for report title"),
@@ -299,7 +300,7 @@ async def bulk_archive_reports(
     return await report_service.bulk_archive_reports(db, report_ids, current_user, organization)
 
 @router.post("/reports/{report_id}/rerun", dependencies=[Depends(require_stored_company_content)], response_model=ReportRerunResultSchema)
-@requires_permission('update_reports', model=Report, owner_only=True)
+@requires_permission('update_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def rerun_report(
     report_id: str,
     artifact_id: str | None = Query(None, description="Refresh the queries behind this artifact; defaults to the report's latest artifact"),
@@ -307,6 +308,7 @@ async def rerun_report(
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
 ):
+    await report_service.assert_refreshable(db, report_id)
     return await report_service.rerun_report_steps(db, report_id, current_user, organization, artifact_id=artifact_id,
                                                   refresh_trigger="manual", triggered_by_user_id=str(current_user.id))
 
@@ -353,7 +355,7 @@ async def _refuse_sharing_protected_conversation(db, report_id):
         raise HTTPException(status_code=409, detail=ACCESS_RULES_SHARE_DETAIL)
 
 @router.put("/reports/{report_id}/visibility/{share_type}")
-@requires_permission('publish_reports', model=Report, owner_only=True)
+@requires_permission('publish_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def set_report_visibility(
     report_id: str,
     share_type: str,
@@ -385,7 +387,7 @@ async def set_report_visibility(
 
 
 @router.get("/reports/{report_id}/shares/{share_type}", dependencies=[Depends(require_stored_company_content)])
-@requires_permission('publish_reports', model=Report, owner_only=True)
+@requires_permission('publish_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def get_report_shares(
     report_id: str,
     share_type: str,
@@ -400,7 +402,7 @@ async def get_report_shares(
 
 
 @router.get("/reports/{report_id}/artifact_chat/agents", dependencies=[Depends(require_stored_company_content)])
-@requires_permission('publish_reports', model=Report, owner_only=True)
+@requires_permission('publish_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def get_artifact_chat_agents(
     report_id: str,
     current_user: User = Depends(current_user),
@@ -677,7 +679,7 @@ async def get_public_report(
 @router.get("/c/{token}")
 async def get_public_conversation(
     token: str,
-    limit: int = 10,
+    limit: int = Query(10, ge=1, le=1000),
     before: str | None = None,
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),
@@ -1260,7 +1262,7 @@ async def refresh_public_report_on_view(
 
 
 @router.post("/reports/{report_id}/schedule", dependencies=[Depends(require_stored_company_content)], response_model=ReportSchema)
-@requires_permission('publish_reports', model=Report, owner_only=True)
+@requires_permission('publish_reports', model=Report, owner_only=True, on_deleted_report=True)
 async def schedule_report(
     report_id: str,
     body: ScheduleRequest,

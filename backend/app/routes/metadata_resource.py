@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_async_db, get_current_organization
+from app.schemas.query_params import PageOffset
 from app.services.metadata_indexing_job_service import MetadataIndexingJobService # Updated service name
 from app.schemas.metadata_resource_schema import MetadataResourceList # Updated schema name
 from app.core.auth import current_user
@@ -19,8 +20,8 @@ metadata_indexing_job_service = MetadataIndexingJobService()
 async def get_metadata_resources(
     data_source_id: str,
     resource_type: Optional[str] = None, # Allow filtering by type (e.g., 'model', 'lookml_view')
-    skip: int = 0,
-    limit: int = 100,
+    skip: PageOffset = 0,
+    limit: int = Query(100, ge=1, le=10000),
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
     db: AsyncSession = Depends(get_async_db)
@@ -42,8 +43,8 @@ async def get_metadata_resources(
 @requires_resource_permission('data_source', 'view')
 async def get_metadata_indexing_jobs(
     data_source_id: str,
-    skip: int = 0,
-    limit: int = 100,
+    skip: PageOffset = 0,
+    limit: int = Query(100, ge=1, le=10000),
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
     db: AsyncSession = Depends(get_async_db)

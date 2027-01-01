@@ -27,6 +27,7 @@
       <AutomationsTransferRequests @changed="onTakenOver" />
       <AutomationsScheduledTab v-if="activeTab === 'scheduled'" :key="`s-${listVersion}`" />
       <AutomationsTriggersTab v-else-if="activeTab === 'triggers'" :key="`t-${listVersion}`" />
+      <AutomationsWatchesTab v-else-if="activeTab === 'watches'" :key="`w-${listVersion}`" />
       <AutomationsBroadcastsTab v-else-if="activeTab === 'broadcasts'" />
     </div>
   </div>
@@ -36,6 +37,7 @@
 import GoBackChevron from '@/components/excel/GoBackChevron.vue'
 import AutomationsScheduledTab from '~/components/automations/ScheduledTab.vue'
 import AutomationsTriggersTab from '~/components/automations/TriggersTab.vue'
+import AutomationsWatchesTab from '~/components/automations/WatchesTab.vue'
 import AutomationsTransferRequests from '~/components/automations/TransferRequests.vue'
 import AutomationsBroadcastsTab from '~/components/automations/BroadcastsTab.vue'
 
@@ -47,12 +49,14 @@ const router = useRouter()
 
 // Broadcasts shows only where the org turned them on.
 const broadcastsEnabled = ref(false)
+const { enabled: watchesEnabled, ensure: loadWatches } = useWatches()
 const tabs = computed(() => [
   { key: 'scheduled', label: 'automations.scheduledTab', icon: 'heroicons-clock' },
   { key: 'triggers', label: 'automations.triggersTab', icon: 'heroicons-bolt' },
+  ...(watchesEnabled.value || route.query.tab === 'watches' ? [{ key: 'watches', label: 'automations.watchesTab', icon: 'heroicons-eye' }] : []),
   ...(broadcastsEnabled.value || route.query.tab === 'broadcasts' ? [{ key: 'broadcasts', label: 'automations.broadcastsTab', icon: 'heroicons-megaphone' }] : []),
 ])
-const TAB_KEYS = ['scheduled', 'triggers', 'broadcasts']
+const TAB_KEYS = ['scheduled', 'triggers', 'watches', 'broadcasts']
 const tabFromQuery = (tab: unknown) => (TAB_KEYS.includes(tab as string) ? (tab as string) : 'scheduled')
 
 // Shared tasks live in the Scheduled list now; an old ?tab=shared link
@@ -61,6 +65,7 @@ if (route.query.tab === 'shared') router.replace({ query: { ...route.query, tab:
 
 const activeTab = ref<string>(tabFromQuery(route.query.tab))
 onMounted(async () => {
+  loadWatches()
   const { data } = await useMyFetch('/broadcasts/permissions', { method: 'GET' })
   broadcastsEnabled.value = !!(data.value as any)?.enabled
 })
@@ -69,7 +74,7 @@ onMounted(async () => {
 const listVersion = ref(0)
 function onTakenOver(type: string) {
   listVersion.value++
-  setTab(type === 'trigger' ? 'triggers' : 'scheduled')
+  setTab(type === 'trigger' ? 'triggers' : type === 'watch' ? 'watches' : 'scheduled')
 }
 
 function setTab(key: string) {

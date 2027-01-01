@@ -89,3 +89,15 @@ def test_embed_still_renders_passive_types_inline(test_client, member, name, cty
     assert r.headers["content-disposition"].startswith("inline")
     assert r.headers.get("x-content-type-options") == "nosniff"
     assert "script-src 'none'" in r.headers.get("content-security-policy", "")
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("stem", ["a" * 300, "é" * 300, "שם" * 200], ids=["ascii", "accents", "hebrew"])
+def test_a_long_filename_uploads_and_keeps_its_name(test_client, member, stem):
+    token, org_id = member
+    up = _upload(test_client, token, org_id, f"{stem}.csv", b"a,b\n1,2\n", "text/csv")
+
+    assert up["filename"] == f"{stem}.csv"
+    content = test_client.get(f"/api/files/{up['id']}/content", headers=_h(token, org_id))
+    assert content.status_code == 200
+    assert content.content == b"a,b\n1,2\n"

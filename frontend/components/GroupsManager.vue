@@ -207,7 +207,7 @@
                         <UButton variant="ghost" type="button" @click="showFormModal = false">
                             {{ $t('groupsManager.cancel') }}
                         </UButton>
-                        <UButton type="submit" color="blue" :loading="saving">
+                        <UButton type="submit" color="blue" :loading="saving" :disabled="!form.name.trim()">
                             {{ $t('groupsManager.create') }}
                         </UButton>
                     </div>
@@ -304,7 +304,7 @@
                         <UInput id="group-description" v-model="details.description" :placeholder="$t('groupsManager.descriptionPlaceholder')" />
                     </div>
                     <div class="flex justify-end">
-                        <UButton type="submit" color="blue" :loading="saving" :disabled="!detailsChanged">{{ $t('groupsManager.save') }}</UButton>
+                        <UButton type="submit" color="blue" :loading="saving" :disabled="!detailsChanged || !details.name.trim()">{{ $t('groupsManager.save') }}</UButton>
                     </div>
                 </form>
 
@@ -921,7 +921,7 @@ async function addMember() {
         memberToAdd.value = null
         // Reload group members and group list (for count update)
         await Promise.all([
-            openMembersModal(selectedGroup.value),
+            loadMembers(selectedGroup.value),
             loadGroups(),
         ])
     } catch (e: any) {

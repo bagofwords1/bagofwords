@@ -207,8 +207,8 @@ work, include a Hebrew (`he`) capture as well.
   `nuxtApp.provide`. It also sets `<html lang>` and `<html dir>` (RTL for
   `he`/`ar`/`fa`/`ur`).
 - **Catalog authoring**: always add the same key path to every catalog in
-  one pass (a missing key falls back to English). The sync check in
-  `docs/i18n.md` is a snippet to run by hand; CI does not enforce it. Use named interpolation (`t('key', { name })`) —
+  one pass (a missing key falls back to English). CI fails when
+  a catalog is out of step: run `python3 tools/check_locales.py`. Use named interpolation (`t('key', { name })`) —
   never concatenation.
 - **In templates**: `$t('ns.key')` or `:placeholder="$t(...)"`. For inline
   markup, use `<i18n-t keypath="..." tag="span">` with named slots.

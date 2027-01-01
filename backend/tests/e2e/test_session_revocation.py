@@ -113,7 +113,7 @@ def test_password_change_revokes_existing_sessions(test_client, create_user, log
 
     resp = test_client.patch(
         "/api/users/me",
-        json={"password": "Changed1234!"},
+        json={"password": "Changed1234!", "current_password": acct["password"]},
         headers=_auth(acct["token"]),
     )
     assert resp.status_code == 200, resp.json()
@@ -288,7 +288,8 @@ def test_password_change_revokes_oauth_access_and_refresh_tokens(
     assert _token_works(test_client, tokens["access_token"])
 
     resp = test_client.patch(
-        "/api/users/me", json={"password": new_password}, headers=_auth(acct["token"])
+        "/api/users/me", json={"password": new_password, "current_password": acct["password"]},
+        headers=_auth(acct["token"]),
     )
     assert resp.status_code == 200, resp.json()
 

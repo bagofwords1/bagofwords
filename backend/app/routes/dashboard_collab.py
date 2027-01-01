@@ -48,6 +48,7 @@ from app.schemas.dashboard_schema import (
     DashboardTransferRequest,
     DashboardVersionNameUpdate,
 )
+from app.schemas.query_params import VersionNumber
 from app.services import dashboard_access, dashboard_collab, dashboard_presence, dashboard_settings_service
 
 router = APIRouter(tags=["dashboards"])
@@ -323,7 +324,7 @@ async def leave_dashboard_presence(
 @router.get("/d/{ref}/draft/changes", response_model=DashboardChangesSchema)
 async def get_draft_changes(
     ref: str,
-    version: int | None = Query(None, ge=1),
+    version: VersionNumber | None = None,
     draft: str | None = Query(None, max_length=120),
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),
@@ -342,7 +343,7 @@ async def get_draft_changes(
 @router.post("/d/{ref}/draft/run")
 async def run_draft_version(
     ref: str,
-    version: int | None = Query(None, ge=1),
+    version: VersionNumber | None = None,
     draft: str | None = Query(None, max_length=120),
     db: AsyncSession = Depends(get_async_db),
     user: User | None = Depends(current_user_optional),

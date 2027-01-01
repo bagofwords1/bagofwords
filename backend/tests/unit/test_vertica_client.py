@@ -59,9 +59,20 @@ class FakeCursor:
         pass
 
 
+class FakeSocket:
+    """The driver leaves its connect limit on the socket it opened."""
+
+    def __init__(self, timeout):
+        self.timeout = timeout
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+
 class FakeConnection:
     def __init__(self, server, params):
         self.server, self.params = server, params
+        self.socket = FakeSocket(params.get("connection_timeout"))
         self.sent: list[str] = []
         self.released = threading.Event()
 
@@ -128,8 +139,10 @@ def test_a_connection_is_opened_with_the_details_verticapy_used(server):
     _client().execute_query("SELECT 1")
     assert server.connections[0].params == {
         "host": "vertica-a.invalid", "port": 5433, "database": "sales", "user": "reader", "password": "pw",
-        "unicode_error": "ignore",
+        "unicode_error": "ignore", "connection_timeout": 30,
     }
+    # The limit is for connecting only: a slow query must not be cut by it.
+    assert server.connections[0].socket.timeout is None
 
 
 def test_no_credentials_file_is_written(server, tmp_path):

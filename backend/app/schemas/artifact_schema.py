@@ -26,6 +26,24 @@ class ArtifactContentDoc(BaseModel):
     visualization_ids: List[str] = Field(default_factory=list)
 
 
+def check_artifact_content(mode: str, content: dict) -> None:
+    """Raise ValueError unless ``content`` is something ``mode`` can render.
+
+    Everything that reads a version takes these types for granted, and a page
+    without code is a blank dashboard. Keys not named here pass as they are."""
+    required = {"page": "code", "doc": "markdown"}.get(mode)
+    if required and required not in content:
+        raise ValueError(f"content.{required} is required")
+    for key in ("code", "markdown"):
+        if key in content and not isinstance(content[key], str):
+            raise ValueError(f"content.{key} must be a string")
+    if "slides" in content and not isinstance(content["slides"], list):
+        raise ValueError("content.slides must be a list")
+    ids = content.get("visualization_ids", [])
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        raise ValueError("content.visualization_ids must be a list of ids")
+
+
 class ArtifactBase(BaseModel):
     """Base schema for Artifact."""
     title: Optional[str] = "Untitled Artifact"
@@ -38,6 +56,11 @@ class ArtifactCreate(ArtifactBase):
     content: dict  # Either ArtifactContentPage or ArtifactContentSlides
     generation_prompt: Optional[str] = None
     completion_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _content_fits_mode(self):
+        check_artifact_content(self.mode, self.content)
+        return self
 
 
 class ArtifactUpdate(BaseModel):

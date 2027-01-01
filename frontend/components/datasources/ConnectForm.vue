@@ -245,7 +245,7 @@ import SSHServerVerification from './SSHServerVerification.vue'
 import SetupGuide from './SetupGuide.vue'
 import MemberIdentityBindings from '@/components/datasources/MemberIdentityBindings.vue'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
-import { catalogMessage } from '~/composables/useErrorMessage'
+import { catalogMessage, useErrorMessage } from '~/composables/useErrorMessage'
 
 const { isLicensed } = useEnterprise()
 
@@ -272,6 +272,7 @@ const emit = defineEmits<{ (e: 'state', state: { busy: boolean; error: string; w
 const toast = useToast()
 const route = useRoute()
 const { t, te } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 
 const available_ds = ref<any[]>([])
 const selectedType = ref<string>(String(props.initialType || (typeof route.query.type === 'string' ? route.query.type : '')))
@@ -920,9 +921,9 @@ async function onSubmit() {
       } else {
         const errAny = (res.error as any)
         const err = (errAny && (errAny.value || errAny)) || {}
-        const detail = err?.data?.detail || err?.data?.message || err?.message || t('data.updateConnectionFailed')
-        submitError.value = describeApiError(err) || String(detail)
-        toast.add({ title: t('data.updateConnectionFailed'), description: String(detail), icon: 'i-heroicons-x-circle', color: 'red' })
+        const detail = describeApiError(err) || getErrorMessage(err, err?.message || t('data.updateConnectionFailed'))
+        submitError.value = detail
+        toast.add({ title: t('data.updateConnectionFailed'), description: detail, icon: 'i-heroicons-x-circle', color: 'red' })
       }
     } else if (isEditMode.value && props.dataSourceId) {
       const res = await useMyFetch(`/data_sources/${props.dataSourceId}`, { method: 'PUT', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } })
@@ -932,9 +933,9 @@ async function onSubmit() {
       } else {
         const errAny = (res.error as any)
         const err = (errAny && (errAny.value || errAny)) || {}
-        const detail = err?.data?.detail || err?.data?.message || err?.message || t('data.updateDataSourceFailed')
-        submitError.value = describeApiError(err) || String(detail)
-        toast.add({ title: t('data.updateDataSourceFailed'), description: String(detail), icon: 'i-heroicons-x-circle', color: 'red' })
+        const detail = describeApiError(err) || getErrorMessage(err, err?.message || t('data.updateDataSourceFailed'))
+        submitError.value = detail
+        toast.add({ title: t('data.updateDataSourceFailed'), description: detail, icon: 'i-heroicons-x-circle', color: 'red' })
       }
     } else if (isCreateConnectionOnly.value) {
       // Create connection only (without agent)
@@ -952,9 +953,9 @@ async function onSubmit() {
       } else {
         const errAny = (res.error as any)
         const err = (errAny && (errAny.value || errAny)) || {}
-        const detail = err?.data?.detail || err?.data?.message || err?.message || t('data.createConnectionFailed')
-        submitError.value = describeApiError(err) || String(detail)
-        toast.add({ title: t('data.createConnectionFailed'), description: String(detail), icon: 'i-heroicons-x-circle', color: 'red' })
+        const detail = describeApiError(err) || getErrorMessage(err, err?.message || t('data.createConnectionFailed'))
+        submitError.value = detail
+        toast.add({ title: t('data.createConnectionFailed'), description: detail, icon: 'i-heroicons-x-circle', color: 'red' })
       }
     } else {
       const res = await useMyFetch('/data_sources', { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } })
@@ -964,9 +965,9 @@ async function onSubmit() {
       } else {
         const errAny = (res.error as any)
         const err = (errAny && (errAny.value || errAny)) || {}
-        const detail = err?.data?.detail || err?.data?.message || err?.message || t('data.createDataSourceFailed')
-        submitError.value = describeApiError(err) || String(detail)
-        toast.add({ title: t('data.createDataSourceFailed'), description: String(detail), icon: 'i-heroicons-x-circle', color: 'red' })
+        const detail = describeApiError(err) || getErrorMessage(err, err?.message || t('data.createDataSourceFailed'))
+        submitError.value = detail
+        toast.add({ title: t('data.createDataSourceFailed'), description: detail, icon: 'i-heroicons-x-circle', color: 'red' })
       }
     }
   } catch (e: any) {

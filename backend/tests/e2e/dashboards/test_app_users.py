@@ -49,15 +49,16 @@ REFUSED = "workspace.access_required"
 WORKSPACE = [
     ("GET", "/api/reports"), ("POST", "/api/reports"), ("GET", "/api/artifacts"), ("GET", "/api/data_sources"),
     ("GET", "/api/notifications/count"), ("GET", "/api/llm/models"), ("GET", "/api/organization/members"),
-    ("PUT", "/api/organization/locale"), ("POST", "/api/organizations"), ("GET", "/api/users/me/default_model"),
+    ("PUT", "/api/organization/locale"), ("PUT", "/api/organization/theme"), ("POST", "/api/organizations"),
+    ("GET", "/api/users/me/default_model"),
     # /api/api_keys is not here: `access_api`, on by default for app users,
     # opens their own keys (tests/e2e/rbac/test_app_user_api_access.py).
     ("GET", "/api/instructions"),
 ]
 # ... and what an app user keeps.
 # (whoami and the organizations list are covered in tests/e2e/rbac/test_app_user_session.py)
-OPEN = ["/api/organization/locale", "/api/organization/settings", "/api/apps", "/api/apps/available",
-        "/api/users/me/viewer_context", "/api/settings"]
+OPEN = ["/api/organization/locale", "/api/organization/settings", "/api/organization/theme", "/api/apps",
+        "/api/apps/available", "/api/users/me/viewer_context", "/api/settings"]
 
 
 # ── helpers ───────────────────────────────────────────────────────────────

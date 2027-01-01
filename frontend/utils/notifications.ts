@@ -1,3 +1,5 @@
+import { ruleText, valueText } from './watches.ts'
+
 // Shared presentation rules for the notification inbox (NotificationModal.vue)
 // and the Review feed (ReviewFeed.vue): icons, source filters, per-type
 // actions/links and locale-aware title/body rendering.
@@ -19,6 +21,7 @@ export interface NotificationLike {
 // Icon by type, falling back to source.
 export const TYPE_ICONS: Record<string, string> = {
   low_confidence: 'i-heroicons-arrow-trending-down',
+  answer_problem: 'i-heroicons-exclamation-triangle',
   schema_changed: 'i-heroicons-table-cells',
   slow_query: 'i-heroicons-clock',
   query_error: 'i-heroicons-exclamation-triangle',
@@ -50,6 +53,13 @@ export const TYPE_ICONS: Record<string, string> = {
   dashboard_entity_changed: 'i-heroicons-chart-bar-square',
   dashboard_connection_removed: 'i-heroicons-chart-bar-square',
   delivery_skipped: 'i-heroicons-envelope',
+  watch_tripped: 'i-heroicons-eye',
+  watch_reminder: 'i-heroicons-eye',
+  watch_normal: 'i-heroicons-check-circle',
+  watch_problem: 'i-heroicons-exclamation-triangle',
+  watch_no_data: 'i-heroicons-exclamation-triangle',
+  watch_run_done: 'i-heroicons-chat-bubble-left-right',
+  share_watch: 'i-heroicons-eye',
   prompt_run_for: 'i-heroicons-play-circle',
   notify: 'i-heroicons-sparkles',
 }
@@ -65,6 +75,7 @@ export const SOURCE_ICONS: Record<string, string> = {
   connection: 'i-heroicons-circle-stack',
   dashboard: 'i-heroicons-chart-bar-square',
   broadcast: 'i-heroicons-megaphone',
+  watch: 'i-heroicons-eye',
 }
 
 export function iconFor(n: NotificationLike): string {
@@ -78,6 +89,7 @@ export const NOTIFICATION_FILTERS = [
   { value: 'agents', labelKey: 'notifications.filterAgents', sources: ['review'] },
   { value: 'shares', labelKey: 'notifications.filterShares', sources: ['share'] },
   { value: 'runs', labelKey: 'notifications.filterRuns', sources: ['schedule', 'trigger', 'report_tool', 'checkin', 'model_training'] },
+  { value: 'watches', labelKey: 'notifications.filterWatches', sources: ['watch'] },
   { value: 'connections', labelKey: 'notifications.filterConnections', sources: ['connection'] },
   { value: 'broadcasts', labelKey: 'notifications.filterBroadcasts', sources: ['broadcast'] },
 ] as const
@@ -150,6 +162,13 @@ export function actionsFor(n: NotificationLike): NotificationAction[] {
   if (type === 'schema_changed' && ds && s.reliability_check) {
     out.push({ key: 'checks', labelKey: 'notifications.detail.viewChecks', to: `/agents/${ds}/evals`, icon: 'i-heroicons-beaker' })
   }
+  // The answers behind it, on the Diagnosis page (only where the agent's name
+  // is known: the query filters by it).
+  if (type === 'answer_problem' && s.issue && s.agent_name) {
+    const agent = /[\s()"]/.test(s.agent_name) ? `"${s.agent_name.replace(/"/g, '')}"` : s.agent_name
+    const q = `judge.status:confirmed judge.issue:${s.issue} agent:${agent}`
+    out.push({ key: 'diagnosis', labelKey: 'notifications.detail.openInDiagnosis', to: `/monitoring/diagnosis?range=7d&q=${encodeURIComponent(q)}`, icon: 'i-heroicons-magnifying-glass' })
+  }
   if (feed) out.push({ key: 'review', labelKey: 'notifications.detail.openInReview', to: feed, primary: !out.length, icon: 'i-heroicons-inbox-stack' })
   return out
 }
@@ -193,6 +212,13 @@ export function displayTitle(n: NotificationLike, t: T, te: TE): string {
 
 export function displayBody(n: NotificationLike, t: T, te: TE): string | null {
   const p = i18nParams(n)
+  const s = (n.subject || {}) as Record<string, any>
+  if (p && s.kind === 'watch' && s.value) {
+    // The rule and the value are data; the sentence around them is ours.
+    p.rule = ruleText(s.rule, t)
+    p.value = valueText(s.value, t)
+    if (!p.value && n.type === 'watch_normal') return null
+  }
   if (p) {
     // A `variant` selects an alternate body template (e.g. body_no_actor); a
     // variant with no catalogue entry deliberately falls through to the stored
@@ -227,12 +253,14 @@ export function handledText(h: HandledInfo | null | undefined, t: T): string | n
 // knows: the schema diff, or the examples GET /api/review/{id}/training-context
 // returns (low-scored questions, slow or failed queries). With no examples it
 // falls back to a generic brief for the type.
-export interface TrainingExample { question?: string; title?: string; seconds?: number; error?: string; score?: number }
+export interface TrainingExample { question?: string; title?: string; seconds?: number; error?: string; score?: number; why?: string | null; fix?: string | null }
 export interface TrainingPromptInput {
   type: string
   subject?: Record<string, any> | null
   groupCount?: number
   examples?: TrainingExample[]
+  /** The organization's own judge question, for a problem it found. */
+  check?: string
 }
 
 const quote = (s: string) => `"${s}"`
@@ -271,6 +299,17 @@ export function trainingPrompt(input: TrainingPromptInput, t: T): string {
       if (!connection) return t('reviewFeed.train.schemaUnnamed')
       if (!lines.length) return t('reviewFeed.train.schemaGeneric', { connection })
       return t('reviewFeed.train.schema', { connection, changes: lines.join('\n') })
+    }
+    case 'answer_problem': {
+      const problem = input.check ? quote(input.check) : t(`judge.issues.${s.issue || 'custom'}`)
+      if (!ex.length) return t('reviewFeed.train.answerProblemGeneric', { problem, n: input.groupCount || 1 })
+      const prompt = t('reviewFeed.train.answerProblem', {
+        problem,
+        examples: bullets(e => [quote(e.question || ''), e.why].filter(Boolean).join(' ')),
+      })
+      // One fix is enough to start from: they are mostly the same advice.
+      const fix = ex.find(e => e.fix)?.fix
+      return fix ? `${prompt}\n${t('reviewFeed.train.answerProblemFix', { fix })}` : prompt
     }
     case 'low_confidence':
       if (!ex.length) return t('reviewFeed.train.lowConfidenceGeneric', { n: input.groupCount || 1 })

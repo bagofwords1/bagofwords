@@ -106,6 +106,8 @@ class DemoDataSourceService:
                 already_installed=True,
             )
 
+        # A failure below rolls back, which expires these: keep the plain ids.
+        organization_id, user_id = str(organization.id), str(current_user.id)
         # Create the data source
         try:
             data_source = await self._create_demo_data_source(
@@ -142,11 +144,37 @@ class DemoDataSourceService:
             )
 
         except Exception as e:
-            logger.error(f"Failed to install demo data source {demo_id}: {e}")
+            await db.rollback()
+            # Two installs at once: the other one took the name first.
+            installed = await self._get_installed_demo(db, organization_id, demo_id)
+            if installed and await user_can_access_data_source(db, user_id, organization_id, installed):
+                return DemoDataSourceInstallResponse(
+                    success=True,
+                    message=f"Demo data source '{demo.name}' is already installed",
+                    data_source_id=installed.id,
+                    already_installed=True,
+                )
+            logger.error("Failed to install demo data source %s", demo_id, exc_info=e)
             return DemoDataSourceInstallResponse(
                 success=False,
-                message=f"Failed to install demo data source: {str(e)}",
+                message=f"Could not install '{demo.name}'. Please try again.",
             )
+
+    async def _leftover_connection(self, db: AsyncSession, organization_id: str, demo: DemoDataSourceDefinition):
+        """The connection a deleted agent of this demo left behind (deleting an
+        agent keeps its connections), still pointing at the demo's own file.
+        None is linked to an agent: the demo would count as installed."""
+        from app.models.connection import Connection
+        connections = (await db.execute(
+            select(Connection)
+            .where(Connection.organization_id == organization_id, Connection.type == demo.type)
+            .order_by(Connection.created_at)
+        )).scalars().all()
+        for connection in connections:
+            config = connection.config if isinstance(connection.config, dict) else json.loads(connection.config or "{}")
+            if config.get(DEMO_ID_KEY) == demo.id and all(config.get(k) == v for k, v in demo.config.items()):
+                return connection
+        return None
 
     async def _create_demo_data_source(
         self,
@@ -166,27 +194,38 @@ class DemoDataSourceService:
         config = demo.config.copy()
         config[DEMO_ID_KEY] = demo.id
 
-        # Create the Connection first
+        # The Connection first: the one an earlier install left, or a new one.
         from app.models.connection import Connection
-        connection = Connection(
-            name=demo.connection_name or demo.name,
-            type=demo.type,
-            config=json.dumps(config),
-            organization_id=str(organization.id),
-            is_active=True,
-            auth_policy="system_only",
-        )
-        
-        # Encrypt credentials on connection (even if empty, for consistency)
-        if demo.credentials:
-            connection.encrypt_credentials(demo.credentials)
-        
-        db.add(connection)
-        await db.flush()
+        from app.services.demo_data.installer import unique_name
+        connection = await self._leftover_connection(db, str(organization.id), demo)
+        if connection is not None:
+            connection.is_active = True
+        else:
+            connection = Connection(
+                name=await unique_name(db, Connection, organization.id, demo.connection_name or demo.name),
+                type=demo.type,
+                config=json.dumps(config),
+                organization_id=str(organization.id),
+                is_active=True,
+                auth_policy="system_only",
+            )
+
+            # Encrypt credentials on connection (even if empty, for consistency)
+            if demo.credentials:
+                connection.encrypt_credentials(demo.credentials)
+
+            db.add(connection)
+            await db.flush()
+
+        name = await unique_name(db, DataSource, organization.id, demo.name)
+        if name != demo.name and await self._get_installed_demo(db, organization.id, demo.id):
+            # Not someone's own agent of that name but this demo, installed by
+            # another request since the caller checked: never a second copy.
+            raise RuntimeError(f"demo {demo.id} was installed meanwhile")
 
         # Create the data source (Domain)
         data_source = DataSource(
-            name=demo.name,
+            name=name,
             organization_id=organization.id,
             is_public=folder_id is None,
             folder_id=folder_id,

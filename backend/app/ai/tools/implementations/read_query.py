@@ -113,7 +113,8 @@ def _snapshot_columns(step_data: Dict[str, Any]) -> List[str]:
 
 def _df_window(df, offset: int, limit: int) -> List[Dict[str, Any]]:
     import json as _json
-    window = df.iloc[offset: offset + limit]
+    from app.utils.jsonable import bytes_columns_as_text
+    window = bytes_columns_as_text(df).iloc[offset: offset + limit]
     return _json.loads(window.to_json(orient="records", date_format="iso", default_handler=str))
 
 

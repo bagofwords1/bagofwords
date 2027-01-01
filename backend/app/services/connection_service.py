@@ -5,6 +5,7 @@ Extracted from DataSourceService for the domain-connection architecture.
 from app.errors import AppError
 import os
 import asyncio
+import itertools
 import logging
 import json
 import uuid
@@ -22,6 +23,7 @@ from app.errors import ErrorCode
 from app.data_sources.clients.progress import IndexingCancelled, unreadable_note
 from app.models.connection import Connection, RUNTIME_CONFIG_KEYS
 from app.models.connection_table import ConnectionTable, KIND_TABLE, KIND_BOW
+from app.models.former_names import names_of
 from app.utils.json_sanitize import sanitize_json_strings, sanitize_utf8
 from app.models.connection_tool import ConnectionTool
 from app.models.user_connection_tool import UserConnectionTool
@@ -239,6 +241,9 @@ def _prepare_auth_credentials(conn_type: str, config, credentials):
     return {**cleaned, **validated.model_dump(exclude_none=True)}
 
 
+_NAME_TAKEN = "Another connection with this name already exists."
+
+
 async def connectors_deleted_with(db: AsyncSession, connection) -> List[tuple]:
     """``[(id, name)]`` of the data sources that deleting ``connection``
     deletes: connectors (someone's own mailbox, an MCP preset; see
@@ -296,6 +301,36 @@ async def grant_connection_owner(
         permissions=["manage_connection", "manage_data_sources"],
     ))
     await db.commit()
+
+
+async def add_auto_named_connection(db: AsyncSession, connection: Connection) -> None:
+    """Insert ``connection`` (not yet in the session) as ``<type>-<n>``, with
+    the lowest n no connection of the organization has or used to have: saved
+    code still reaches a renamed connection by its old name.
+
+    Two creates at once can pick the same name. The insert runs in a savepoint,
+    so the one that loses takes the next free name instead of failing."""
+    organization_id, conn_type = str(connection.organization_id), connection.type
+    for _ in range(20):
+        rows = (await db.execute(
+            select(Connection.name, Connection.previous_names)
+            .where(Connection.organization_id == organization_id)
+        )).all()
+        taken = {name for name, _previous in rows}
+        for _name, previous in rows:
+            taken.update(names_of(previous))
+        name = next(c for c in (f"{conn_type}-{n}" for n in itertools.count(1)) if c not in taken)
+        connection.name = name
+        try:
+            async with db.begin_nested():
+                db.add(connection)
+            return
+        except IntegrityError:
+            clash = await db.execute(select(Connection.id).where(
+                Connection.organization_id == organization_id, Connection.name == name))
+            if clash.first() is None:
+                raise  # not the name: retrying would not help
+    raise HTTPException(status_code=409, detail="Could not find a free name for this connection. Please name it yourself.")
 
 
 # An MCP server answering an *unauthenticated* probe with one of these is
@@ -1108,17 +1143,7 @@ class ConnectionService:
         # user-chosen name is always respected — this used to also rewrite any
         # name starting with "my " (so "My Sales DB" silently became
         # "postgresql-2"), which discarded explicit user input.
-        connection_name = name
-        if not name or name.strip() == "":
-            from sqlalchemy import func as sql_func
-            count_result = await db.execute(
-                select(sql_func.count(Connection.id)).filter(
-                    Connection.organization_id == organization.id,
-                    Connection.type == type
-                )
-            )
-            existing_count = count_result.scalar() or 0
-            connection_name = f"{type}-{existing_count + 1}"
+        auto_named = not name or name.strip() == ""
 
         # What Monitoring shows other people about runs on this connection.
         # Unset: a personal connector (a mailbox, chat, drive or MCP preset each
@@ -1130,7 +1155,7 @@ class ConnectionService:
             await private_content.require_level_change(db, organization, current_user, type, auth_policy, chosen_level)
 
         connection = Connection(
-            name=connection_name,
+            name=name,
             type=type,
             config=json.dumps(config) if isinstance(config, dict) else config,
             auth_policy=auth_policy,
@@ -1144,8 +1169,11 @@ class ConnectionService:
         if credentials:
             connection.encrypt_credentials(credentials)
 
-        db.add(connection)
-        
+        if auto_named:
+            await add_auto_named_connection(db, connection)
+        else:
+            db.add(connection)
+
         try:
             await db.commit()
             await db.refresh(connection)
@@ -1166,6 +1194,9 @@ class ConnectionService:
         # Tool providers (MCP/custom_api) stay synchronous — they're fast.
         # For user_required, the saved admin creds still drive the initial
         # catalog; runtime queries flow through per-user OBO tokens separately.
+        # Tools a connector defines in code exist from the start, so the agent has
+        # them before anyone opens the Tools tab. No network, no-op otherwise.
+        await self.sync_native_actions(db, connection)
         if type in self._TOOL_PROVIDER_TYPES:
             from app.data_sources.clients.connector_actions import NATIVE_TOOL_PROVIDER_TYPES
             if auth_policy == "system_only" or type in NATIVE_TOOL_PROVIDER_TYPES:
@@ -1302,6 +1333,16 @@ class ConnectionService:
         _reject_unsafe_oauth_urls(updates.get("config"), updates.get("credentials"))
         _reject_unsafe_google_keys(updates.get("credentials"))
         connection = await self.get_connection(db, connection_id, organization)
+        if updates.get("name") is not None and updates["name"] != connection.name:
+            if not updates["name"].strip():
+                raise HTTPException(status_code=400, detail="Connection name cannot be empty")
+            clash = await db.execute(select(Connection.id).where(
+                Connection.organization_id == str(organization.id),
+                Connection.name == updates["name"],
+                Connection.id != connection.id,
+            ))
+            if clash.first() is not None:
+                raise HTTPException(status_code=409, detail=_NAME_TAKEN)
         previous_monitoring_level = connection.monitoring_level
         was_private = private_content.connection_level(
             connection, await private_content.connectors_enforced(db, organization.id),
@@ -1610,6 +1651,14 @@ class ConnectionService:
                     detail=f"Updated configuration is invalid: {validation_result.get('message')}"
                 )
 
+        # Written before the reads below would do it: two renames at once can
+        # both pass the name check above.
+        try:
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(status_code=409, detail=_NAME_TAKEN)
+
         # It is private now and was not: the runs that already used it close
         # too, in the same transaction, so the level is never saved without
         # them. A failure here saves nothing and the admin can try again.
@@ -1682,7 +1731,7 @@ class ConnectionService:
             await db.rollback()
             raise HTTPException(
                 status_code=409,
-                detail="Another connection with this name already exists."
+                detail=_NAME_TAKEN,
             )
 
     async def delete_connection(
@@ -1764,6 +1813,10 @@ class ConnectionService:
             from app.models.data_source_connection_setting import DataSourceConnectionSetting
             await db.execute(_delete(DataSourceConnectionSetting).where(
                 DataSourceConnectionSetting.connection_id == str(connection.id)))
+
+            # Who may use this connection: polymorphic rows, no foreign key.
+            from app.services.rbac_service import delete_grants_on
+            await delete_grants_on(db, organization_id, "connection", str(connection.id))
 
             # Every agent was unlinked above; the domain_connection cascade
             # only catches a link added concurrently since.
@@ -2198,8 +2251,12 @@ class ConnectionService:
         credential_overrides: dict = None,
         persist: bool = True,
         test_as_email: str = None,
+        data_source_id: str = None,
     ) -> dict:
         """Test an existing connection, optionally with override config/credentials.
+
+        ``data_source_id``: test it as that agent uses it, with the login the
+        caller saved there.
 
         ``persist=False`` runs the probe and returns the result without writing
         any cached status or ``is_active`` change: read-only callers (view-level
@@ -2232,6 +2289,7 @@ class ConnectionService:
                 config_overrides=config_overrides,
                 credential_overrides=credential_overrides,
                 catalog_only=True, allow_anonymous_probe=True, test_as_email=test_as_email,
+                data_source_id=data_source_id,
             )
             from app.data_sources.query_tag import query_tag_defaults
             with query_tag_defaults(source="connection_test", connection_id=connection.id,
@@ -2269,6 +2327,15 @@ class ConnectionService:
                 success = True
 
             connection_status = self._safe_status(connection_status, secrets)
+
+            if success and data_source_id and current_user is not None and connection.auth_policy == "user_required":
+                # The caller's own login was just seen working: theirs to
+                # record, whatever ``persist`` says about org-wide state.
+                from app.services.connection_identity import get_user_agent_login_row
+                login = await get_user_agent_login_row(db, connection, current_user, data_source_id)
+                if login is not None:
+                    login.last_used_at = datetime.utcnow()
+                    await db.commit()
 
             if not persist:
                 return self._finish_status(connection_status, t0)
@@ -2519,7 +2586,10 @@ class ConnectionService:
         """Test a connection using the current user's saved credentials."""
         connection = await self.get_connection(db, connection_id, organization)
 
-        from app.services.connection_identity import supports_user_kerberos_sso, record_kerberos_verification
+        from app.services.connection_identity import (
+            get_user_agent_login_row, get_user_conn_cred_row,
+            supports_user_kerberos_sso, record_kerberos_verification,
+        )
         from app.services.member_login_identity import member_email, record_member_email_check
         signing_in = False
         try:
@@ -2529,7 +2599,13 @@ class ConnectionService:
                 signing_in = await is_signed_out(db, connection, current_user)
                 if signing_in:
                     await sign_in_member(db, connection, current_user)
-            client = await self.construct_client(db, connection, current_user, catalog_only=True)
+            # Their login may be saved on an agent instead of the connection.
+            login = None
+            if await get_user_conn_cred_row(db, connection, current_user) is None:
+                login = await get_user_agent_login_row(db, connection, current_user)
+            client = await self.construct_client(
+                db, connection, current_user, catalog_only=True,
+                data_source_id=str(login.data_source_id) if login is not None else None)
             connection_status = await client.atest_connection()
             connection_status = self._safe_status(connection_status, self._error_secrets(connection))
             success = bool(connection_status.get("success")) if isinstance(connection_status, dict) else bool(connection_status)
@@ -2564,7 +2640,7 @@ class ConnectionService:
                         UserConnectionCredentials.is_active == True,
                     )
                 )
-                user_cred = result.scalars().first()
+                user_cred = login or result.scalars().first()
                 if user_cred:
                     user_cred.last_used_at = datetime.utcnow()
                     await db.commit()
@@ -2619,7 +2695,7 @@ class ConnectionService:
             variant is not None and "user" in (variant.scopes or [])
             and payload.auth_mode not in ("oauth", "kerberos", KERBEROS_SSO_MODE)
             and connection.type in ("sharepoint_onprem", "sharepoint_onprem_lists", "exchange_onprem", "documentum", "kms_lighthouse",
-                                    "confluence_dc", "jira_dc", "teamcenter")
+                                    "confluence_dc", "jira_dc", "teamcenter", "freshdesk", "solidworks_pdm")
         )
         if connection.auth_policy != "user_required" or not manual:
             raise AppError.bad_request(ErrorCode.VALIDATION, "This connection does not accept manual user credentials")
@@ -2635,8 +2711,8 @@ class ConnectionService:
         if connection.type == "kms_lighthouse":
             # Raises when KMS refuses the login, before anything is stored.
             checked = await self._check_kms_member_login(connection, payload.auth_mode, credentials)
-        elif connection.type in ("confluence_dc", "jira_dc", "teamcenter"):
-            # Raises when Confluence / Jira / Teamcenter refuses the token or login, before anything is stored.
+        elif connection.type in ("confluence_dc", "jira_dc", "teamcenter", "freshdesk", "solidworks_pdm"):
+            # Raises when Confluence / Jira / Teamcenter / Freshdesk / SOLIDWORKS PDM refuses the token or login, before anything is stored.
             checked = await self._check_confluence_member_login(connection, payload.auth_mode, credentials)
         row = await get_user_conn_cred_row(db, connection, user)
         if row is None:
@@ -2646,7 +2722,7 @@ class ConnectionService:
         row.last_used_at = None
         row.encrypt_credentials(credentials)
         result = {"success": True, "auth_mode": payload.auth_mode}
-        if connection.type in ("kms_lighthouse", "confluence_dc", "jira_dc", "teamcenter"):
+        if connection.type in ("kms_lighthouse", "confluence_dc", "jira_dc", "teamcenter", "freshdesk", "solidworks_pdm"):
             # The identity belongs to this login only: a new login drops the old one.
             metadata = {k: v for k, v in (row.metadata_json or {}).items() if k != "verified_identity"}
             identity = checked.get("identity") if checked else None
@@ -2733,6 +2809,12 @@ class ConnectionService:
             if connection.type == "teamcenter":
                 raise AppError(ErrorCode.CONNECTION_TEAMCENTER_LOGIN_REJECTED,
                                outcome.get("message") or "Teamcenter did not accept this login.", status_code=422)
+            if connection.type == "freshdesk":
+                raise AppError(ErrorCode.CONNECTION_FRESHDESK_KEY_REJECTED,
+                               outcome.get("message") or "Freshdesk did not accept this API key.", status_code=422)
+            if connection.type == "solidworks_pdm":
+                raise AppError(ErrorCode.CONNECTION_SOLIDWORKS_PDM_LOGIN_REJECTED,
+                               outcome.get("message") or "SOLIDWORKS PDM did not accept this login.", status_code=422)
             if refused == "captcha":
                 code = ErrorCode.CONNECTION_JIRA_LOGIN_CAPTCHA if jira else ErrorCode.CONNECTION_CONFLUENCE_LOGIN_CAPTCHA
             else:
@@ -3795,9 +3877,11 @@ class ConnectionService:
         config_overrides: dict = None,
         credential_overrides: dict = None,
         *, policy_preview=None, catalog_only: bool = False, allow_anonymous_probe: bool = False,
-        test_as_email: str = None,
+        test_as_email: str = None, data_source_id: str = None,
     ):
         """Construct a database client for this connection.
+
+        ``data_source_id``: the agent it is for (see resolve_credentials).
 
         ``test_as_email`` is for an admin's connection test only: on a connection
         that signs each member in by their own email, that one client signs in
@@ -3832,7 +3916,7 @@ class ConnectionService:
                 creds = resolve_member_email_credentials(connection, current_user, test_as_email)
                 self.last_credential_identity = "user"
             else:
-                creds = await self.resolve_credentials(db, connection, current_user)
+                creds = await self.resolve_credentials(db, connection, current_user, data_source_id)
         except CredentialsRequiredError:
             # A management test before sign-in can still check the server's
             # Windows challenge. No mailbox or shared credentials are used.
@@ -3892,6 +3976,10 @@ class ConnectionService:
             # Only the privileged draft-preview service supplies this server-resolved tuple.
             client._policy_audit_scope = (str(connection.id), str(connection.organization_id), str(current_user.id))
             client.bind_company_reader(*policy_preview)
+        from app.data_sources.clients.connector_actions import ConnectorActionsMixin
+        if isinstance(client, ConnectorActionsMixin):
+            # Actions that act as a person refuse the connection's shared credentials.
+            client.credential_identity = getattr(self, "last_credential_identity", "system")
         if connection.type in ("network_dir", "postgresql_multi"):
             client._bow_connection_id = str(connection.id)
         if connection.type in ("remote_ssh", "remote_smb"):
@@ -3952,8 +4040,12 @@ class ConnectionService:
         db: AsyncSession,
         connection: Connection,
         current_user: User = None,
+        data_source_id: str = None,
     ) -> dict:
         """Resolve credentials for a connection based on auth policy.
+
+        ``data_source_id``: the agent this is for. The login the user saved on
+        that agent then comes first, as it does when the agent runs.
 
         Side effect: records which identity class the returned credentials
         belong to in ``self.last_credential_identity`` — ``"system"`` (the
@@ -4023,8 +4115,11 @@ class ConnectionService:
             supports_user_token,
             identity_pref_from_row,
             row_has_token,
+            get_user_agent_login_row,
             get_user_conn_cred_row,
+            can_use_system_credentials,
             is_admin_or_owner,
+            member_row_credentials,
             QUERY_IDENTITY_SERVICE,
             management_requires_user_auth,
             requires_personal_login,
@@ -4034,6 +4129,21 @@ class ConnectionService:
         if requires_personal_login(connection) and not row_has_token(row):
             from app.services.access_errors import CredentialsRequiredError
             raise CredentialsRequiredError()
+
+        # A login saved on an agent (another table than ``row``): the asked
+        # agent's own, or any when the user has nothing on the connection.
+        # Admins keep the system credentials for connection-level work.
+        login = None
+        if data_source_id or row is None:
+            login = await get_user_agent_login_row(db, connection, current_user, data_source_id)
+        if login is not None and (
+            data_source_id
+            or not await can_use_system_credentials(db, current_user, connection.organization_id)
+        ):
+            from app.schemas.data_source_registry import overlay_system_credentials
+            self.last_credential_identity = "user"
+            return overlay_system_credentials(
+                connection, member_row_credentials(connection, login), login.auth_mode)
 
         # Delegated/OBO connections honor the admin query-identity toggle:
         #   - "service_account" (admin/owner only) → connection system creds
@@ -4106,7 +4216,6 @@ class ConnectionService:
             # Admin fallback: only an org-level admin may use system creds. Owning
             # a data source grants nothing here: a non-admin owner connects with
             # their own login, like any member.
-            from app.services.connection_identity import can_use_system_credentials
             if await can_use_system_credentials(db, current_user, connection.organization_id):
                 if connection.credentials:
                     try:
@@ -4135,7 +4244,6 @@ class ConnectionService:
         # Overlay variants (e.g. Qlik on-prem "identity") carry only the user's
         # identity fields — merge them over the connection's system credentials.
         from app.schemas.data_source_registry import overlay_system_credentials
-        from app.services.connection_identity import member_row_credentials
         credentials = member_row_credentials(connection, row)
         return overlay_system_credentials(connection, credentials, row.auth_mode)
 

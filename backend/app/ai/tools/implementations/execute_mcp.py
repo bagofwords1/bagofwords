@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from typing import AsyncIterator, Dict, Any, Optional, Type
@@ -195,7 +196,7 @@ async def save_text_artifact(runtime_ctx: dict, filename: str, text: str, *, con
     create_data / inspect_data / read_file can load it by file_id right away
     and later turns find it in the report's files.
     """
-    from uuid import uuid4
+    from app.core.path_safety import stored_filename
     from app.models.file import File
 
     db = runtime_ctx.get("db")
@@ -205,7 +206,7 @@ async def save_text_artifact(runtime_ctx: dict, filename: str, text: str, *, con
     # "current_user" (files.user_id is NOT NULL).
     user = runtime_ctx.get("user") or runtime_ctx.get("current_user")
 
-    path = _upload_path(f"{uuid4()}_{filename}")
+    path = _upload_path(stored_filename(filename))
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     from app.services import storage
@@ -227,7 +228,7 @@ async def save_text_artifact(runtime_ctx: dict, filename: str, text: str, *, con
 
     try:
         from app.services.file_preview import generate_file_preview
-        file.preview = generate_file_preview(file)
+        file.preview = await asyncio.to_thread(generate_file_preview, file)
     except Exception:
         pass
 
@@ -803,6 +804,16 @@ Do not use when:
             )
             return
 
+        # An action that changes something in a person's name needs that person's
+        # own credentials. Checked before the approval card, so nobody is asked
+        # to approve a call that is then refused; the client checks again.
+        if (tool_record.metadata_json or {}).get("own_credentials_only"):
+            refusal = await self._own_credentials_refusal(db, connection, user)
+            if refusal:
+                yield ToolEndEvent(type="tool.end", payload=self._failure_payload(
+                    data.tool_name, refusal, None, outcome="refused", extra_output=connection_info))
+                return
+
         # Enforce the effective tool policy (user pref > agent overlay > default).
         # deny blocks, ask pauses the run for user approval, auto delegates the
         # decision to a small-model judge. A tool missing from the catalog was
@@ -1245,6 +1256,21 @@ Do not use when:
                 },
             },
         )
+
+    @staticmethod
+    async def _own_credentials_refusal(db, connection, user) -> Optional[str]:
+        """Why this person cannot run an action that needs their own credentials; None when they can."""
+        from fastapi import HTTPException
+        from app.schemas.data_source_registry import resolve_client_class
+        from app.services.connection_service import ConnectionService
+        service = ConnectionService()
+        try:
+            await service.resolve_credentials(db, connection, user)
+            if service.last_credential_identity == "user":
+                return None
+        except HTTPException:
+            pass            # "User credentials required": the refusal below says what to do
+        return resolve_client_class(connection.type).own_credentials_message
 
     async def _enforce_policy(
         self, db, connection, tool_record, data, runtime_ctx: Dict[str, Any], report
@@ -2152,11 +2178,13 @@ Do not use when:
         """
         err = error or "Unknown error"
         summary = f"Tool '{tool_name}' failed: {err}"
-        if outcome == "execution_timed_out":
+        if outcome in ("execution_timed_out", "execution_unknown"):
+            advice = ("" if outcome == "execution_unknown" else
+                      " Check remote state before retrying; do not assume the process stopped.")
             return {
                 "output": {**(extra_output or {}), "success": False, "error_message": err,
                            "outcome": outcome, "execution_state": "unknown"},
-                "observation": {"summary": summary + " Check remote state before retrying; do not assume the process stopped.",
+                "observation": {"summary": summary + advice,
                                 "success": False, "outcome": outcome},
             }
         from app.services.mcp_cooldown import retry_after
@@ -2214,7 +2242,7 @@ Do not use when:
     async def _materialize_to_json(self, data: Any, tool_name: str, runtime_ctx: dict):
         """Save a JSON result as a file so write_csv / create_data can read it."""
         import json
-        from uuid import uuid4
+        from app.core.path_safety import stored_filename
         from app.models.file import File
 
         db = runtime_ctx.get("db")
@@ -2228,7 +2256,7 @@ Do not use when:
         user = runtime_ctx.get("user") or runtime_ctx.get("current_user")
 
         safe_name = tool_name.replace("/", "_").replace(" ", "_")
-        unique_name = f"{uuid4()}_{safe_name}.json"
+        unique_name = stored_filename(f"{safe_name}.json")
         path = _upload_path(unique_name)
 
         with open(path, "w") as f:
@@ -2249,7 +2277,7 @@ Do not use when:
         # filename and has to guess the file's shape (and its reader).
         try:
             from app.services.file_preview import generate_file_preview
-            file.preview = generate_file_preview(file)
+            file.preview = await asyncio.to_thread(generate_file_preview, file)
         except Exception:
             pass
 

@@ -10,11 +10,12 @@ Two routers:
 """
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import current_session_user, current_user
@@ -157,9 +158,19 @@ async def authorize_redirect(
     return RedirectResponse(url=consent_url, status_code=302)
 
 
+class AuthorizeRequest(BaseModel):
+    client_id: Optional[str] = None
+    redirect_uri: Optional[str] = None
+    state: Optional[str] = None
+    scope: Optional[str] = None
+    code_challenge: Optional[str] = None
+    code_challenge_method: str = "S256"
+
+
 @router.post("/authorize")
 async def authorize_approve(
     request: Request,
+    payload: AuthorizeRequest,
     # Consent must come from the user's own login session: an OAuth bearer
     # token or API key could otherwise approve grants for other clients.
     user: User = Depends(current_session_user),
@@ -170,18 +181,16 @@ async def authorize_approve(
     Expects JSON body with: client_id, redirect_uri, state, scope, code_challenge, code_challenge_method.
     Returns the redirect URL with the authorization code.
     """
-    body = await request.json()
-    client_id = body.get("client_id")
-    redirect_uri = body.get("redirect_uri")
-    state = body.get("state")
-    raw_scope = body.get("scope")
-    code_challenge = body.get("code_challenge")
-    code_challenge_method = body.get("code_challenge_method", "S256")
+    client_id = payload.client_id
+    redirect_uri = payload.redirect_uri
+    state = payload.state
+    raw_scope = payload.scope
+    code_challenge = payload.code_challenge
 
     if not client_id or not redirect_uri or not code_challenge:
         raise HTTPException(status_code=400, detail="Missing required parameters")
 
-    if code_challenge_method != "S256":
+    if payload.code_challenge_method != "S256":
         raise HTTPException(status_code=400, detail="Only S256 code_challenge_method is supported")
 
     service = OAuthServerService()
@@ -403,16 +412,29 @@ async def list_clients(
     return await service.list_clients(db, organization.id)
 
 
+class OAuthClientBody(BaseModel):
+    """Create and edit. Which fields were sent matters to both, and the shapes
+    below ``name`` are checked with their own messages by the validators."""
+    name: Optional[str] = None
+    application_id: Optional[str] = None
+    scopes: Any = None
+    trusted: Any = None
+    redirect_uris: Any = None
+    entra_exchange: Any = None
+    id_jag: Any = None
+
+
 @router.post("/clients")
 @requires_permission("manage_settings")
 async def create_client(
     request: Request,
+    payload: OAuthClientBody,
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
     db: AsyncSession = Depends(get_async_db),
 ):
     """Create an OAuth client for the current organization."""
-    body = await request.json()
+    body = payload.model_dump(exclude_unset=True)
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="name is required")
@@ -494,12 +516,13 @@ def _validate_scopes(raw_scopes, client_scopes: Optional[str] = None) -> str:
 async def update_client(
     client_db_id: str,
     request: Request,
+    payload: OAuthClientBody,
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
     db: AsyncSession = Depends(get_async_db),
 ):
     """Update an OAuth client's name, redirect URIs, scopes, or trust."""
-    body = await request.json()
+    body = payload.model_dump(exclude_unset=True)
 
     name = None
     if "name" in body:

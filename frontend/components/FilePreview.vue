@@ -57,6 +57,28 @@
       />
     </template>
 
+    <!-- A STEP file, as a 3D model the reader can turn. -->
+    <template v-else-if="kind === 'model'">
+      <div
+        v-if="!modelUrl"
+        class="flex items-center justify-center rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 text-xs text-ink-muted"
+        :class="{ 'flex-1 min-h-0': expanded }"
+        :style="expanded ? undefined : { height: frameHeight }"
+        data-testid="model-placeholder"
+      >
+        <span v-if="modelFailed">{{ $t('filePreview.modelFailed') }}</span>
+        <Spinner v-else class="w-4 h-4 text-ink-muted" />
+      </div>
+      <LazyModelViewer
+        v-else
+        :src="modelUrl"
+        :name="name"
+        :fill="expanded"
+        :height="wholePage ? inlineHeight : 260"
+        :class="{ 'flex-1 min-h-0': expanded }"
+      />
+    </template>
+
     <!-- Pictures, and page renders of a document we could not show natively. -->
     <template v-else-if="kind === 'image'">
       <div class="flex flex-col gap-1.5" :class="{ 'h-full min-h-0': expanded }">
@@ -108,7 +130,7 @@ import PdfViewer from '~/components/PdfViewer.vue'
 
 const props = withDefaults(defineProps<{
   /** What to render. Comes from the backend's `preview.kind` — never inferred. */
-  kind: 'pdf' | 'image'
+  kind: 'pdf' | 'image' | 'model'
   /** File to show. For 'image' this is the first of `imageFileIds`. */
   fileId?: string | null
   /** Content already in hand (a typed blob: URL), shown instead of loading
@@ -164,6 +186,30 @@ const imageClass = computed(() => [
 
 // Inline (card) frames are a compact glance at the document; the side panel
 // (`expanded`) fills its height via flex, so this only sizes the inline card.
+const modelUrl = ref('')
+const modelFailed = ref(false)
+let ownModelUrl = ''
+let modelSeq = 0
+function dropModel() {
+  modelSeq++
+  if (ownModelUrl) URL.revokeObjectURL(ownModelUrl)
+  ownModelUrl = ''
+  modelUrl.value = ''
+  modelFailed.value = false
+}
+async function loadModel() {
+  dropModel()
+  if (props.kind !== 'model') return
+  if (props.src) { modelUrl.value = props.src; return }
+  if (!visible.value || !props.fileId) return
+  const mine = modelSeq
+  const { data, error } = await useMyFetch<any>(`/api/files/${props.fileId}/cad`, { method: 'GET', responseType: 'blob' as any })
+  if (mine !== modelSeq) return
+  if (error.value || !data.value) { modelFailed.value = true; return }
+  ownModelUrl = URL.createObjectURL(data.value as Blob)
+  modelUrl.value = ownModelUrl
+}
+
 const inlineHeight = computed(() => (props.wholePage ? 440 : 200))
 const frameHeight = computed(() => `${inlineHeight.value}px`)
 
@@ -235,6 +281,7 @@ function clearRefreshTimer() {
 
 onUnmounted(() => {
   stopObserving()
+  dropModel()
   clearRefreshTimer()
 })
 
@@ -258,5 +305,6 @@ async function load() {
 }
 
 watch([visible, () => props.fileId, () => props.kind, () => props.src], load, { immediate: true })
+watch([visible, () => props.fileId, () => props.kind, () => props.src], loadModel, { immediate: true })
 watch(() => props.imageFileIds, () => { activeIndex.value = 0 })
 </script>

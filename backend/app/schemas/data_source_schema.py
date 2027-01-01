@@ -6,6 +6,7 @@ from app.schemas.agent_icon import (
     _connector_key_from_config,
     resolve_agent_icon_token,
 )
+from app.schemas.connection_schema import AuthPolicy
 from pydantic import Field, model_validator
 
 
@@ -115,7 +116,7 @@ class DataSourceInheritedAccess(BaseModel):
 
 
 class DataSourceMembershipCreate(BaseModel):
-    principal_type: str = "user"  # Default to "user"
+    principal_type: Literal["user", "group", "role"] = "user"
     principal_id: str
     config: Optional[Dict[str, Any]] = None
 
@@ -478,7 +479,7 @@ class DataSourceCreate(DataSourceBase):
     type: Optional[str] = None  # Connection type: e.g., "postgresql", "bigquery", "netsuite"
     config: Optional[dict] = None  # Connection config, will be validated based on the type
     credentials: Optional[dict] = None  # Will be validated based on the data source type
-    auth_policy: str = "system_only"
+    auth_policy: AuthPolicy = "system_only"
     allowed_user_auth_modes: Optional[List[str]] = None
     # member_mapped per-user auth: {credential_field: member_attribute_key}
     member_bindings: Optional[Dict[str, str]] = None
@@ -628,7 +629,7 @@ class DataSourceUpdate(DataSourceBase):
     # Connection-related fields (will be delegated to Connection update)
     config: Optional[dict] = None
     credentials: Optional[dict] = None
-    auth_policy: Optional[str] = None
+    auth_policy: Optional[AuthPolicy] = None
 
     class Config:
         from_attributes = True

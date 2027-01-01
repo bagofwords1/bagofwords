@@ -36,6 +36,24 @@ call (an Anthropic client measured 178 ms to construct; 2 ms with a shared
 context). An ``SSLContext`` is safe to share across clients and threads once
 configured. It is built the way httpx builds its default (``SSL_CERT_FILE`` /
 ``SSL_CERT_DIR`` honored), so verification behavior does not change.
+
+Post-quantum key exchange
+-------------------------
+Recorded TLS traffic can be decrypted later by whoever can break its key
+exchange, so the hybrid group ``X25519MLKEM768`` (classical X25519 plus
+ML-KEM-768, FIPS 203) is the part of TLS that matters before a quantum
+computer exists. OpenSSL 3.5 offers it first by default, to every server, and
+falls back to a classical group when the server has none; nothing has to be
+configured, the linked OpenSSL only has to be new enough.
+``pq_key_exchange_available`` says whether it is and
+``log_pq_key_exchange_status`` reports it once at startup.
+
+Python 3.13 cannot *select* the group from code (``set_ecdh_curve`` only knows
+classical curves; ``SSLContext.set_groups`` arrives in 3.15), so there is no
+in-process "require" switch here. An operator who wants classical key exchange
+refused sets ``OPENSSL_CONF`` to ``backend/configs/openssl-pq-required.cnf`` before
+the process starts, and ``app/core/tls_pq_probe.py`` shows which hosts that
+would cut off.
 """
 from __future__ import annotations
 
@@ -105,3 +123,37 @@ def configure_process_tls(*, strict_x509: bool) -> None:
 @functools.lru_cache(maxsize=1)
 def shared_ssl_context() -> ssl.SSLContext:
     return httpx.create_ssl_context()
+
+
+# The hybrid key-exchange group (IANA 0x11EC). OpenSSL gained ML-KEM in 3.5.
+PQ_HYBRID_GROUP = "X25519MLKEM768"
+_PQ_MIN_OPENSSL = (3, 5)
+
+
+def pq_key_exchange_available() -> bool:
+    """Whether the OpenSSL this interpreter links can offer the hybrid group.
+
+    True only for OpenSSL itself at 3.5 or later: LibreSSL and friends report
+    their own version numbers through the same attribute.
+    """
+    return ssl.OPENSSL_VERSION.startswith("OpenSSL ") and ssl.OPENSSL_VERSION_INFO[:2] >= _PQ_MIN_OPENSSL
+
+
+def log_pq_key_exchange_status() -> bool:
+    """Log once, at startup, whether outbound TLS can use post-quantum key
+    exchange, and return it. A warning when it cannot: the app still works,
+    but everything it sends to LLM providers and data sources is then
+    protected by classical key exchange only."""
+    available = pq_key_exchange_available()
+    if available:
+        logger.info(
+            "tls.pq_key_exchange: available (%s offers %s first, with classical fallback)",
+            ssl.OPENSSL_VERSION, PQ_HYBRID_GROUP,
+        )
+    else:
+        logger.warning(
+            "tls.pq_key_exchange: unavailable. %s cannot offer %s (needs OpenSSL "
+            "3.5+), so outbound TLS uses classical key exchange only.",
+            ssl.OPENSSL_VERSION, PQ_HYBRID_GROUP,
+        )
+    return available

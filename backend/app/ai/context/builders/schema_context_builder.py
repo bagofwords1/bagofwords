@@ -1191,7 +1191,9 @@ class SchemaContextBuilder:
                         name=name, columns=[PromptTableColumn(name=c, dtype=bow_artifacts.COLUMNS[c] if artifacts else column_type(c))
                                             for c in columns],
                         pks=[], fks=[], connection_name="bow", connection_type="bow",
-                        description=bow_artifacts.DESCRIPTION if artifacts else "One row per " + ("run" if name == "bow.runs" else "tool call") + ". " + BowClient.description,
+                        description=bow_artifacts.DESCRIPTION if artifacts else "One row per " + {
+                            "bow.runs": "run", "bow.tool_calls": "tool call"}.get(
+                                name, "question the judge answered about a run") + ". " + BowClient.description,
                     ))
                 ds_sections.append(TablesSchemaContext.DataSource(
                     info=DataSourceSummarySchema(id=SOURCE_ID, name="BOW", type="bow", context=BowClient.description_for(getattr(self.report, "id", None))),
@@ -1621,7 +1623,7 @@ class SchemaContextBuilder:
     # Their tables stay in the schema (unlike _FILE_SOURCE_TYPES, whose catalog
     # rows ARE files); they only add a document descriptor so the planner knows
     # the documents exist and how to reach them.
-    _HYBRID_DOCUMENT_TYPES = {"teamcenter", "qvd"}
+    _HYBRID_DOCUMENT_TYPES = {"teamcenter", "solidworks_pdm", "qvd"}
 
     def _hybrid_document_scopes(self, conns):
         import json as _json

@@ -379,3 +379,18 @@ def test_embedding_a_file_id_does_not_grant_access_to_it(test_client, cast, set_
 
     assert not _can_read(test_client, owner["token"], org_id, victim_file)
     assert _can_read(test_client, other["token"], org_id, victim_file)  # still the uploader's
+
+
+@pytest.mark.e2e
+def test_cad_view_follows_the_files_own_access(test_client, cast):
+    from tests.fixtures.cad_files import step_box
+
+    org_id, owner, other = cast["org_id"], cast["owner"]["token"], cast["other"]["token"]
+    up = test_client.post(
+        "/api/files", files={"file": ("box.step", step_box(), "application/octet-stream")}, headers=_h(owner, org_id))
+    url = f"/api/files/{up.json()['id']}/cad"
+    shown = test_client.get(url, headers=_h(owner, org_id))
+    assert shown.status_code == 200, shown.text
+    assert shown.content[:4] == b"glTF"
+    assert test_client.get(url, headers=_h(other, org_id)).status_code == 404
+    assert test_client.get(url).status_code in (401, 403)

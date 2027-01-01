@@ -39,6 +39,9 @@
  * A file a sandbox run saved (`run_in_sandbox`, its `artifacts`) is a source
  * too, one per file, named by its file id. The agent never read it, so a page
  * cited on it is not trusted until a `read_file` of the same file joins it.
+ *
+ * A browser screenshot (`browser_vision`) is an image source, named by its
+ * `screenshot_file_id` and titled after the page it shows.
  */
 import type { DataOutput } from './useRunActivity'
 
@@ -85,18 +88,19 @@ function isDataResultCall(te: any): boolean {
 }
 
 /** A tool call whose result is a file the answer can cite: a file the agent
-    read, or the files a sandbox run saved (server mirror: FILE_READ_TOOLS and
-    SANDBOX_RUN_TOOLS in app/ai/citations.py). */
+    read, the files a sandbox run saved, or a browser screenshot (server mirror:
+    FILE_READ_TOOLS, SANDBOX_RUN_TOOLS and SCREENSHOT_TOOLS in
+    app/ai/citations.py). */
 export function isFileReadCall(te: any): boolean {
   const name = String(te?.tool_name || '')
-  return name === 'read_file' || name === 'run_in_sandbox'
+  return name === 'read_file' || name === 'run_in_sandbox' || name === 'browser_vision'
 }
 
 /** What a cited file is and how the viewer opens it (read_file's `preview`). */
 export interface FileSource {
   name: string
   /** `preview.kind`: only `pdf` and `image` have something to open or show. */
-  kind: 'pdf' | 'image' | 'table' | 'text' | 'none'
+  kind: 'pdf' | 'image' | 'model' | 'table' | 'text' | 'none'
   /** The file the viewer opens (the original bytes), when there is one. */
   fileId: string | null
   imageFileIds: string[] | null
@@ -189,6 +193,29 @@ function sandboxSourcesOf(block: any): CitationSource[] {
   return out
 }
 
+function hostOf(url: any): string {
+  try { return new URL(String(url || '')).hostname } catch { return '' }
+}
+
+/** The screenshot a browser_vision call saved. */
+function screenshotSourceOf(block: any): CitationSource | null {
+  const te = block?.tool_execution
+  const rj = te?.result_json || {}
+  const fileId = String(rj.screenshot_file_id || '')
+  if (te?.status !== 'success' || !CITABLE_ID_RE.test(fileId)) return null
+  const name = String(rj.title || '').trim() || hostOf(rj.url)
+  return {
+    key: String(block.id),
+    ids: [fileId],
+    output: { kind: 'file', title: name, rowCount: null, value: '' },
+    toolExecution: te,
+    file: {
+      name, kind: 'image', fileId, imageFileIds: [fileId],
+      targetPage: null, pagesTotal: null, pagesKnown: false,
+    },
+  }
+}
+
 function fileSourceOf(block: any): CitationSource | null {
   const te = block?.tool_execution
   if (String(te?.tool_name || '') !== 'read_file' || te.status !== 'success') return null
@@ -197,7 +224,7 @@ function fileSourceOf(block: any): CitationSource | null {
   const rj = te.result_json || {}
   const preview = rj.preview || {}
   const name = String(rj.file_name || te.arguments_json?.file_id || '').split('/').pop() || ''
-  const kind = ['pdf', 'image', 'table', 'text'].includes(preview.kind) ? preview.kind : 'none'
+  const kind = ['pdf', 'image', 'model', 'table', 'text'].includes(preview.kind) ? preview.kind : 'none'
   return {
     key: String(block.id),
     ids,
@@ -215,6 +242,10 @@ function fileSourceOf(block: any): CitationSource | null {
   }
 }
 
+/** Kinds FilePreview can draw. */
+export const isViewableFileKind = (kind?: string | null): kind is 'pdf' | 'image' | 'model' =>
+  kind === 'pdf' || kind === 'image' || kind === 'model'
+
 /** Only explicit requests in this turn qualify. A citation chip still needs
     the preview, while a figure in the answer already displays the file. */
 export function requestedFilePreviews(blocks: any[], shownFileIds?: ReadonlySet<string>) {
@@ -225,7 +256,7 @@ export function requestedFilePreviews(blocks: any[], shownFileIds?: ReadonlySet<
     if (te?.arguments_json?.show_in_answer !== true || te.result_json?.success === false) continue
     const source = fileSourceOf(block)
     const file = source?.file
-    if (!source || !file?.fileId || (file.kind !== 'pdf' && file.kind !== 'image')) continue
+    if (!source || !file?.fileId || !isViewableFileKind(file.kind)) continue
     if (source.ids.some(id => seen.has(id))) continue
     for (const id of source.ids) seen.add(id)
     const { kind, fileId, name, imageFileIds, targetPage, pagesTotal } = file
@@ -257,10 +288,12 @@ export function mergeFileSources(sources: CitationSource[]): CitationSource[] {
 }
 
 /** The sources of one block (`describe` as for collectSources): a data
-    result or a file read is one, a sandbox run one per file it saved. */
+    result, a file read or a screenshot is one, a sandbox run one per file it
+    saved. */
 export function sourcesOfBlock(block: any, describe: (te: any) => DataOutput): CitationSource[] {
   const te = block?.tool_execution
   if (String(te?.tool_name || '') === 'run_in_sandbox') return sandboxSourcesOf(block)
+  if (String(te?.tool_name || '') === 'browser_vision') { const s = screenshotSourceOf(block); return s ? [s] : [] }
   if (isFileReadCall(te)) { const f = fileSourceOf(block); return f ? [f] : [] }
   if (!isDataResultCall(te) || te.status !== 'success') return []
   const ids = vizIds(te)
@@ -379,7 +412,7 @@ export function citeText(
         const source = matchSource(showRaw, sources)
         if (!opts?.figures || !source || source.output.kind === 'number' || source.output.kind === 'none') return ''
         // A file is shown only where there is something to see: a document or a picture.
-        if (source.file && source.file.kind !== 'pdf' && source.file.kind !== 'image') return ''
+        if (source.file && !isViewableFileKind(source.file.kind)) return ''
         if (!numbering.includes(source)) numbering.push(source)
         if (!cited.includes(source)) cited.push(source)
         const key = source.key.replace(/[^0-9A-Za-z_-]/g, '')

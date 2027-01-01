@@ -276,6 +276,7 @@ const props = defineProps<{
 const emit = defineEmits(['update:modelValue', 'added']);
 
 const { t } = useI18n();
+const { getErrorMessage } = useErrorMessage();
 const toast = useToast();
 
 const open = computed({
@@ -331,7 +332,7 @@ const loadSuggestions = async () => {
 const requestError = (response: any): string => {
     const errAny = (response.error as any);
     const err = (errAny && (errAny.value || errAny)) || {};
-    return String(err?.data?.detail || err?.data?.message || err?.message || 'Request failed');
+    return getErrorMessage(err, err?.message || 'Request failed');
 };
 const runTest = async () => {
     const provider = selectedProvider.value;

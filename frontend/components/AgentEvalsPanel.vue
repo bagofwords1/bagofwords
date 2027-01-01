@@ -1,5 +1,9 @@
 <template>
-    <div class="text-sm">
+    <div v-if="forbidden" class="mt-16 px-6 text-center text-sm" data-testid="evals-no-access">
+        <p class="font-medium text-gray-900 dark:text-white">{{ $t('dashboardCollab.accessRequest.noAccessTitle') }}</p>
+        <p class="mt-1 text-ink-muted">{{ $t('evals.noAccessBody') }}</p>
+    </div>
+    <div v-else class="text-sm">
         <div class="px-6 py-5">
             <!-- Inline stat row (hidden while a run detail is open — the
                  run header carries its own context) -->
@@ -40,6 +44,9 @@
                     <template v-if="activeTab === 'tests'">
                         <UButton :disabled="selectedIds.size === 0 || (!!folderId && !folderCanQuery)" color="blue" size="xs" icon="i-heroicons-play" @click="runSelected">
                             {{ $t('evals.tests.runSelected') }}
+                        </UButton>
+                        <UButton v-if="selectedDrafts.length" data-testid="promote-selected" :loading="promoting" color="green" size="xs" variant="soft" icon="i-heroicons-check-badge" @click="promoteCases(selectedDrafts)">
+                            {{ $t('evals.tests.promoteSelected', { n: selectedDrafts.length }) }}
                         </UButton>
                         <UButton color="blue" size="xs" variant="soft" icon="i-heroicons-plus" @click="addNewTest">
                             {{ $t('evals.tests.addNew') }}
@@ -90,7 +97,7 @@
                             <td class="py-2 pe-4 text-gray-600 dark:text-gray-400">{{ c.suite_name }}</td>
                             <td class="py-2">
                                 <div class="flex items-center gap-1">
-                                    <UButton v-if="c.status === 'draft' && canEditCase(c)" color="green" size="2xs" variant="ghost" icon="i-heroicons-check-badge" @click="promoteCase(c)">Promote</UButton>
+                                    <UButton v-if="c.status === 'draft' && canEditCase(c)" color="green" size="2xs" variant="ghost" icon="i-heroicons-check-badge" :disabled="promoting" @click="promoteCases([c])">{{ $t('evals.tests.promote') }}</UButton>
                                     <UButton v-if="canEditCase(c)" color="gray" size="2xs" variant="ghost" icon="i-heroicons-pencil-square" @click="editCase(c)">{{ $t('evals.tests.actionEdit') }}</UButton>
                                     <UButton v-if="folderId ? folderCanQuery && c.status === 'active' : canEditCase(c)" color="blue" size="2xs" variant="ghost" icon="i-heroicons-play" @click="runCase(c)">{{ $t('evals.tests.actionRunTest') }}</UButton>
                                     <UButton v-if="canEditCase(c)" color="red" size="2xs" variant="ghost" icon="i-heroicons-trash" @click="deleteCase(c)">{{ $t('evals.tests.actionDelete') }}</UButton>
@@ -190,6 +197,7 @@
             :folder-suites="folderSuites?.filter(s => s.owned)"
             @created="onCaseCreated"
             @updated="onCaseUpdated"
+            @promoted="onCasePromoted"
         />
 
         <!-- Run evals — pick a suite and run its cases -->
@@ -288,6 +296,8 @@ const loadingCases = ref(false)
 const loadingRuns = ref(false)
 const allCases = ref<TestCaseRow[]>([])
 const allRuns = ref<RunItem[]>([])
+// The server refused the listing: say so instead of showing an empty table.
+const forbidden = ref(false)
 const runResults = ref<Record<string, { total: number; passed: number; failed: number; error: number }>>({})
 const suitesById = ref<Record<string, string>>({})
 // The subset of suitesById homed on this scope — the only valid default
@@ -350,7 +360,7 @@ function tabClass(tab: string) {
 
 function statusClass(status?: string) {
     if (status === 'success') return 'bg-green-100 text-green-800 dark:bg-green-500/10 dark:text-green-400'
-    if (status === 'fail') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
+    if (status === 'fail' || status === 'error') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
     return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
 }
 
@@ -375,6 +385,9 @@ function derivedRunStatus(r: RunItem) {
     const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0 }
     if (r.status === 'in_progress') return 'in_progress'
     if (c.total > 0 && c.passed === c.total) return 'success'
+    // Same reading as the run page: cases that gave no verdict are an error,
+    // not a quality failure.
+    if (c.error > 0) return 'error'
     if (c.total > 0 && c.passed < c.total) return 'fail'
     return r.status || 'in_progress'
 }
@@ -382,19 +395,20 @@ function derivedRunStatus(r: RunItem) {
 function runStatusClass(r: RunItem) {
     const s = derivedRunStatus(r)
     if (s === 'success') return 'bg-green-100 text-green-800 dark:bg-green-500/10 dark:text-green-400'
-    if (s === 'fail') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
+    if (s === 'fail' || s === 'error') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
     return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
 }
 
 function resultSummary(r: RunItem) {
     const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0 }
-    return `${c.passed}/${c.total}`
+    const passed = `${c.passed}/${c.total}`
+    return c.error ? `${passed} · ${t('evals.run.error', { n: c.error })}` : passed
 }
 
 function resultBadgeClass(r: RunItem) {
     const s = derivedRunStatus(r)
     if (s === 'success') return 'inline-flex px-2 py-0.5 rounded-full bg-green-100 text-green-800 dark:bg-green-500/10 dark:text-green-400'
-    if (s === 'fail') return 'inline-flex px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
+    if (s === 'fail' || s === 'error') return 'inline-flex px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
     return 'inline-flex px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
 }
 
@@ -543,19 +557,39 @@ async function runSelected() {
     }
 }
 
-async function promoteCase(c: TestCaseRow) {
+// The explorer's tree draws its own copy of these cases; tell it, or its Draft
+// badge outlives the promotion. Absent where the panel is shown without a tree.
+const syncTreeStatus = inject<((caseId: string, status: string) => void) | null>('evalCaseStatusChanged', null)
+function onCasePromoted(c: { id: string; status: string }) {
+    allCases.value = allCases.value.map(x => x.id === c.id ? { ...x, status: c.status } : x)
+    syncTreeStatus?.(c.id, c.status)
+}
+
+const promoting = ref(false)
+const selectedDrafts = computed(() => allCases.value.filter(c => selectedIds.value.has(c.id) && c.status === 'draft' && canEditCase(c)))
+// One request per case: there is no bulk route. A refused case doesn't stop the
+// rest, and what failed stays selected as a draft.
+async function promoteCases(cases: TestCaseRow[]) {
+    if (promoting.value) return
+    promoting.value = true
+    let done = 0
+    const total = cases.length
     try {
-        const res: any = await useMyFetch(`/api/tests/cases/${c.id}/status`, { method: 'PATCH', body: { status: 'active' } })
-        if (res?.error?.value) throw res.error.value
-        const updated = res?.data?.value
-        if (updated) {
-            const idx = allCases.value.findIndex(x => x.id === c.id)
-            if (idx >= 0) { const copy = [...allCases.value]; copy[idx] = { ...copy[idx], status: updated.status }; allCases.value = copy }
+        for (const { id } of [...cases]) {
+            try {
+                const res: any = await useMyFetch(`/api/tests/cases/${id}/status`, { method: 'PATCH', body: { status: 'active' } })
+                if (res?.error?.value) throw res.error.value
+                onCasePromoted({ id, status: res?.data?.value?.status || 'active' })
+                done++
+            } catch (e) {
+                console.error('Failed to promote test case', e)
+            }
         }
-        toast.add({ title: 'Promoted to active', color: 'green' })
-    } catch {
-        toast.add({ title: 'Failed to promote', color: 'red' })
+    } finally {
+        promoting.value = false
     }
+    if (done === total) toast.add({ title: total === 1 ? t('evals.tests.toastPromoted') : t('evals.tests.toastPromotedMany', { n: total }), color: 'green' })
+    else toast.add({ title: done ? t('evals.tests.toastPromotePartial', { done, total }) : t('evals.tests.toastPromoteFailed'), color: 'red' })
 }
 
 async function deleteCase(c: TestCaseRow) {
@@ -631,6 +665,12 @@ async function loadSuites() {
 const scopeQuery = computed(() =>
     props.folderId ? `folder_id=${encodeURIComponent(props.folderId)}` : isGlobal.value ? 'scope=global' : `data_source_id=${encodeURIComponent(agentId.value)}`)
 
+async function loadScopedCases() {
+    const res = await useMyFetch<any[]>(`/api/tests/cases?limit=500&${scopeQuery.value}`)
+    forbidden.value = (res.error.value as any)?.statusCode === 403
+    return res.data.value || []
+}
+
 async function loadCases() {
     loadingCases.value = true
     try {
@@ -639,7 +679,7 @@ async function loadCases() {
                 const res = await useMyFetch<any[]>(`/folders/${props.folderId}/knowledge/evals/${suite.id}/cases`)
                 return (res.data.value || []).map(c => ({...c, suite_id:suite.id}))
             }))).flat()
-            : (await useMyFetch<any[]>(`/api/tests/cases?limit=500&${scopeQuery.value}`)).data.value || []
+            : await loadScopedCases()
         allCases.value = items.map((c: any) => ({
             id: c.id,
             suite_id: c.suite_id,

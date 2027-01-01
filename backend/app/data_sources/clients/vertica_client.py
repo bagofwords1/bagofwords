@@ -1,5 +1,6 @@
 from app.data_sources.clients.progress import discovery_progress, discovery_items, discovery_phase, IndexingCancelled
 from app.data_sources.clients.base import DataSourceClient
+from app.data_sources.clients._connect_timeout import CONNECT_TIMEOUT_SECONDS
 
 import decimal
 import logging
@@ -49,6 +50,7 @@ class VerticaClient(DataSourceClient):
             "user": self.user,
             "password": self.password,
             "unicode_error": "ignore",
+            "connection_timeout": CONNECT_TIMEOUT_SECONDS,
         }
 
     @contextmanager
@@ -59,6 +61,10 @@ class VerticaClient(DataSourceClient):
         connect replaced) and no credentials are written to disk."""
         try:
             conn = vertica_python.connect(**self.connection_params)
+            # The driver keeps the connect limit on the socket: without this it
+            # would also cut every query that is quiet for that long.
+            if conn.socket is not None:
+                conn.socket.settimeout(None)
         except IndexingCancelled:
             raise
         except Exception as e:

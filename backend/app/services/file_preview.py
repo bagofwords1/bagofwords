@@ -72,9 +72,12 @@ def generate_file_preview(file) -> Dict[str, Any]:
     
     try:
         from app.data_sources.clients._bi_file_text import is_bi_ext
+        from app.data_sources.clients._cad_file import is_cad_ext
         ext = filename.rsplit(".", 1)[-1].lower() if filename and "." in filename else ""
         if is_bi_ext(ext):
             return _preview_bi(path, filename, content_type, ext)
+        if is_cad_ext(ext):
+            return _preview_cad(path, filename, content_type, ext)
         if content_type in EXCEL_TYPES:
             return _preview_excel(path, filename)
         elif content_type in PDF_TYPES:
@@ -395,7 +398,7 @@ def render_file_description(preview: Dict[str, Any], path: str) -> str:
         return _render_text_description(preview, path)
     elif file_type == "image":
         return _render_image_description(preview, path)
-    elif file_type == "bi_model":
+    elif file_type in ("bi_model", "cad"):
         return (
             render_file_index_line(preview, path, filename)
             + f"\nPath: {path}\nNot loadable from code — the planner reads it with read_file."
@@ -471,6 +474,18 @@ def render_file_index_line(preview: Optional[Dict[str, Any]], path: str, filenam
             f"{name} — {what}: a BI model definition, no data rows"
             + (f" ({', '.join(bits)})" if bits else "")
             + ". read_file shows its outline; grep_files searches it."
+        )
+
+    if ftype == "cad":
+        if not preview.get("readable"):
+            return f"{name} — {preview.get('format', '').upper()} CAD file; its contents could not be read."
+        bits = [f"{label}: {preview[key]}" for key, label in (
+            ("part_number", "part number"), ("description", "description"), ("revision", "revision"),
+            ("material", "material"), ("components", "components")) if preview.get(key)]
+        return (
+            f"{name} — CAD {preview.get('kind') or 'model'}"
+            + (f" ({', '.join(bits)})" if bits else "")
+            + ". read_file shows its outline and picture; grep_files searches it."
         )
 
     return f"{name} — {preview.get('content_type') or ftype}"
@@ -605,6 +620,32 @@ def _preview_bi(path: str, filename: str, content_type: str, ext: str) -> Dict[s
         "counts": counts,
         "readable": bool(text),
     }
+
+
+def _preview_cad(path: str, filename: str, content_type: str, ext: str) -> Dict[str, Any]:
+    """SOLIDWORKS / STEP file: what it is and the facts that identify it."""
+    import os
+    from app.data_sources.clients._cad_file import read_cad_file
+
+    cad = read_cad_file(path, filename)
+    preview: Dict[str, Any] = {
+        "type": "cad",
+        "filename": filename,
+        "content_type": content_type,
+        "size_bytes": os.path.getsize(path),
+        "format": ext,
+        "readable": cad is not None,
+    }
+    if cad is not None:
+        preview.update({
+            "kind": cad.kind,
+            "part_number": cad.part_number[:200],
+            "description": cad.description[:200],
+            "revision": cad.revision[:50],
+            "material": cad.material[:200],
+            "components": sum(c.quantity for c in cad.components if not c.parent),
+        })
+    return preview
 
 
 def _preview_text(path: str, filename: str, content_type: str) -> Dict[str, Any]:

@@ -120,6 +120,14 @@
                                 :disabled="!configFeatures.default_decision_model_id.editable || configFeatures.default_decision_model_id.state === 'locked'"
                                 @updated="(f: any) => { configFeatures.default_decision_model_id = f }"
                             />
+                            <!-- The judge's two models: one control -->
+                            <JudgeModelsSetting
+                                v-else-if="key === 'judge_first_model_id'"
+                                :features="configFeatures as any"
+                                :label-of="featureLabel"
+                                :description-of="featureDescription"
+                                @updated="(k: string, f: any) => { configFeatures[k] = f }"
+                            />
                             <AiSettingRow
                                 v-else
                                 :setting-key="key"
@@ -136,6 +144,7 @@
                                 @change="updateConfigFeature(key, configFeatures[key])"
                             />
                         </template>
+                        <JudgeChecks v-if="section.id === 'judge' && configFeatures.enable_llm_judgement?.value === true" />
                     </div>
                 </div>
             </div>
@@ -229,6 +238,8 @@ import AiSettingRow from '~/components/settings/AiSettingRow.vue'
 import ToolPermissionModeSetting from '~/components/settings/ToolPermissionModeSetting.vue'
 import ContextProfileSetting from '~/components/settings/ContextProfileSetting.vue'
 import DefaultDecisionModelSetting from '~/components/settings/DefaultDecisionModelSetting.vue'
+import JudgeChecks from '~/components/settings/JudgeChecks.vue'
+import JudgeModelsSetting from '~/components/settings/JudgeModelsSetting.vue'
 import SettingsLoading from '~/components/settings/SettingsLoading.vue'
 import SettingsEmpty from '~/components/settings/SettingsEmpty.vue'
 
@@ -273,6 +284,7 @@ const NUMBER_BOUNDS: Record<string, { min: number, max: number }> = {
     sandbox_llm_max_values_background: { min: 1, max: 2000000 },
     sandbox_llm_cache_days: { min: 0, max: 3650 },
     broadcast_whatsapp_wait_days: { min: 1, max: 30 },
+    judge_recheck_percent: { min: 0, max: 100 },
 }
 // Last value the server accepted per setting (restored when a save fails).
 const savedValues = ref<Record<string, any>>({})
@@ -316,6 +328,8 @@ const FEATURE_PARENT: Record<string, string> = {
     custom_table_max_requests: 'enable_custom_queries',
     custom_table_max_minutes: 'enable_custom_queries',
     ml_training_row_limit: 'enable_ml_training',
+    judge_first_model_id: 'enable_llm_judgement',
+    judge_recheck_percent: 'enable_llm_judgement',
     sandbox_web_fetch_max_urls: 'enable_sandbox_web_fetch',
     sandbox_browser_allow_mutating_requests: 'enable_sandbox_browser',
     sandbox_browser_max_pages: 'enable_sandbox_browser',
@@ -337,6 +351,12 @@ const FEATURE_PARENT: Record<string, string> = {
     broadcast_allow_email: 'enable_broadcasts',
     broadcast_allow_slack: 'enable_broadcasts',
     broadcast_allow_whatsapp: 'enable_broadcasts',
+    watch_min_interval_minutes: 'enable_watches',
+    watch_max_active_per_user: 'enable_watches',
+    watch_shared_min_interval_minutes: 'enable_watches',
+    watch_max_people_per_shared: 'enable_watches',
+    watch_max_runs_per_day: 'enable_watches',
+    watch_history_days: 'enable_watches',
     broadcast_whatsapp_wait_days: 'enable_broadcasts',
     broadcast_allow_external: 'enable_broadcasts',
     broadcast_external_domains: 'enable_broadcasts',
@@ -359,7 +379,8 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'capabilities', keys: ['enable_training_mode', 'model_training', 'enable_bow_help', 'enable_agent_notes', 'enable_custom_queries', 'enable_artifact_resources', 'enable_follow_ups', 'enable_voice_input', 'show_world'] },
     // What generated code (create_data) may do beyond querying. All off by default.
     { id: 'sandbox', keys: ['enable_sandbox_web_fetch', 'enable_sandbox_browser', 'enable_sandbox_lists', 'enable_sandbox_llm', 'enable_load_step', 'enable_ml_training', 'landlock'] },
-    { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'enable_llm_judgement', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
+    { id: 'judge', keys: ['enable_llm_judgement'] },
+    { id: 'learning', keys: ['enable_user_memory', 'suggest_instructions', 'auto_suggest_evals', 'enable_agent_dreaming', 'enable_agent_checkins'] },
     { id: 'tools', keys: ['default_decision_model_id', 'context_profile', 'enable_mcp_tools', 'tools_max', 'defer_builtin_tools', 'tool_permission_mode', 'enable_background_tools'] },
     { id: 'sub_agents', keys: ['enable_sub_agents', 'sub_agent_posture', 'sub_agent_max_steps', 'sub_agent_max_tokens', 'sub_agent_deadline_minutes', 'sub_agent_concurrency', 'sub_agent_max_per_wave', 'sub_agent_model', 'sub_agent_allow_model_override'] },
     // How many prompts each user may send (each user has their own budget).
@@ -367,6 +388,8 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'llm_preview_max_cell_chars', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'enable_query_cost_check', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
     // One message to many people, each with their own numbers (broadcasts).
     { id: 'broadcasts', keys: ['enable_broadcasts'] },
+    // Queries checked on a schedule against a rule.
+    { id: 'watches', keys: ['enable_watches'] },
     { id: 'workspace', keys: ['allow_public_sharing', 'allow_access_requests', 'allow_user_api_keys', 'allow_report_webhooks', 'allow_forks', 'dashboard_prerun_with_user_signins', 'dashboard_prerun_max_people'] },
     // Nightly deletes, for good. The *_retention_days in RETENTION_KEYS show
     // 0 (off) as an empty "Keep forever" field; see app/services/retention/.
@@ -430,8 +453,9 @@ const MANAGED_ELSEWHERE = new Set(['model_routing', 'model_routing_decision', 'l
 const HIDDEN = new Set(['enable_file_upload', 'model_training'])
 
 // Settings rendered inside another setting's control (ContextProfileSetting
-// shows the per-tool overrides under the profile).
-const RENDERED_WITH = new Set(['context_tool_overrides'])
+// shows the per-tool overrides under the profile; JudgeModelsSetting shows
+// both of the judge's models).
+const RENDERED_WITH = new Set(['context_tool_overrides', 'judge_second_model_id'])
 
 const configFeatures = ref<Record<string, Feature>>({})
 watch(retentionLicensed, applyRetentionLock)

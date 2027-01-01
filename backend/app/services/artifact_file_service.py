@@ -11,9 +11,9 @@ import io
 import os
 import uuid
 from pathlib import Path
-from cryptography.fernet import Fernet
 from sqlalchemy import select
 from sqlalchemy.orm import lazyload
+from app.core.crypto import at_rest_cipher
 from app.models.file import File
 from app.models.artifact_resource import ArtifactFileBinding, ArtifactRecordIndex
 from app.services.artifact_resource_service import fail, key, digest
@@ -106,7 +106,7 @@ class ArtifactFiles:
         identity = str(uuid.uuid4())
         path = root / (identity + ".blob")
         # No partially-written file becomes ready. Remove bytes on failed commit.
-        encrypted = await asyncio.to_thread(Fernet(key()).encrypt, data)
+        encrypted = await asyncio.to_thread(at_rest_cipher(key()).encrypt, data)
         await asyncio.to_thread(path.write_bytes, encrypted)
         from app.services import storage
 
@@ -246,7 +246,7 @@ class ArtifactFiles:
         if not await storage.aensure_local(path, fresh=False):
             fail("UNAVAILABLE", "File bytes unavailable", 503)
         encrypted = await asyncio.to_thread(path.read_bytes)
-        return await asyncio.to_thread(Fernet(key()).decrypt, encrypted), file.content_type
+        return await asyncio.to_thread(at_rest_cipher(key()).decrypt, encrypted), file.content_type
 
     async def remove(self, file_id):
         from app.services.artifact_resource_service import digest

@@ -1175,6 +1175,45 @@
         "body_deleted": "The connection \"{connection}\" was deleted. The dashboard's next refresh will fail.",
         "title_several": "\"{dashboard}\" uses connections that were removed",
         "body_several": "The connections {connections} that this dashboard uses were removed. Its next refresh will fail; the details list each one."
+      },
+      "answer_problem": {
+        "title": "The same problem in several answers",
+        "title_not_completed": "Answers leave part of the request undone",
+        "title_not_grounded": "Answers are not supported by the data",
+        "title_ignored_instruction": "Answers ignore an instruction",
+        "title_wrong_data": "Answers use the wrong data",
+        "title_bad_question": "The agent asks unneeded questions",
+        "title_missing_context": "The agent is missing context",
+        "title_user_corrected": "Users correct the answers",
+        "title_custom": "Your judge question found a problem",
+        "body": "The judge confirmed this in {n} answers in the past week."
+      },
+      "watch_tripped": {
+        "title": "{name} tripped",
+        "body": "{value}. Watching for: {rule}."
+      },
+      "watch_reminder": {
+        "title": "{name} is still tripped",
+        "body": "{value}. Watching for: {rule}."
+      },
+      "watch_normal": {
+        "title": "{name} is back to normal",
+        "body": "{value}."
+      },
+      "watch_problem": {
+        "title": "{name} can't be checked",
+        "body": "The last 3 checks gave no answer. It keeps trying and tells you when it works again."
+      },
+      "watch_no_data": {
+        "title": "{name} has no data",
+        "body": "The last 3 checks found nothing to compare. It keeps trying."
+      },
+      "watch_run_done": {
+        "title": "{name}: the prompt finished"
+      },
+      "share_watch": {
+        "title": "{actor} shared a watch with you",
+        "body": "Turn on “{name}” to be told when it trips."
       }
     },
     "checkin": {
@@ -1202,7 +1241,8 @@
       "history": "Earlier changes",
       "historyEntry": "{added} added · {removed} removed · {modified} changed",
       "showDetails": "Details",
-      "hideDetails": "Hide details"
+      "hideDetails": "Hide details",
+      "openInDiagnosis": "Open in Diagnosis"
     },
     "diff": {
       "addedTables": "Tables added",
@@ -1326,7 +1366,8 @@
         "stepNone": "#. If no connection has them, tell me: don't guess a replacement."
       }
     },
-    "filterBroadcasts": "Broadcasts"
+    "filterBroadcasts": "Broadcasts",
+    "filterWatches": "Watches"
   },
   "reviewFeed": {
     "title": "Review",
@@ -1355,7 +1396,6 @@
     "chipSuggestions": "Suggestions",
     "chipSchema": "Schema",
     "chipSlow": "Slow",
-    "chipLowConfidence": "Low confidence",
     "typeSuggestion": "Suggestion",
     "typeSchema": "Schema change",
     "typeSlow": "Slow query",
@@ -1389,8 +1429,15 @@
       "errorLine": "{q}: {error}",
       "generic": "Review recent conversations on this agent and suggest instructions that improve its answers.",
       "schemaUnnamed": "This agent's connection schema changed. Go over the agent's instructions and saved queries that refer to changed tables or columns, and suggest updates so answers stay correct.",
-      "more": "- …and {n} more changes"
-    }
+      "more": "- …and {n} more changes",
+      "answerProblem": "The judge confirmed the same problem in several answers of this agent: {problem}.\n{examples}\n\nFind the cause and suggest instructions that prevent it.",
+      "answerProblemGeneric": "The judge confirmed the same problem in {n} answers of this agent: {problem}. Review recent conversations, find the cause and suggest instructions that prevent it.",
+      "answerProblemFix": "Suggested fix: {fix}"
+    },
+    "chipAnswerProblems": "Answer problems",
+    "typeAnswerProblem": "Answer problem",
+    "suggestedFix": "Suggested fix:",
+    "noExamples": "There are no examples you can open."
   },
   "auth": {
     "signIn": "Sign in",
@@ -1450,6 +1497,7 @@
     "invalidResetLink": "Invalid reset link. Please request a new password reset.",
     "passwordsDoNotMatch": "Passwords do not match",
     "passwordTooShort": "Password must be at least 6 characters long",
+    "sessionEnded": "Your session has ended. Sign in again to continue.",
     "invalidResetToken": "Invalid or expired reset token. Please request a new password reset.",
     "resetFailed": "An error occurred while resetting your password. Please try again.",
     "verifyEmail": "Verify your email",
@@ -1487,6 +1535,13 @@
     "searchAgentFolders": "Search agents and folders…",
     "expandDirectory": "Expand {name}",
     "collapseDirectory": "Collapse {name}",
+    "selectedCount": "Selected ({count})",
+    "resetToAuto": "Reset to Auto",
+    "undoRemove": "Undo",
+    "removeFromScope": "Remove {name}",
+    "addBackToScope": "Add {name} back",
+    "selectedInside": "{count} selected",
+    "viaFolder": "via {name}",
     "placeholderDefault": "Ask for data, dashboard or a deep analysis",
     "thinking": "Thinking",
     "working": "Working",
@@ -1674,10 +1729,7 @@
     "myReports": "My reports",
     "sharedWithMe": "Shared with me",
     "actions": "Actions",
-    "archive": "Archive",
-    "archiveSelected": "Archive selected",
-    "archiveConfirm": "Are you sure you want to archive this report?",
-    "archiveConfirmBulk": "Archive {count} selected report(s)?",
+    "deleteSelected": "Delete selected",
     "dashboardLabel": "Dashboard",
     "conversationLabel": "Conversation",
     "dashboardPrivate": "Dashboard (private)",
@@ -1743,7 +1795,8 @@
       "createdByTrigger": "Created by a trigger",
       "createdBySchedule": "Created by a scheduled task",
       "viaHostApp": "Started in {name} (embedded)",
-      "viaOauthApp": "Started through {name}"
+      "viaOauthApp": "Started through {name}",
+      "createdByWatch": "Started by a watch"
     },
     "pagination": {
       "showing": "Showing {from} to {to} of {total} reports",
@@ -1753,12 +1806,11 @@
     "toasts": {
       "starFailed": "Failed to update star",
       "failedFetch": "Failed to fetch reports",
-      "archived": "Report archived",
-      "archivedDesc": "Report archived successfully",
-      "archivedBulk": "Reports archived",
-      "archivedBulkDesc": "Archived {count} report(s)",
-      "archiveFailed": "Failed to archive report",
-      "archiveBulkFailed": "Failed to archive selected reports",
+      "deleted": "Report deleted",
+      "deletedBulk": "Reports deleted",
+      "deletedBulkDesc": "Deleted {count} report(s)",
+      "deleteFailed": "Failed to delete report",
+      "deleteBulkFailed": "Failed to delete selected reports",
       "createFailed": "Failed to create report"
     },
     "empty": "No reports found",
@@ -1813,7 +1865,9 @@
     "renameTitle": "Rename report",
     "renamePlaceholder": "Report title",
     "deleteTitle": "Delete report?",
-    "deleteBody": "This will permanently delete this report. This action cannot be undone.",
+    "deleteBody": "It disappears from every list and its conversation link stops working. Its scheduled tasks and webhooks stop. Published dashboards stay available. You can't restore it afterwards.",
+    "deleteBulkTitle": "Delete {count} selected report(s)?",
+    "deleteBulkBody": "They disappear from every list and their conversation links stop working. Their scheduled tasks and webhooks stop. Published dashboards stay available. You can't restore them afterwards.",
     "viewAll": "View all",
     "rowActions": "Report actions",
     "status": {
@@ -2198,6 +2252,8 @@
     "closeSidebar": "Close Sidebar",
     "loadingReport": "Loading report…",
     "reportNotFound": "Report not found",
+    "reportDeletedTitle": "This report was deleted",
+    "reportDeletedBody": "The conversation is closed and its link no longer works. Dashboards published from it stay available.",
     "editRefusedTitle": "You can't edit this dashboard right now",
     "editRefusedBody": "You don't have access to the conversation it is edited in. Ask an admin to check your access.",
     "backToDashboard": "Back to the dashboard",
@@ -2867,6 +2923,7 @@
       "notStarted": "Eval run did not start",
       "pass": "{count} pass",
       "fail": "{count} fail",
+      "error": "{count} error",
       "stop": "Stop",
       "stopping": "Stopping…",
       "stopTitle": "Stop the run (also stops the surrounding agent loop)",
@@ -3998,6 +4055,13 @@
     "never": "Never",
     "noKeys": "No keys yet.",
     "keyFailed": "Could not create key",
+    "confirmDelete": "Delete the service account “{name}”? Its API keys stop working immediately. This cannot be undone.",
+    "deleteFailed": "Could not delete the service account",
+    "updateFailed": "Could not update the service account",
+    "keyNamePlaceholder": "Key name, e.g. Nightly export",
+    "confirmRevokeKey": "Revoke the key “{name}”? Anything using it stops working immediately. This cannot be undone.",
+    "keyRevoked": "Key revoked",
+    "keyRevokeFailed": "Could not revoke the key",
     "manageKeys": "Manage keys",
     "enable": "Enable",
     "disable": "Disable",
@@ -4182,7 +4246,8 @@
     "removeDomainAria": "Remove domain",
     "toastAddDomain": "Add at least one domain before enabling",
     "toastSaved": "Signup policy saved",
-    "toastFailed": "Failed to save"
+    "toastFailed": "Failed to save",
+    "loadFailed": "The sign-up policy could not be loaded."
   },
   "settings": {
     "title": "Settings",
@@ -5282,6 +5347,14 @@
         "rate_limits": {
           "title": "Prompt rate limits",
           "description": "How many prompts each user may send. Every user has their own budget."
+        },
+        "judge": {
+          "title": "LLM judge",
+          "description": "Checks every answer after it is sent. Users never wait for it."
+        },
+        "watches": {
+          "title": "Watches",
+          "description": "Queries checked on a schedule that tell people when a rule is met"
         }
       },
       "llmAccessWarning": "Changing this setting affects data privacy. A confirmation will be required.",
@@ -5337,8 +5410,8 @@
           "description": "Allow users to edit and execute the LLM generated code"
         },
         "enable_llm_judgement": {
-          "name": "Enable LLM Judge",
-          "description": "Enable LLM to judge the quality of the analysis and user queries"
+          "name": "Check answers",
+          "description": "After each answer, check in the background whether it did what was asked, is supported by the data and followed the instructions."
         },
         "suggest_instructions": {
           "name": "Autogenerate instructions",
@@ -5819,6 +5892,46 @@
         "enable_bow_help": {
           "name": "BOW Help",
           "description": "Let the agent answer questions about BOW itself — how to do something, what a setting or permission means — from the documentation shipped with this version. Web app only, in chat and training; never in Slack, Teams, WhatsApp, email or embedded apps."
+        },
+        "judge_first_model_id": {
+          "name": "First check",
+          "description": "The model that checks every answer. Automatic uses the default decision model, or else the small default model."
+        },
+        "judge_second_model_id": {
+          "name": "Second look",
+          "description": "Runs only on answers with a possible problem, to confirm it and explain the cause. Automatic uses the small default model."
+        },
+        "judge_recheck_percent": {
+          "name": "Also recheck passing answers (%)",
+          "description": "A random sample of answers without a problem gets a second look too, to catch what the first check missed. 0 turns this off."
+        },
+        "enable_watches": {
+          "name": "Watches",
+          "description": "Let people watch a query on a schedule and be told, or have a prompt run, when its result matches a rule. Each check runs as the person and uses no model."
+        },
+        "watch_min_interval_minutes": {
+          "name": "Shortest interval (minutes)",
+          "description": "How often a watch may check at most."
+        },
+        "watch_max_active_per_user": {
+          "name": "Active watches per person",
+          "description": "The most watches one person can have on at once."
+        },
+        "watch_shared_min_interval_minutes": {
+          "name": "Shortest interval when shared (minutes)",
+          "description": "How often a shared watch may check at most. Everyone who turns it on runs their own check."
+        },
+        "watch_max_people_per_shared": {
+          "name": "People per shared watch",
+          "description": "The most people who can turn on one shared watch."
+        },
+        "watch_history_days": {
+          "name": "Keep watch history (days)",
+          "description": "Each check is deleted after this many days."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Automatic prompt runs per day",
+          "description": "The most times in 24 hours a watch runs its prompt by itself. Watches that run in the same conversation count together. After that its owner is still told, and can run it."
         }
       },
       "retention": {
@@ -6548,7 +6661,9 @@
         "iban": "IBAN (mod 97)",
         "il_id": "Israeli ID (Teudat Zehut)",
         "aba": "US bank routing number (ABA)"
-      }
+      },
+      "providersNoAccess": "You need the \"{permission}\" permission to see and choose provider policies.",
+      "providersLoadFailed": "LLM providers could not be loaded, so their policies are not shown."
     },
     "adminPages": {
       "members": "Invite people to the workspace and manage their role, groups and access.",
@@ -6699,6 +6814,37 @@
         "teams": "Microsoft Teams",
         "google_chat": "Google Chat",
         "email": "Email"
+      }
+    },
+    "judge": {
+      "automatic": "Automatic",
+      "automaticNow": "Automatic ({model})",
+      "automaticNone": "Automatic (no model available)",
+      "decisionModel": "decision model",
+      "modelsLoadFailed": "Couldn't load the models.",
+      "builtin": {
+        "title": "Built-in checks",
+        "description": "Asked about every answer."
+      },
+      "questions": {
+        "title": "Your questions",
+        "titleHarness": "Judge questions",
+        "descriptionOrg": "Yes or no questions the judge also asks about every answer. Yes is a problem.",
+        "descriptionHarness": "Yes or no questions the judge also asks about answers given with this harness. Yes is a problem.",
+        "add": "Add question",
+        "editTitle": "Edit question",
+        "empty": "No questions yet.",
+        "fromOrganization": "From your organization",
+        "limitReached": "You can have up to {n} questions.",
+        "question": "Question",
+        "placeholder": "Did it give a forecast without a caveat?",
+        "hint": "Write it so that yes means something is wrong.",
+        "yesWhen": "Yes when",
+        "optional": "(optional)",
+        "yesWhenPlaceholder": "The answer predicts future numbers and does not say how uncertain they are",
+        "changedHint": "Changing the question starts a new one. Past results stay with the old wording.",
+        "loadFailed": "Couldn't load the questions",
+        "saveFailed": "Couldn't save the question"
       }
     }
   },
@@ -7431,6 +7577,8 @@
     "sampleAdded": "Sample data added",
     "sampleAddedDesc": "Sample database has been added successfully.",
     "sampleAddedNamed": "{name} has been added successfully.",
+    "sampleFailed": "Could not add sample data",
+    "sampleFailedNamed": "{name} was not added. Please try again.",
     "sampleDataFallback": "Sample data",
     "connectedSuccess": "Connected successfully",
     "connectionFailed": "Connection failed",
@@ -8038,7 +8186,7 @@
       "search_file": "Search within files",
       "system_status": "Inspect system status"
     },
-    "networkDirIndexDescription": "Live mode reads files on demand. File list stores names, sizes, and dates. Keywords and Full text also store decoded PCAP, QVD and Windows event log (EVTX) data for SQL queries. Full text indexes document contents for search. Refresh processes changed files.",
+    "networkDirIndexDescription": "Live mode reads files on demand. File list stores names, sizes, and dates. Keywords and Full text also store decoded PCAP, CAD, QVD and Windows event log (EVTX) data for SQL queries. Full text indexes document contents for search. Refresh processes changed files.",
     "sshSetup": {
       "title": "Verify server identity",
       "hint": "Compare the fingerprint with one provided by your server administrator or trusted SSH records. Fetching a key does not verify it.",
@@ -8296,6 +8444,7 @@
     "license.enterprise_required": "This feature requires an enterprise license.",
     "locale.invalid": "Locale is not enabled",
     "report.not_found": "Report not found",
+    "report.deleted": "This report was deleted",
     "completion.not_found": "Message not found",
     "rewind.target_not_found": "That message is no longer in this conversation",
     "rewind.invalid_target": "You can only rewind to a prompt you sent",
@@ -8306,6 +8455,10 @@
     "entity.access_rule_refused": "Refused by access rules: {reason}",
     "user.not_found": "User not found",
     "membership.not_found": "Membership not found",
+    "membership.email_invalid": "Enter a valid email address",
+    "role.name_taken": "A role named “{name}” already exists.",
+    "group.name_taken": "A group named “{name}” already exists.",
+    "service_account.name_taken": "A service account named “{name}” already exists.",
     "role.not_found": "Role not found",
     "role.app_user_no_workspace": "The app user role can't include workspace access or full admin. To give someone the workspace, change their role.",
     "group.not_found": "Group not found",
@@ -8433,6 +8586,8 @@
     "connection.jira_login_rejected": "Jira did not accept this personal access token or login, so it was not saved. Check it, or create a new token in Jira under Profile > Personal Access Tokens.",
     "connection.jira_login_captcha": "Jira requires a CAPTCHA for this account after failed logins, so it was not saved. Sign in to Jira once in a browser to clear it, or use a personal access token.",
     "connection.teamcenter_login_rejected": "Teamcenter did not accept this user ID and password, so they were not saved. Check them, including the group or role if your site requires one.",
+    "connection.solidworks_pdm_login_rejected": "SOLIDWORKS PDM did not accept this username and password, so they were not saved. Check them and try again.",
+    "connection.freshdesk_key_rejected": "Freshdesk did not accept this API key, so it was not saved. Copy it again from Profile settings in Freshdesk.",
     "access_request.disabled": "Access requests are turned off for this organization.",
     "access_request.not_allowed": "This dashboard does not need an access request.",
     "access_request.already_has_access": "You already have access to this dashboard.",
@@ -8541,7 +8696,28 @@
     "secret.name_taken": "A secret with this name already exists",
     "secret.name_invalid": "Use capital letters, digits and underscores, starting with a letter, for example STRIPE_API_KEY",
     "secret.value_invalid": "Enter a value for the secret",
-    "secret.access_invalid": "This secret cannot be shared that way"
+    "secret.access_invalid": "This secret cannot be shared that way",
+    "judge.question_not_found": "Question not found",
+    "judge.question_limit": "At most {limit} questions can be set here",
+    "watch.not_found": "This watch no longer exists.",
+    "watch.disabled": "Watches are turned off for this organization.",
+    "watch.limit": "You can have {count} active watches. Pause one first.",
+    "watch.interval_min": "The shortest interval is {minutes} minutes.",
+    "watch.schedule_invalid": "Choose a daily time or an interval.",
+    "watch.prompt_missing": "Write the prompt to run.",
+    "watch.agents_invalid": "You can't use one of these agents.",
+    "watch.query_withheld": "You can't watch this result.",
+    "watch.query_files": "A query that reads uploaded files can't be watched, because the files don't change.",
+    "watch.query_steps": "A query built on another result can't be watched. Ask in chat for one query that returns this.",
+    "watch.no_access": "You don't have access to the data this watch checks.",
+    "watch.shared_edit": "Only the person who shared this watch can change it.",
+    "watch.shared_full": "{count} people already use this watch, which is the most allowed.",
+    "watch.admin_shares": "Only an admin can share a watch.",
+    "watch.not_tripped": "This watch hasn't tripped, so there is nothing to run.",
+    "watch.prompt_started": "The prompt already ran for this trip.",
+    "watch.trip_over": "It has tripped again since then. Open the watch to run the prompt for the latest time.",
+    "watch.busy": "It is being checked right now. Try again in a moment.",
+    "watch.report_invalid": "The prompt can only run in a conversation of yours."
   },
   "email": {
     "dashboardShare": {
@@ -9316,6 +9492,7 @@
     }
   },
   "evals": {
+    "noAccessBody": "You need permission to manage evals. Ask an admin for access.",
     "totalTestCases": "Total Test Cases",
     "totalTestRuns": "Total Test Runs",
     "lastTestResult": "Last Test Result",
@@ -9327,6 +9504,12 @@
       "title": "Tests",
       "search": "Search tests...",
       "runSelected": "Run Selected",
+      "promote": "Promote",
+      "promoteSelected": "Promote selected ({n})",
+      "toastPromoted": "Promoted to active",
+      "toastPromotedMany": "{n} tests promoted to active",
+      "toastPromotePartial": "Promoted {done} of {total} tests",
+      "toastPromoteFailed": "Failed to promote",
       "addNew": "Add New Test",
       "empty": "No tests yet",
       "emptyDescription": "Tests evaluate how your agents respond to prompts and rules.",
@@ -9485,7 +9668,6 @@
       "chip_failed_queries": "Failed queries",
       "chip_negative_feedback": "Negative feedback",
       "chip_low_confidence": "Low confidence",
-      "chip_low_coverage": "Low coverage",
       "chip_slow": "Slow",
       "chip_expensive": "Expensive",
       "chip_retried": "Retried",
@@ -9557,7 +9739,16 @@
       "removedApp": "Removed app",
       "triedAgent": "Tried, not credited to the run: {failed} of {calls} calls failed or came back empty",
       "pivotFolder": "Show runs from this folder",
-      "triedAgentNoFailure": "No calls were recorded as failed or empty. This agent was not credited to the run."
+      "triedAgentNoFailure": "No calls were recorded as failed or empty. This agent was not credited to the run.",
+      "chip_needs_attention": "Needs attention",
+      "chip_not_grounded": "Not supported by the data",
+      "chip_ignored_instruction": "Ignored instruction",
+      "chip_missing_context": "Missing context",
+      "chip_user_corrected": "User corrected",
+      "problemsInRuns": "Problems in these runs",
+      "problemTitle": "Filter to these {n} runs. A second look confirmed {confirmed}.",
+      "colJudge": "Judge",
+      "pivotJudge": "Show runs with this result"
     },
     "title": "Monitoring",
     "tabExplore": "Explore",
@@ -9613,24 +9804,28 @@
     "cards": {
       "messages": "Messages",
       "queries": "Queries",
-      "accuracy": "Accuracy",
-      "accuracyTooltip": "Overall accuracy as judged by the LLM",
       "judgeDisabled": "LLM Judge agent is turned off",
-      "instructionCoverage": "Instruction Coverage",
-      "instructionCoverageTooltip": "AI judge score for how well instructions cover responses (20-100 scale)",
       "contextCoverage": "Context Coverage",
       "contextCoverageTooltip": "AI judge score for context coverage and relevance (0-100)",
       "responseQuality": "Response Quality",
       "responseQualityTooltip": "AI judge score for overall response quality (0-100)",
       "feedbacks": "Feedbacks",
       "activeUsers": "Active Users",
-      "na": "N/A"
+      "na": "N/A",
+      "taskCompleted": "Task completed",
+      "taskCompletedTooltip": "Of the answers the judge checked, how many gave the user everything they asked for",
+      "followedInstructions": "Followed instructions",
+      "followedInstructionsTooltip": "Of the answers that had an instruction or explicit request to follow, how many followed it"
     },
     "charts": {
-      "performanceTitle": "Performance Metrics",
-      "performanceSubtitle": "Accuracy and efficiency trends",
+      "performanceTitle": "Answer checks over time",
+      "performanceSubtitle": "What the judge found in each day's answers",
       "activityTitle": "Activity Over Time",
-      "activitySubtitle": "Messages and queries trends"
+      "activitySubtitle": "Messages and queries trends",
+      "performanceEmpty": "No checked answers yet",
+      "performanceEmptyHint": "Results appear here after the judge checks an answer in this period.",
+      "coverageEarlier": "Instruction coverage (earlier judge)",
+      "newJudge": "New judge starts"
     },
     "overview": {
       "timePeriod": "Time Period",
@@ -9661,7 +9856,64 @@
       "groups": "{count} group | {count} groups",
       "sortViews": "Most viewed",
       "sortLastViewed": "Recently viewed",
-      "draftsNote": "{count} unpublished draft is counted but not listed | {count} unpublished drafts are counted but not listed"
+      "draftsNote": "{count} unpublished draft is counted but not listed | {count} unpublished drafts are counted but not listed",
+      "colTotalViews": "Total views",
+      "colAgents": "Agents",
+      "colSources": "Sources",
+      "tables": "{count} table | {count} tables",
+      "files": "{count} file | {count} files",
+      "noSources": "None",
+      "notRecorded": "Not recorded",
+      "partlyRecorded": "Partly recorded",
+      "source": "Source",
+      "anySource": "Any source",
+      "searchSources": "Search tables and files",
+      "clearSource": "Clear source filter",
+      "usedBy": "{count} dashboard uses {name} | {count} dashboards use {name}",
+      "openDetails": "Details of {name}",
+      "tabDetails": "Details",
+      "openDashboard": "Open dashboard",
+      "lastPublished": "Last published",
+      "byPerson": "{date}, by {name}",
+      "signedInViewers": "Signed-in viewers",
+      "viewsPerViewer": "Views per viewer",
+      "viewsPerViewerHint": "Views by signed-in people, divided by how many they are",
+      "lastViewedAt": "Last viewed {when}",
+      "neverViewed": "Never viewed",
+      "seeAnalytics": "See analytics",
+      "kindTable": "Table",
+      "kindFile": "File",
+      "originUpload": "Uploaded to BOW",
+      "originCreated": "Created in BOW",
+      "mayRead": "May read",
+      "mayReadHint": "The query was given this file, but not told to read it alone. It may not use it.",
+      "tableGone": "No longer in the agent's tables",
+      "fileGone": "Deleted file",
+      "columnsUsed": "Columns: {names}",
+      "dashboardCount": "{count} dashboard | {count} dashboards",
+      "showUsers": "Show the dashboards that use {name}",
+      "statement": "Query at last publish",
+      "savedQueries": "Saved query: {names}",
+      "readsNothing": "Reads no table or file",
+      "noTableFound": "Its query names no table from the agent",
+      "noQueries": "This dashboard has no queries",
+      "notRecordedTitle": "Sources not recorded",
+      "sourcesFailed": "Couldn't load the sources",
+      "viewsPerDay": "Views per day",
+      "viewsPerWeek": "Views per week",
+      "busiest": "Busiest: {date}, {count}",
+      "viewSplit": "{signedIn} signed in, {anonymous} anonymous",
+      "insideReport": "{count} opened inside its report",
+      "noViews": "No views in this period",
+      "visitsTotal": "Visits are counted since each person's first one, not only in the selected period.",
+      "reasons": {
+        "slides": "A published slide deck is frozen: its queries don't run, so what they read isn't recorded.",
+        "per_viewer": "The queries run for each viewer, not at publish, so what they read isn't recorded.",
+        "failed": "This query failed at the last publish and kept its earlier data, so what it reads wasn't recorded.",
+        "viewer_input": "This query waits for a value from the viewer, so it doesn't run at publish.",
+        "saved_query": "The tables behind a saved query aren't recorded here.",
+        "older": "It was published before sources were recorded. Publish it again to record them."
+      }
     }
   },
   "mcp": {
@@ -10335,7 +10587,8 @@
     "scheduledTab": "Scheduled",
     "triggersTab": "Triggers",
     "scheduledDescription": "Recurring tasks that run on a schedule.",
-    "broadcastsTab": "Broadcasts"
+    "broadcastsTab": "Broadcasts",
+    "watchesTab": "Watches"
   },
   "sharedTasks": {
     "enrolledCount": "{n} turned on",
@@ -10584,6 +10837,7 @@
   "chatSummary": {
     "empty": "No items yet",
     "scheduledTasks": "Scheduled tasks",
+    "watches": "Watches",
     "broadcasts": "Broadcasts",
     "broadcastSent": "{sent} of {total} sent",
     "artifacts": "Artifacts",
@@ -10647,7 +10901,10 @@
     "zoom": "Zoom",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Fit to width"
+    "zoomReset": "Fit to width",
+    "modelFailed": "3D view unavailable for this file",
+    "modelLabel": "3D model of {name}",
+    "modelReset": "Reset view"
   },
   "entityForm": {
     "title": "Title",
@@ -12143,6 +12400,7 @@
     "parts": {
       "instructions": "Instructions",
       "queries": "Saved queries",
+      "evals": "Evals",
       "access": "Access"
     },
     "choices": {
@@ -12162,12 +12420,16 @@
         "copy": "Its own copies of the published queries",
         "none": "The new agent has no saved queries"
       },
+      "evals": {
+        "copy": "Its own copies, drafts included. Past runs aren't copied",
+        "none": "The new agent has no evals of its own"
+      },
       "access": {
         "same": "Same people and permissions",
         "only_me": "Only you, until you share it"
       }
     },
-    "footnote": "Evals, lists, conversations and dashboards aren't cloned. The new agent starts in Training (in development if this one is).",
+    "footnote": "Lists, conversations and dashboards aren't cloned. The new agent starts in Training (in development if this one is).",
     "submit": "Clone",
     "cloning": "Cloning…",
     "nameTaken": "An agent with this name already exists.",
@@ -12176,6 +12438,9 @@
     "linkPending": "These instructions have changes waiting for approval, so they can't be shared yet. Approve or reject those changes first, or copy the instructions instead.",
     "queriesSkipped": "Not copied, because they also use agents where you can't create queries: {names}",
     "queriesToCheck": "Copied, but the code may still use {agent}. Check it: {names}",
+    "evalsSkipped": "Evals not copied, because they also test agents where you can't manage evals: {count}.",
+    "evalsDrafted": "Evals copied as drafts, because they also test other agents: {names}.",
+    "evalsToCheck": "Evals copied, but they may still look for {agent} in the code. Check them: {names}.",
     "notInFolder": "You don't manage the folder of {name}, so the new agent was created at the top level.",
     "pendingHidden": "Not copied because you can't view them: {count} instructions waiting for approval.",
     "pendingNotShared": "Not shared because they aren't approved yet: {count} instructions.",
@@ -12323,6 +12588,7 @@
   "connectionTools": {
     "tab": "Tools",
     "intro": "Choose what agents can do in this system. Agents and users can make a tool stricter, never looser than a locked setting here.",
+    "ownKeyOnly": "Tools that change something run only with each person's own key, never the shared one. For that, require user authentication on this connection.",
     "empty": "This connection has no tools yet.",
     "loadFailed": "Couldn't load the tools.",
     "saveFailed": "Couldn't save the change.",
@@ -13586,6 +13852,346 @@
         "code": "Given to code"
       }
     }
+  },
+  "judge": {
+    "title": "Judge",
+    "earlier": "Earlier judge",
+    "earlierHint": "This answer was scored before the current checks.",
+    "withheld": "Private conversation: only the names of the problems are shown.",
+    "status": {
+      "passed": "Passed",
+      "flagged": "Possible problem",
+      "confirmed": "Problem",
+      "unconfirmed": "Not confirmed",
+      "not_scored": "Not scored"
+    },
+    "statusHint": {
+      "flagged": "The first check found a possible problem. No second look has confirmed it.",
+      "unconfirmed": "The first check found a possible problem, but the second look did not agree."
+    },
+    "verdict": {
+      "confirmed": "Confirmed",
+      "rejected": "Not confirmed",
+      "unsure": "Unsure",
+      "none": "Not double-checked"
+    },
+    "issues": {
+      "not_completed": "Not completed",
+      "not_grounded": "Not supported by the data",
+      "ignored_instruction": "Ignored instruction",
+      "wrong_data": "Wrong data",
+      "bad_question": "Unneeded question",
+      "missing_context": "Missing context",
+      "user_corrected": "User corrected",
+      "custom": "Custom question"
+    },
+    "checks": {
+      "completed": "Task completed",
+      "grounded": "Claims match the results",
+      "followed_instructions": "Followed instructions",
+      "right_data": "Right tables, filters and metrics",
+      "asked_well": "Right to ask or decline",
+      "missing_context": "Missing context",
+      "reaction": "User's reaction",
+      "custom": "Custom question"
+    },
+    "checkHints": {
+      "completed": "The answer gave the user what they asked for.",
+      "grounded": "Every number and claim is supported by the results of the steps.",
+      "followed_instructions": "The user's explicit requests and the instructions that apply were followed.",
+      "right_data": "The right tables, joins, filters, dates and metric definitions were used.",
+      "asked_well": "When the agent asked a question or declined, it needed to.",
+      "missing_context": "A definition, table or instruction the agent needed was missing, so it had to guess.",
+      "reaction": "What the user's next message says about the answer, for example that it was wrong."
+    },
+    "causes": {
+      "missing_context": "Missing context",
+      "wrong_instruction": "Wrong or unclear instruction",
+      "wrong_data_choice": "Wrong data choice",
+      "tool_failure": "A step failed",
+      "model_mistake": "Model mistake",
+      "unclear_request": "Unclear request"
+    },
+    "answers": {
+      "answered": "Yes",
+      "partial": "In part",
+      "unanswered": "No",
+      "supported": "Yes",
+      "unsupported": "No",
+      "no_claims": "No claims to check",
+      "followed": "Yes",
+      "ignored": "No",
+      "none_apply": "None apply",
+      "right": "Yes",
+      "wrong": "No",
+      "no_data": "No data used",
+      "did_not_ask": "Did not ask",
+      "yes": "Yes",
+      "no": "No",
+      "corrects": "Corrected the answer",
+      "frustrated": "Frustrated",
+      "satisfied": "Satisfied",
+      "none": "No reaction"
+    },
+    "reasons": {
+      "run_failed": {
+        "title": "The run failed before it answered",
+        "hint": "There is no answer to check. Find failed runs by their error."
+      },
+      "stopped": {
+        "title": "The run was stopped",
+        "hint": "There is no finished answer to check."
+      },
+      "no_answer": {
+        "title": "The run ended without an answer",
+        "hint": "There is no text to check."
+      },
+      "no_model": {
+        "title": "No model could check this answer",
+        "hint": "Add a model, or choose one for the judge in AI settings."
+      },
+      "judge_failed": {
+        "title": "The check did not finish",
+        "hint": "The judge's model failed or gave an unusable reply."
+      }
+    },
+    "sureHint": "How sure the first check was",
+    "cause": "Cause",
+    "fix": "Fix",
+    "openStep": "Open step: {step}",
+    "openNext": "Open the next prompt",
+    "passedOne": "1 check passed",
+    "passedMany": "{n} checks passed",
+    "quality": "Quality {n}/5",
+    "answerSure": "{answer}, {percent}",
+    "issuesOne": "1 problem",
+    "issuesMany": "{n} problems",
+    "turnsWithProblemsOne": "1 with a problem",
+    "turnsWithProblemsMany": "{n} with problems",
+    "checkedBy": "Checked by {model}",
+    "doubleChecked": "Double-checked",
+    "doubleCheckedBy": "Double-checked by {model}",
+    "sampled": "Picked at random for a second look"
+  },
+  "watches": {
+    "description": "Get told when your data meets a rule.",
+    "new": "New watch",
+    "edit": "Edit watch",
+    "create": "Create watch",
+    "watching": "Watching",
+    "empty": "No watches yet",
+    "emptyDescription": "A watch checks a query on a schedule and tells you when its result matches a rule.",
+    "search": "Search watches…",
+    "noMatch": "No watches match.",
+    "loadFailed": "Couldn't load your watches",
+    "saveFailed": "Couldn't save the watch",
+    "everyone": "Everyone's",
+    "mine": "Mine",
+    "everyoneHint": "Other people's watches. Their values stay private.",
+    "offByAdmin": "Watches are turned off for this organization.",
+    "status": {
+      "waiting": "Not checked yet",
+      "normal": "Normal",
+      "tripped": "Tripped",
+      "no_data": "No data",
+      "error": "Can't check",
+      "paused": "Paused",
+      "draft": "Not started"
+    },
+    "title": "Title",
+    "titlePlaceholder": "Daily orders",
+    "pickSource": "What to watch",
+    "pickSourcePlaceholder": "Choose a saved query",
+    "pickSourceHint": "You can also press Create watch on any result in a conversation.",
+    "noSaved": "No saved queries yet. Press Create watch on a result in a conversation, or describe it in chat.",
+    "running": "Running the query…",
+    "tellMeWhen": "Tell me when",
+    "matchAll": "all",
+    "matchAny": "any",
+    "sameRow": "{match} of these match on the same row",
+    "sameTotals": "{match} of these match",
+    "anyRows": "the query returns any rows",
+    "addCondition": "Add condition",
+    "removeCondition": "Remove condition",
+    "column": "Column",
+    "columnType": "Column type",
+    "type": {
+      "number": "Number",
+      "text": "Text",
+      "date": "Date",
+      "bool": "Yes/no"
+    },
+    "condition": "Condition",
+    "value": "Value",
+    "op": {
+      "lt": "is below",
+      "gt": "is above",
+      "eq": "is",
+      "ne": "is not",
+      "contains": "contains",
+      "not_contains": "does not contain",
+      "older_than": "is older than",
+      "before": "is before",
+      "after": "is after",
+      "is_true": "is true",
+      "is_false": "is false"
+    },
+    "unit": {
+      "hours": "hours",
+      "days": "days"
+    },
+    "rule": {
+      "has_rows": "any rows",
+      "and": "and",
+      "or": "or",
+      "lt": "{c} is below {v}",
+      "gt": "{c} is above {v}",
+      "eq": "{c} is {v}",
+      "ne": "{c} is not {v}",
+      "contains": "{c} contains {v}",
+      "not_contains": "{c} does not contain {v}",
+      "older_than_hours": "{c} is older than {v} hours",
+      "older_than_days": "{c} is older than {v} days",
+      "before": "{c} is before {v}",
+      "after": "{c} is after {v}",
+      "is_true": "{c} is true",
+      "is_false": "{c} is false"
+    },
+    "valueIs": "{column} is {value}",
+    "emptyValue": "empty",
+    "oneRow": "1 row matches",
+    "manyRows": "{count} rows match",
+    "latestValue": "Latest value",
+    "wouldTrip": "It already matches, so the first check will trip.",
+    "queryFailed": "The query didn't run, so it can't be watched yet.",
+    "noColumns": "This query returned no columns to watch.",
+    "fixedDates": "This query uses fixed dates, so its result may stop changing.",
+    "fixInChat": "Fix in chat",
+    "fixPrompt": "Rewrite the query behind \"{title}\" with dates relative to today instead of fixed dates, then set up a watch on it.",
+    "needElse": "Need something else?",
+    "describeInChat": "Describe it in chat",
+    "describePrompt": "Set up a watch on \"{title}\" that tells me when ",
+    "describeNew": "Set up a watch that tells me when ",
+    "editPrompt": "Change the watch \"{title}\": ",
+    "check": "Check",
+    "daily": "Daily",
+    "interval": "Interval",
+    "everyDay": "Every day",
+    "weekdays": "Weekdays",
+    "setDays": "Set days",
+    "at": "at",
+    "every": "Every",
+    "minutes": "minutes",
+    "hours": "hours",
+    "shortest": "The shortest interval is {n} minutes.",
+    "timezone": "Time zone: {tz}",
+    "whenItTrips": "When it trips",
+    "notifyMe": "Notify me",
+    "runPrompt": "Run a prompt",
+    "notifyHint": "You get the number in your inbox, and by Slack, Teams or email.",
+    "promptHint": "Runs as you, with the matching rows, once each time it trips.",
+    "prompt": "Prompt",
+    "agents": "Agents",
+    "promptMissing": "Write the prompt to run.",
+    "autoRun": "Run the prompt automatically",
+    "autoRunOnHint": "It runs as you each time this trips.",
+    "autoRunOffHint": "You get a notification with a Run the prompt button.",
+    "moreOptions": "More options",
+    "rows": "Check",
+    "rowsLatest": "the latest row",
+    "rowsAny": "any row",
+    "rowsSum": "the total of all rows",
+    "rowsAvg": "the average of all rows",
+    "tripAfter": "Trip after",
+    "checksInARow": "checks in a row",
+    "tellNormal": "Tell me when it's back to normal",
+    "remindEvery": "Remind me every",
+    "whileTripped": "hours while it stays tripped",
+    "start": "Start watching",
+    "discard": "Discard",
+    "discarded": "Discarded. Nothing is being watched.",
+    "started": "Watching {title}",
+    "saved": "Watch saved",
+    "restartNote": "Changing the rule starts the watch over.",
+    "back": "Watches",
+    "pause": "Pause",
+    "resume": "Resume",
+    "checkNow": "Check now",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this watch and its history?",
+    "deleteSharedConfirm": "Delete this shared watch? It stops for everyone who turned it on.",
+    "removeCopyConfirm": "Turn this watch off for you? Its history is deleted.",
+    "deleted": "Watch deleted",
+    "editInChat": "Edit in chat",
+    "lastChecks": "{column}, last {n} checks",
+    "limit": "Limit {value}",
+    "trips": "Trips",
+    "noTrips": "It hasn't tripped yet.",
+    "checks": "Checks",
+    "checked": "Checked",
+    "result": "Result",
+    "setup": "Setup",
+    "query": "Query",
+    "ruleLabel": "Rule",
+    "openSource": "Open the conversation",
+    "openRun": "Open session",
+    "runNow": "Run the prompt",
+    "runningNow": "The prompt is running",
+    "lastChecked": "Checked {time}",
+    "nextCheck": "Next check {time}",
+    "trippedSince": "Tripped {time}",
+    "neverChecked": "The first check hasn't run yet.",
+    "problem": {
+      "column_missing": "The query no longer returns a column this rule uses.",
+      "column_type": "A column this rule uses changed its type.",
+      "access_lost": "You no longer have access to this data.",
+      "query_failed": "The query failed.",
+      "other": "The last check gave no answer. It keeps trying.",
+      "share_ended": "It is no longer shared with you.",
+      "timeout": "The query took too long."
+    },
+    "share": "Share",
+    "shared": "Shared",
+    "shareTitle": "Share {title}",
+    "shareWho": "Who can turn it on",
+    "sharePrivate": "Only you use this watch.",
+    "shareNote": "It starts off for them. Each person turns it on, and it checks with their own access and notifies only them.",
+    "sharePromptNote": "The prompt runs automatically only for you. Everyone else gets a notification with a Run the prompt button, and can turn automatic runs on for themselves.",
+    "shareStopNote": "Saving stops sharing. It turns off for everyone else, and their history is deleted.",
+    "peopleCount": "{n} turned on",
+    "sharedBy": "Shared by {name}",
+    "ownerOnly": "Only {name} can change it.",
+    "runsAt": "Checks at",
+    "resetTime": "Back to {time}",
+    "updatedBadge": "Updated",
+    "turnOn": "Turn on for me",
+    "turnOff": "Turn off for me",
+    "offForYou": "Off for you",
+    "inviteLine": "{actor} shared the watch {title} with you",
+    "noAccess": "You can't turn this on. You don't have access to its data.",
+    "duplicate": "Duplicate as mine",
+    "duplicateHelp": "You get a watch of your own that you can change. It is paused until you resume it.",
+    "duplicateStop": "Turn off the shared one, so you aren't told twice",
+    "duplicated": "Duplicated. It's paused until you resume it.",
+    "copyTitle": "{title} (my copy)",
+    "proposed": "{title}, ready to start",
+    "changedInChat": "Updated {title}",
+    "pausedInChat": "Paused {title}",
+    "resumedInChat": "Resumed {title}",
+    "deletedInChat": "Deleted {title}",
+    "settingUp": "Setting up a watch",
+    "gone": "This watch no longer exists.",
+    "open": "Open in Automations",
+    "editAction": "Edit",
+    "eventTitle": "{title} tripped",
+    "by": "by {name}",
+    "everyHour": "Every hour",
+    "rowsMatching": "Matching rows",
+    "runsIn": "Runs in",
+    "runsHere": "The conversation “{title}”",
+    "runsNew": "A new session each time",
+    "runsHereShared": "Other people can open this conversation, so they will see what the run finds.",
+    "runLimit": "It already ran {n} times in the last 24 hours, so it didn't run by itself."
   },
   "agentBuilder": {
     "eyebrow": "New agent",

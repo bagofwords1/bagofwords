@@ -12,6 +12,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.permissions_decorator import requires_permission, check_resource_permissions, require_org_permission
+from app.schemas.query_params import PageOffset
 from app.services.instruction_service import InstructionService
 from app.services.instruction_markdown_service import MAX_MARKDOWN_BYTES, parse_instruction_markdown
 from app.services.instruction_authority import (
@@ -187,7 +188,7 @@ async def create_global_instruction(
 # user-permission-based filtering internally via _get_user_permissions.
 @router.get("/instructions")
 async def get_instructions(
-    skip: int = Query(0, ge=0),
+    skip: PageOffset = 0,
     limit: int = Query(50, ge=1, le=LIGHT_MAX_LIMIT),
     view: str = Query(
         "full",
@@ -316,7 +317,7 @@ async def get_instructions(
 # before /instructions/{instruction_id} so "activity" isn't captured as an id.
 @router.get("/instructions/activity")
 async def get_instruction_activity(
-    skip: int = Query(0, ge=0),
+    skip: PageOffset = 0,
     limit: int = Query(25, ge=1, le=100),
     agent_ids: Optional[str] = Query(None, description="Comma-separated agent IDs — changes touching any of them"),
     user_ids: Optional[str] = Query(None, description="Comma-separated user IDs — changes made by any of them"),
@@ -1077,7 +1078,7 @@ instruction_version_service = InstructionVersionService()
 @router.get("/instructions/{instruction_id}/versions")
 async def get_instruction_versions(
     instruction_id: str,
-    skip: int = Query(0, ge=0),
+    skip: PageOffset = 0,
     limit: int = Query(50, ge=1, le=200),
     current_user: User = Depends(current_user),
     db: AsyncSession = Depends(get_async_db),

@@ -99,6 +99,30 @@ DEFAULT_MAX_CONCURRENT_EVAL_RUNS = 3
 CASE_WATCH_TIMEOUT_S = 15 * 60
 
 
+# A run still in progress this long after it started has lost its watcher (the
+# watcher lives in the process that started the run): every case is given up on
+# at CASE_WATCH_TIMEOUT_S, the rest is slack for grading.
+STALE_RUN_AFTER_S = 2 * CASE_WATCH_TIMEOUT_S
+
+
+def summarize_statuses(statuses) -> Dict[str, int]:
+    """Case counts of a run (its ``summary_json``). ``errors`` are cases that
+    gave no verdict (provider failure, crash, stop, timeout); ``failed`` are the
+    ones whose expectations were not met."""
+    statuses = list(statuses)
+    return {
+        "total": len(statuses),
+        "passed": sum(1 for s in statuses if s == "pass"),
+        "failed": sum(1 for s in statuses if s == "fail"),
+        "errors": sum(1 for s in statuses if s == "error"),
+    }
+
+
+async def sweep_stale_eval_runs() -> int:
+    """Scheduled job: close runs left in progress by a worker that died."""
+    return await TestRunService().close_stale_runs()
+
+
 class TestRunService:
     def __init__(self) -> None:
         self.completions = CompletionService()
@@ -121,10 +145,8 @@ class TestRunService:
             r.case_name = names.get(str(r.case_id))
 
     async def _save_run_summary(self, db: AsyncSession, run: TestRun, results: List[TestResult]) -> None:
-        """Save summary_json with pass/fail counts when a test run completes."""
-        passed = sum(1 for r in results if r.status == 'pass')
-        failed = sum(1 for r in results if r.status in ('fail', 'error'))
-        run.summary_json = {'total': len(results), 'passed': passed, 'failed': failed}
+        """Save summary_json with the case counts when a test run completes."""
+        run.summary_json = summarize_statuses(r.status for r in results)
         db.add(run)
         await db.commit()
     
@@ -248,6 +270,137 @@ class TestRunService:
                 force_global=True,
             )
 
+    @staticmethod
+    async def _live_targets(db: AsyncSession, organization_id: str, ds_ids: List[str]) -> List[Any]:
+        """The agents a case is pinned to; 409 when one of them can't be used."""
+        from app.models.data_source import DataSource
+        from sqlalchemy.orm import lazyload
+        requested = set(ds_ids)
+        agents = list(await db.scalars(select(DataSource).options(lazyload("*")).where(
+            DataSource.organization_id == organization_id, DataSource.id.in_(requested),
+            DataSource.deleted_at.is_(None), DataSource.is_active.is_(True),
+            DataSource.publish_status != "disabled",
+        )))
+        if {agent.id for agent in agents} != requested:
+            raise HTTPException(409, "An eval target is unavailable")
+        return agents
+
+    async def _head_model(self, db: AsyncSession, organization, current_user, model_id: Optional[str]):
+        """The model a case's head completion records: its own, else the default."""
+        model = None
+        if model_id:
+            try:
+                model = await self.completions.llm_service.get_model_by_id(db, organization, current_user, model_id)
+            except Exception:
+                model = None
+        if not model:
+            model = await self.completions.llm_service.get_default_model_for_user(db, organization, current_user)
+        if not model:
+            raise HTTPException(status_code=400, detail="No default LLM model configured. Please configure a default model in organization settings.")
+        return model
+
+    async def _check_startable(self, db: AsyncSession, organization, current_user, cases: List[TestCase], *, check_models: bool = True) -> None:
+        """Refuse what starting these cases would refuse, before a run exists:
+        a rejected request must not leave a run behind that counts against the
+        organization's concurrent-run limit."""
+        for case in cases:
+            targets = [str(x) for x in (case.data_source_ids_json or [])]
+            if targets:
+                await self._live_targets(db, str(organization.id), targets)
+            if not check_models:
+                continue
+            turns = [case.prompt_json] + [(t or {}).get("prompt") for t in (case.additional_turns_json or [])]
+            for model_id in {(turn or {}).get("model_id") for turn in turns}:
+                if not model_id:
+                    await self._head_model(db, organization, current_user, None)
+                    continue
+                model = await self.completions.llm_service.get_model_by_id(
+                    db, organization, current_user, model_id, agents=set(targets))
+                provider = getattr(model, "provider", None)
+                if (
+                    model is None or model.deleted_at or not model.is_enabled
+                    or provider is None or provider.deleted_at or not provider.is_enabled
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Test case '{case.name}' uses a model that is no longer available. Choose another model for it.",
+                    )
+
+    async def _stop_case_agents(self, db: AsyncSession, results: List[TestResult], organization, current_user) -> None:
+        """Stop the agents still working on these results, the way
+        /api/completions/{id}/sigkill does. Best effort."""
+        for r in results:
+            try:
+                running = (await db.execute(
+                    select(Completion)
+                    .where(
+                        Completion.report_id == str(r.report_id),
+                        Completion.parent_id == str(r.head_completion_id),
+                        Completion.role == "system",
+                        Completion.status == "in_progress",
+                    )
+                    .order_by(Completion.created_at.desc())
+                )).scalars().all()
+                for sc in running:
+                    try:
+                        await self.completions.update_completion_sigkill(
+                            db, str(sc.id), current_user, organization, authorize=False
+                        )
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+    async def _close_run_as_error(self, session: AsyncSession, run: TestRun, reason: str) -> None:
+        """End a run nothing drives anymore: its open cases become errors."""
+        results = (await session.scalars(select(TestResult).where(TestResult.run_id == str(run.id)))).all()
+        for r in results:
+            if r.status not in RESULT_TERMINAL_STATUSES:
+                r.status = "error"
+                r.failure_reason = reason
+        run.status = "error" if any(r.status != "pass" for r in results) or not results else "success"
+        run.finished_at = datetime.utcnow()
+        await self._save_run_summary(session, run, list(results))
+        if run.wake_on_finish:
+            self._schedule_eval_wake(str(run.id))
+
+    async def _abort_run(self, db: AsyncSession, run_id: str, organization_id: str, user_id: str, exc: Exception) -> None:
+        """The run was saved but starting its cases raised: close it and stop
+        the cases that did start. On a fresh session, as ``db`` may be broken."""
+        from app.models.user import User
+
+        try:
+            await db.rollback()
+            async_session = create_async_session_factory()
+            async with async_session() as session:
+                run = await session.get(TestRun, run_id)
+                if run is None or run.status in RUN_TERMINAL_STATUSES:
+                    return
+                results = (await session.scalars(select(TestResult).where(TestResult.run_id == run_id))).all()
+                await self._stop_case_agents(
+                    session, list(results), await session.get(Organization, organization_id), await session.get(User, user_id))
+                run.wake_on_finish = False  # the caller gets the error itself
+                await self._close_run_as_error(session, run, f"Could not start the run: {getattr(exc, 'detail', None) or exc}")
+        except Exception:
+            logging.exception(f"eval run {run_id}: could not close it after a failed start")
+
+    async def close_stale_runs(self) -> int:
+        """Close runs whose worker died before finishing them."""
+        from datetime import timedelta
+
+        cutoff = datetime.utcnow() - timedelta(seconds=STALE_RUN_AFTER_S)
+        async_session = create_async_session_factory()
+        async with async_session() as session:
+            runs = (await session.scalars(select(TestRun).where(
+                TestRun.status == "in_progress",
+                func.coalesce(TestRun.started_at, TestRun.created_at) < cutoff,
+            ))).all()
+            for run in runs:
+                await self._close_run_as_error(session, run, "Interrupted: the server stopped before this case finished")
+        if runs:
+            logging.warning(f"closed {len(runs)} eval run(s) left in progress by a stopped worker")
+        return len(runs)
+
     async def _create_stub_report(self, db: AsyncSession, organization_id: str, user_id: str, title: str, ds_ids: Optional[List[str]] = None, folder_id=None, pin_targets=False) -> Report:
         slug = f"testrun-{uuid.uuid4().hex[:12]}"
         report = Report(
@@ -260,18 +413,9 @@ class TestRunService:
             user_id=user_id,
             organization_id=organization_id,
         )
-        from app.models.data_source import DataSource
-        from sqlalchemy.orm import lazyload
-        requested = set(ds_ids or [])
         agents = []
-        if requested and (pin_targets or not folder_id):
-            agents = list(await db.scalars(select(DataSource).options(lazyload("*")).where(
-                DataSource.organization_id == organization_id, DataSource.id.in_(requested),
-                DataSource.deleted_at.is_(None), DataSource.is_active.is_(True),
-                DataSource.publish_status != "disabled",
-            )))
-            if {agent.id for agent in agents} != requested:
-                raise HTTPException(409, "An eval target is unavailable")
+        if ds_ids and (pin_targets or not folder_id):
+            agents = await self._live_targets(db, organization_id, ds_ids)
         report.data_sources = agents
         db.add(report)
         await db.flush()
@@ -287,17 +431,7 @@ class TestRunService:
         """
         # Resolve model
         prompt_dict: Dict[str, Any] = dict(prompt or {})
-        model_id = prompt_dict.get("model_id")
-        model = None
-        if model_id:
-            try:
-                model = await self.completions.llm_service.get_model_by_id(db, organization, current_user, model_id)
-            except Exception:
-                model = None
-        if not model:
-            model = await self.completions.llm_service.get_default_model_for_user(db, organization, current_user)
-        if not model:
-            raise HTTPException(status_code=400, detail="No default LLM model configured. Please configure a default model in organization settings.")
+        model = await self._head_model(db, organization, current_user, prompt_dict.get("model_id"))
 
         # Normalize widget_id
         if prompt_dict.get("widget_id"):
@@ -452,6 +586,12 @@ class TestRunService:
             if len(cases) != len(set(case_ids)):
                 raise HTTPException(404, "Suite unavailable")
 
+        # A pinned model that is gone falls back to the default here (as in
+        # stream_run), so only the default has to exist.
+        await self._check_startable(db, organization, current_user, cases, check_models=False)
+        for c in cases:
+            await self._head_model(db, organization, current_user, (c.prompt_json or {}).get("model_id"))
+
         # Build human-readable run title
         title: str
         case_names = [c.name for c in cases]
@@ -489,6 +629,17 @@ class TestRunService:
         db.add(run)
         await db.flush()
 
+        run_id, org_id, user_id = str(run.id), str(organization.id), str(current_user.id)
+        try:
+            return await self._create_run_results(db, organization, current_user, run, cases, folder_id, roster)
+        except Exception as e:
+            await self._abort_run(db, run_id, org_id, user_id, e)
+            raise
+
+    async def _create_run_results(
+        self, db: AsyncSession, organization, current_user, run: TestRun, cases: List[TestCase],
+        folder_id: Optional[str], roster: List[str],
+    ) -> TestRun:
         # Create placeholder TestResult per case (with stub report + head completion)
         created_results: List[Tuple[TestResult, TestCase]] = []
         for case in cases:
@@ -761,42 +912,11 @@ class TestRunService:
         except Exception:
             pass
         
-        # Send sigkill to any in-progress system completions for this run
-        try:
-            res_results = await db.execute(select(TestResult).where(TestResult.run_id == str(run.id)))
-            results_for_sigkill = res_results.scalars().all()
-            for r in results_for_sigkill:
-                try:
-                    # Find system completions under the head for this result's report
-                    sys_q = (
-                        select(Completion)
-                        .where(
-                            Completion.report_id == str(r.report_id),
-                            Completion.parent_id == str(r.head_completion_id),
-                            Completion.role == "system",
-                            Completion.status == "in_progress",
-                        )
-                        .order_by(Completion.created_at.desc())
-                    )
-                    res_sys = await db.execute(sys_q)
-                    sys_completions = res_sys.scalars().all()
-                    # Send sigkill using the same behavior as /api/completions/{id}/sigkill
-                    # This ensures status is set to 'stopped', in-progress blocks are stopped,
-                    # and websocket 'update_completion' is emitted for AgentV2 to cancel promptly.
-                    for sc in sys_completions:
-                        try:
-                            await self.completions.update_completion_sigkill(
-                                db, str(sc.id), current_user, organization, authorize=False
-                            )
-                        except Exception:
-                            pass
-                except Exception:
-                    pass
-            # update_completion_sigkill commits internally; no-op commit here
-        except Exception:
-            # Best-effort; proceed to stop run regardless
-            pass
-        
+        # Send sigkill to any in-progress system completions for this run, so
+        # AgentV2 cancels promptly.
+        started = (await db.scalars(select(TestResult).where(TestResult.run_id == str(run.id)))).all()
+        await self._stop_case_agents(db, list(started), organization, current_user)
+
         # Mark run as stopped
         run.status = "stopped"
         run.finished_at = datetime.utcnow()
@@ -878,21 +998,22 @@ class TestRunService:
             last_result_at=last_at,
         )
 
-    async def get_suites_summary(self, db: AsyncSession, organization_id: str, current_user, case_filter=None) -> List[TestSuiteSummarySchema]:
+    async def get_suites_summary(self, db: AsyncSession, organization_id: str, current_user, case_filter=None, exclude_ids: Optional[set] = None) -> List[TestSuiteSummarySchema]:
         """Suites with counts and last-run info.
 
         ``case_filter`` narrows each suite's cases to the ones the caller may
         read before anything is counted — an unfiltered ``tests_count`` tells a
         single-agent manager how many evals exist for agents they cannot see.
-        Suite names are deliberately NOT filtered: the authoring dropdown reads
-        this list, and a folder name discloses nothing on its own.
+        ``exclude_ids`` drops the suites on another agent's shelf
+        (``eval_scope.hidden_suite_ids``); org-wide ones are always listed, as
+        the authoring dropdown reads this list.
         """
         res = await db.execute(
             select(TestSuite)
             .where(TestSuite.organization_id == str(organization_id), TestSuite.deleted_at.is_(None), TestSuite.owner_folder_id.is_(None))
             .order_by(TestSuite.created_at.desc())
         )
-        suites = res.scalars().all()
+        suites = [s for s in res.scalars().all() if str(s.id) not in (exclude_ids or ())]
         summaries: List[TestSuiteSummarySchema] = []
         for s in suites:
             # tests_count = number of cases in suite
@@ -962,6 +1083,9 @@ class TestRunService:
                 raise HTTPException(409, "Select a folder to run this suite")
             folder_id = await self._pick_run_folder(db, cases, scope_folder_ids)
             roster = await self._authorize_folder_cases(db, organization, current_user, cases, folder_id)
+        # Folder runs start through create_run, which resolves models its own way.
+        await self._check_startable(
+            db, organization, current_user, cases, check_models=not folder_id and not benchmark_model_id)
         # Seed case fixtures before resolving the build — seeding can promote
         # a new main build, and the run must execute against it.
         await self._apply_case_fixtures(db, organization, current_user, cases)
@@ -1072,6 +1196,21 @@ class TestRunService:
         await db.commit()
         await db.refresh(run)
 
+        run_id, org_id, user_id = str(run.id), str(organization.id), str(current_user.id)
+        try:
+            return run, await self._start_run_cases(
+                db, organization, current_user, run, cases, resolved_build_id,
+                benchmark_model_id=benchmark_model_id, benchmark_harness_id=benchmark_harness_id,
+            )
+        except Exception as e:
+            await self._abort_run(db, run_id, org_id, user_id, e)
+            raise
+
+    async def _start_run_cases(
+        self, db: AsyncSession, organization, current_user, run: TestRun, cases: List[TestCase],
+        resolved_build_id: Optional[str], *,
+        benchmark_model_id: Optional[str], benchmark_harness_id: Optional[str],
+    ) -> List[TestResult]:
         created_results: List[TestResult] = []
         watches: List[Dict[str, Any]] = []
 
@@ -1164,13 +1303,15 @@ class TestRunService:
                 },
             )
             db.add(result)
+            # Its agent is already running: save the link to it now, so that a
+            # later case that fails to start can still stop it.
+            await db.commit()
             created_results.append(result)
             watches.append({
                 "report_id": str(report.id),
                 "expected_turns": 1 + len(additional_turns),
             })
 
-        await db.commit()
         # refresh results to include IDs
         for r in created_results:
             await db.refresh(r)
@@ -1188,7 +1329,7 @@ class TestRunService:
             )
         )
 
-        return run, created_results
+        return created_results
 
     async def _run_additional_turns_background(
         self,
@@ -1297,9 +1438,7 @@ class TestRunService:
             run.status = "stopped"
         else:
             run.status = "success" if all(s not in {"fail", "error"} for s in statuses) else "error"
-        passed = sum(1 for s in statuses if s == "pass")
-        failed = sum(1 for s in statuses if s in ("fail", "error"))
-        run.summary_json = {"total": len(rows), "passed": passed, "failed": failed}
+        run.summary_json = summarize_statuses(statuses)
         session.add(run)
         await session.commit()
         await session.refresh(run)
@@ -1387,9 +1526,11 @@ class TestRunService:
 
                 passed = summary.get("passed", 0)
                 total = summary.get("total", 0)
+                errors = summary.get("errors", 0)
+                counts = f"{passed}/{total} passed" + (f", {errors} errored" if errors else "")
                 wake_prompt = (
                     f"[Eval run finished] Run '{run_title}' ({run_id}) completed with "
-                    f"status {run_status} ({passed}/{total} passed). Read the results "
+                    f"status {run_status} ({counts}). Read the results "
                     f"with get_eval_run and report back to the user. If this run was "
                     f"already handled in the conversation, acknowledge briefly and stop."
                 )
@@ -1407,7 +1548,7 @@ class TestRunService:
                     organization=organization,
                     summary=(
                         f"Eval run '{run_title}' finished — "
-                        f"{passed}/{total} passed ({run_status})"
+                        f"{counts} ({run_status})"
                     ),
                     trigger_source="eval_run",
                     message_type="eval_run_event",
@@ -1420,6 +1561,7 @@ class TestRunService:
                         "status": run_status,
                         "passed": passed,
                         "total": total,
+                        "errors": errors,
                     },
                     mode="training",
                 )
@@ -1509,6 +1651,7 @@ class TestRunService:
         except Exception:
             case_prompt_text = ""
 
+        agent_error = await self.evaluator.agent_error(session, str(report_id))
         status, result_json = await self.evaluator.evaluate_final(
             db=session,
             expectations=expectations,
@@ -1520,13 +1663,19 @@ class TestRunService:
             current_user=current_user,
             run_duration_ms=run_duration_ms,
             agent_metadata=agent_meta,
+            agent_error=agent_error,
         )
+        failure_reason = None
+        if status == "error":
+            # Without an agent error, a judge that could not answer is why.
+            failure_reason = agent_error or next(
+                (rr.message for rr in result_json.rule_results if rr.status == "skipped"), None)
         await self.evaluator.persist_result_json(
             db=session,
             result=result_row,
             status=status,
             result_json=result_json,
-            failure_reason=None,
+            failure_reason=failure_reason,
             agent_execution_id=agent_execution_id,
         )
         return status
@@ -1570,7 +1719,9 @@ class TestRunService:
                 # launched sub-agents ends while they run; the case is finished
                 # only once every wave fanned in and its reply is terminal.
                 waves_open = await self._sub_agent_waves_pending(session, str(report_id))
-                if terminal_n >= max(1, int(expected_turns)) and not any_in_progress and not waves_open:
+                # An errored turn settles the case; later turns may never start.
+                done = "error" in sys_rows or terminal_n >= max(1, int(expected_turns))
+                if done and not any_in_progress and not waves_open:
                     timed_out = False
                     break
             await asyncio.sleep(2.0)
@@ -2178,6 +2329,8 @@ class TestRunService:
                         rj = getattr(row, "result_json", None) if row is not None else None
                         if isinstance(rj, dict) and rj:
                             payload["result_json"] = rj
+                        if row is not None and row.failure_reason:
+                            payload["failure_reason"] = row.failure_reason
                         await _emit("result.update", payload)
                 except Exception as e:
                     await _persist_error(f"Evaluation failed: {e}")
@@ -2341,80 +2494,29 @@ class TestRunService:
                 # If an existing terminal system completion exists, evaluate immediately and emit update
                 if existing_system and getattr(existing_system, "status", "") in {"success", "error", "stopped"}:
                     try:
-                        # Evaluate and persist
+                        # Evaluate and persist (same code path as the watcher)
                         async_session = create_async_session_factory()
                         async with async_session() as session:
-                            from app.models.report import Report as _Report
-                            await session.get(_Report, head.report_id)
-                            _run, result_row, case_row, expectations = await self.evaluator.resolve_by_run_and_report(
-                                session, str(run.id), str(head.report_id)
-                            )
-                            snapshot = await self.evaluator.build_final_snapshot(session, str(head.report_id))
-                            judge = None
-                            try:
-                                if eval_judge_model_allowed(small_model):
-                                    judge = Judge(model=small_model, organization_settings=org_settings)
-                            except Exception:
-                                judge = None
-                            # Determine AgentExecution and duration
-                            agent_execution_id = None
-                            run_duration_ms = None
-                            agent_meta: Dict[str, Any] = {}
-                            try:
-                                res_exec = await session.execute(
-                                    select(AgentExecution)
-                                    .where(AgentExecution.completion_id == str(existing_system.id))
-                                    .order_by(AgentExecution.created_at.desc())
-                                    .limit(1)
-                                )
-                                ae = res_exec.scalar_one_or_none()
-                                if ae:
-                                    agent_execution_id = str(ae.id)
-                                    run_duration_ms = getattr(ae, "total_duration_ms", None)
-                                    agent_meta = _agent_metadata_from_execution(ae)
-                                    try:
-                                        from app.models.plan_decision import PlanDecision as _PD
-                                        n_iter = (await session.execute(
-                                            select(func.count(_PD.id)).where(_PD.agent_execution_id == str(ae.id))
-                                        )).scalar_one() or 0
-                                        agent_meta["total_iterations"] = int(n_iter)
-                                    except Exception:
-                                        pass
-                            except Exception:
-                                pass
-                            case_prompt_text = ""
-                            try:
-                                cj = getattr(case_row, "prompt_json", None) or {}
-                                case_prompt_text = cj.get("content") or ""
-                            except Exception:
-                                case_prompt_text = ""
-                            status, result_json = await self.evaluator.evaluate_final(
-                                db=session,
-                                expectations=expectations,
-                                snapshot=snapshot,
+                            status = await self._evaluate_report_result(
+                                session,
+                                run_id=str(run.id),
                                 report_id=str(head.report_id),
-                                case_prompt_text=case_prompt_text,
-                                judge=judge,
                                 organization=organization,
                                 current_user=current_user,
-                                run_duration_ms=run_duration_ms,
-                                agent_metadata=agent_meta,
+                                org_settings=org_settings,
+                                small_model=small_model,
                             )
-                            await self.evaluator.persist_result_json(
-                                db=session,
-                                result=result_row,
-                                status=status,
-                                result_json=result_json,
-                                failure_reason=None,
-                                agent_execution_id=agent_execution_id,
-                            )
+                            row = await session.get(TestResult, str(r.id), populate_existing=True)
+                            status = status or row.status
                         # Emit UI update to central queue
                         try:
                             payload = {
                                 "result_id": str(r.id),
                                 "status": status,
-                                "result_json": result_json.model_dump(),
+                                "result_json": row.result_json,
                             }
+                            if row.failure_reason:
+                                payload["failure_reason"] = row.failure_reason
                             await central_queue.put((str(r.id), SSEEvent(event="result.update", completion_id=str(existing_system.id), data=payload)))
                         except Exception:
                             pass

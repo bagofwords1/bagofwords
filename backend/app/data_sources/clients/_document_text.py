@@ -20,6 +20,7 @@ import zipfile
 from typing import Optional
 
 from app.data_sources.clients._bi_file_text import BI_EXTS, extract_bi_text
+from app.data_sources.clients._cad_file import CAD_EXTS, extract_cad_text
 from app.utils.json_sanitize import sanitize_utf8 as sanitize_extracted_text
 
 logger = logging.getLogger(__name__)
@@ -44,8 +45,9 @@ logging.getLogger("pypdf").setLevel(logging.ERROR)
 # Email files are documents with sub-files (their attachments): _email_text
 # renders them and resolves `<id>#att:<i>:<name>` attachment ids.
 # BI app files (Qlik .qvf, Tableau .tds/.tdsx/.twb/.twbx) render as an outline
-# of their semantic model — see _bi_file_text.
-DOC_EXTS = {"pdf", "docx", "pptx", "eml", "msg"} | BI_EXTS
+# of their semantic model — see _bi_file_text. CAD files (SOLIDWORKS, STEP)
+# render as an outline of properties, components and features — see _cad_file.
+DOC_EXTS = {"pdf", "docx", "pptx", "eml", "msg"} | BI_EXTS | CAD_EXTS
 
 # Below this many non-whitespace characters, a rich document's text extraction
 # is treated as failed — the common case being a scanned / image-based PDF or
@@ -59,13 +61,13 @@ MIN_USABLE_DOC_CHARS = 16
 # there is no "scanned docx" failure mode for the length floor to catch. An
 # email's header block is literal text too: a one-word reply is a short
 # email, not a failed extraction.
-_EXACT_TEXT_EXTS = {"docx", "pptx", "eml", "msg"} | BI_EXTS
+_EXACT_TEXT_EXTS = {"docx", "pptx", "eml", "msg"} | BI_EXTS | CAD_EXTS
 
 # Formats whose readable text is an extraction, not their bytes. A grep over
 # these runs on the rendered text (a raw scan of an email's MIME or a QVF's
 # zlib blocks matches nothing useful). Line numbers then refer to the text
 # read_file returns.
-RENDERED_GREP_EXTS = {"eml", "msg"} | BI_EXTS
+RENDERED_GREP_EXTS = {"eml", "msg"} | BI_EXTS | CAD_EXTS
 
 
 # A page mark a read puts before each page of a multi-page PDF
@@ -159,7 +161,8 @@ def extract_document_text(path: str, name: Optional[str] = None,
                           max_chars: int = DEFAULT_MAX_CHARS,
                           page_marks: bool = False) -> str:
     """Return extracted text for a pdf/docx/pptx/eml/msg file or a BI app
-    file (qvf/tds/tdsx/twb/twbx — an outline of its model), or "" if
+    file (qvf/tds/tdsx/twb/twbx — an outline of its model) or a CAD file
+    (SOLIDWORKS / STEP — an outline of its parts and properties), or "" if
     unsupported / unreadable. `name` overrides the extension source (defaults
     to `path`). `page_marks` puts ``[page N]`` before each page of a
     multi-page PDF — for an agent read, not for indexing or search."""
@@ -175,6 +178,8 @@ def extract_document_text(path: str, name: Optional[str] = None,
             return sanitize_extracted_text(_email(path, name or path, max_chars))
         if ext in BI_EXTS:
             return sanitize_extracted_text(extract_bi_text(path, ext, max_chars))
+        if ext in CAD_EXTS:
+            return sanitize_extracted_text(extract_cad_text(path, name or path, max_chars))
     except Exception as e:  # never let one bad file break a search
         # DEBUG, not WARNING: on a real directory plenty of files legitimately
         # fail (encrypted, corrupt, Office temp stubs) — that's expected noise,

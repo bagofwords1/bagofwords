@@ -315,3 +315,27 @@ def test_export_round_trip_multi_turn(
     # Round-trip the exported YAML.
     reimported = import_suite_yaml(exported.text, user_token=token, org_id=org_id).json()
     assert reimported["suite_id"] == suite_id
+
+
+@pytest.mark.e2e
+def test_import_refuses_a_name_that_several_suites_carry(
+    test_client, create_user, login_user, whoami, import_suite_yaml, create_test_suite,
+):
+    """Suite names are not unique, so the YAML does not say which to update."""
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    twins = [create_test_suite(name="Sanity", user_token=token, org_id=org_id)["id"] for _ in range(2)]
+
+    assert import_suite_yaml(SANITY_YAML, user_token=token, org_id=org_id).status_code == 409
+    assert test_client.get("/api/evals/Sanity.yaml", headers=headers).status_code == 409
+    applied = test_client.post("/api/evals/apply", content=SANITY_YAML, headers=headers)
+    assert applied.status_code == 200, applied.text
+    assert [e["code"] for e in applied.json()["errors"]] == ["duplicate_entry"]
+
+    # With one of them deleted the name is unambiguous: the other is updated.
+    assert test_client.delete(f"/api/tests/suites/{twins[0]}", headers=headers).status_code == 200
+    resp = import_suite_yaml(SANITY_YAML, user_token=token, org_id=org_id)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["suite_id"] == twins[1]

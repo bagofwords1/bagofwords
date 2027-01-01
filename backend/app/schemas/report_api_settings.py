@@ -26,6 +26,7 @@ TOOL_SWITCHES: Dict[str, Tuple[str, ...]] = {
     # Stops new work only: existing scheduled tasks / waits can still be
     # edited or cancelled.
     "create_scheduled_task": ("create_scheduled_task",),
+    "create_watch": ("create_watch",),
     "wait": ("wait",),
     # Also removes the sandbox `http` client from generated code.
     "web_fetch": ("web_fetch",),

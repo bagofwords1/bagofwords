@@ -109,3 +109,84 @@ def test_remove_without_principal_type_defaults_to_user(test_client, populated_a
     r = test_client.delete(f"/api/data_sources/{agent_id}/members/{user_id}", headers=_hdr(token, org_id))
     assert r.status_code == 204, r.text
     assert ("user", user_id) not in _members(test_client, agent_id, token, org_id)
+
+
+def test_a_member_kind_that_does_not_exist_is_refused(test_client, populated_agent):
+    org_id, agent_id = populated_agent["org_id"], populated_agent["agent_id"]
+    r = test_client.post(
+        f"/api/data_sources/{agent_id}/members",
+        json={"principal_type": "robot", "principal_id": populated_agent["owner"]["user_id"]},
+        headers=_hdr(populated_agent["owner"]["token"], org_id),
+    )
+    assert r.status_code == 422, r.text
+
+
+def test_a_stored_member_of_an_unknown_kind_is_listed_and_can_be_removed(
+    test_client, populated_agent, group_world,
+):
+    """Rows written before the kind was checked must not break the pages."""
+    from app.dependencies import async_session_maker
+    from app.models.data_source_membership import DataSourceMembership
+    from app.models.resource_grant import ResourceGrant
+    from tests.fixtures.aio import run
+
+    org_id, agent_id = populated_agent["org_id"], populated_agent["agent_id"]
+    token = populated_agent["owner"]["token"]
+
+    async def _store():
+        async with async_session_maker() as db:
+            db.add(DataSourceMembership(data_source_id=agent_id, principal_type="robot", principal_id="r2"))
+            db.add(ResourceGrant(organization_id=org_id, resource_type="data_source", resource_id=agent_id,
+                                 principal_type="robot", principal_id="r2", permissions=[]))
+            await db.commit()
+
+    run(_store())
+    grants = test_client.get(f"/api/organizations/{org_id}/resource-grants",
+                             headers=_hdr(group_world["admin"]["token"], org_id))
+    assert grants.status_code == 200, grants.text
+    _members(test_client, agent_id, token, org_id)
+
+    r = test_client.delete(f"/api/data_sources/{agent_id}/members/r2", params={"principal_type": "robot"},
+                           headers=_hdr(token, org_id))
+    assert r.status_code == 204, r.text
+
+
+def _org(create_user, login_user, whoami):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    return org_id, _hdr(token, org_id)
+
+
+def _agent_with_own_connection(test_client, headers, name):
+    from pathlib import Path
+    database = Path(__file__).resolve().parents[2] / "config" / "chinook.sqlite"
+    return test_client.post("/api/data_sources", headers=headers, json={
+        "name": name, "type": "sqlite", "config": {"database": str(database)}, "credentials": {},
+        "auth_policy": "system_only", "is_public": False})
+
+
+def test_deleting_a_connection_or_an_agent_removes_its_access_grants_only(
+    test_client, create_user, login_user, whoami, enterprise_license,
+):
+    org_id, headers = _org(create_user, login_user, whoami)
+    me = test_client.get("/api/users/me", headers=headers).json()["id"]
+    agents = [_agent_with_own_connection(test_client, headers, n).json() for n in ("gone", "kept")]
+    targets = {}
+    for label, agent in zip(("gone", "kept"), agents):
+        targets[label] = {("data_source", agent["id"]), ("connection", agent["connections"][0]["id"])}
+        for kind, ident in targets[label]:
+            r = test_client.post(f"/api/organizations/{org_id}/resource-grants", headers=headers, json={
+                "resource_type": kind, "resource_id": ident, "principal_type": "user", "principal_id": me,
+                "permissions": ["manage_connection"] if kind == "connection" else ["view"]})
+            assert r.status_code in (200, 201, 409), r.text  # 409: the creator already has one
+
+    assert test_client.delete(f"/api/data_sources/{agents[0]['id']}", headers=headers).status_code == 200
+    r = test_client.delete(f"/api/connections/{agents[0]['connections'][0]['id']}", headers=headers)
+    assert r.status_code in (200, 204), r.text
+
+    listed = test_client.get(f"/api/organizations/{org_id}/resource-grants", headers=headers)
+    assert listed.status_code == 200, listed.text
+    left = {(g["resource_type"], g["resource_id"]) for g in listed.json()}
+    assert not left & targets["gone"]
+    assert targets["kept"] <= left

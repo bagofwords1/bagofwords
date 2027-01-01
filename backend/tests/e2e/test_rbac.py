@@ -423,3 +423,60 @@ def test_members_response_includes_roles(test_client, create_user, login_user, w
     if admin_member.get("roles"):
         role_names = [r["name"] for r in admin_member["roles"]]
         assert "admin" in role_names
+
+
+# ── Names of roles, groups and service accounts ──────────────────────────
+
+NAMED = {
+    "role": ("/api/organizations/{org}/roles", {"permissions": ["access_workspace"]}, "put"),
+    "group": ("/api/organizations/{org}/groups", {}, "put"),
+    "service_account": ("/api/service_accounts", {}, "patch"),
+}
+
+
+@pytest.fixture(params=sorted(NAMED))
+def named(request, test_client, create_user, login_user, whoami):
+    """``create(name)`` and ``rename(id, name)`` for one kind of named thing."""
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    org_id = whoami(token)["organizations"][0]["id"]
+    path, body, verb = NAMED[request.param]
+    url, hdr = path.format(org=org_id), _headers(token, org_id)
+
+    def create(name):
+        return test_client.post(url, json={"name": name, **body}, headers=hdr)
+
+    def rename(row_id, name):
+        return getattr(test_client, verb)(f"{url}/{row_id}", json={"name": name}, headers=hdr)
+
+    return request.param, create, rename
+
+
+def test_a_taken_name_is_refused_on_create_and_rename(named):
+    kind, create, rename = named
+    name, other = f"Finance {uuid.uuid4().hex[:6]}", f"Sales {uuid.uuid4().hex[:6]}"
+    first = create(f"  {name} ")
+    assert first.status_code == 200, first.text
+    assert first.json()["name"] == name
+    second = create(other)
+    assert second.status_code == 200, second.text
+
+    for refused in (create(name), create(f" {name.upper()} "), rename(second.json()["id"], name.lower())):
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error_code"] == f"{kind}.name_taken"
+        assert refused.json()["params"]["name"].lower() == name.lower()
+
+    # Its own name, or only the case of it, is not taken.
+    assert rename(first.json()["id"], name).status_code == 200
+    recased = rename(first.json()["id"], name.upper())
+    assert recased.status_code == 200, recased.text
+    assert recased.json()["name"] == name.upper()
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * 256], ids=["empty", "spaces", "oversized"])
+def test_a_blank_or_oversized_name_is_refused(named, name):
+    _, create, rename = named
+    assert create(name).status_code == 422
+    row = create(f"ok {uuid.uuid4().hex[:6]}")
+    assert row.status_code == 200, row.text
+    assert rename(row.json()["id"], name).status_code == 422

@@ -465,6 +465,8 @@ import SendEmailTool from '~/components/tools/SendEmailTool.vue'
 import NotifyTool from '~/components/tools/NotifyTool.vue'
 import ReactToMessageTool from '~/components/tools/ReactToMessageTool.vue'
 import CreateScheduledTaskTool from '~/components/tools/CreateScheduledTaskTool.vue'
+import CreateWatchTool from '~/components/tools/CreateWatchTool.vue'
+import EditWatchTool from '~/components/tools/EditWatchTool.vue'
 import EditScheduledTaskTool from '~/components/tools/EditScheduledTaskTool.vue'
 import ArtifactSettingsTool from '~/components/tools/ArtifactSettingsTool.vue'
 import CancelScheduledTaskTool from '~/components/tools/CancelScheduledTaskTool.vue'
@@ -1139,6 +1141,10 @@ function getToolComponent(toolName: string) {
             return ReactToMessageTool
         case 'notify':
             return NotifyTool
+        case 'create_watch':
+            return CreateWatchTool
+        case 'edit_watch':
+            return EditWatchTool
         case 'create_scheduled_task':
             return CreateScheduledTaskTool
         case 'edit_scheduled_task':

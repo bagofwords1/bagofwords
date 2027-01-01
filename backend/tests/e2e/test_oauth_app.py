@@ -485,3 +485,16 @@ def test_removed_member_cannot_keep_using_an_app_token(
         },
     )
     assert refresh_after_removal.status_code == 400
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("body", [b"", b"not json", b"[1, 2]", b'"text"', b'{"name": ["x"], "client_id": 1}'])
+def test_a_body_that_is_not_an_application_is_a_client_error(test_client, create_user, login_user, whoami, body):
+    user = create_user()
+    token = login_user(user["email"], user["password"])
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json",
+               "X-Organization-Id": whoami(token)["organizations"][0]["id"]}
+    for method, url in (("POST", "/api/oauth/clients"), ("PATCH", "/api/oauth/clients/unknown"),
+                        ("POST", "/api/oauth/authorize")):
+        answer = test_client.request(method, url, content=body, headers=headers)
+        assert 400 <= answer.status_code < 500, (method, url, answer.text)

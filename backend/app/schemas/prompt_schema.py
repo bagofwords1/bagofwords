@@ -44,6 +44,14 @@ class PromptUpdate(BaseModel):
     is_starter: Optional[bool] = None
     data_source_ids: Optional[List[str]] = None
 
+    @field_validator("text", "mode", "scope", "is_starter")
+    @classmethod
+    def _not_null(cls, v):
+        # Omitting one leaves it unchanged; a prompt cannot be without it.
+        if v is None:
+            raise ValueError("must not be null")
+        return v
+
     @field_validator("reasoning_effort", mode="before")
     @classmethod
     def _validate_reasoning_effort(cls, v):

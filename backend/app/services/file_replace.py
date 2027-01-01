@@ -11,7 +11,6 @@ path finishes on it, and the old version stays one step back for ``restore``.
 import asyncio
 import logging
 import os
-import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -21,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload
 
+from app.core.path_safety import stored_filename
 from app.core.permission_resolver import resolve_permissions
 from app.errors import AppError, ErrorCode
 from app.models.data_source_file_association import data_source_file_association
@@ -156,7 +156,7 @@ async def replace_file(db: AsyncSession, data_source_id: str, file_id: str, uplo
         raise AppError.bad_request(
             ErrorCode.FILE_REPLACE_TYPE, "The new file must be of the same type as the one it replaces.")
 
-    path = f"uploads/files/{uuid.uuid4()}_{os.path.basename(file.filename)}"
+    path = f"uploads/files/{stored_filename(os.path.basename(file.filename))}"
     os.makedirs(os.path.dirname(path), exist_ok=True)
     content_type = upload.content_type or file.content_type
     dropped = None

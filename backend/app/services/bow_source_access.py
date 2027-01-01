@@ -222,7 +222,11 @@ async def guard_route(db, user, kwargs, organization=None, permission=None, read
         if report is not None and loaded_here:
             db.expunge(report)
         if not readable:
-            raise AppError.not_found(ErrorCode.REPORT_NOT_FOUND)
+            # Its author knows it exists: say why it can't be continued.
+            mine = user is not None and owner_id and str(owner_id) == str(user.id)
+            raise AppError.not_found(ErrorCode.REPORT_NOT_FOUND, (
+                "This conversation used a folder, agent, file or instruction you no longer have full access to. "
+                "Start a new conversation, or ask an admin to check your access.") if mine else None)
         if not await can_read(db, await report_access(db, rid), user, owner_id=owner_id):
             raise AppError.forbidden(ErrorCode.ACCESS_DENIED)
 

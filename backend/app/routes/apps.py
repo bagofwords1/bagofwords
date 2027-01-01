@@ -15,6 +15,7 @@ from app.core.auth import current_user
 from app.dependencies import get_async_db, get_current_organization
 from app.models.organization import Organization
 from app.models.user import User
+from app.schemas.query_params import PageOffset
 from app.services import app_launcher
 from app.services.artifact_admission import admit
 
@@ -54,7 +55,7 @@ class AccessRequestSchema(BaseModel):
 async def list_apps(
     q: Optional[str] = Query(None, max_length=200, description="Search titles and descriptions"),
     kind: Optional[Literal["app", "dashboard", "doc"]] = Query(None, description="Only apps, dashboards or docs"),
-    after: int = Query(0, ge=0),
+    after: PageOffset = 0,
     limit: int = Query(app_launcher.PAGE_SIZE, ge=1, le=app_launcher.MAX_PAGE_SIZE),
     user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
