@@ -2,8 +2,8 @@
   <div class="flex-1 min-h-0 flex flex-col" data-testid="agent-builder-instructions">
     <div class="shrink-0 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div class="min-w-0 basis-56 grow">
-        <h2 class="text-xl font-semibold text-ink">{{ $t('agentBuilder.instructions.title') }}</h2>
-        <p class="mt-1 text-sm text-ink-muted">{{ $t('agentBuilder.instructions.subtitle', { name: agentName }) }}</p>
+        <h2 class="text-base font-semibold text-ink">{{ $t('agentBuilder.instructions.title') }}</h2>
+        <p class="mt-0.5 text-xs text-ink-muted">{{ $t('agentBuilder.instructions.subtitle', { name: agentName }) }}</p>
       </div>
       <div class="shrink-0 flex items-center gap-2">
         <UButton color="white" size="sm" icon="i-heroicons-plus" :disabled="busy" data-testid="agent-builder-add-instruction" @click="startNew">
@@ -46,7 +46,7 @@
       class="flex-1 min-h-0 mt-4 rounded-xl border border-dashed border-line-strong flex flex-col items-center justify-center text-center px-8"
       data-testid="agent-builder-instructions-empty"
     >
-      <h3 class="text-lg font-semibold text-ink">{{ $t('agentBuilder.instructions.emptyTitle') }}</h3>
+      <h3 class="text-sm font-semibold text-ink">{{ $t('agentBuilder.instructions.emptyTitle') }}</h3>
       <p class="mt-2 max-w-md text-sm leading-relaxed text-ink-muted">
         {{ store.linked.value.length ? $t('agentBuilder.instructions.emptyBody') : $t('agentBuilder.instructions.emptyBodyNoData') }}
       </p>
@@ -56,9 +56,9 @@
       </div>
     </div>
 
-    <div v-else class="flex-1 min-h-0 mt-4 flex flex-col md:flex-row rounded-xl border border-line-strong overflow-hidden">
+    <div v-else class="flex-1 min-h-0 mt-3 flex flex-col md:flex-row rounded-lg border border-line-strong overflow-hidden">
       <!-- Names only. -->
-      <nav class="w-full md:w-52 max-h-32 md:max-h-none shrink-0 border-b md:border-b-0 md:border-e border-line bg-surface-subtle p-2 overflow-y-auto" :aria-label="$t('agentBuilder.instructions.title')">
+      <nav class="w-full md:w-44 max-h-32 md:max-h-none shrink-0 border-b md:border-b-0 md:border-e border-line bg-surface-subtle p-2 overflow-y-auto" :aria-label="$t('agentBuilder.instructions.title')">
         <TransitionGroup name="ab-row" tag="div" class="relative flex flex-col gap-0.5">
           <button
             v-if="store.editing.value && !store.editing.value.id"
@@ -109,7 +109,7 @@
                 dir="auto"
                 maxlength="200"
                 :placeholder="$t('agentsPage.untitledInstruction')"
-                class="w-full bg-transparent outline-none text-lg font-semibold text-ink placeholder:text-ink-subtle mb-3"
+                class="w-full bg-transparent outline-none text-base font-semibold text-ink placeholder:text-ink-subtle mb-2"
                 data-testid="agent-builder-instruction-title"
               />
               <div class="prose-instruction min-h-[180px]" data-testid="agent-builder-instruction-editor">
@@ -152,7 +152,7 @@
             </div>
             <div class="flex-1 min-h-0 overflow-y-auto px-4 md:px-6 py-5">
               <div class="flex items-start gap-3">
-                <h3 dir="auto" class="flex-1 min-w-0 text-lg font-semibold text-ink mb-2 break-words" data-testid="agent-builder-instruction-heading">
+                <h3 dir="auto" class="flex-1 min-w-0 text-base font-semibold text-ink mb-2 break-words" data-testid="agent-builder-instruction-heading">
                   {{ current.title || $t('agentsPage.untitledInstruction') }}
                 </h3>
                 <div v-if="!isGit(current)" class="shrink-0 flex items-center gap-1">
@@ -188,7 +188,7 @@
 
           <!-- AI is working and nothing is open -->
           <div v-else-if="store.learning.value" key="learning" class="flex-1 min-h-0 flex flex-col justify-center px-10" data-testid="agent-builder-learning">
-            <h3 class="text-lg font-semibold text-ink">{{ $t('agentBuilder.instructions.learningTitle') }}</h3>
+            <h3 class="text-sm font-semibold text-ink">{{ $t('agentBuilder.instructions.learningTitle') }}</h3>
             <p class="mt-2 max-w-md text-sm leading-relaxed text-ink-muted">{{ $t('agentBuilder.instructions.learningBody') }}</p>
             <p class="mt-2 max-w-md text-sm leading-relaxed text-ink-muted">{{ $t('agentBuilder.instructions.learningNoWait') }}</p>
           </div>

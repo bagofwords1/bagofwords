@@ -1,8 +1,8 @@
 <template>
   <div class="flex-1 min-h-0 flex flex-col" data-testid="agent-builder-connections">
     <div class="shrink-0">
-      <h2 class="text-xl font-semibold text-ink">{{ $t('agentBuilder.connections.title') }}</h2>
-      <p class="mt-1 text-sm text-ink-muted">{{ $t('agentBuilder.connections.subtitle') }}</p>
+      <h2 class="text-base font-semibold text-ink">{{ $t('agentBuilder.connections.title') }}</h2>
+      <p class="mt-0.5 text-xs text-ink-muted">{{ $t('agentBuilder.connections.subtitle') }}</p>
     </div>
 
     <!-- Nothing to pick from: say what to do about it. -->
@@ -25,23 +25,23 @@
     </div>
 
     <template v-else>
-      <div v-if="connections.length > 5" class="shrink-0 mt-5 flex items-center gap-2">
+      <div v-if="connections.length > 5" class="shrink-0 mt-3 flex items-center gap-2">
         <UInput
           v-model="query"
           class="flex-1"
-          size="md"
+          size="sm"
           icon="i-heroicons-magnifying-glass"
           :placeholder="$t('agentBuilder.connections.search', { n: connections.length })"
           data-testid="agent-builder-connection-search"
         />
       </div>
-      <div v-if="chips.length > 2" class="shrink-0 flex flex-wrap items-center gap-1.5" :class="connections.length > 5 ? 'mt-3' : 'mt-5'">
+      <div v-if="chips.length > 2" class="shrink-0 flex flex-wrap items-center gap-1.5" :class="connections.length > 5 ? 'mt-2.5' : 'mt-3'">
         <button
           v-for="chip in chips"
           :key="chip.key"
           type="button"
           :aria-pressed="filter === chip.key"
-          class="h-8 px-3 rounded-full border text-xs font-medium transition-colors"
+          class="h-7 px-2.5 rounded-full border text-xs font-medium transition-colors"
           :class="filter === chip.key ? 'border-line-strong bg-surface-muted text-ink' : 'border-line text-ink-2 hover:bg-surface-subtle'"
           @click="filter = chip.key"
         >
@@ -49,7 +49,7 @@
         </button>
       </div>
 
-      <div class="flex-1 min-h-0 mt-3 overflow-y-auto -mx-2 px-2">
+      <div class="flex-1 min-h-0 mt-2 overflow-y-auto -mx-2 px-2">
         <TransitionGroup name="ab-row" tag="ul" class="relative">
           <li v-for="conn in shown" :key="conn.id">
             <button
@@ -57,24 +57,25 @@
               role="checkbox"
               :aria-checked="isLinked(conn)"
               :disabled="!!busy[conn.id]"
-              class="w-full flex items-center gap-3 h-14 px-3 rounded-lg text-start transition-colors disabled:opacity-60"
+              class="w-full flex items-center gap-2.5 h-11 px-2.5 rounded-md text-start transition-colors disabled:opacity-60"
               :class="isLinked(conn) ? 'bg-blue-50 dark:bg-blue-500/10' : 'hover:bg-surface-subtle'"
               :data-testid="`agent-builder-connection-${conn.id}`"
               @click="$emit('toggle', conn)"
             >
               <span
-                class="w-5 h-5 shrink-0 rounded-md border flex items-center justify-center transition-colors"
+                class="w-4 h-4 shrink-0 rounded border flex items-center justify-center transition-colors"
                 :class="isLinked(conn) ? 'border-blue-600 bg-blue-600 text-white' : 'border-line-strong bg-surface'"
               >
                 <Spinner v-if="busy[conn.id]" class="w-3 h-3" />
-                <UIcon v-else-if="isLinked(conn)" name="i-heroicons-check-16-solid" class="w-3.5 h-3.5" />
+                <UIcon v-else-if="isLinked(conn)" name="i-heroicons-check-16-solid" class="w-3 h-3" />
               </span>
-              <DataSourceIcon :type="conn.type" :connector-key="conn.connector_key" class="h-6 shrink-0" />
+              <DataSourceIcon :type="conn.type" :connector-key="conn.connector_key" class="h-5 shrink-0" />
               <span class="flex-1 min-w-0">
-                <span class="block truncate text-sm font-medium text-ink" dir="auto">{{ conn.name }}</span>
-                <span class="block truncate text-xs text-ink-muted">{{ typeTitle(conn) }}</span>
+                <span class="block truncate text-sm leading-tight font-medium text-ink" dir="auto">{{ conn.name }}</span>
+                <span class="block truncate text-2xs leading-tight text-ink-muted">{{ typeTitle(conn) }}</span>
               </span>
-              <span class="shrink-0 nums text-xs text-ink-muted">{{ connectionCatalogLabel(conn) }}</span>
+              <!-- Everything the connection offers, not only its main kind. -->
+              <span class="shrink-0 nums text-xs text-ink-muted" :data-testid="`agent-builder-offers-${conn.id}`">{{ offers(conn) }}</span>
             </button>
           </li>
         </TransitionGroup>
@@ -88,7 +89,7 @@
         </div>
       </div>
 
-      <div class="shrink-0 pt-4 mt-2 border-t border-line flex flex-wrap items-center gap-2">
+      <div class="shrink-0 pt-3 mt-2 border-t border-line flex flex-wrap items-center gap-2">
         <UButton v-if="canConnect" color="white" size="sm" icon="i-heroicons-plus" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
           {{ $t('agentBuilder.connections.connectNew') }}
         </UButton>
@@ -114,7 +115,8 @@ const props = defineProps<{
   busy: Record<string, boolean>
   registry: Record<string, any>
   canConnect: boolean
-  shapeOf: (conn: any) => string
+  // What the connection gives an agent. More than one can be true.
+  facetsOf: (conn: any) => { tables: boolean; tools: boolean; files: boolean }
 }>()
 defineEmits<{ (e: 'toggle', conn: any): void; (e: 'connect-new'): void; (e: 'upload'): void }>()
 
@@ -123,15 +125,30 @@ const query = ref('')
 const filter = ref<'all' | 'data' | 'tools' | 'files'>('all')
 const limit = ref(PAGE)
 
-const groupOf = (conn: any): 'data' | 'tools' | 'files' => {
-  const shape = props.shapeOf(conn)
-  return shape === 'tools' ? 'tools' : shape === 'files' ? 'files' : 'data'
+// A connection belongs to every group it has something for: a mail connector
+// with actions is under Files and under Tools.
+const inGroup = (conn: any, group: 'data' | 'tools' | 'files') => {
+  const f = props.facetsOf(conn)
+  return group === 'data' ? f.tables : group === 'tools' ? f.tools : f.files
+}
+/** "27 tables · 12 tools": one part per thing the connection offers. */
+const offers = (conn: any) => {
+  const f = props.facetsOf(conn)
+  const parts: string[] = []
+  const main = connectionCatalogLabel(conn)
+  if ((f.tables || f.files) && main) parts.push(main)
+  if (f.tools) {
+    const n = Number(conn.tool_count) || 0
+    const label = n ? t('agentBuilder.token.tools', n) : t('agentBuilder.connections.tools').toLowerCase()
+    if (!parts.includes(label)) parts.push(label)
+  }
+  return parts.join(' · ') || main
 }
 const typeTitle = (conn: any) => props.registry[conn.type]?.title || conn.type
 const isLinked = (conn: any) => props.linkedIds.includes(String(conn.id))
 
 const chips = computed(() => {
-  const count = (g: string) => props.connections.filter(c => groupOf(c) === g).length
+  const count = (g: 'data' | 'tools' | 'files') => props.connections.filter(c => inGroup(c, g)).length
   return [
     { key: 'all' as const, label: t('agentBuilder.connections.all'), count: props.connections.length },
     { key: 'data' as const, label: t('agentBuilder.connections.databases'), count: count('data') },
@@ -143,7 +160,7 @@ const chips = computed(() => {
 const matches = computed(() => {
   const q = query.value.trim().toLowerCase()
   return props.connections
-    .filter(c => filter.value === 'all' || groupOf(c) === filter.value)
+    .filter(c => filter.value === 'all' || inGroup(c, filter.value as 'data' | 'tools' | 'files'))
     .filter(c => !q || String(c.name || '').toLowerCase().includes(q) || String(typeTitle(c)).toLowerCase().includes(q))
 })
 const shown = computed(() => matches.value.slice(0, limit.value))

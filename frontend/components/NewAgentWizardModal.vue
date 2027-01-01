@@ -5,11 +5,11 @@
        so the table diagram's "full screen" only hides the sentence side. -->
   <UModal
     v-model="isOpen"
-    :ui="{ width: 'sm:max-w-[min(76rem,calc(100vw-2rem))]', margin: 'sm:my-4' }"
+    :ui="{ width: 'sm:max-w-[min(64rem,calc(100vw-2rem))]', margin: 'sm:my-4' }"
     :prevent-close="preventClose"
     @close-prevented="builder?.requestClose()"
   >
-    <div class="h-[calc(100dvh-2rem)] sm:h-[min(52rem,calc(100dvh-2rem))] overflow-hidden rounded-xl" data-testid="new-agent-wizard">
+    <div class="h-[calc(100dvh-2rem)] sm:h-[min(42rem,calc(100dvh-2rem))] overflow-hidden rounded-xl" data-testid="new-agent-wizard">
       <AgentBuilder
         v-if="isOpen"
         ref="builder"

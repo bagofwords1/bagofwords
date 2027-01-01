@@ -3,25 +3,25 @@
     <!-- ── The agent, written as a sentence ─────────────────────────────── -->
     <aside
       v-show="!expanded"
-      class="w-full md:w-[26rem] shrink-0 flex flex-col border-e border-line px-7 md:px-9 py-7 overflow-y-auto"
+      class="w-full md:w-[19rem] shrink-0 flex flex-col border-e border-line px-5 py-5 overflow-y-auto"
       :class="narrowPane === 'workspace' ? 'hidden md:flex' : 'flex'"
     >
-      <div class="flex items-center justify-between min-h-8 mb-2">
-        <span class="text-sm font-medium text-ink-muted">{{ mode === 'onboarding' ? $t('agentBuilder.eyebrowOnboarding') : $t('agentBuilder.eyebrow') }}</span>
+      <div class="flex items-center justify-between min-h-7 mb-1">
+        <span class="text-xs font-medium text-ink-muted">{{ mode === 'onboarding' ? $t('agentBuilder.eyebrowOnboarding') : $t('agentBuilder.eyebrow') }}</span>
         <button
           v-if="mode === 'create'"
           type="button"
-          class="-me-2 w-8 h-8 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+          class="-me-1.5 w-7 h-7 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
           :aria-label="$t('agentBuilder.close')"
           data-testid="agent-builder-close"
           @click="requestClose"
         >
-          <UIcon name="i-heroicons-x-mark" class="w-5 h-5" />
+          <UIcon name="i-heroicons-x-mark" class="w-4 h-4" />
         </button>
       </div>
 
-      <p v-if="folderName" class="mb-2 flex items-center gap-1.5 text-sm text-ink-2" data-testid="wizard-folder">
-        <UIcon name="i-heroicons-folder" class="size-4 text-ink-muted" />{{ $t('agentChart.creatingIn', { name: folderName }) }}
+      <p v-if="folderName" class="mb-1.5 flex items-center gap-1.5 text-xs text-ink-2" data-testid="wizard-folder">
+        <UIcon name="i-heroicons-folder" class="size-3.5 text-ink-muted" />{{ $t('agentChart.creatingIn', { name: folderName }) }}
       </p>
 
       <label for="agent-builder-name" class="sr-only">{{ $t('agentBuilder.nameLabel') }}</label>
@@ -42,17 +42,17 @@
         @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
       />
       <Transition name="ab-fade">
-        <p v-if="store.nameError.value" id="agent-builder-name-error" class="mt-1.5 text-sm text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">
+        <p v-if="store.nameError.value" id="agent-builder-name-error" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">
           {{ store.nameError.value }}
         </p>
       </Transition>
 
-      <div class="mt-6 flex flex-col gap-1.5">
+      <div class="mt-4 flex flex-col gap-0.5">
         <div v-if="store.loading.value" class="flex flex-col gap-4 py-3" aria-hidden="true">
           <span class="bow-shimmer block h-6 w-4/5 rounded-md"></span>
           <span class="bow-shimmer block h-6 w-3/5 rounded-md"></span>
         </div>
-        <TransitionGroup v-else name="ab-line" tag="div" class="relative flex flex-col gap-1.5">
+        <TransitionGroup v-else name="ab-line" tag="div" class="relative flex flex-col gap-0.5">
           <div
             v-for="line in store.lines.value"
             :key="line.key"
@@ -72,8 +72,8 @@
                 >{{ tokenText(line) }}</button>
               </template>
               <template #source>
-                <span v-if="line.conn" class="inline-flex items-center gap-2 align-baseline font-medium text-ink whitespace-nowrap">
-                  <DataSourceIcon :type="line.conn.type" :connector-key="line.conn.connector_key" class="h-5 shrink-0 self-center" />
+                <span v-if="line.conn" class="inline-flex items-center gap-1.5 align-baseline font-medium text-ink whitespace-nowrap">
+                  <DataSourceIcon :type="line.conn.type" :connector-key="line.conn.connector_key" class="h-4 shrink-0 self-center" />
                   <span dir="auto">{{ line.conn.name }}</span>
                 </span>
               </template>
@@ -88,7 +88,7 @@
               @click="removeConnection(line.conn)"
             >
               <Spinner v-if="store.busyConnections[line.conn.id]" class="w-3.5 h-3.5" />
-              <UIcon v-else name="i-heroicons-x-mark" class="w-4 h-4" />
+              <UIcon v-else name="i-heroicons-x-mark" class="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -105,22 +105,22 @@
                 >{{ instructionsToken }}</button>
               </template>
             </i18n-t>
-            <p v-if="instructionsSub" class="mt-1.5 text-sm leading-snug text-ink-muted line-clamp-2" dir="auto" data-testid="agent-builder-instructions-sub">{{ instructionsSub }}</p>
+            <p v-if="instructionsSub" class="mt-0.5 text-xs leading-snug text-ink-muted line-clamp-2" dir="auto" data-testid="agent-builder-instructions-sub">{{ instructionsSub }}</p>
           </div>
 
           <div v-if="mode === 'create'" key="__add" class="ab-line" :class="{ 'is-active': store.active.value === 'add' }">
             <button type="button" class="ab-add" :aria-expanded="store.active.value === 'add'" data-testid="agent-builder-add" @click="go('add')">
-              <UIcon name="i-heroicons-plus" class="w-5 h-5 shrink-0" />{{ $t('agentBuilder.add') }}
+              <UIcon name="i-heroicons-plus" class="w-4 h-4 shrink-0" />{{ $t('agentBuilder.add') }}
             </button>
           </div>
         </TransitionGroup>
       </div>
 
-      <div class="mt-auto pt-6 flex flex-col gap-3">
-        <p class="text-sm leading-relaxed text-ink-muted" data-testid="agent-builder-status">{{ statusText }}</p>
+      <div class="mt-auto pt-5 flex flex-col gap-2.5">
+        <p class="text-xs leading-relaxed text-ink-muted" data-testid="agent-builder-status">{{ statusText }}</p>
         <UButton
           block
-          size="lg"
+          size="md"
           color="blue"
           :loading="primaryBusy"
           :disabled="primaryDisabled"
@@ -139,7 +139,7 @@
     <!-- ── One workspace, for whichever line is active ──────────────────── -->
     <section
       class="flex-1 min-w-0 min-h-0 flex-col"
-      :class="[expanded ? 'p-4' : 'px-7 md:px-9 py-7', narrowPane === 'sentence' ? 'hidden md:flex' : 'flex']"
+      :class="[expanded ? 'p-4' : 'px-5 md:px-6 py-5', narrowPane === 'sentence' ? 'hidden md:flex' : 'flex']"
     >
       <button v-if="!expanded" type="button" class="md:hidden mb-3 self-start inline-flex items-center gap-1 text-sm font-medium text-blue-600" @click="narrowPane = 'sentence'">
         <UIcon name="i-heroicons-chevron-left" class="w-4 h-4 rtl:rotate-180" />{{ store.name.value || $t('agentBuilder.eyebrow') }}
@@ -157,7 +157,7 @@
           :busy="store.busyConnections"
           :registry="store.registry.value"
           :can-connect="canCreateConnection"
-          :shape-of="store.shapeOf"
+          :facets-of="facetsOf"
           @toggle="toggleConnection"
           @connect-new="showAddConnection = true"
           @upload="openUploads"
@@ -172,17 +172,17 @@
         />
 
         <div v-else-if="activeLine" :key="activeLine.key" class="flex-1 min-h-0 flex flex-col" :data-testid="`agent-builder-workspace-${activeLine.kind}`">
-          <div v-show="!expanded" class="shrink-0 flex items-center gap-3 mb-4">
-            <DataSourceIcon v-if="activeLine.conn" :type="activeLine.conn.type" :connector-key="activeLine.conn.connector_key" class="h-7 shrink-0" />
+          <div v-show="!expanded" class="shrink-0 flex items-center gap-2.5 mb-3">
+            <DataSourceIcon v-if="activeLine.conn" :type="activeLine.conn.type" :connector-key="activeLine.conn.connector_key" class="h-5 shrink-0" />
             <div class="min-w-0">
-              <h2 class="text-xl font-semibold text-ink truncate" dir="auto">{{ activeLine.conn ? activeLine.conn.name : $t('agentBuilder.uploads.title') }}</h2>
-              <p class="text-sm text-ink-muted">{{ workspaceHint(activeLine) }}</p>
+              <h2 class="text-base font-semibold text-ink truncate" dir="auto">{{ activeLine.conn ? activeLine.conn.name : $t('agentBuilder.uploads.title') }}</h2>
+              <p class="text-xs text-ink-muted">{{ workspaceHint(activeLine) }}</p>
             </div>
           </div>
 
           <template v-if="activeLine.kind === 'tables'">
             <div v-if="activeIndexing" class="shrink-0 mb-3 rounded-lg border border-line bg-surface-subtle p-3" data-testid="agent-builder-indexing">
-              <p class="mb-2 text-sm text-ink-2">{{ $t('agentBuilder.tables.indexing') }}</p>
+              <p class="mb-2 text-xs text-ink-2">{{ $t('agentBuilder.tables.indexing') }}</p>
               <ConnectionIndexingProgress :indexing="activeIndexing" :show-logs="false" />
             </div>
             <div class="flex-1 min-h-0 flex flex-col">
@@ -225,9 +225,9 @@
             <AgentFilesPanel :ds-id="store.dsId.value" :can-update="true" @changed="store.refreshUploads()" @edit-connection="openConnectionDetail" />
           </div>
 
-          <div v-if="!expanded && nextStep" class="shrink-0 mt-4 pt-4 border-t border-line flex items-center justify-end">
-            <button type="button" class="inline-flex items-center gap-2 text-sm font-medium text-blue-600 hover:text-blue-700" data-testid="agent-builder-next" @click="go(nextStep.key)">
-              {{ nextStep.label }}<UIcon name="i-heroicons-arrow-right" class="w-4 h-4 rtl:rotate-180" />
+          <div v-if="!expanded && nextStep" class="shrink-0 mt-3 pt-3 border-t border-line flex items-center justify-end">
+            <button type="button" class="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700" data-testid="agent-builder-next" @click="go(nextStep.key)">
+              {{ nextStep.label }}<UIcon name="i-heroicons-arrow-right" class="w-3.5 h-3.5 rtl:rotate-180" />
             </button>
           </div>
         </div>
@@ -253,10 +253,10 @@
     <!-- The moment it exists. -->
     <Transition name="ab-done">
       <div v-if="celebrating" class="absolute inset-0 z-overlay flex flex-col items-center justify-center bg-surface" data-testid="agent-builder-done" role="status">
-        <span class="ab-check w-14 h-14 rounded-full bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400 flex items-center justify-center">
-          <UIcon name="i-heroicons-check-20-solid" class="w-7 h-7" />
+        <span class="ab-check w-11 h-11 rounded-full bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400 flex items-center justify-center">
+          <UIcon name="i-heroicons-check-20-solid" class="w-5 h-5" />
         </span>
-        <p class="mt-4 text-xl font-semibold text-ink" dir="auto">{{ $t('agentBuilder.created', { name: displayName }) }}</p>
+        <p class="mt-3 text-base font-semibold text-ink" dir="auto">{{ $t('agentBuilder.created', { name: displayName }) }}</p>
       </div>
     </Transition>
 
@@ -349,6 +349,8 @@ const deletingConnection = ref<any>(null)
 
 const canCreateConnection = computed(() => useCan('create_connections'))
 const linkedIds = computed(() => store.linked.value.map(c => String(c.id)))
+// A connection can be several things at once (tables and tools, files and tools).
+const facetsOf = (conn: any) => ({ tables: store.hasTables(conn), tools: store.hasTools(conn), files: store.hasFiles(conn) })
 const displayName = computed(() => store.name.value.trim() || t('agentBuilder.untitled'))
 const activeLine = computed(() => store.lines.value.find(l => l.key === store.active.value) || null)
 const activeIndexing = computed(() => {
@@ -648,39 +650,39 @@ defineExpose({ requestClose, saveTables, store })
 /* The name is the agent's title. The selector outweighs the phone rule that
    pins every input to 16px (this is larger, so iOS still does not zoom). */
 .ab-root input.ab-title:not([type='checkbox']):not([type='radio']):not([type='range']) {
-  font-size: 1.875rem !important;
-  line-height: 2.25rem;
+  font-size: 1.25rem !important;
+  line-height: 1.75rem;
 }
 @media (max-width: 640px) {
   .ab-root input.ab-title:not([type='checkbox']):not([type='radio']):not([type='range']) {
-    font-size: 1.625rem !important;
-    line-height: 2rem;
+    font-size: 1.25rem !important;
+    line-height: 1.75rem;
   }
 }
 
 .ab-line {
   position: relative;
-  margin-inline: -0.75rem;
-  padding: 0.7rem 0.75rem;
-  border-radius: 0.75rem;
+  margin-inline: -0.5rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.5rem;
   transition: background-color 180ms ease-out;
 }
 .ab-line.is-active { background-color: rgb(var(--bow-accent-50) / 1); }
 .dark .ab-line.is-active { background-color: rgb(var(--bow-accent-500) / 0.12); }
 
 .ab-sentence {
-  font-size: 1.3125rem;
-  line-height: 2.125rem;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
   color: rgb(var(--bow-ink-muted-rgb));
-  padding-inline-end: 1.75rem;
+  padding-inline-end: 1.5rem;
   overflow-wrap: anywhere;
 }
 .ab-token {
   display: inline;
-  padding: 0 0.15rem 0.05rem;
+  padding: 0 0.1rem;
   font-weight: 600;
   color: rgb(var(--bow-ink-rgb));
-  border-bottom: 2px solid rgb(var(--bow-line-strong-rgb));
+  border-bottom: 1.5px solid rgb(var(--bow-line-strong-rgb));
   transition: border-color 140ms ease-out, color 140ms ease-out;
 }
 .ab-token:hover { border-bottom-color: rgb(var(--bow-accent-600)); }
@@ -690,10 +692,10 @@ defineExpose({ requestClose, saveTables, store })
 
 .ab-remove {
   position: absolute;
-  top: 0.8rem;
-  inset-inline-end: 0.5rem;
-  width: 1.75rem;
-  height: 1.75rem;
+  top: 0.375rem;
+  inset-inline-end: 0.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -709,9 +711,9 @@ defineExpose({ requestClose, saveTables, store })
 .ab-add {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  font-size: 1.3125rem;
-  line-height: 2.125rem;
+  gap: 0.4rem;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
   font-weight: 500;
   color: rgb(var(--bow-accent-700));
 }

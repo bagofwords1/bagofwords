@@ -389,3 +389,39 @@ test('agent builder: one connection finishing indexing leaves another connection
   await expect(builder).toHaveCount(0)
   await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
 })
+
+test('agent builder: a connection that is several things is listed under each', async ({ page }) => {
+  // A mail connector has files and actions; a database has only tables.
+  await page.route('**/api/connections', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch()
+    const real = await response.json()
+    await route.fulfill({ response, json: [
+      ...real,
+      { id: '00000000-0000-4000-8000-000000000001', name: 'Shared mailbox', type: 'outlook_mail', data_shape: 'files', table_count: 40, tool_count: 6, is_active: true },
+      { id: '00000000-0000-4000-8000-000000000002', name: 'Plain database', type: 'postgresql', data_shape: 'tables', table_count: 12, tool_count: 0, is_active: true },
+    ] })
+  })
+  const builder = await openBuilder(page)
+  const picker = builder.getByTestId('agent-builder-connections')
+  const mailbox = picker.getByTestId('agent-builder-connection-00000000-0000-4000-8000-000000000001')
+  const database = picker.getByTestId('agent-builder-connection-00000000-0000-4000-8000-000000000002')
+  await expect(mailbox).toBeVisible()
+  // Its row says everything it offers.
+  await expect(picker.getByTestId('agent-builder-offers-00000000-0000-4000-8000-000000000001')).toHaveText(/40 .+ · 6 tools/)
+  await expect(picker.getByTestId('agent-builder-offers-00000000-0000-4000-8000-000000000002')).toHaveText(/^12 tables$/)
+
+  // It is under Tools and under Files; the plain database is under neither.
+  await picker.getByRole('button', { name: /^Tools/ }).click()
+  await expect(mailbox).toBeVisible()
+  await expect(database).toHaveCount(0)
+  await picker.getByRole('button', { name: /^Files/ }).click()
+  await expect(mailbox).toBeVisible()
+  await expect(database).toHaveCount(0)
+  await picker.getByRole('button', { name: /^Databases/ }).click()
+  await expect(database).toBeVisible()
+  await expect(mailbox).toHaveCount(0)
+
+  await page.keyboard.press('Escape')
+  await expect(builder).toHaveCount(0)
+})
