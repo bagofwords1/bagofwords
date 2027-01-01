@@ -293,7 +293,9 @@ class ToolRunner:
         # _unparsable marker. Running those through schema validation reports
         # "field required" for every field — pointing the model at a problem
         # it doesn't have. Short-circuit with the real one: broken JSON.
-        from app.ai.llm.toolcall_args import ERROR_KEY, RAW_KEY, UNPARSABLE_KEY
+        from app.ai.llm.toolcall_args import (
+            ERROR_KEY, RAW_KEY, UNPARSABLE_KEY, coerce_arguments_to_schema,
+        )
         if isinstance(arguments, dict) and arguments.get(UNPARSABLE_KEY):
             failures = self._record_validation_failure(
                 tool.name, arguments, validation_round
@@ -328,7 +330,19 @@ class ToolRunner:
         # Validate input if tool declares schema
         try:
             if getattr(tool, "input_model", None) is not None:
-                arguments = tool.input_model(**arguments).model_dump()
+                try:
+                    validated = tool.input_model(**arguments)
+                except PydValidationError:
+                    # The planner fixes near-miss shapes (a list sent as its
+                    # JSON text) by the name the model called. A call that
+                    # became this tool later (a repaired name, call_tool to a
+                    # deferred built-in) gets the same fixes here.
+                    fixed, changed = coerce_arguments_to_schema(
+                        arguments, tool.input_model.model_json_schema())
+                    if not changed:
+                        raise
+                    validated = tool.input_model(**fixed)
+                arguments = validated.model_dump()
         except PydValidationError as ve:
             failures = self._record_validation_failure(
                 tool.name, arguments, validation_round
