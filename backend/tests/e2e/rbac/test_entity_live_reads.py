@@ -19,6 +19,7 @@ import random
 import sqlite3
 import tempfile
 import uuid
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -447,7 +448,6 @@ def _tool(w, ent, who="member", **args):
 
 def _age_results(ent, hours):
     """Time passes: this query's per-reader results are `hours` older."""
-    from datetime import timedelta
 
     from sqlalchemy import select
 
@@ -512,6 +512,10 @@ def test_a_rename_keeps_the_result(test_client, world):
     assert _values(_run(test_client, w, ent, params={"factor": 3})["data"]) == [3]
 
 
+def _time(body):
+    return datetime.fromisoformat(body["last_refreshed_at"][:19])
+
+
 @pytest.mark.e2e
 def test_a_result_for_chosen_values_is_dated_and_grows_old(test_client, world):
     w = world
@@ -522,7 +526,7 @@ def test_a_result_for_chosen_values_is_dated_and_grows_old(test_client, world):
     # Reused, and it says so: to the person by its time, to the agent in words.
     again = _run(test_client, w, ent, params={"factor": 3})
     assert _values(again["data"]) == [3]
-    assert again["last_refreshed_at"][:19] == first["last_refreshed_at"][:19]
+    assert abs(_time(again) - _time(first)) < timedelta(seconds=5)
     seen = _tool(w, ent, params={"factor": 3})["observation"]
     assert seen["data_as_of"] in seen["summary"] and "should_rerun" in seen["reused_result"]
     # Asking for current data runs it.

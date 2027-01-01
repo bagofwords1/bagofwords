@@ -9,13 +9,19 @@ branch_labels = depends_on = None
 COLUMNS = ("focus_start_ids", "focus_end_ids")
 
 
+def _existing():
+    return {c["name"] for c in sa.inspect(op.get_bind()).get_columns("agent_executions")}
+
+
 def upgrade():
-    existing = {c["name"] for c in sa.inspect(op.get_bind()).get_columns("agent_executions")}
+    existing = _existing()
     for name in COLUMNS:
         if name not in existing:
             op.add_column("agent_executions", sa.Column(name, sa.JSON(), nullable=True))
 
 
 def downgrade():
+    existing = _existing()
     for name in COLUMNS:
-        op.drop_column("agent_executions", name)
+        if name in existing:
+            op.drop_column("agent_executions", name)

@@ -126,6 +126,7 @@ def scope_env(live_client, bootstrap_admin, sqlite_data_source, bulk_update_tabl
         ds = sqlite_data_source(name=f"agent_{key}_{tag}", user_token=admin["token"], org_id=org)
         # Active tables, so an agent in the run renders in the child's context
         # whether it gets the full schema or a roster line.
+        api("GET", f"data_sources/{ds['id']}/refresh_schema")  # PostgreSQL indexes a new agent in the background
         bulk_update_tables(data_source_id=ds["id"], action="activate", user_token=admin["token"], org_id=org)
         if fid:
             api("PUT", f"folders/items/agent/{ds['id']}/placement", {"parent_id": fid})

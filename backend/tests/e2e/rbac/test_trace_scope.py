@@ -66,6 +66,7 @@ def chat(test_client, bootstrap_admin, invite_user_to_org, grant_resource, sqlit
     for key in ("Ferries", "Cargo", "Depot"):
         names[key] = f"{key}{tag}"
         ds = sqlite_data_source(name=names[key], user_token=token, org_id=org_id)
+        api("GET", f"data_sources/{ds['id']}/refresh_schema")  # PostgreSQL indexes a new agent in the background
         bulk_update_tables(data_source_id=ds["id"], action="activate", user_token=token, org_id=org_id)
         agents[key] = ds["id"]
         if key != "Depot":

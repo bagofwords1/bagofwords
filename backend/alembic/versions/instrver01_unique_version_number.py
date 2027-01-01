@@ -48,5 +48,8 @@ def upgrade():
 
 
 def downgrade():
+    index = _index()
+    if not index or not index["unique"]:
+        return
     op.drop_index(INDEX, table_name="instruction_versions")
     op.create_index(INDEX, "instruction_versions", ["instruction_id", "version_number"])
