@@ -21,6 +21,7 @@ from app.ai.llm.toolcall_args import UNPARSABLE_KEY, coerce_arguments_to_schema
 from app.ai.tools.schemas.clarify import ClarifyInput
 from app.ai.tools.schemas.create_data import CreateDataInput
 from app.ai.tools.schemas.edit_artifact import EditArtifactInput
+from app.ai.tools.schemas.search_agents import SearchAgentsInput
 from app.ai.tools.schemas.sub_agents import FinishSubtaskInput
 
 DS = "26a3717c-f545-4160-b831-80fe76d57b0f"
@@ -84,6 +85,26 @@ def test_string_lists_sent_as_bullets_or_one_line_become_lists():
     parsed = _validate(FinishSubtaskInput, args)
     assert parsed.ruled_out == ["Adyen and Stripe: zero incidents.", "PayFlow apac/emea: zero incidents."]
     assert parsed.caveats == ["Data covers only BillingCountry='USA' invoices, 2024 and 2025."]
+
+
+@pytest.mark.parametrize("sent, meant", [
+    ('["Sales orders", "refunds"]', ["Sales orders", "refunds"]),
+    ("Marketing campaigns", ["Marketing campaigns"]),
+    ("[0-9]+_id", ["[0-9]+_id"]),
+])
+def test_string_list_takes_its_text_or_one_plain_string(sent, meant):
+    assert _validate(SearchAgentsInput, {"query": sent}).query == meant
+
+
+@pytest.mark.parametrize("sent", [
+    '{"terms": "refunds"}',   # another container
+    '["Sales orders", "ref',  # a cut-off list
+    '["Sales orders", 7]',    # a list with an item of the wrong type
+    7,
+])
+def test_wrong_shape_for_a_string_list_still_fails(sent):
+    with pytest.raises(ValidationError):
+        _validate(SearchAgentsInput, {"query": sent})
 
 
 def test_finish_subtask_records_with_guessed_keys_validate():
