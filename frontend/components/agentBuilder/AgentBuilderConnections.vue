@@ -1,0 +1,158 @@
+<template>
+  <div class="flex-1 min-h-0 flex flex-col" data-testid="agent-builder-connections">
+    <div class="shrink-0">
+      <h2 class="text-xl font-semibold text-ink">{{ $t('agentBuilder.connections.title') }}</h2>
+      <p class="mt-1 text-sm text-ink-muted">{{ $t('agentBuilder.connections.subtitle') }}</p>
+    </div>
+
+    <!-- Nothing to pick from: say what to do about it. -->
+    <div v-if="!connections.length" class="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-6" data-testid="agent-builder-no-connections">
+      <div class="w-12 h-12 rounded-xl border border-line flex items-center justify-center">
+        <UIcon name="i-heroicons-circle-stack" class="w-5 h-5 text-ink-muted" />
+      </div>
+      <h3 class="mt-4 text-base font-semibold text-ink">{{ $t('agentBuilder.connections.noneTitle') }}</h3>
+      <p class="mt-1.5 max-w-sm text-sm leading-relaxed text-ink-muted">
+        {{ canConnect ? $t('agentBuilder.connections.noneBody') : $t('agentBuilder.connections.noneNoPermission') }}
+      </p>
+      <div class="mt-5 flex items-center gap-2">
+        <UButton v-if="canConnect" color="blue" size="md" icon="i-heroicons-plus" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
+          {{ $t('agentBuilder.connections.connectNew') }}
+        </UButton>
+        <UButton color="white" size="md" icon="i-heroicons-arrow-up-tray" data-testid="agent-builder-upload" @click="$emit('upload')">
+          {{ $t('agentBuilder.connections.upload') }}
+        </UButton>
+      </div>
+    </div>
+
+    <template v-else>
+      <div v-if="connections.length > 5" class="shrink-0 mt-5 flex items-center gap-2">
+        <UInput
+          v-model="query"
+          class="flex-1"
+          size="md"
+          icon="i-heroicons-magnifying-glass"
+          :placeholder="$t('agentBuilder.connections.search', { n: connections.length })"
+          data-testid="agent-builder-connection-search"
+        />
+      </div>
+      <div v-if="chips.length > 2" class="shrink-0 flex flex-wrap items-center gap-1.5" :class="connections.length > 5 ? 'mt-3' : 'mt-5'">
+        <button
+          v-for="chip in chips"
+          :key="chip.key"
+          type="button"
+          :aria-pressed="filter === chip.key"
+          class="h-8 px-3 rounded-full border text-xs font-medium transition-colors"
+          :class="filter === chip.key ? 'border-line-strong bg-surface-muted text-ink' : 'border-line text-ink-2 hover:bg-surface-subtle'"
+          @click="filter = chip.key"
+        >
+          {{ chip.label }} <span class="nums font-normal text-ink-muted">{{ chip.count }}</span>
+        </button>
+      </div>
+
+      <div class="flex-1 min-h-0 mt-3 overflow-y-auto -mx-2 px-2">
+        <TransitionGroup name="ab-row" tag="ul" class="relative">
+          <li v-for="conn in shown" :key="conn.id">
+            <button
+              type="button"
+              role="checkbox"
+              :aria-checked="isLinked(conn)"
+              :disabled="!!busy[conn.id]"
+              class="w-full flex items-center gap-3 h-14 px-3 rounded-lg text-start transition-colors disabled:opacity-60"
+              :class="isLinked(conn) ? 'bg-blue-50 dark:bg-blue-500/10' : 'hover:bg-surface-subtle'"
+              :data-testid="`agent-builder-connection-${conn.id}`"
+              @click="$emit('toggle', conn)"
+            >
+              <span
+                class="w-5 h-5 shrink-0 rounded-md border flex items-center justify-center transition-colors"
+                :class="isLinked(conn) ? 'border-blue-600 bg-blue-600 text-white' : 'border-line-strong bg-surface'"
+              >
+                <Spinner v-if="busy[conn.id]" class="w-3 h-3" />
+                <UIcon v-else-if="isLinked(conn)" name="i-heroicons-check-16-solid" class="w-3.5 h-3.5" />
+              </span>
+              <DataSourceIcon :type="conn.type" :connector-key="conn.connector_key" class="h-6 shrink-0" />
+              <span class="flex-1 min-w-0">
+                <span class="block truncate text-sm font-medium text-ink" dir="auto">{{ conn.name }}</span>
+                <span class="block truncate text-xs text-ink-muted">{{ typeTitle(conn) }}</span>
+              </span>
+              <span class="shrink-0 nums text-xs text-ink-muted">{{ connectionCatalogLabel(conn) }}</span>
+            </button>
+          </li>
+        </TransitionGroup>
+        <p v-if="!matches.length" class="py-10 text-center text-sm text-ink-muted" data-testid="agent-builder-connection-empty">
+          {{ $t('agentBuilder.connections.empty') }}
+        </p>
+        <div v-if="matches.length > shown.length" class="py-2 text-center">
+          <UButton color="gray" variant="ghost" size="xs" @click="limit += PAGE">
+            {{ $t('agentBuilder.connections.showMore', { n: matches.length - shown.length }) }}
+          </UButton>
+        </div>
+      </div>
+
+      <div class="shrink-0 pt-4 mt-2 border-t border-line flex flex-wrap items-center gap-2">
+        <UButton v-if="canConnect" color="white" size="sm" icon="i-heroicons-plus" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
+          {{ $t('agentBuilder.connections.connectNew') }}
+        </UButton>
+        <UButton color="white" size="sm" icon="i-heroicons-arrow-up-tray" data-testid="agent-builder-upload" @click="$emit('upload')">
+          {{ $t('agentBuilder.connections.upload') }}
+        </UButton>
+        <span class="ms-auto nums text-xs text-ink-muted">{{ $t('agentBuilder.connections.count', linkedIds.length) }}</span>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import Spinner from '~/components/Spinner.vue'
+import DataSourceIcon from '~/components/DataSourceIcon.vue'
+import { connectionCatalogLabel } from '~/composables/useCatalogCount'
+
+const PAGE = 40
+
+const props = defineProps<{
+  connections: any[]
+  linkedIds: string[]
+  busy: Record<string, boolean>
+  registry: Record<string, any>
+  canConnect: boolean
+  shapeOf: (conn: any) => string
+}>()
+defineEmits<{ (e: 'toggle', conn: any): void; (e: 'connect-new'): void; (e: 'upload'): void }>()
+
+const { t } = useI18n()
+const query = ref('')
+const filter = ref<'all' | 'data' | 'tools' | 'files'>('all')
+const limit = ref(PAGE)
+
+const groupOf = (conn: any): 'data' | 'tools' | 'files' => {
+  const shape = props.shapeOf(conn)
+  return shape === 'tools' ? 'tools' : shape === 'files' ? 'files' : 'data'
+}
+const typeTitle = (conn: any) => props.registry[conn.type]?.title || conn.type
+const isLinked = (conn: any) => props.linkedIds.includes(String(conn.id))
+
+const chips = computed(() => {
+  const count = (g: string) => props.connections.filter(c => groupOf(c) === g).length
+  return [
+    { key: 'all' as const, label: t('agentBuilder.connections.all'), count: props.connections.length },
+    { key: 'data' as const, label: t('agentBuilder.connections.databases'), count: count('data') },
+    { key: 'tools' as const, label: t('agentBuilder.connections.tools'), count: count('tools') },
+    { key: 'files' as const, label: t('agentBuilder.connections.files'), count: count('files') },
+  ].filter(c => c.key === 'all' || c.count > 0)
+})
+
+const matches = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return props.connections
+    .filter(c => filter.value === 'all' || groupOf(c) === filter.value)
+    .filter(c => !q || String(c.name || '').toLowerCase().includes(q) || String(typeTitle(c)).toLowerCase().includes(q))
+})
+const shown = computed(() => matches.value.slice(0, limit.value))
+watch([query, filter], () => { limit.value = PAGE })
+</script>
+
+<style scoped>
+.ab-row-enter-active, .ab-row-leave-active { transition: opacity 160ms ease-out, transform 160ms ease-out; }
+.ab-row-enter-from, .ab-row-leave-to { opacity: 0; transform: translateY(-4px); }
+.ab-row-leave-active { position: absolute; inset-inline: 0; }
+.ab-row-move { transition: transform 180ms ease-out; }
+</style>

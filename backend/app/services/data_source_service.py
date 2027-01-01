@@ -865,6 +865,7 @@ class DataSourceService:
         use_llm_sync = data_source_dict.pop("use_llm_sync", False)
         channel_availability = data_source_dict.pop("channel_availability", None)
         kind = data_source_dict.pop("kind", None)
+        publish_status = data_source_dict.pop("publish_status", None)
         member_user_ids = await self._org_member_user_ids(
             db, organization, data_source_dict.pop("member_user_ids", [])
         )
@@ -1056,6 +1057,8 @@ class DataSourceService:
             "owner_user_id": current_user.id,
             "kind": kind,
         }
+        if publish_status:
+            ds_create_dict["publish_status"] = publish_status
         
         # Create the data source instance
         new_data_source = DataSource(**ds_create_dict, folder_id=data_source.folder_id)

@@ -143,7 +143,9 @@ test('onboarding, search, bulk overrides, metrics, Hebrew and dark mode', async 
   await expect(node(page,'orders')).toBeVisible()
   await page.getByRole('button',{name:'Fit view',exact:true}).click()
   await expect(node(page,'customers')).toBeInViewport({ratio:0.99})
-  if (seed.reference_connection_id) await expect(node(page,'companies')).toBeInViewport({ratio:0.99})
+  // The agent step shows one connection at a time (one line of the sentence
+  // each), so the other connection's tables are not on this canvas.
+  if (seed.reference_connection_id) await expect(node(page,'companies')).toHaveCount(0)
   await page.screenshot({path:path.join(evidence,'after-onboarding-canvas-en.png')})
   await page.getByPlaceholder('Search tables...').fill('archive_')
   await expect(page.getByTestId('erd-discovery')).toContainText('archive_000')
@@ -157,7 +159,7 @@ test('onboarding, search, bulk overrides, metrics, Hebrew and dark mode', async 
   await page.screenshot({path:path.join(evidence,'after-large.png')})
   await page.getByPlaceholder('Search tables...').fill('archive_119')
   await page.getByTestId('erd-discovery').getByRole('button',{name:'archive_119',exact:true}).click()
-  await expect(page.getByTestId('erd-visible-count')).toContainText(`${(seed.archive_count || 120) + (seed.reference_connection_id ? 5 : 4)} of`)
+  await expect(page.getByTestId('erd-visible-count')).toContainText(`${(seed.archive_count || 120) + 4} of`)
   await expect.poll(()=>page.locator('[data-testid^=erd-node-]').count()).toBeLessThan(50)
   await node(page,'archive_119').getByRole('checkbox').uncheck()
   await page.getByPlaceholder('Search tables...').fill('')
@@ -339,20 +341,23 @@ test('suggested relationship spans real connections without activating its targe
   expect((await allTables(request)).tables.filter((table:any)=>table.is_active).map((table:any)=>table.name).sort()).toEqual(['companies','orders'])
 })
 
-test('connection filters stay shared in combined onboarding', async ({page,request}) => {
+test('each connection has its own line and table list in the onboarding agent step', async ({page,request}) => {
   await page.goto(`/onboarding/data/${id}/schema`)
-  await page.getByRole('button',{name:'Filter tables',exact:true}).click()
-  await page.locator('label').filter({hasText:'Reference'}).getByRole('checkbox').check()
-  await page.getByRole('button',{name:'Filter tables',exact:true}).click()
-  await expect(page.locator('li').filter({has:page.getByText('companies',{exact:true})})).toBeVisible()
-  await expect(page.locator('li').filter({has:page.getByText('orders',{exact:true})})).toHaveCount(0)
-  await page.getByRole('button',{name:'Visual',exact:true}).click()
+  // Two connections: two "reads … from …" lines. The second one is Reference.
+  const tokens = page.locator('[data-testid^="agent-builder-token-tables:"]')
+  await expect(tokens).toHaveCount(2)
+  await page.getByTestId(`agent-builder-token-tables:${seed.reference_connection_id}`).click()
+  const workspace = page.getByTestId('agent-builder-workspace-tables')
+  await expect(workspace.locator('li').filter({has:page.getByText('companies',{exact:true})})).toBeVisible()
+  await expect(workspace.locator('li').filter({has:page.getByText('orders',{exact:true})})).toHaveCount(0)
+  await workspace.getByRole('button',{name:'Visual',exact:true}).click()
   await expect(page.getByTestId('erd-discovery')).toContainText('companies')
   await expect(page.getByTestId('erd-discovery')).not.toContainText('orders')
   await page.getByTestId('erd-select-tables').click()
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1)
   await page.getByRole('listbox').getByRole('option').click()
   await page.keyboard.press('Escape')
+  await expect(page.getByTestId(`agent-builder-token-tables:${seed.reference_connection_id}`)).toContainText('1')
   await page.getByRole('button',{name:'Save & Continue',exact:true}).click()
   await expect(page).not.toHaveURL(new RegExp(`/onboarding/data/${id}/schema`))
   expect((await allTables(request)).tables.filter((table:any)=>table.is_active).map((table:any)=>table.name).sort()).toEqual(['companies','orders'])
@@ -590,42 +595,38 @@ test('column buttons open the focused table columns after switching and collapsi
   await page.screenshot({path:path.join(evidence,'after-column-button.png')})
 })
 
-test('wizard expands within its dialog and keeps primary actions on the left', async ({page,request,context}) => {
+test('agent builder expands the diagram within its dialog and Escape only leaves full size', async ({page,request,context}) => {
   const locale = process.env.BOW_WIZARD_LOCALE || 'en'
   const messages = JSON.parse(fs.readFileSync(path.resolve(`../locales/${locale}.json`), 'utf8'))
   await context.addInitScript(locale => localStorage.setItem('bow.locale', locale), locale)
   await page.setViewportSize({width:1366,height:900})
   let createdId: string | undefined
-  await page.route('**/llm_sync', route => route.fulfill({json:{}}))
   page.on('response', async response => {
     if (response.request().method()==='POST' && new URL(response.url()).pathname==='/api/data_sources' && response.ok()) createdId=(await response.json()).id
   })
   try {
     await page.goto('/agents')
-    await page.getByRole('button',{name:messages.agentsPage.new,exact:true}).last().click()
-    await page.getByRole('button',{name:`${messages.agentsPage.newAgent} ${messages.agentsPage.newAgentDesc}`,exact:true}).click()
-    const baseline = Boolean(process.env.BOW_WIZARD_BASELINE)
-    const wizard = baseline ? page.getByRole('dialog').locator('.p-5').first() : page.getByTestId('new-agent-wizard')
-    await wizard.getByPlaceholder('e.g., Sales, Marketing, Finance').fill(`Canvas wizard ${randomUUID().slice(0,6)}`)
-    await wizard.getByRole('button',{name:'Select connections',exact:true}).last().click()
-    await page.getByRole('option').filter({hasText:'sqlite-1'}).first().click()
-    await page.keyboard.press('Escape')
-    await wizard.getByRole('switch').click()
-    const save = wizard.getByRole('button',{name:'Save & Continue',exact:true})
-    const cancel = wizard.getByRole('button',{name:messages.common.cancel,exact:true})
-    if (!baseline) expect((await save.boundingBox())!.x).toBeLessThan((await cancel.boundingBox())!.x)
-    await page.screenshot({path:path.join(evidence,baseline ? 'before-wizard-actions.png' : `after-wizard-actions-${locale}.png`)})
-    await save.click()
-    await wizard.getByRole('button',{name:messages.tableErd.erd,exact:true}).click()
+    await page.getByTestId('agents-new').click()
+    await page.getByTestId('menu-new-agent').click()
+    const wizard = page.getByTestId('new-agent-wizard')
+    const sentence = wizard.locator('aside')
+    await wizard.getByTestId('agent-builder-name').fill(`Canvas wizard ${randomUUID().slice(0,6)}`)
+    await wizard.locator('[data-testid^=agent-builder-connection-]').filter({hasText:'sqlite-1'}).first().click()
+    const workspace = wizard.getByTestId('agent-builder-workspace-tables')
+    await expect(workspace).toBeVisible()
+    const create = wizard.getByTestId('agent-builder-primary')
+    await expect(create).toHaveText(messages.agentBuilder.create)
+    await page.screenshot({path:path.join(evidence,`after-wizard-actions-${locale}.png`)})
+    await workspace.getByRole('button',{name:messages.tableErd.erd,exact:true}).click()
     await expect(wizard.getByTestId('erd-loading')).toHaveCount(0)
-    const normalWidth = (await wizard.boundingBox())!.width
-    await wizard.getByRole('button',{name:messages.tableErd.fullscreen,exact:true}).click()
-    if (baseline) {
-      await page.screenshot({path:path.join(evidence,'before-wizard-expanded.png')})
-      await expect(wizard.getByTestId('tables-erd')).toBeVisible()
-    }
-    await expect(wizard.getByRole('button',{name:messages.tableErd.exitFullscreen,exact:true})).toBeVisible()
-    await expect.poll(async ()=>(await wizard.boundingBox())!.width).toBeGreaterThan(normalWidth)
+    const normalWidth = (await workspace.boundingBox())!.width
+    const dialogWidth = (await wizard.boundingBox())!.width
+    await workspace.getByRole('button',{name:messages.tableErd.fullscreen,exact:true}).click()
+    await expect(workspace.getByRole('button',{name:messages.tableErd.exitFullscreen,exact:true})).toBeVisible()
+    // Full size takes over the sentence's side; the dialog itself keeps its size.
+    await expect(sentence).toBeHidden()
+    await expect.poll(async ()=>(await workspace.boundingBox())!.width).toBeGreaterThan(normalWidth)
+    expect((await wizard.boundingBox())!.width).toBe(dialogWidth)
     await expect(page.getByRole('dialog')).toHaveCount(1)
     await expect(wizard.getByTestId('tables-erd')).toBeVisible()
     const menu = wizard.getByTestId('erd-select-tables')
@@ -634,19 +635,25 @@ test('wizard expands within its dialog and keeps primary actions on the left', a
     await page.getByPlaceholder(messages.tableErd.searchTables).fill('orders')
     await page.getByRole('option').filter({hasText:'orders'}).first().click()
     await page.keyboard.press('Escape')
-    await expect(wizard.getByRole('button',{name:messages.tableErd.exitFullscreen,exact:true})).toBeVisible()
-    if (!baseline) expect((await save.boundingBox())!.x).toBeLessThan((await cancel.boundingBox())!.x)
-    await expect(save).toBeInViewport({ratio:1})
-    await expect.poll(() => wizard.evaluate(el => { let current: Element | null = el; while (current) { if (getComputedStyle(current).opacity === '0' || getComputedStyle(current).visibility === 'hidden') return false; current = current.parentElement }; return true })).toBe(true)
+    await expect(workspace.getByRole('button',{name:messages.tableErd.exitFullscreen,exact:true})).toBeVisible()
     await page.screenshot({path:path.join(evidence,`after-wizard-expanded-${locale}.png`),animations:'disabled'})
-    await wizard.getByPlaceholder('Search tables...').focus()
+    // Escape leaves full size: it neither closes the dialog nor asks to discard.
+    await workspace.getByPlaceholder('Search tables...').focus()
     await page.keyboard.press('Escape')
-    await expect(wizard.getByRole('button',{name:messages.tableErd.exitFullscreen,exact:true})).toHaveCount(0)
-    await save.click()
-    await expect(wizard.getByRole('button',{name:'Finish',exact:true})).toBeVisible()
-    expect((await wizard.getByRole('button',{name:'Finish',exact:true}).boundingBox())!.x).toBeLessThan((await cancel.boundingBox())!.x)
-    await cancel.click()
+    await expect(workspace.getByRole('button',{name:messages.tableErd.exitFullscreen,exact:true})).toHaveCount(0)
+    await expect(sentence).toBeVisible()
+    await expect(wizard.getByTestId('agent-builder-discard')).toHaveCount(0)
+    await expect(create).toBeInViewport({ratio:1})
+    // The picked table is in the sentence; leaving the line saves it.
+    await expect(sentence).toContainText('1')
+    await wizard.getByTestId('agent-builder-token-instructions').click()
+    await expect(wizard.getByTestId('agent-builder-instructions')).toBeVisible()
+    // Closing a draft asks first, and discarding removes the agent.
+    await wizard.getByTestId('agent-builder-close').click()
+    await wizard.getByTestId('agent-builder-discard-confirm').click()
     await expect(wizard).toHaveCount(0)
+    expect((await request.get(`${seed.base_url}/api/data_sources/${createdId}`,{headers})).status()).toBe(404)
+    createdId = undefined
   } finally {
     if (createdId) await request.delete(`${seed.base_url}/api/data_sources/${createdId}`,{headers})
   }

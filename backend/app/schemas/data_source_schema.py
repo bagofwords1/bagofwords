@@ -470,6 +470,10 @@ class DataSourceCreate(DataSourceBase):
     # "agent" (New agent flow) or "connector" (the connector forms' "make
     # available to everyone" checkbox). Omitted → derived from the connections.
     kind: Optional[Literal["agent", "connector"]] = None
+    # "draft" creates the agent hidden from everyone but its managers, so a
+    # builder can attach tables, tools and instructions before it goes live
+    # (then PUT publish_status="published"). Omitted → "published".
+    publish_status: Optional[Literal["published", "draft"]] = None
     # Option 1: Connection-related fields (will be used to create Connection)
     type: Optional[str] = None  # Connection type: e.g., "postgresql", "bigquery", "netsuite"
     config: Optional[dict] = None  # Connection config, will be validated based on the type

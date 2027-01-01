@@ -11419,5 +11419,129 @@
         "code": "Fourni au code"
       }
     }
+  },
+  "agentBuilder": {
+    "eyebrow": "Nouvel agent",
+    "eyebrowOnboarding": "Votre premier agent",
+    "close": "Fermer",
+    "nameLabel": "Nom de l'agent",
+    "namePlaceholder": "Nommez votre agent",
+    "untitled": "Agent sans titre",
+    "nameTaken": "Un agent porte déjà ce nom.",
+    "nameRequired": "Donnez-lui un nom pour le créer.",
+    "add": "ajouter des données, outils ou fichiers",
+    "removeConnection": "Retirer {name}",
+    "create": "Créer l'agent",
+    "created": "{name} est prêt",
+    "openWorkspace": "Ouvrir l'espace de travail",
+    "line": {
+      "reads": "lit {things} depuis {source}",
+      "uses": "utilise {things} de {source}",
+      "knows": "connaît {things} de {source}",
+      "knowsUploads": "connaît {things}",
+      "follows": "suit {things}"
+    },
+    "token": {
+      "tables": "{n} table | {n} tables",
+      "chooseTables": "choisir des tables",
+      "tablesUnknown": "des tables",
+      "tools": "{n} outil | {n} outils",
+      "files": "des fichiers",
+      "uploads": "{n} fichier importé | {n} fichiers importés",
+      "instructions": "{n} instruction | {n} instructions",
+      "noInstructions": "aucune instruction pour l'instant"
+    },
+    "sub": {
+      "learning": "L'IA apprend de vos données. Vous pouvez continuer à travailler.",
+      "suggestions": "{n} suggestion à examiner | {n} suggestions à examiner"
+    },
+    "status": {
+      "summary": "{list}.",
+      "tables": "{n} table | {n} tables",
+      "tools": "{n} outil | {n} outils",
+      "uploads": "{n} fichier importé | {n} fichiers importés",
+      "instructions": "{n} instruction | {n} instructions",
+      "noInstructions": "aucune instruction pour l'instant",
+      "noData": "Pas encore de données"
+    },
+    "next": {
+      "instructions": "Suivant : instructions",
+      "source": "Suivant : {name}"
+    },
+    "tables": {
+      "hint": "Commencez par les quelques tables dont cet agent a besoin. Vous pourrez en ajouter plus tard.",
+      "indexing": "Lecture du catalogue. Les tables apparaissent ici au fur et à mesure."
+    },
+    "tools": {
+      "hint": "Les modifications des outils sont enregistrées au fur et à mesure."
+    },
+    "files": {
+      "hint": "Fichiers que cet agent peut lire."
+    },
+    "uploads": {
+      "title": "Fichiers importés"
+    },
+    "discard": {
+      "title": "Abandonner cet agent ?",
+      "body": "Il n'a pas encore été créé. Les tables, outils, fichiers et instructions ajoutés ici seront supprimés.",
+      "keep": "Continuer la modification",
+      "confirm": "Abandonner"
+    },
+    "connections": {
+      "title": "Ajouter des données, outils ou fichiers",
+      "subtitle": "Choisissez parmi les connexions de votre organisation. Un agent peut les combiner librement.",
+      "search": "Rechercher parmi {n} connexions",
+      "all": "Toutes",
+      "databases": "Bases de données",
+      "tools": "Outils",
+      "files": "Fichiers",
+      "empty": "Aucune connexion ne correspond.",
+      "showMore": "Afficher {n} de plus",
+      "noneTitle": "Rien n'est encore connecté",
+      "noneBody": "Connectez une base de données, un serveur MCP, une API ou une source de fichiers pour donner de la matière à cet agent. Ou créez-le avec des instructions seulement.",
+      "noneNoPermission": "Demandez à un administrateur de connecter des données ou de vous autoriser à créer des agents sur une connexion. Vous pouvez tout de même créer un agent à partir d'instructions et de fichiers.",
+      "connectNew": "Connecter une nouvelle source",
+      "upload": "Importer des fichiers",
+      "count": "Rien d'ajouté pour l'instant | {n} ajoutée à cet agent | {n} ajoutées à cet agent"
+    },
+    "instructions": {
+      "title": "Instructions",
+      "subtitle": "Ce que {name} doit savoir sur vos données.",
+      "add": "Ajouter une instruction",
+      "learn": "Apprendre avec l'IA",
+      "learning": "Apprentissage…",
+      "suggested": "Suggérées",
+      "emptyTitle": "Pas encore d'instructions",
+      "emptyBody": "Écrivez les vôtres ou laissez l'IA apprendre de ce que vous avez ajouté. Elle s'exécute quand vous appuyez sur le bouton et propose des instructions à approuver ou à retirer.",
+      "emptyBodyNoData": "Écrivez ce que cet agent doit savoir : définitions, règles, ce qu'il faut éviter.",
+      "learnNeedsData": "Ajoutez d'abord des données ou des outils, pour qu'il y ait de quoi apprendre.",
+      "learnFailed": "L'IA n'a pas pu rédiger d'instructions cette fois. Vérifiez les paramètres du modèle et réessayez.",
+      "learnDone": "L'IA a proposé des instructions. Examinez-les avant qu'elles ne soient utilisées.",
+      "learningTitle": "L'IA apprend de vos données",
+      "learningBody": "Elle lit ce que vous avez sélectionné et rédige des instructions. Elles apparaissent ici comme suggestions à approuver ou à retirer.",
+      "learningNoWait": "Rien n'attend cela. Continuez à travailler ou créez l'agent maintenant.",
+      "suggestedBanner": "Suggérée par l'IA. Approuvez-la pour que {name} la suive.",
+      "approve": "Approuver",
+      "remove": "Retirer",
+      "edit": "Modifier",
+      "delete": "Supprimer",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "deleteConfirm": "Supprimer cette instruction ?",
+      "saveFailed": "Impossible d'enregistrer l'instruction.",
+      "git": "Connectez un dépôt Git pour charger des modèles dbt, des documents markdown et d'autres ressources.",
+      "statusDraft": "Brouillon",
+      "statusPublished": "Publiée",
+      "aiBadge": "IA",
+      "selectHint": "Sélectionnez une instruction pour la lire."
+    },
+    "errors": {
+      "create": "Impossible de créer l'agent.",
+      "link": "Impossible d'ajouter {name}.",
+      "unlink": "Impossible de retirer {name}.",
+      "publish": "Impossible de créer l'agent. Votre travail est toujours là.",
+      "discard": "Impossible d'abandonner l'agent.",
+      "rename": "Impossible de renommer l'agent."
+    }
   }
 }
