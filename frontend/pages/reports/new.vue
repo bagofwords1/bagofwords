@@ -5,8 +5,21 @@
 	     has always used. The body is the report view's own empty state and the
 	     composer sits in the same place, so the hand-off changes nothing on
 	     screen except the conversation appearing. -->
+	<SplitScreenLayout
+		:is-split-screen="panelOpen"
+		:left-panel-width="leftPanelWidth"
+		:is-resizing="isResizing"
+		@start-resize="startResize"
+	>
+	<template #left>
 	<div class="flex flex-col h-app overflow-y-hidden bg-white dark:bg-gray-900 relative">
-		<ReportHeader :report="null" :is-split-screen="false" :is-streaming="false" />
+		<ReportHeader
+			:report="null"
+			:is-split-screen="panelOpen"
+			:is-streaming="false"
+			:draft-sidebar="true"
+			@toggle-split-screen="togglePanel"
+		/>
 
 		<!-- Where the conversation will go. Same scroll container and column as
 		     the report view, so the empty state lands in the same spot. -->
@@ -84,15 +97,52 @@
 			</div>
 		</UModal>
 	</div>
+	</template>
+	<template #right-header>
+		<div class="flex items-center gap-1">
+			<ReportPanelTabs v-model:view="panelView" :agents="currentAgents" />
+		</div>
+		<button
+			type="button"
+			class="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 text-ink-muted hover:text-ink-2 transition-colors"
+			:aria-label="$t('reportView.closeSidebar')"
+			@click="togglePanel"
+		>
+			<Icon name="heroicons:x-mark" class="w-4 h-4" />
+		</button>
+	</template>
+	<template #right>
+		<ChatSummary
+			v-if="panelView === 'summary'"
+			:scheduled-prompts="[]" :artifact-list="[]" :query-list="[]" :query-executions="[]" :training-instructions="[]"
+			:show-close="true"
+			@close="togglePanel"
+		/>
+		<ReportAgentPanel
+			v-else-if="panelView === 'agent'"
+			:agents="instructionPanelAgents"
+			:show-close="true"
+			@close="togglePanel"
+			@starter-click="handleExampleClick"
+		/>
+		<DraftDashboardPane v-else :ensure-report="ensureReport" @close="togglePanel" @brought="openBrought" />
+	</template>
+	</SplitScreenLayout>
 </template>
 
 <script setup lang="ts">
 import PromptBoxV2 from '~/components/prompt/PromptBoxV2.vue'
 import ReportHeader from '~/components/report/ReportHeader.vue'
 import ReportAgentPanel from '~/components/report/ReportAgentPanel.vue'
+import SplitScreenLayout from '~/components/report/SplitScreenLayout.vue'
+import ReportPanelTabs from '~/components/report/ReportPanelTabs.vue'
+import DraftDashboardPane from '~/components/report/DraftDashboardPane.vue'
+import ChatSummary from '~/components/report/ChatSummary.vue'
 import ReportEmptyState from '~/components/report/ReportEmptyState.vue'
 import { useExcel } from '~/composables/useExcel'
 import { projectDefaultSelection } from '~/utils/agentSelection'
+import { setComposerPrefill } from '~/utils/composerPrefill'
+import { RTL_LOCALES } from '~/utils/textDirection'
 
 definePageMeta({
 	layout: 'default',
@@ -255,6 +305,76 @@ const instructionPanelAgents = computed(() => [
 ])
 
 onMounted(() => { if (projectId.value) fetchProjects() })
+
+// ── Side panel: the one a report has, before there is a report ──────────
+const toast = useToast()
+const { t } = useI18n()
+const panelView = ref<'summary' | 'artifact' | 'agent'>('artifact')
+// Picking an existing dashboard needs a conversation to bring it into. Kept
+// when bringing it fails, so another try does not leave a second empty one.
+let draftReportId: string | null = null
+async function ensureReport() {
+	if (draftReportId) return draftReportId
+	try {
+		draftReportId = String((await promptBoxRef.value.createEmptyReport()).id)
+	} catch (error: any) {
+		toast.add({ title: error?.message || t('prompt.createReportFailed'), color: 'red' })
+	}
+	return draftReportId
+}
+function openBrought(_versionId: string | null, reportId: string, dashboardId: string) {
+	const query: Record<string, string> = { dashboard: dashboardId }
+	const text = promptBoxRef.value?.getText?.() || ''
+	if (text.trim()) {
+		setComposerPrefill(reportId, text)
+		query.prefill = '1'
+	}
+	return navigateTo({ path: `/reports/${reportId}`, query })
+}
+
+const { collapse: collapseSidebar } = useSidebar()
+const { locale } = useI18n({ useScope: 'global' })
+const isRtl = computed(() => RTL_LOCALES.has(locale.value))
+const panelRequested = ref(false)
+const isNarrow = ref(false)
+const panelOpen = computed(() => panelRequested.value && !isNarrow.value)
+const leftPanelWidth = ref(450)
+const isResizing = ref(false)
+let dragStart = { x: 0, width: 0 }
+
+function togglePanel() {
+	panelRequested.value = !panelRequested.value
+	if (!panelRequested.value) return
+	fitPanel()
+}
+// The report page's proportions for each view.
+function fitPanel() {
+	const ratio = { summary: 0.55, agent: 0.45, artifact: 0.37 }[panelView.value]
+	leftPanelWidth.value = Math.max(280, Math.round(window.innerWidth * ratio))
+	if (panelView.value !== 'summary') collapseSidebar()
+}
+watch(panelView, fitPanel)
+function startResize(e: MouseEvent) {
+	isResizing.value = true
+	dragStart = { x: e.clientX, width: leftPanelWidth.value }
+	document.addEventListener('mousemove', handleResize)
+	document.addEventListener('mouseup', stopResize)
+	document.body.style.userSelect = 'none'
+}
+function handleResize(e: MouseEvent) {
+	// The chat sits on the right under RTL, so a rightward drag shrinks it.
+	const dx = (e.clientX - dragStart.x) * (isRtl.value ? -1 : 1)
+	leftPanelWidth.value = Math.min(Math.max(dragStart.width + dx, 280), window.innerWidth * 0.8)
+}
+function stopResize() {
+	isResizing.value = false
+	document.removeEventListener('mousemove', handleResize)
+	document.removeEventListener('mouseup', stopResize)
+	document.body.style.userSelect = 'auto'
+}
+const checkNarrow = () => { isNarrow.value = window.innerWidth < 768 }
+onMounted(() => { checkNarrow(); window.addEventListener('resize', checkNarrow) })
+onBeforeUnmount(() => { window.removeEventListener('resize', checkNarrow); stopResize() })
 </script>
 
 <style scoped>
