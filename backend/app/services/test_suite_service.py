@@ -18,6 +18,7 @@ from app.schemas.suite_yaml_schema import (
     CaseYaml,
     merge_tags,
 )
+from app.services.eval_case_validation import require_valid_rules
 from app.services.llm_service import LLMService
 
 
@@ -387,6 +388,20 @@ class TestSuiteService:
 
         # Upsert suite by (org, name)
         suite = await self.find_suite_by_name(db, organization_id, suite_yaml.name)
+
+        # Load existing cases so we can upsert by name and detect removals
+        existing_cases = {c.name: c for c in await db.scalars(
+            select(TestCase).where(TestCase.suite_id == str(suite.id))
+        )} if suite else {}
+
+        # Check every case before writing any, so a refused file changes nothing.
+        for case_yaml in suite_yaml.cases:
+            stored = existing_cases.get(case_yaml.name)
+            try:
+                require_valid_rules(case_yaml.expectations, stored.expectations_json if stored else None)
+            except AppError as e:
+                raise HTTPException(status_code=400, detail=f"Case '{case_yaml.name}': {e.message}")
+
         if suite is None:
             suite = TestSuite(
                 organization_id=str(organization_id),
@@ -399,12 +414,6 @@ class TestSuiteService:
             db.add(suite)
         await db.commit()
         await db.refresh(suite)
-
-        # Load existing cases so we can upsert by name and detect removals
-        res = await db.execute(
-            select(TestCase).where(TestCase.suite_id == str(suite.id))
-        )
-        existing_cases = {c.name: c for c in res.scalars().all()}
 
         seen_names: set[str] = set()
         cases_by_name: Dict[str, str] = {}

@@ -1473,8 +1473,8 @@ class TestRunService:
                         report_id=str(report.id),
                         head_completion_id=str(head_id),
                         additional_turns=additional_turns,
-                        organization=organization,
-                        current_user=current_user,
+                        organization_id=str(organization.id),
+                        user_id=str(current_user.id),
                         build_id=resolved_build_id,
                     )
                 )
@@ -1536,8 +1536,8 @@ class TestRunService:
         report_id: str,
         head_completion_id: str,
         additional_turns: List[Dict[str, Any]],
-        organization,
-        current_user,
+        organization_id: str,
+        user_id: str,
         build_id: Optional[str],
     ) -> None:
         """Run turns 2..N sequentially on the same report once turn 1 finishes.
@@ -1545,8 +1545,11 @@ class TestRunService:
         Each turn is dispatched via ``CompletionService.create_completion`` with
         ``background=False`` so we block until the agent terminates before
         dispatching the next turn. Opens its own async session because the
-        request-scoped session is already closed by the time this runs.
+        request-scoped session is already closed by the time this runs, and
+        loads the organization and user in it for the same reason. A turn that
+        cannot start ends the case as an error.
         """
+        from app.models.user import User
 
         async_session = create_async_session_factory()
         try:
@@ -1574,17 +1577,20 @@ class TestRunService:
                         db=session,
                         report_id=str(report_id),
                         completion_data=CompletionCreate(prompt=prompt),
-                        current_user=current_user,
-                        organization=organization,
+                        current_user=await session.get(User, user_id),
+                        organization=await session.get(Organization, organization_id),
                         background=False,
                         build_id=build_id,
                         count_as_user_prompt=False,
                     )
-        except Exception:
-            # Best-effort; evaluator will observe whatever state the report
-            # reached and mark the TestResult accordingly on the next status
-            # poll / stream.
-            pass
+        except Exception as e:
+            logging.exception(f"eval report {report_id}: a follow-up turn failed: {e}")
+            # Nothing else ends a case still waiting for its remaining turns.
+            async with async_session() as session:
+                await session.execute(update(TestResult).where(
+                    TestResult.report_id == str(report_id), TestResult.status.notin_(RESULT_TERMINAL_STATUSES),
+                ).values(status="error", failure_reason=f"Could not run a follow-up prompt: {reason_text(e)}"))
+                await session.commit()
 
     async def _await_head_completion_done(
         self,

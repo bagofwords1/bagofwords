@@ -495,3 +495,51 @@ def test_what_a_training_eval_drafts_is_not_kept(test_client, org_with_main_buil
     listed = test_client.get("/api/instructions?limit=100&include_drafts=true&status=draft", headers=ctx["headers"])
     assert listed.status_code == 200, listed.text
     assert "harbour fees" not in listed.text
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("starts, status", [(True, "pass"), (False, "error")], ids=["it-answers", "it-cannot-start"])
+def test_a_background_run_ends_after_its_follow_up_turn(
+        test_client, org_with_main_build, agent_turns, monkeypatch, starts, status):
+    from sqlalchemy import select
+    from app.dependencies import async_session_maker
+    from app.models.eval import TestCase, TestResult, TestRun
+    from app.models.organization import Organization
+    from app.models.user import User
+    from app.services.completion_service import CompletionService
+    from app.services.test_run_service import TestRunService
+
+    ctx = org_with_main_build
+    user_id = test_client.get("/api/users/whoami", headers=ctx["headers"]).json()["id"]
+    create, asked = CompletionService.create_completion, []
+
+    async def counted(self, *args, **kwargs):
+        asked.append(kwargs["completion_data"].prompt.content)
+        if len(asked) > 1 and not starts:
+            raise HTTPException(status_code=409, detail="The agent went away")
+        return await create(self, *args, **kwargs)
+
+    monkeypatch.setattr(CompletionService, "create_completion", counted)
+
+    async def run_it():
+        async with async_session_maker() as db:
+            case = await db.get(TestCase, ctx["case"]["id"])
+            case.additional_turns_json = [{"prompt": {"content": "And in total?"}}]
+            await db.commit()
+            run, _ = await TestRunService().create_and_execute_background(
+                db, await db.get(Organization, ctx["headers"]["X-Organization-Id"]), await db.get(User, user_id),
+                case_ids=[case.id])
+            run_id = run.id
+            db.expire_all()  # as the request does when it ends
+        for _ in range(60):
+            await asyncio.sleep(0.25)
+            async with async_session_maker() as db:
+                if (await db.get(TestRun, run_id)).status != "in_progress":
+                    return (await db.scalars(select(TestResult).where(TestResult.run_id == run_id))).one()
+        raise AssertionError("the run never ended")
+
+    result = asyncio.run(run_it())
+
+    assert asked[1] == "And in total?"
+    assert result.status == status, result.failure_reason
+    assert starts or "The agent went away" in result.failure_reason
