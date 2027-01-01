@@ -5,8 +5,8 @@
        dot is easy to miss, and the AI can't use them until they sign in. Ranked
        by how many agents a sign-in unlocks (the grey count; hover for the
        names). One line: four chips, the rest folded into stacked logos. Hidden
-       until the list loads, when nothing needs them, or once they press × for
-       this workspace. -->
+       until the list loads, when nothing needs them, or for a week once they
+       press × for this workspace (sooner if something new needs them). -->
   <div v-if="visible" class="w-full my-3 flex items-center gap-2" data-testid="connector-strip">
     <!-- Phone: one chip that opens the whole list. -->
     <div class="sm:hidden">
@@ -139,7 +139,9 @@
 import DataSourceIcon from '~/components/DataSourceIcon.vue'
 import Spinner from '~/components/Spinner.vue'
 import UserDataSourceCredentialsModal from '~/components/UserDataSourceCredentialsModal.vue'
-import { splitStrip, stripItems, stripDismissKey, type StripItem } from '~/utils/connectorSignInStrip'
+import {
+  isStripDismissed, parseStripDismissal, splitStrip, stripItems, stripDismissKey, type StripDismissal, type StripItem,
+} from '~/utils/connectorSignInStrip'
 
 const { t, locale } = useI18n()
 const { load, connectorStatus } = useConnectors()
@@ -176,16 +178,18 @@ const chipCount = ref(MAX_CHIPS)
 const split = computed(() => splitStrip(pending.value, chipCount.value))
 const row = ref<HTMLElement | null>(null)
 
-// × hides the strip for this person in this workspace (this browser).
+// × hides the strip for this person in this workspace (this browser) for a
+// week, or until something not listed then needs a sign-in.
 const dismissKey = computed(() => stripDismissKey(
   organization.value?.id, (session.value as { id?: string } | null)?.id))
-const dismissed = ref(false)
+const dismissal = ref<StripDismissal | null>(null)
 watch(dismissKey, (key) => {
-  try { dismissed.value = !!key && localStorage.getItem(key) === '1' } catch { dismissed.value = false }
+  try { dismissal.value = key ? parseStripDismissal(localStorage.getItem(key)) : null } catch { dismissal.value = null }
 }, { immediate: true })
+const dismissed = computed(() => isStripDismissed(dismissal.value, pending.value))
 function dismiss() {
-  dismissed.value = true
-  try { if (dismissKey.value) localStorage.setItem(dismissKey.value, '1') } catch {}
+  dismissal.value = { at: Date.now(), keys: pending.value.map((it) => it.key) }
+  try { if (dismissKey.value) localStorage.setItem(dismissKey.value, JSON.stringify(dismissal.value)) } catch {}
 }
 
 const loaded = ref(false)
