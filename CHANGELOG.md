@@ -1,10 +1,24 @@
 # Release Notes
 
 ## Version 0.0.672 (January 1, 2027)
+- Added a step-by-step wizard for creating an agent, with a step for each connection, tool set and file upload picked (#2416)
+- Added sharing an agent with people, groups or everyone while creating it (#2416)
+- Added running a folder's evals as a suite from the page, the tree and chat (#2421)
+- Added the name, files and mode to the eval editor (#2421)
 - Added a run's folder, focus and used agents to the trace (#2422)
 - Added "Trust Server Certificate" for SQL Server (#2422) — off by default
 - Added a confirmation before giving a role to several members (#2422)
 - Added a choice when someone else changed the instruction you are editing (#2422)
+- Changed a new agent to stay a draft until "Create agent" (#2416) — closing the wizard asks, then discards it
+- Changed AI instructions in the new-agent wizard to run only from "Learn with AI" (#2416)
+- Changed eval runs to run on the server and finish when the page is reloaded or closed (#2421)
+- Changed an eval without checks to show "No checks" and not count as passed (#2421)
+- Fixed correct answers sometimes judged as failed in evals (#2421)
+- Fixed editing an eval dropping its files and mode (#2421)
+- Fixed eval results changing after Stop (#2421)
+- Fixed one eval that cannot run blocking the rest of its suite (#2421)
+- Fixed the "Add instructions" step being skipped in onboarding (#2416)
+- Fixed tool calls rejected when a smaller model sent a list as text or a prefixed tool name (#2423)
 - Fixed instructions saved at the same moment undoing each other (#2422)
 - Fixed an edited saved query returning its old rows (#2422)
 - Fixed mentions so they follow each person's own access (#2422)
