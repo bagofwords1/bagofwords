@@ -22,23 +22,23 @@
 
         <template #footer>
           <div class="flex items-center justify-end space-x-2">
-            <span v-if="editorRef?.isDraft" class="inline-flex items-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium px-2 py-0.5">Draft</span>
+            <span v-if="editorRef?.isDraft" class="inline-flex items-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium px-2 py-0.5">{{ $t('evals.panel.draft') }}</span>
             <UButton v-if="editorRef?.canPromote" :loading="editorRef?.isPromoting" color="green" variant="soft" icon="i-heroicons-check-badge" @click="() => editorRef?.promote()">{{ $t('evals.tests.promote') }}</UButton>
-            <UButton color="gray" variant="soft" @click="close">Cancel</UButton>
+            <UButton color="gray" variant="soft" @click="requestClose">{{ $t('common.cancel') }}</UButton>
             <UButton
               :loading="editorRef?.isSaving"
-              :disabled="editorRef?.initialLoading"
+              :disabled="!editorRef?.canSave"
               color="blue"
               @click="() => editorRef?.save()"
-            >Save</UButton>
+            >{{ $t('agentsPage.saveTest') }}</UButton>
             <UButton
               v-if="!folderId || folderCanQuery"
               :loading="editorRef?.isRunning"
-              :disabled="editorRef?.initialLoading"
+              :disabled="!editorRef?.canSave"
               color="blue"
               variant="soft"
               @click="() => editorRef?.runNow()"
-            >Save and Run</UButton>
+            >{{ $t('agentsPage.saveAndRun') }}</UButton>
           </div>
         </template>
       </UCard>
@@ -61,7 +61,9 @@ const emit = defineEmits<{
 const editorRef = ref<any | null>(null)
 const isOpen = computed({
   get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
+  // A click outside or Escape asks before it drops unsaved edits.
+  set: (v) => { if (v || !editorRef.value || editorRef.value.canLeave()) emit('update:modelValue', v) },
 })
 const close = () => emit('update:modelValue', false)
+const requestClose = () => { isOpen.value = false }
 </script>

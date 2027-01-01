@@ -18,6 +18,7 @@
         </NuxtLink>
         <span class="ms-1.5 inline-flex px-1.5 py-0.5 rounded-full text-chat-3 font-medium flex-shrink-0" :class="runStatusClass(r.status)">{{ r.status }}</span>
         <span v-if="r.total" dir="ltr" class="ms-1.5 text-chat-3 text-gray-500 dark:text-gray-400 flex-shrink-0">{{ r.passed }}/{{ r.total }}</span>
+        <span v-if="r.unchecked" class="ms-1.5 text-chat-3 text-ink-muted flex-shrink-0">{{ t('evals.run.noChecksCount', { n: r.unchecked }) }}</span>
         <span v-if="r.errors" class="ms-1.5 text-chat-3 text-amber-700 dark:text-amber-400 flex-shrink-0">{{ t('tools.runEval.error', { count: r.errors }) }}</span>
         <span v-if="r.build_number" class="ms-1.5 text-chat-3 px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 flex-shrink-0">#{{ r.build_number }}</span>
       </li>

@@ -224,7 +224,7 @@ def test_deleting_a_suite_reparents_cases_you_may_not_destroy(
     ).json()["id"]
 
     a_case = _case(test_client, w["mgr_a"]["token"], org, shared, [w["ds_a"]["id"]]).json()["id"]
-    b_case = _case(test_client, w["mgr_b"]["token"], org, shared, [w["ds_b"]["id"]]).json()["id"]
+    b_case = _case(test_client, w["admin"]["token"], org, shared, [w["ds_b"]["id"]]).json()["id"]
 
     deleted = test_client.delete(
         f"/api/tests/suites/{shared}", headers=_hdr(w["mgr_a"]["token"], org)
@@ -412,3 +412,142 @@ def test_suites_list_separates_agent_shelves_from_org_wide(test_client, two_agen
 
     assert mine in agent_shelf and mine not in org_shelf
     assert glob in org_shelf and glob not in agent_shelf
+
+
+# ── a suite belongs to its agent ─────────────────────────────────────
+
+
+@pytest.fixture
+def b_suite(test_client, two_agent_world):
+    """An empty suite on agent B's shelf, made by B's manager."""
+    w = two_agent_world
+    r = test_client.post(
+        "/api/tests/suites", json={"name": "B's suite", "data_source_id": w["ds_b"]["id"]},
+        headers=_hdr(w["mgr_b"]["token"], w["org_id"]),
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("who,status", [("mgr_a", 403), ("mgr_b", 200)])
+@pytest.mark.parametrize("change", ["rename", "delete", "add_case"])
+def test_a_suite_is_changed_by_its_agents_managers(test_client, two_agent_world, b_suite, change, who, status):
+    w = two_agent_world
+    token, org = w[who]["token"], w["org_id"]
+    own_agent = w["ds_a" if who == "mgr_a" else "ds_b"]["id"]
+    url = f"/api/tests/suites/{b_suite}"
+
+    if change == "rename":
+        r = test_client.patch(url, json={"name": "Renamed"}, headers=_hdr(token, org))
+    elif change == "delete":
+        r = test_client.delete(url, headers=_hdr(token, org))
+    else:
+        r = _case(test_client, token, org, b_suite, [own_agent])
+
+    assert r.status_code == status, r.text
+
+
+@pytest.mark.e2e
+def test_a_refused_suite_delete_changes_nothing(test_client, two_agent_world, b_suite):
+    w = two_agent_world
+    case = _case(test_client, w["mgr_b"]["token"], w["org_id"], b_suite, [w["ds_b"]["id"]]).json()["id"]
+
+    refused = test_client.delete(f"/api/tests/suites/{b_suite}", headers=_hdr(w["mgr_a"]["token"], w["org_id"]))
+
+    assert refused.status_code == 403, refused.text
+    after = test_client.get(f"/api/tests/cases/{case}", headers=_hdr(w["mgr_b"]["token"], w["org_id"])).json()
+    assert after["suite_id"] == b_suite
+
+
+@pytest.mark.e2e
+def test_a_page_of_runs_is_filled_with_runs_the_caller_may_see(test_client, two_agent_world, seed_test_result):
+    """Filtering after the page limit left the list empty whenever the newest
+    runs belonged to someone else."""
+    w = two_agent_world
+    org, suite = w["org_id"], w["suite_id"]
+    mine = _case(test_client, w["admin"]["token"], org, suite, [w["ds_a"]["id"]]).json()["id"]
+    theirs = _case(test_client, w["admin"]["token"], org, suite, [w["ds_b"]["id"]]).json()["id"]
+    report = test_client.post("/api/reports", json={"title": "r", "files": [], "data_sources": []},
+                              headers=_hdr(w["admin"]["token"], org)).json()["id"]
+    own_run = seed_test_result(report_id=report, case_id=mine, suite_id=suite, data_source_ids=[w["ds_a"]["id"]])["run_id"]
+    for _ in range(3):
+        seed_test_result(report_id=report, case_id=theirs, suite_id=suite, data_source_ids=[w["ds_b"]["id"]])
+
+    page = test_client.get("/api/tests/runs?limit=2", headers=_hdr(w["mgr_a"]["token"], org))
+
+    assert page.status_code == 200, page.text
+    assert [r["id"] for r in page.json()] == [own_run]
+
+
+@pytest.mark.e2e
+def test_listing_an_agents_runs_does_not_go_through_everyone_elses(
+        test_client, two_agent_world, seed_test_result, monkeypatch):
+    from app.routes import test as routes
+
+    w = two_agent_world
+    org, suite, a, b = w["org_id"], w["suite_id"], w["ds_a"]["id"], w["ds_b"]["id"]
+    report = test_client.post("/api/reports", json={"title": "r", "files": [], "data_sources": []},
+                              headers=_hdr(w["admin"]["token"], org)).json()["id"]
+
+    def seed(agents):
+        case_id = _case(test_client, w["admin"]["token"], org, suite, agents).json()["id"]
+        return case_id, seed_test_result(report_id=report, case_id=case_id, suite_id=suite, data_source_ids=agents)["run_id"]
+
+    own_case, own_run = seed([a])
+    for agents in ([], [b], [], [a, b]):  # every agent, another one, and a shared one
+        seed(agents)
+    asked, can_read = [], routes._can_read_result
+
+    async def counted(db, user, organization, result, *args):
+        asked.append(sorted(result.data_source_ids_json or []))
+        return await can_read(db, user, organization, result, *args)
+
+    monkeypatch.setattr(routes, "_can_read_result", counted)
+    hdr = _hdr(w["mgr_a"]["token"], org)
+    for query in ("", f"?data_source_id={a}"):
+        asked.clear()
+        assert [r["id"] for r in test_client.get(f"/api/tests/runs{query}", headers=hdr).json()] == [own_run]
+        assert sorted(asked) == sorted([[a], sorted([a, b])])
+    assert [c["id"] for c in test_client.get(f"/api/tests/cases?data_source_id={a}", headers=hdr).json()] == [own_case]
+
+
+@pytest.mark.e2e
+def test_a_suite_run_leaves_out_cases_of_other_agents(test_client, two_agent_world, create_llm_provider_and_models, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY_TEST", "local-test-double")
+    w = two_agent_world
+    org, suite = w["org_id"], w["suite_id"]
+    create_llm_provider_and_models(user_token=w["admin"]["token"], org_id=org)
+    mine = _case(test_client, w["admin"]["token"], org, suite, [w["ds_a"]["id"]]).json()["id"]
+    _case(test_client, w["admin"]["token"], org, suite, [w["ds_b"]["id"]], name="Not for A")
+    hdr = _hdr(w["mgr_a"]["token"], org)
+
+    r = test_client.post(f"/api/tests/suites/{suite}/runs", headers=hdr)
+
+    assert r.status_code == 200, r.text
+    results = test_client.get(f"/api/tests/runs/{r.json()['id']}/results", headers=hdr).json()
+    assert [x["case_id"] for x in results] == [mine]
+    # The other one is counted, and not named: this caller can't see it.
+    assert r.json()["skipped_count"] == 1
+    assert "Not for A" not in r.text
+
+
+@pytest.mark.e2e
+def test_a_run_needs_its_starter_signed_in_to_the_agent(test_client, two_agent_world, create_llm_provider_and_models, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY_TEST", "local-test-double")
+    w = two_agent_world
+    org, admin = w["org_id"], _hdr(w["admin"]["token"], w["org_id"])
+    create_llm_provider_and_models(user_token=w["admin"]["token"], org_id=org)
+    case = _case(test_client, w["admin"]["token"], org, w["suite_id"], [w["ds_a"]["id"]]).json()["id"]
+    agent = test_client.get(f"/api/data_sources/{w['ds_a']['id']}", headers=admin).json()
+    changed = test_client.put(f"/api/connections/{agent['connections'][0]['id']}", headers=admin, json={
+        "auth_policy": "user_required", "allowed_user_auth_modes": ["userpass"]})
+    assert changed.status_code == 200, changed.text
+
+    hdr = _hdr(w["mgr_a"]["token"], org)
+    r = test_client.post("/api/tests/runs", json={"case_ids": [case]}, headers=hdr)
+
+    assert r.status_code == 409, r.text
+    assert r.json()["error_code"] == "test_run.sign_in_required"
+    assert w["ds_a"]["name"] in r.json()["params"]["agents"]
+    assert test_client.get("/api/tests/runs", headers=hdr).json() == []

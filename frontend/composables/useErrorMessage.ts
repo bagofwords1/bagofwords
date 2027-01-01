@@ -38,7 +38,11 @@ export function catalogMessage(
 ): string | null {
   const code = payload.error_code
   if (!code) return null
-  const key = errorCatalogKeys(code).find((k) => te(k))
+  // A code that covers several refusals says which one in `reason`, and may
+  // have a line of its own for it ("test_case.invalid.regex").
+  const reason = payload.params?.reason
+  const codes = typeof reason === 'string' && /^\w+$/.test(reason) ? [`${code}.${reason}`, code] : [code]
+  const key = codes.flatMap(errorCatalogKeys).find((k) => te(k))
   if (!key) return null
   // A list parameter (the query errors of a swallowed failure) reads as
   // text, not as the JSON vue-i18n would print for it.

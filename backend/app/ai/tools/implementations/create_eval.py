@@ -30,12 +30,13 @@ from app.ai.tools.schemas.create_eval import (
     CreateEvalInput,
     CreateEvalOutput,
 )
+from app.core.eval_scope import eval_agent_scope
 from app.core.permission_resolver import resolve_permissions
 from app.models.completion_feedback import CompletionFeedback
+from app.models.data_source import DataSource
 from app.models.eval import (
     TEST_CASE_STATUS_ACTIVE,
     TEST_CASE_STATUS_DRAFT,
-    TestCase,
     TestSuite,
 )
 
@@ -190,7 +191,7 @@ class CreateEvalTool(Tool):
                     report_ds_ids = [str(ds.id) for ds in (report.data_sources or [])]
                 except Exception:
                     report_ds_ids = []
-            from app.services.folder_knowledge import authoring_targets, require_suite_placement_edit, require_capability
+            from app.services.folder_knowledge import authoring_targets, require_capability
             from app.services.folder_service import lock_tree
             targets = await authoring_targets(db, organization, user, report, "manage_evals",
                                               data.destination, data.folder_id, data.data_source_ids)
@@ -200,6 +201,19 @@ class CreateEvalTool(Tool):
             # `manage` grant implies manage_evals), or org-level manage_evals /
             # full_admin. A data-source-less (global) case stays an org-level
             # capability — an agent admin cannot create org-wide evals.
+            own_agents = []
+            if (
+                targets is None and not effective_ds_ids and report is not None and data.data_source_ids is None
+                and not resolved.has_org_permission("manage_evals")
+            ):
+                # No agent selected and none named. An eval for every agent is
+                # not this user's to create, so it must be for one of theirs.
+                _unscoped, own = await eval_agent_scope(db, str(user.id), str(organization.id))
+                own_agents = (await db.execute(
+                    select(DataSource.id, DataSource.name)
+                    .where(DataSource.id.in_(own), DataSource.deleted_at.is_(None)).order_by(DataSource.name))).all()
+                if len(own_agents) == 1:
+                    effective_ds_ids = [str(own_agents[0].id)]
             if folder_id or resolved.has_org_permission("manage_evals"):
                 authorized = True
             elif effective_ds_ids:
@@ -209,6 +223,19 @@ class CreateEvalTool(Tool):
                 )
             else:
                 authorized = False
+            if not authorized and own_agents:
+                options = ", ".join(f"{a.name} ({a.id})" for a in own_agents[:20])
+                yield ToolErrorEvent(
+                    type="tool.error",
+                    payload={
+                        "error": (
+                            "Which agent is this eval for? Call create_eval again with data_source_ids set. Infer the "
+                            f"agent from the conversation, or ask the user. The user manages evals for: {options}"
+                        ),
+                        "code": "AGENT_REQUIRED",
+                    },
+                )
+                return
             if not authorized:
                 yield ToolErrorEvent(
                     type="tool.error",
@@ -275,7 +302,6 @@ class CreateEvalTool(Tool):
 
             if suite.owner_folder_id != folder_id:
                 raise ValueError("Suite does not match the selected destination")
-            await require_suite_placement_edit(db, organization.id, user, suite.id)
             # --- Resolve final status / auto_generated / provenance ---
             if is_knowledge:
                 final_status = TEST_CASE_STATUS_DRAFT
@@ -327,12 +353,9 @@ class CreateEvalTool(Tool):
                 await lock_tree(db, organization, user)
                 await require_capability(db, organization, user, folder_id, "manage_evals")
             # --- Persist the case ---
-            case = TestCase(
-                suite_id=str(suite.id),
-                name=data.name.strip(),
-                prompt_json=prompt_json,
-                expectations_json=expectations_dict or {},
-                data_source_ids_json=list(effective_ds_ids),
+            case = await case_service.create_case(
+                db, str(organization.id), user, str(suite.id), data.name, prompt_json, expectations_dict or {},
+                list(effective_ds_ids),
                 tags_json=list(data.tags or []) or None,
                 status=final_status,
                 auto_generated=auto_generated,
@@ -340,9 +363,6 @@ class CreateEvalTool(Tool):
                 source_agent_execution_id=source_agent_execution_id,
                 source_feedback_id=source_feedback_id,
             )
-            db.add(case)
-            await db.commit()
-            await db.refresh(case)
 
             output = CreateEvalOutput(
                 success=True,

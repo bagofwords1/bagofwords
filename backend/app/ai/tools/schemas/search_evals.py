@@ -66,6 +66,8 @@ class SearchEvalsItem(BaseModel):
     judge_excerpt: Optional[str] = None
     tags: List[str] = Field(default_factory=list)
     data_source_ids: List[str] = Field(default_factory=list)
+    # Set when the case belongs to a folder: it tests that folder's routing.
+    folder_id: Optional[str] = None
 
 
 class SearchEvalsOutput(BaseModel):

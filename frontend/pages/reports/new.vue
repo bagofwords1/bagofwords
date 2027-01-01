@@ -155,6 +155,7 @@ const router = useRouter()
 const { isExcel } = useExcel()
 const { agents, selectedAgentObjects, selectedFolders } = useAgent()
 const { projects, fetchProjects } = useProjects()
+const { isModelTrainingEnabled } = useOrgSettings()
 
 // ── Draft context, all carried in the query string ──────────────────────
 // A draft has no row to hang context on, so the entry point that opened it
@@ -171,7 +172,13 @@ const agentIds = computed(() => {
 })
 // ?model= and ?harness= open the draft on a pick ("Test in chat" on a trained model).
 const queryId = (key: string) => typeof route.query[key] === 'string' ? route.query[key] as string : ''
-const initialMode = computed(() => (route.query.mode === 'training' ? 'training' : 'chat') as 'chat' | 'training')
+// A link may ask for training; someone who may not train these agents gets a
+// chat they can use instead of one that refuses every message.
+const initialMode = computed<'chat' | 'training'>(() => {
+	if (route.query.mode !== 'training') return 'chat'
+	const folder = typeof route.query.folder === 'string' && route.query.folder ? [route.query.folder] : []
+	return canEnterTraining(folder.length ? [] : agentIds.value, folder, isModelTrainingEnabled.value) ? 'training' : 'chat'
+})
 const prefill = ref(typeof route.query.prompt === 'string' ? route.query.prompt : '')
 
 // The project chip. Resolved from the loaded list for display only — the id

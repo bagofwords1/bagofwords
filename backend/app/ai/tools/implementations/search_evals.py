@@ -23,10 +23,7 @@ from app.ai.tools.schemas.search_evals import (
     SearchEvalsOutput,
     SearchEvalsItem,
 )
-from app.core.permission_resolver import resolve_permissions
-from app.core.eval_scope import (
-    eval_agent_scope, holds_any_eval_authority, can_view_case, is_relevant_to_session,
-)
+from app.core.eval_scope import eval_authority, is_relevant_to_session
 from app.models.eval import TestCase, TestSuite
 
 logger = logging.getLogger(__name__)
@@ -44,7 +41,7 @@ class SearchEvalsTool(Tool):
                 "organization. Use BEFORE create_eval to check for an "
                 "existing case covering the same prompt — duplicates are "
                 "noise. Returns case id, name, prompt, suite, status, rule "
-                "types, a judge-rubric excerpt, tags, and agent scoping. "
+                "types, a judge-rubric excerpt, tags, and agent or folder scoping. "
                 "Substring is case-insensitive and matches name, prompt, "
                 "expectations (incl. judge rubrics), and tags. Filter to one "
                 "agent's cases with data_source_id."
@@ -117,17 +114,10 @@ class SearchEvalsTool(Tool):
             return
 
         try:
-            await resolve_permissions(db, str(user.id), str(organization.id))
-            # Admission only: org-level OR a grant on at least one agent, the
-            # same test the routes apply. Testing has_org_permission alone
-            # denied every per-agent eval manager — while the tool catalog,
-            # which does resolve per-agent grants, still offered them the tool.
-            # An agent owner in training mode was handed a tool that could only
-            # fail. What they may then see is decided per case below.
-            _unscoped, _agent_ids = await eval_agent_scope(
-                db, str(user.id), str(organization.id)
-            )
-            if not holds_any_eval_authority(_unscoped, _agent_ids):
+            # Admission: a grant on any agent, folder or the organization. What
+            # the caller may then see or change is decided per case.
+            authority = await eval_authority(db, str(user.id), str(organization.id))
+            if not authority.any:
                 yield ToolErrorEvent(
                     type="tool.error",
                     payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
@@ -135,7 +125,7 @@ class SearchEvalsTool(Tool):
                 return
 
             stmt = (
-                select(TestCase, TestSuite.name)
+                select(TestCase.id, TestCase.data_source_ids_json, TestSuite.owner_folder_id)
                 .join(TestSuite, TestSuite.id == TestCase.suite_id)
                 .where(TestSuite.organization_id == str(organization.id))
                 .where(TestCase.deleted_at.is_(None))
@@ -175,24 +165,26 @@ class SearchEvalsTool(Tool):
                 except Exception:
                     _session_ids = set()
 
-            stmt = stmt.order_by(TestCase.created_at.desc()).limit(data.limit)
-            rows = (await db.execute(stmt)).all()
+            # Two scopings compose, both before the limit. AUTHORITY: what the
+            # caller may manage. SESSION: what is relevant here; a session
+            # pinned to one agent doesn't want every agent the caller can
+            # reach. An unpinned (Auto) session imposes no bound of its own.
+            from app.services.folder_service import load_report_folders, with_subfolders
+            _session_folders = await with_subfolders(db, await load_report_folders(db, report)) if report is not None else []
+            matches = [
+                row.id for row in (await db.execute(stmt.order_by(TestCase.created_at.desc()))).all()
+                if authority.may_use(row, row.owner_folder_id)
+                and is_relevant_to_session(row, _session_ids, row.owner_folder_id, _session_folders)
+            ]
+            rows = (await db.execute(
+                select(TestCase, TestSuite.name, TestSuite.owner_folder_id)
+                .join(TestSuite, TestSuite.id == TestCase.suite_id)
+                .where(TestCase.id.in_(matches[:data.limit]))
+                .order_by(TestCase.created_at.desc())
+            )).all()
 
             items = []
-            for case, suite_name in rows:
-                # Two scopings compose. AUTHORITY: union over the agents a case
-                # targets — authority over any one of them, plus org-wide cases,
-                # which run against your agent too.
-                if not can_view_case(case, _unscoped, _agent_ids):
-                    continue
-                # SESSION: what is relevant HERE. A session pinned to one agent
-                # searched every agent the caller could reach, which is noise and
-                # reads as a leak even when authorized. Globals stay visible —
-                # they apply to this agent as well, matching how the standing
-                # <instructions> block keeps global rules at any scope. An
-                # unpinned (Auto) session imposes no bound; authority still does.
-                if not is_relevant_to_session(case, _session_ids):
-                    continue
+            for case, suite_name, owner_folder_id in rows:
                 prompt_content = ""
                 pj = case.prompt_json or {}
                 if isinstance(pj, dict):
@@ -224,18 +216,20 @@ class SearchEvalsTool(Tool):
                         judge_excerpt=judge_excerpt,
                         tags=[str(t) for t in (case.tags_json or [])],
                         data_source_ids=[str(d) for d in (case.data_source_ids_json or [])],
+                        folder_id=str(owner_folder_id) if owner_folder_id else None,
                     )
                 )
 
             output = SearchEvalsOutput(
                 success=True,
                 items=items,
-                total=len(items),
-                message=f"Found {len(items)} eval case(s)",
+                total=len(matches),
+                message=f"Found {len(matches)} eval case(s)"
+                        + (f", showing {len(items)}" if len(matches) > len(items) else ""),
             )
 
             summary = (
-                f"Found {len(items)} eval case(s) "
+                f"Found {len(matches)} eval case(s) "
                 f"for query='{data.query or ''}' status='{data.status}'"
             )
             yield ToolEndEvent(

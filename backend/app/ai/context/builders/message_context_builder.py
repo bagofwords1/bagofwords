@@ -395,7 +395,8 @@ def _digest_eval_tool(tool_execution) -> str:
         passed = output.get('passed', 0)
         failed = output.get('failed', 0)
         total = output.get('total', 0)
-        parts.append(f"{passed}/{total} pass, {failed} fail")
+        unchecked = output.get('unchecked', 0)
+        parts.append(f"{passed}/{total} pass, {failed} fail" + (f", {unchecked} without checks" if unchecked else ""))
         results = output.get('results') or []
         failed_cases = [r for r in results if r.get('status') in ('fail', 'error')]
         if failed_cases:
@@ -423,7 +424,8 @@ def _digest_eval_tool(tool_execution) -> str:
         for it in items[:5]:
             shown.append(
                 f"{it.get('run_id', '?')}:{it.get('status', '?')}"
-                f"({it.get('passed', 0)}/{it.get('total', 0)} pass)"
+                f"({it.get('passed', 0)}/{it.get('total', 0)} pass"
+                + (f", {it['unchecked']} without checks)" if it.get('unchecked') else ")")
             )
         more = f" (+{len(items)-5} more)" if len(items) > 5 else ""
         return f"{len(items)} run(s) — [{'; '.join(shown)}]{more}" if shown else "0 runs"

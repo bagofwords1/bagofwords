@@ -30,12 +30,14 @@ class PromptYaml(BaseModel):
     content: str
     mode: Optional[str] = None
     model: Optional[str] = None
+    reasoning_effort: Optional[str] = None
 
     def to_prompt_schema(self, *, model_id: Optional[str]) -> PromptSchema:
         return PromptSchema(
             content=self.content,
             mode=self.mode or "chat",
             model_id=model_id,
+            reasoning_effort=self.reasoning_effort,
         )
 
 

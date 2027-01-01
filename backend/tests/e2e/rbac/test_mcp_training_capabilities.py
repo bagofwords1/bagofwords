@@ -138,6 +138,8 @@ def test_mcp_eval_runs_preserve_read_stop_and_dedup_authority(
 ):
     w = tool_world
     monkeypatch.setenv("OPENAI_API_KEY_TEST", "test-provider-key")
+    # Four runs are open at once below; how many an org may have is not the point.
+    monkeypatch.setattr("app.services.test_run_service.DEFAULT_MAX_CONCURRENT_EVAL_RUNS", 4)
     create_llm_provider_and_models(user_token=w["admin"]["token"], org_id=w["org_id"])
     admin_headers = {'Authorization': f"Bearer {w['admin']['token']}", 'X-Organization-Id': w['org_id']}
     mgr_a_headers = {'Authorization': f"Bearer {w['mgr_a']['token']}", 'X-Organization-Id': w['org_id']}

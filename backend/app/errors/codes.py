@@ -323,6 +323,18 @@ class ErrorCode(str, Enum):
     # cases by design; ``drafts`` says how many drafts are waiting to be
     # activated so the user isn't told an obviously non-empty suite is empty.
     TEST_SUITE_NO_ACTIVE_CASES = "test_suite.no_active_cases"
+    # Every case of the suite belongs to an agent the caller can't run evals for.
+    TEST_SUITE_NO_RUNNABLE_CASES = "test_suite.no_runnable_cases"
+    # The person starting the run has no credentials for an agent it queries.
+    TEST_RUN_SIGN_IN_REQUIRED = "test_run.sign_in_required"
+    TEST_CASE_FILE_MISSING = "test_case.file_missing"
+    TEST_CASE_ARCHIVED = "test_case.archived"
+    TEST_CASE_PROMPT_REQUIRED = "test_case.prompt_required"
+    # A rule, model, agent or file that can't be used; ``reason`` says which.
+    TEST_CASE_INVALID = "test_case.invalid"
+    TEST_SUITE_NAME_REQUIRED = "test_suite.name_required"
+    # The suite belongs to an agent the caller can't manage evals for.
+    TEST_SUITE_NOT_YOURS = "test_suite.not_yours"
 
     # Conflicts
     RESOURCE_CONFLICT = "resource.conflict"
