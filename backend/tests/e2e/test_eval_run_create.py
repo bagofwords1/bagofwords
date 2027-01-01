@@ -253,7 +253,7 @@ def test_a_provider_failure_is_an_error_and_never_a_pass(test_client, org_with_m
     assert results[failing]["status"] == "error"
     assert "invalid api key" in results[failing]["failure_reason"]
     assert run["status"] == "error"
-    assert run["summary_json"] == {"total": 2, "passed": 1, "failed": 0, "errors": 1}
+    assert run["summary_json"] == {"total": 2, "passed": 1, "failed": 0, "errors": 1, "stopped": 0}
     # The build that was tested must not read as verified either.
     builds = test_client.get("/api/builds", headers=ctx["headers"]).json()["items"]
     [build] = [b for b in builds if b["id"] == ctx["build"]["id"]]
@@ -271,36 +271,227 @@ def test_a_judge_that_cannot_answer_is_an_error_not_a_failure(test_client, org_w
     assert {broken: results[broken]["status"], rejected: results[rejected]["status"]} == {
         broken: "error", rejected: "fail"}
     assert "out of credit" in results[broken]["failure_reason"]
-    assert run["summary_json"] == {"total": 2, "passed": 0, "failed": 1, "errors": 1}
+    assert run["summary_json"] == {"total": 2, "passed": 0, "failed": 1, "errors": 1, "stopped": 0}
 
 
-@pytest.mark.e2e
-def test_runs_left_by_a_stopped_server_are_closed(test_client, org_with_main_build):
-    """The watcher that finishes a run lives in the server process. Only runs
-    too old to still have one are closed."""
+def _start_page_run(test_client, ctx, *case_ids, **body):
+    """What the Run buttons call. Nothing executes: see _run_to_the_end."""
+    return test_client.post("/api/tests/runs", json={"case_ids": list(case_ids), "trigger_reason": "manual", **body},
+                            headers=ctx["headers"])
+
+
+def _age(run_id):
+    """Backdate a run past the point where a process executing it would have
+    reported in."""
     from datetime import datetime, timedelta
 
     from sqlalchemy import update
 
     from app.dependencies import async_session_maker
     from app.models.eval import TestRun
-    from app.services.test_run_service import STALE_RUN_AFTER_S, sweep_stale_eval_runs
+
+    async def backdate():
+        async with async_session_maker() as db:
+            long_ago = datetime.utcnow() - timedelta(days=1)
+            await db.execute(update(TestRun).where(TestRun.id == run_id).values(
+                started_at=long_ago, created_at=long_ago, updated_at=long_ago))
+            await db.commit()
+
+    asyncio.run(backdate())
+
+
+@pytest.mark.e2e
+def test_runs_left_by_a_stopped_server_are_closed(test_client, org_with_main_build):
+    from app.services.test_run_service import sweep_stale_eval_runs
 
     ctx = org_with_main_build
-    body = {"case_ids": [ctx["case"]["id"]], "trigger_reason": "manual"}
-    # POST /runs executes nothing until someone streams the run.
-    old, fresh = (test_client.post("/api/tests/runs", json=body, headers=ctx["headers"]).json()["id"] for _ in range(2))
+    other = _add_case(test_client, ctx, "Other")
+    old, fresh = (_start_page_run(test_client, ctx, c).json()["id"] for c in (ctx["case"]["id"], other))
 
-    async def restart_later():
-        async with async_session_maker() as db:
-            await db.execute(update(TestRun).where(TestRun.id == old).values(
-                started_at=datetime.utcnow() - timedelta(seconds=STALE_RUN_AFTER_S + 60)))
-            await db.commit()
-        await sweep_stale_eval_runs()
-
-    asyncio.run(restart_later())
+    _age(old)
+    asyncio.run(sweep_stale_eval_runs())
 
     status = {r["id"]: r["status"] for r in _runs(test_client, ctx)}
     assert status == {old: "error", fresh: "in_progress"}
     [result] = test_client.get(f"/api/tests/runs/{old}/results", headers=ctx["headers"]).json()
     assert result["status"] == "error" and result["failure_reason"]
+
+
+@pytest.mark.e2e
+def test_runs_nobody_executes_any_more_leave_room_for_new_ones(test_client, org_with_main_build):
+    from app.services import test_run_service
+
+    ctx = org_with_main_build
+    cases = [_add_case(test_client, ctx, f"Case {i}") for i in range(test_run_service.DEFAULT_MAX_CONCURRENT_EVAL_RUNS + 1)]
+    started = [_start(test_client, ctx, c) for c in cases]
+    assert [r.status_code for r in started] == [200] * (len(cases) - 1) + [429]
+
+    for run in started[:-1]:
+        _age(run.json()["id"])
+
+    assert _start(test_client, ctx, cases[-1]).status_code == 200
+
+
+@pytest.mark.e2e
+def test_starting_the_same_cases_twice_is_one_run(test_client, org_with_main_build):
+    ctx = org_with_main_build
+    first, second = (_start_page_run(test_client, ctx, ctx["case"]["id"]).json() for _ in range(2))
+    assert second["id"] == first["id"]
+    assert len(_runs(test_client, ctx)) == 1
+
+
+@pytest.mark.e2e
+def test_a_stopped_run_stays_stopped(test_client, org_with_main_build, agent_turns):
+    ctx = org_with_main_build
+    run = _start_page_run(test_client, ctx, ctx["case"]["id"]).json()
+    url = f"/api/tests/runs/{run['id']}"
+    assert test_client.post(f"{url}/stop", headers=ctx["headers"]).status_code == 200
+
+    # Opening the run afterwards must not execute it.
+    assert test_client.post(f"{url}/stream", headers=ctx["headers"]).status_code == 200
+
+    stopped = test_client.get(url, headers=ctx["headers"]).json()
+    [result] = test_client.get(f"{url}/results", headers=ctx["headers"]).json()
+    assert (stopped["status"], result["status"]) == ("stopped", "stopped")
+    assert stopped["summary_json"] == {"total": 1, "passed": 0, "failed": 0, "errors": 0, "stopped": 1}
+
+
+@pytest.mark.e2e
+def test_an_archived_case_does_not_run_and_does_not_hold_back_the_others(test_client, org_with_main_build):
+    ctx = org_with_main_build
+    archived = _add_case(test_client, ctx, "Retired")
+    assert test_client.patch(f"/api/tests/cases/{archived}/status", json={"status": "archived"},
+                             headers=ctx["headers"]).status_code == 200
+
+    alone = _start_page_run(test_client, ctx, archived, skip_unrunnable=True)
+    together = _start_page_run(test_client, ctx, archived, ctx["case"]["id"], skip_unrunnable=True)
+
+    assert alone.status_code == 400, alone.text
+    assert together.status_code == 200, together.text
+    run = together.json()
+    assert run["skipped_count"] == 1
+    assert [(c["case_id"], bool(c["reason"])) for c in run["skipped_cases"]] == [(archived, True)]
+    results = test_client.get(f"/api/tests/runs/{run['id']}/results", headers=ctx["headers"]).json()
+    assert [r["case_id"] for r in results] == [ctx["case"]["id"]]
+
+
+@pytest.fixture
+def llm_calls(agent_turns, monkeypatch):
+    """What reached the faked provider: the agent's messages, and the model
+    each judge verdict was asked of."""
+    from app.ai.llm.llm import LLM
+
+    seen = {"messages": [], "judges": []}
+    turn, judge = LLM.inference_stream_v2, LLM.inference
+
+    async def recorded_turn(self, *, messages, **kwargs):
+        seen["messages"].append(str(messages))
+        async for event in turn(self, messages=messages, **kwargs):
+            yield event
+
+    def recorded_judge(self, prompt, *args, **kwargs):
+        seen["judges"].append(self.model.model_id)
+        return judge(self, prompt, *args, **kwargs)
+
+    monkeypatch.setattr(LLM, "inference_stream_v2", recorded_turn)
+    monkeypatch.setattr(LLM, "inference", recorded_judge)
+    return seen
+
+
+@pytest.mark.e2e
+def test_the_judge_a_rule_names_gives_its_only_verdict(test_client, org_with_main_build, llm_calls):
+    ctx = org_with_main_build
+    provider = test_client.post("/api/llm/providers", json={
+        "name": "Second opinion", "provider_type": "custom",
+        "credentials": {"base_url": "http://127.0.0.1:9/v1", "api_key": "sk-placeholder"},
+        "models": [{"model_id": "strict-judge", "name": "Strict", "is_custom": True, "is_enabled": True}],
+    }, headers=ctx["headers"])
+    assert provider.status_code == 200, provider.text
+    case = _add_case(test_client, ctx, "Judged", rules=[{"type": "judge", "prompt": "Is it polite?", "model": "strict-judge"}])
+
+    _, results = _run_to_the_end(test_client, ctx, case)
+
+    assert results[case]["status"] == "pass"
+    assert llm_calls["judges"] == ["strict-judge"]
+
+
+@pytest.mark.e2e
+def test_the_files_of_a_case_reach_the_agent(test_client, org_with_main_build, llm_calls):
+    ctx = org_with_main_build
+    upload = test_client.post("/api/files", files={"file": ("harbour_fees.csv", b"port,fee\nOslo,12\n", "text/csv")},
+                              headers=ctx["headers"])
+    assert upload.status_code == 200, upload.text
+    case = _add_case(test_client, ctx, "With a file", files=[upload.json()["id"]])
+
+    _, results = _run_to_the_end(test_client, ctx, case)
+
+    assert results[case]["status"] == "pass"
+    assert "harbour_fees.csv" in "".join(llm_calls["messages"])
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("rule,reason", [
+    ({"type": "judge", "prompt": "  "}, "judge_prompt"),
+    ({"type": "tool.calls", "tool": "create_data", "min_calls": 3, "max_calls": 1}, "calls_range"),
+    ({"type": "tool.calls", "tool": "no_such_tool"}, "tool"),
+    ({"type": "ordering", "sequence": []}, "ordering_empty"),
+    ({"type": "field", "target": {"category": "completion", "field": "text"},
+      "matcher": {"type": "text.regex", "pattern": "(unclosed"}}, "regex"),
+    ({"type": "field", "target": {"category": "completion", "field": "text"},
+      "matcher": {"type": "text.contains", "value": ""}}, "empty_value"),
+    ({"type": "field", "target": {"category": "weather", "field": "text"},
+      "matcher": {"type": "text.contains", "value": "x"}}, "target"),
+])
+def test_a_rule_that_can_never_be_checked_is_refused_when_it_is_saved(test_client, org_with_main_build, rule, reason):
+    ctx = org_with_main_build
+    body = {"expectations_json": {"spec_version": 1, "rules": [rule]}}
+    url = f"/api/tests/cases/{ctx['case']['id']}"
+
+    refused = test_client.patch(url, json=body, headers=ctx["headers"])
+
+    assert refused.status_code == 400, refused.text
+    assert (refused.json()["error_code"], refused.json()["params"]["reason"]) == ("test_case.invalid", reason)
+    assert test_client.get(url, headers=ctx["headers"]).json()["expectations_json"]["rules"] == []
+
+
+@pytest.mark.e2e
+def test_a_case_without_a_prompt_is_refused_with_a_reason(test_client, org_with_main_build):
+    ctx = org_with_main_build
+    r = test_client.post(f"/api/tests/suites/{ctx['suite']['id']}/cases", json={
+        "name": "Nothing to ask", "prompt_json": {"content": " "}, "expectations_json": {"rules": []},
+    }, headers=ctx["headers"])
+    assert (r.status_code, r.json().get("error_code")) == (400, "test_case.prompt_required")
+
+
+@pytest.mark.e2e
+def test_what_a_training_eval_drafts_is_not_kept(test_client, org_with_main_build, agent_turns, monkeypatch):
+    """Its agent may propose an instruction; the eval only checks that it does."""
+    from app.ai.llm.llm import LLM
+    from app.ai.llm.types import MessageStopEvent, TextDeltaEvent, ToolUseCompleteEvent, ToolUseStartEvent
+
+    calls = []
+
+    async def drafts_once(self, *, messages, **kwargs):
+        if calls:
+            yield TextDeltaEvent(text="Drafted.")
+            yield MessageStopEvent(stop_reason="end_turn", raw_stop_reason="end_turn")
+            return
+        calls.append(1)
+        yield ToolUseStartEvent(id="t1", name="create_instruction")
+        yield ToolUseCompleteEvent(id="t1", name="create_instruction", input={
+            "title": "Round harbour fees", "text": "Always round harbour fees to whole euros.", "category": "general",
+            "destination": "global", "confidence": 0.9, "evidence": "The user said so"})
+        yield MessageStopEvent(stop_reason="tool_use", raw_stop_reason="tool_use")
+
+    monkeypatch.setattr(LLM, "inference_stream_v2", drafts_once)
+    ctx = org_with_main_build
+    case = _add_case(test_client, ctx, "Drafts a rule", mode="training",
+                     rules=[{"type": "tool.calls", "tool": "create_instruction", "min_calls": 1},
+                            {"type": "ordering", "sequence": [{"tool_or_bind": "create_instruction"}]}])
+
+    _, results = _run_to_the_end(test_client, ctx, case)
+
+    assert results[case]["status"] == "pass", results[case]
+    listed = test_client.get("/api/instructions?limit=100&include_drafts=true&status=draft", headers=ctx["headers"])
+    assert listed.status_code == 200, listed.text
+    assert "harbour fees" not in listed.text

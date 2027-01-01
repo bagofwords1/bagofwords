@@ -154,6 +154,11 @@ settings.TESTING = True
 from app.services.completion_service import CompletionService as _CompletionService
 _CompletionService.RETURN_ON_ANSWER_ENABLED = False
 
+# Likewise an eval run executes in the background of the request that created
+# it. Here it executes when a test streams it, unless the test opts back in.
+from app.services.test_run_service import TestRunService as _TestRunService
+_TestRunService.EXECUTE_ON_START_ENABLED = False
+
 
 def pytest_addoption(parser):
     """Add --db CLI option for selecting test database backend."""
