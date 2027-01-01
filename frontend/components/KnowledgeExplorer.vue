@@ -888,7 +888,7 @@
                 <button v-if="!creating && canEditDetail" class="h-7 px-3 rounded-md text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-50" :disabled="deleting || saving" :title="$t('agentsPage.tipDeleteInstruction')" @click="deleteInstruction"><span class="inline-flex items-center gap-1"><UIcon :name="deleting ? 'i-heroicons-arrow-path' : 'i-heroicons-trash'" :class="['w-3.5 h-3.5', { 'animate-spin': deleting }]" />{{ deleting ? $t('agentsPage.deleting') : $t('agentsPage.delete') }}</span></button>
                 <span v-if="!creating && canEditDetail" class="w-px h-4 bg-gray-200 dark:bg-gray-700 mx-0.5"></span>
                 <button class="h-7 px-3 rounded-md text-gray-500 dark:text-gray-400 text-xs hover:bg-gray-100 dark:hover:bg-gray-800/70" @click="cancelEdit">{{ $t('agentsPage.cancel') }}</button>
-                <button class="h-7 px-3 rounded-md bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50" :disabled="saving || !scopeSelection.length" @click="save">{{ saving ? $t('agentsPage.saving') : (creating ? $t('agentsPage.create') : $t('agentsPage.save')) }}</button>
+                <button class="h-7 px-3 rounded-md bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50" :disabled="saving || !scopeSelection.length || !draft.text.trim()" @click="save()">{{ saving ? $t('agentsPage.saving') : (creating ? $t('agentsPage.create') : $t('agentsPage.save')) }}</button>
               </template>
             </div>
           </div>
@@ -1273,6 +1273,17 @@
     <input ref="fileInputRef" type="file" multiple class="hidden" @change="onUploadInput" />
     <input ref="markdownInputRef" type="file" accept=".md,.markdown,text/markdown" class="hidden" data-testid="instruction-md-input" @change="onMarkdownPicked" />
 
+    <UModal v-model="showEditConflict" :ui="{ width: 'sm:max-w-md' }">
+      <div class="p-5" data-testid="edit-conflict">
+        <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ $t('agentsPage.editConflictTitle') }}</h3>
+        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ $t('agentsPage.editConflictBody') }}</p>
+        <div class="mt-5 flex flex-wrap justify-end gap-2">
+          <UButton color="gray" variant="ghost" size="xs" @click="showEditConflict = false">{{ $t('agentsPage.editConflictBack') }}</UButton>
+          <UButton color="gray" variant="soft" size="xs" data-testid="edit-conflict-theirs" @click="takeTheirs">{{ $t('agentsPage.editConflictTheirs') }}</UButton>
+          <UButton color="blue" size="xs" data-testid="edit-conflict-mine" :loading="saving" @click="keepMine">{{ $t('agentsPage.editConflictMine') }}</UButton>
+        </div>
+      </div>
+    </UModal>
     <UModal v-model="showEditStarters" :ui="{ width: 'sm:max-w-2xl' }">
       <div class="p-5">
         <div class="text-sm font-medium text-gray-900 dark:text-white">{{ $t('agentsPage.editStarters') }}</div>
@@ -2903,10 +2914,11 @@ const tablesRefreshKey = ref(0)
 const filesRefreshKey = ref(0)
 const fileUploader = ref<InstanceType<typeof AgentFileUploader> | null>(null)
 const reloadTables = async (id: string) => {
-  try { await useMyFetch(`/data_sources/${id}/refresh_schema`, { method: 'GET' }) } catch {}
+  const { error } = await useMyFetch(`/data_sources/${id}/refresh_schema`, { method: 'GET' })
   agentLoaded.value.delete(id); await loadAgentMeta(id)
   tablesRefreshKey.value++  // force the open TablesSelector panel to re-fetch
-  toast.add({ title: t('agentsPage.toastTablesReloaded'), color: 'green' })
+  if (error.value) toast.add({ title: t('agentsPage.toastError'), description: getErrorMessage(error.value, ''), color: 'red' })
+  else toast.add({ title: t('agentsPage.toastTablesReloaded'), color: 'green' })
 }
 // The open panel saved a selection or refreshed the catalog: the tree keeps its
 // own copy of the active tables, so bring it along.
@@ -4369,7 +4381,12 @@ const draftMetaFrom = (ins: Instruction): Pick<typeof draft, MetaField> => ({
   applicable_modes: sanitizeModes((ins as any).applicable_modes),
   applicable_channels: ((ins as any).applicable_channels) || [],
 })
+// What the draft was filled from. A save sends the version, so the server can
+// refuse it when someone else saved the instruction in the meantime.
+const draftBase = ref<{ id: string; versionId: string | null; text: string } | null>(null)
+const setDraftBase = (ins: any) => { draftBase.value = ins?.id ? { id: String(ins.id), versionId: ins.current_version_id || null, text: ins.text || '' } : null }
 const syncDraft = (ins: Instruction) => {
+  setDraftBase(ins)
   draft.title = ins.title || ''; draft.description = (ins as any).description || ''; draft.text = ins.text || ''
   globalDraft.value = ins.scope_mode !== 'targeted' && !ins.data_sources?.length
   Object.assign(draft, draftMetaFrom(ins))
@@ -4469,7 +4486,20 @@ const deleteInstruction = async () => {
     toast.add({ title: t('agentsPage.toastError'), description: e?.message, color: 'red' })
   } finally { deleting.value = false }
 }
-const save = async () => {
+// Someone else saved the instruction while this edit was open.
+const showEditConflict = ref(false)
+const keepMine = async () => { showEditConflict.value = false; await save(true) }
+const takeTheirs = async () => {
+  const id = detail.value?.id
+  if (!id) return
+  const { data, error } = await useMyFetch<Instruction>(`/api/instructions/${id}`, { method: 'GET' })
+  if (error.value || !data.value) { toast.add({ title: t('agentsPage.toastError'), color: 'red' }); return }
+  showEditConflict.value = false
+  if (detail.value?.id !== id) return
+  detail.value = data.value; syncDraft(data.value); editing.value = false
+  refreshLists().catch(() => {}); loadVersions(id)
+}
+const save = async (overTheirs = false) => {
   saving.value = true
   try {
     const body: any = { title: draft.title || null, description: draft.description || null, text: draft.text, kind: draft.kind, load_mode: draft.load_mode, status: draft.status, category: draft.category, data_source_ids: draft.data_source_ids, label_ids: draft.label_ids, references: draft.references, applicable_modes: draft.applicable_modes, applicable_channels: draft.applicable_channels }
@@ -4508,7 +4538,9 @@ const save = async () => {
       }
     } else if (detail.value) {
       await settleMeta()
+      if (!overTheirs && draftBase.value?.id === detail.value.id && draftBase.value.versionId) body.base_version_id = draftBase.value.versionId
       const { data, error } = await useMyFetch<Instruction>(`/api/instructions/${detail.value.id}`, { method: 'PUT', body })
+      if ((error.value as any)?.data?.error_code === 'instruction.changed') { showEditConflict.value = true; return }
       if (error.value) throw new Error((error.value as any)?.message || 'Save failed')
       folderKnowledgeRevision.value++
       toast.add({ title: t('agentsPage.toastSaved'), color: 'green' }); editing.value = false
@@ -4586,6 +4618,9 @@ const persistMeta = async ({ id, body }: { id: string; body: MetaBody }) => {
     // user hasn't changed again since — a newer change is already on its way
     // and its own response settles it — and never another instruction's pane.
     if (data.value && detail.value?.id === id) {
+      // Our own save moves the base along, unless it came back with text that
+      // someone else wrote since.
+      if (draftBase.value?.id === id && draftBase.value.text === (data.value.text || '')) setDraftBase(data.value)
       detail.value = { ...detail.value, ...(data.value as any) }
       const fresh = draftMetaFrom(detail.value)
       for (const f of fields) if (sameValue(draft[f], body[f])) (draft as any)[f] = fresh[f]

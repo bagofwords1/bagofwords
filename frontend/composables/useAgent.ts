@@ -101,6 +101,14 @@ const INIT_CACHE_TTL_MS = 10_000
 // actually reporting on. Kept separate from `agents` so widening the console
 // never widens the chat context or new-report defaults.
 const consoleAgentPool = ref<Agent[]>([])
+
+// The agents the monitoring pages are filtered to. A view filter of its own,
+// kept for the browser session: picking agents to report on must not change
+// the agents the user's next chat runs on (`selectedAgents`, saved on the
+// membership).
+const CONSOLE_STORAGE_KEY = 'bow_console_agents'
+const consoleFilter = ref<string[]>([])
+let consoleFilterLoaded = false
 let inflightConsolePool: Promise<void> | null = null
 let consolePoolLoadedAt = 0
 
@@ -377,13 +385,27 @@ export function useAgent() {
   }
   const hasConsoleAgents = computed(() => consoleAgents.value.length > 0)
 
-  // The current selection clamped to that set. Selection is global (shared with
-  // the chat context), so it can name agents the user uses but doesn't manage —
-  // those must never reach a console filter, which the API would reject.
-  // Empty means "every agent in scope".
+  // The console filter clamped to that set: a remembered id may be gone, or
+  // belong to another workspace, and the API would reject it. Empty means
+  // "every agent in scope".
+  if (!consoleFilterLoaded && typeof window !== 'undefined') {
+    consoleFilterLoaded = true
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(CONSOLE_STORAGE_KEY) || '[]')
+      if (Array.isArray(stored)) consoleFilter.value = stored.map(String)
+    } catch { /* no usable stored filter: every agent */ }
+  }
+  function selectConsoleAgents(ids: string[]) {
+    consoleFilter.value = [...ids]
+    try { sessionStorage.setItem(CONSOLE_STORAGE_KEY, JSON.stringify(ids)) } catch { /* not remembered */ }
+  }
+  function toggleConsoleAgent(id: string) {
+    const current = consoleSelectedAgents.value
+    selectConsoleAgents(current.includes(id) ? current.filter(x => x !== id) : [...current, id])
+  }
   const consoleSelectedAgents = computed(() => {
     const ids = new Set(consoleAgents.value.map(a => a.id))
-    return selectedAgents.value.filter(id => ids.has(id))
+    return consoleFilter.value.filter(id => ids.has(id))
   })
   const consoleAgentName = computed(() =>
     describeSelection(consoleAgents.value, consoleSelectedAgents.value)
@@ -523,6 +545,8 @@ export function useAgent() {
     consoleSelectedAgents,
     consoleAgentName,
     consoleSelectionKey,
+    selectConsoleAgents,
+    toggleConsoleAgent,
 
     // Methods
     toggleAgent,
