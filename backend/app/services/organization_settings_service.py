@@ -14,6 +14,7 @@ from app.services.retention.settings import (
 from app.schemas.organization_settings_schema import (
     OrganizationSettingsUpdate,
     OrganizationSettingsConfig,
+    OrganizationSettingsSchema,
     FeatureConfig,
     FeatureState,
     SignupPolicySchema,
@@ -56,6 +57,40 @@ PROTECTED_CONFIG_KEYS = frozenset({
     "notify_recipients",
 })
 
+# Config keys GET /organization/settings withholds from callers without
+# manage_settings: who may join and with which role, security and data
+# protection policy, usage limits. Each has an admin page (or a dedicated,
+# permission-checked endpoint) and nothing else reads it. Feature switches stay
+# readable: the app needs them to know what to show. Mark a new admin-only key
+# here.
+ADMIN_ONLY_CONFIG_KEYS = frozenset({
+    # Joining and identity
+    "signup_policy", "default_member_role", "entra_profile_sync", "google_profile_sync",
+    # Security (members read their own API-key limit from /api_keys/policy)
+    "session_lifetime_hours", "whatsapp_reverify_days", "email_reverify_days", "slack_reverify_days",
+    "teams_reverify_days", "google_chat_reverify_days", "api_key_max_lifetime_days", "mcp_token_lifetime_days",
+    "allow_admin_private_content", "enforce_private_connectors", "landlock",
+    # Data protection and retention
+    "pii_protection", "step_retention_days", "file_retention_days", "report_retention_days",
+    "artifact_retention_days",
+    # Channels
+    "teams_session_max_age_hours", "whatsapp_session_max_age_hours", "google_chat_session_max_age_hours",
+    "slack_announce_new_report", "teams_announce_new_report", "google_chat_announce_new_report",
+    "email_announce_new_report", "whatsapp_voice_model_id",
+    # Agents
+    "agent_automation_defaults", "agent_sandboxes", "harness_locked_settings",
+    # What generated code may do, and how much
+    "sandbox_web_fetch_max_urls", "sandbox_browser_allow_mutating_requests", "sandbox_browser_max_pages",
+    "sandbox_lists_max_rows", "sandbox_llm_max_values", "sandbox_llm_max_values_background", "sandbox_llm_cache_days",
+    # Broadcast, webhook and prompt limits
+    "broadcast_max_recipients", "broadcast_max_per_day", "broadcast_second_approver_above",
+    "broadcast_whatsapp_wait_days", "broadcast_allow_external", "broadcast_external_domains",
+    "broadcast_allow_auto_send", "broadcast_model", "broadcast_monthly_budget_usd", "broadcast_max_attachment_mb",
+    "broadcast_send_window", "broadcast_retention_days", "broadcast_require_source_access",
+    "max_webhooks", "webhook_rate_limit_per_min", "webhook_rate_limit_per_hour",
+    "prompt_rate_limit_per_minute", "prompt_rate_limit_per_hour", "prompt_rate_limit_per_day",
+})
+
 
 class OrganizationSettingsService:
     def __init__(self):
@@ -83,6 +118,40 @@ class OrganizationSettingsService:
             await self._sync_new_features(db, settings)
             
         return settings
+
+    async def get_settings_for_caller(
+        self,
+        db: AsyncSession,
+        organization: Organization,
+        current_user: User,
+    ) -> OrganizationSettingsSchema:
+        """The settings as this caller may read them: whole with
+        manage_settings, otherwise without the values of
+        ADMIN_ONLY_CONFIG_KEYS. The response keeps every field; a withheld one
+        is filled from the schema's default."""
+        from app.core.permission_resolver import resolve_permissions
+
+        settings = await self.get_settings(db, organization, current_user)
+        resolved = await resolve_permissions(db, str(current_user.id), str(organization.id))
+        if resolved.has_org_permission("manage_settings"):
+            return OrganizationSettingsSchema.model_validate(settings)
+
+        stored = settings.config or {}
+        config = {key: value for key, value in stored.items() if key not in ADMIN_ONLY_CONFIG_KEYS}
+        if resolved.has_org_permission("manage_llm") or resolved.has_any_resource_permission("manage_llm", "llm_provider"):
+            # The LLM page names the PII policy each provider gets. The rules
+            # themselves stay with the PII page.
+            pii = stored.get("pii_protection") or {}
+            config["pii_protection"] = {
+                "enabled": bool(pii.get("enabled")),
+                "provider_policies": pii.get("provider_policies") or {},
+                "policies": {policy_id: {"name": policy.get("name") or policy_id}
+                             for policy_id, policy in (pii.get("policies") or {}).items()},
+            }
+        return OrganizationSettingsSchema(
+            id=str(settings.id), organization_id=str(settings.organization_id), config=config,
+            created_at=settings.created_at, updated_at=settings.updated_at,
+        )
 
     @staticmethod
     def _is_feature_dict(d) -> bool:

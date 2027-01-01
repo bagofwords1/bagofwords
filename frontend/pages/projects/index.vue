@@ -297,6 +297,7 @@
                     <input v-text-dir
                         v-model="createName"
                         type="text"
+                        maxlength="120"
                         :placeholder="$t('projects.namePlaceholder')"
                         class="w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                         @keyup.enter="submitCreate"
@@ -326,6 +327,7 @@ import { useProjects, type Project } from '~/composables/useProjects'
 definePageMeta({ auth: true })
 
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 useHead({ title: () => t('projects.title') })
 
 const router = useRouter()
@@ -496,7 +498,7 @@ const submitCreate = async () => {
         createName.value = ''
         if (project?.id) await router.push(`/projects/${project.id}`)
     } catch (e: any) {
-        toast.add({ title: t('common.error'), description: String(e?.data?.detail || e?.message || ''), color: 'red' })
+        toast.add({ title: t('common.error'), description: getErrorMessage(e, e?.message), color: 'red' })
     } finally {
         createBusy.value = false
     }

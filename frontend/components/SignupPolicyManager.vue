@@ -1,5 +1,10 @@
 <template>
-    <div>
+    <SettingsLoading v-if="loading" />
+    <div v-else-if="loadFailed" class="py-6 text-center" role="alert">
+        <p class="text-sm text-red-600 dark:text-red-400">{{ $t('signupPolicy.loadFailed') }}</p>
+        <UButton color="gray" size="sm" class="mt-4" @click="loadPolicy">{{ $t('common.retry') }}</UButton>
+    </div>
+    <div v-else>
         <!-- Page title + description come from the settings shell. -->
         <div
             v-if="globalUninvitedDisabled && form.enabled"
@@ -76,6 +81,7 @@ import { useAppSettings } from '~/composables/useAppSettings'
 import SettingsSection from '~/components/settings/SettingsSection.vue'
 import SettingsRow from '~/components/settings/SettingsRow.vue'
 import SettingsFooter from '~/components/settings/SettingsFooter.vue'
+import SettingsLoading from '~/components/settings/SettingsLoading.vue'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -92,6 +98,10 @@ const original = ref<Policy>({ enabled: false, allowed_domains: [], auto_invite_
 
 const domainInput = ref('')
 const saving = ref(false)
+// The form is shown only once it holds the saved policy: its defaults would
+// read as "off, no domains".
+const loading = ref(true)
+const loadFailed = ref(false)
 const { getErrorMessage } = useErrorMessage()
 const roles = ref<{ id: string; name: string }[]>([])
 // The org-wide default member role (Members page); shown on the "no override" option.
@@ -116,15 +126,19 @@ const globalUninvitedDisabled = computed(
 const isDirty = computed(() => JSON.stringify(form) !== JSON.stringify(original.value))
 
 async function loadPolicy() {
+    loading.value = true
+    loadFailed.value = false
     try {
-        const { data } = await useMyFetch('/organization/signup-policy')
-        if (data.value) {
-            const p = data.value as Policy
-            Object.assign(form, p)
-            original.value = JSON.parse(JSON.stringify(p))
-        }
+        const { data, error } = await useMyFetch('/organization/signup-policy')
+        if (error.value || !data.value) throw error.value || new Error('empty response')
+        const p = data.value as Policy
+        Object.assign(form, p)
+        original.value = JSON.parse(JSON.stringify(p))
     } catch (e) {
         console.error('Failed to load signup policy', e)
+        loadFailed.value = true
+    } finally {
+        loading.value = false
     }
 }
 

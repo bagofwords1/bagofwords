@@ -4220,7 +4220,8 @@
     "removeDomainAria": "Remove domain",
     "toastAddDomain": "Add at least one domain before enabling",
     "toastSaved": "Signup policy saved",
-    "toastFailed": "Failed to save"
+    "toastFailed": "Failed to save",
+    "loadFailed": "The sign-up policy could not be loaded."
   },
   "settings": {
     "title": "Settings",
@@ -6618,7 +6619,9 @@
         "iban": "IBAN (mod 97)",
         "il_id": "Israeli ID (Teudat Zehut)",
         "aba": "US bank routing number (ABA)"
-      }
+      },
+      "providersNoAccess": "You need the \"{permission}\" permission to see and choose provider policies.",
+      "providersLoadFailed": "LLM providers could not be loaded, so their policies are not shown."
     },
     "adminPages": {
       "members": "Invite people to the workspace and manage their role, groups and access.",

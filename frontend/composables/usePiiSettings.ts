@@ -51,6 +51,9 @@ const loading = ref(true)
 const loaded = ref(false)
 const providers = ref<Array<{ id: string; name: string; provider_type: string }>>([])
 const providersLoaded = ref(false)
+// Reading the providers needs its own permission: without the list, nothing
+// may be said about which provider uses which policy.
+const providersState = ref<'ok' | 'forbidden' | 'error'>('ok')
 const agents = ref<Array<{ id: string; name: string; type: string }>>([])
 const agentsLoaded = ref(false)
 const builtinRules = ref<Array<{ id: string; name: string; replacement: string; pattern_count: number; enabled_by_default?: boolean }>>([])
@@ -59,8 +62,10 @@ const detector = ref<{ available: boolean; name: string | null; entities: Array<
     { available: false, name: null, entities: [] }
 )
 
-let saving = false
-let saveQueued = false
+let running: Promise<boolean> | null = null
+let queued: Promise<boolean> | null = null
+// Counts saves, so a load knows whether what it read is still current.
+let saveCount = 0
 
 export function usePiiSettings() {
     const { t } = useI18n()
@@ -152,6 +157,13 @@ export function usePiiSettings() {
         )
         if (pii.default_agent_policy === id) pii.default_agent_policy = PII_NONE
     }
+    // Puts the policies and their assignments back as they were, for a change
+    // the server refused.
+    const snapshotPolicies = () => {
+        const { policies, custom_rules, provider_policies, agent_policies, default_agent_policy } = pii
+        const before = JSON.parse(JSON.stringify({ policies, custom_rules, provider_policies, agent_policies, default_agent_policy }))
+        return () => { Object.assign(pii, before) }
+    }
     const deleteCustomRule = (ruleId: string) => {
         pii.custom_rules = pii.custom_rules.filter(r => r.id !== ruleId)
         for (const p of Object.values(pii.policies)) delete p.custom_overrides[ruleId]
@@ -183,15 +195,22 @@ export function usePiiSettings() {
     const load = async () => {
         // A second page of the same settings shows what is already loaded while it refreshes.
         loading.value = !loaded.value
+        const savesBefore = saveCount
+        const savingAtStart = !!running
+        const before = JSON.stringify(pii)
+        const canReadProviders = useCan('manage_llm') || useCanAny('manage_llm', 'llm_provider')
         try {
             const [settingsRes, rulesRes, providersRes, agentsRes] = await Promise.all([
                 useMyFetch('/api/organization/settings'),
                 useMyFetch('/api/organization/pii/builtin-rules'),
-                useMyFetch('/api/llm/providers'),
+                canReadProviders ? useMyFetch('/api/llm/providers') : null,
                 useMyFetch('/api/data_sources?show_all=true'),
             ])
             const cfg = (settingsRes.data.value as any)?.config?.pii_protection
-            if (cfg) {
+            // An edit made while this was loading is newer than what was read.
+            const stale = loaded.value
+                && (savingAtStart || saveCount !== savesBefore || JSON.stringify(pii) !== before)
+            if (cfg && !stale) {
                 pii.enabled = !!cfg.enabled
                 pii.custom_rules = (cfg.custom_rules || []).map((r: any) => ({
                     id: r.id || `custom-${Math.random()}`,
@@ -229,10 +248,16 @@ export function usePiiSettings() {
                     .sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''))
                 agentsLoaded.value = true
             }
-            if (providersRes.status.value === 'success') {
+            if (providersRes?.status.value === 'success') {
                 providers.value = ((providersRes.data.value as any[]) || [])
                     .map(p => ({ id: String(p.id), name: p.name, provider_type: p.provider_type }))
                 providersLoaded.value = true
+                providersState.value = 'ok'
+            } else {
+                const status = (providersRes?.error?.value as any)?.statusCode
+                providersState.value = !canReadProviders || status === 403 ? 'forbidden' : 'error'
+                providers.value = []
+                providersLoaded.value = false
             }
             builtinRules.value = (rulesRes.data.value as any)?.rules || []
             detector.value = (rulesRes.data.value as any)?.detector || { available: false, name: null, entities: [] }
@@ -242,13 +267,21 @@ export function usePiiSettings() {
         }
     }
 
-    const save = async (): Promise<boolean> => {
-        // A change made while a save is in flight is saved right after it, so a
-        // quick second edit is never lost.
-        if (saving) { saveQueued = true; return true }
-        saving = true
-        saveQueued = false
-        let ok = true
+    // Resolves to whether the current settings were stored. A change made while
+    // a save is in flight is saved right after it, so a quick second edit is
+    // never lost, and its caller gets that second save's own result.
+    const save = (): Promise<boolean> => {
+        saveCount++
+        if (queued) return queued
+        if (!running) return runSave()
+        queued = running.then(() => { queued = null; return runSave() })
+        return queued
+    }
+    const runSave = (): Promise<boolean> => {
+        running = sendSave().finally(() => { running = null })
+        return running
+    }
+    const sendSave = async (): Promise<boolean> => {
         try {
             const res = await useMyFetch('/api/organization/settings', {
                 method: 'PUT',
@@ -260,14 +293,11 @@ export function usePiiSettings() {
                 throw new Error(typeof detail === 'string' ? detail : t('settings.pii.saveError'))
             }
             toast.add({ title: t('settings.pii.saved'), color: 'green', timeout: 2000 })
+            return true
         } catch (e: any) {
-            ok = false
             toast.add({ title: t('settings.pii.saveError'), description: e.message, color: 'red', timeout: 5000, icon: 'i-heroicons-exclamation-circle' })
-        } finally {
-            saving = false
-            if (saveQueued) save()
+            return false
         }
-        return ok
     }
 
     const preview = async (text: string, policyId: string) => {
@@ -286,11 +316,11 @@ export function usePiiSettings() {
     const policyIds = computed(() => Object.keys(pii.policies))
 
     return {
-        pii, loading, loaded, providers, agents, builtinRules, detector, policyIds,
+        pii, loading, loaded, providers, providersState, agents, builtinRules, detector, policyIds,
         policyLabel, providerPolicy, setProviderPolicy, providersOf,
         agentPolicy, setAgentPolicy, effectiveAgentPolicy, agentsOf,
         ruleOption, ruleEnabled, ruleAction, setRuleOption, enabledRuleCount,
-        createPolicy, deletePolicy, deleteCustomRule,
+        createPolicy, deletePolicy, deleteCustomRule, snapshotPolicies,
         load, save, preview,
     }
 }

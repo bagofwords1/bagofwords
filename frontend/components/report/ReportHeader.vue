@@ -100,6 +100,7 @@ const mobileTabs = computed(() => [
 ])
 
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 const route = useRoute()
 // Capture the creation handoff before the report consumes its prompt query.
 const isNewReport = typeof route.query.new_message === 'string' 
@@ -246,7 +247,7 @@ async function toggleStar() {
         console.error('Error toggling star', error)
         toast.add({
             title: t('reports.toasts.starFailed'),
-            description: String(error?.data?.detail || error?.message || ''),
+            description: getErrorMessage(error, error?.message),
             color: 'red',
         })
     }

@@ -4001,7 +4001,8 @@
     "removeDomainAria": "Ta bort domän",
     "toastAddDomain": "Lägg till minst en domän innan du aktiverar",
     "toastSaved": "Registreringspolicy sparad",
-    "toastFailed": "Det gick inte att spara"
+    "toastFailed": "Det gick inte att spara",
+    "loadFailed": "Registreringspolicyn kunde inte läsas in."
   },
   "settings": {
     "title": "Inställningar",
@@ -6398,7 +6399,9 @@
         "iban": "IBAN (mod 97)",
         "il_id": "Israeliskt ID (Teudat Zehut)",
         "aba": "Amerikanskt bankclearingnummer (ABA)"
-      }
+      },
+      "providersNoAccess": "Du behöver behörigheten \"{permission}\" för att se och välja leverantörernas policyer.",
+      "providersLoadFailed": "LLM-leverantörerna kunde inte läsas in, så deras policyer visas inte."
     },
     "piiTab": "Personuppgifter",
     "frameAncestors": {

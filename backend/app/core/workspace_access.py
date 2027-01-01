@@ -67,6 +67,9 @@ _OPEN: Tuple[Tuple[re.Pattern, Iterable[str]], ...] = tuple(
         # Feature switches the artifact page reads (code visibility, credit),
         # as every member's does.
         (r"^/organization/settings$", _READ),
+        # The organization's branding (colours, fonts, home page text): the
+        # launcher and the published artifact page wear it too.
+        (r"^/organization/theme$", _READ),
         (r"^/settings$", _READ),
         (r"^/config/", _READ),
         (r"^/general/icon/", _READ),

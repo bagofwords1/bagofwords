@@ -269,6 +269,10 @@ class GoogleProfileSyncConfig(BaseModel):
 
 
 class OrganizationSettingsConfig(BaseModel):
+    # Every member can read these through GET /organization/settings, except the
+    # keys in ADMIN_ONLY_CONFIG_KEYS (organization_settings_service.py). Add a new
+    # key there unless the app needs it for people who do not manage settings.
+
     # General (workspace) settings
     class GeneralConfig(BaseModel):
         ai_analyst_name: str = "AI Analyst"

@@ -15,7 +15,7 @@
                 <UIcon name="i-heroicons-check-circle" class="mx-auto h-8 w-8 text-green-400" />
                 <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">No recent failures</p>
             </div>
-            <div v-else class="overflow-hidden">
+            <div v-else class="overflow-x-auto">
                 <table class="min-w-full table-fixed">
                     <thead class="bg-gray-50 dark:bg-gray-900">
                         <tr>

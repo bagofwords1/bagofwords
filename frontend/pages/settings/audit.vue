@@ -120,18 +120,18 @@
             data-testid="audit-row"
             role="button"
             tabindex="0"
-            class="group flex items-center gap-4 px-5 py-3 text-sm cursor-pointer transition-colors hover:bg-ink/[0.03] focus:outline-none focus-visible:bg-ink/[0.03]"
+            class="group relative flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-1 ps-5 pe-10 sm:pe-5 py-3 text-sm cursor-pointer transition-colors hover:bg-ink/[0.03] focus:outline-none focus-visible:bg-ink/[0.03]"
             :class="selected?.id === log.id ? 'bg-blue-50/60 dark:bg-blue-950/40' : ''"
             @click="selected = log"
             @keydown.enter.prevent="selected = log"
           >
-            <!-- Time -->
-            <span class="w-20 shrink-0 text-xs text-ink-muted tabular-nums" :title="relativeTime(log.created_at)">
+            <!-- Time (on a phone the row takes two lines: when and who, then what) -->
+            <span class="w-28 shrink-0 text-xs text-ink-muted tabular-nums" :title="relativeTime(log.created_at)">
               {{ formatTimestamp(log.created_at) }}
             </span>
 
             <!-- Actor -->
-            <span class="w-56 shrink-0 min-w-0 flex items-center gap-1.5">
+            <span class="flex-1 sm:flex-none sm:w-56 sm:shrink-0 min-w-0 flex items-center gap-1.5">
               <span class="truncate text-ink" :title="log.user_email || undefined">
                 {{ log.user_email || $t('settings.audit.system') }}
               </span>
@@ -143,6 +143,9 @@
                 <UIcon name="i-heroicons-sparkles" class="w-3 h-3" />{{ $t('settings.audit.actorAgent') }}
               </span>
             </span>
+
+            <!-- Starts the second line on a phone -->
+            <span class="basis-full h-0 sm:hidden" aria-hidden="true" />
 
             <!-- Action: muted resource path + coloured verb; truncates, never overlaps -->
             <span data-testid="audit-action" class="flex-1 min-w-0 flex items-center gap-1.5 truncate" :title="log.action">
@@ -169,7 +172,7 @@
               </template>
             </span>
 
-            <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 shrink-0 text-ink-subtle group-hover:text-ink-muted transition-colors" />
+            <UIcon name="i-heroicons-chevron-right" class="w-4 h-4 shrink-0 text-ink-subtle group-hover:text-ink-muted transition-colors absolute end-4 top-1/2 -translate-y-1/2 sm:static sm:translate-y-0" />
           </div>
         </template>
 
@@ -332,7 +335,7 @@ const formatTimestamp = (timestamp: string) => {
   const d = toDate(timestamp)
   const sameDay = d.toDateString() === new Date().toDateString()
   return sameDay
-    ? _df.format(d, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+    ? _df.format(d, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
     : _df.format(d, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 }
 const { relativeTime } = useRelativeTime()

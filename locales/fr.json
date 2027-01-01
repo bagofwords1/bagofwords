@@ -4001,7 +4001,8 @@
     "removeDomainAria": "Retirer le domaine",
     "toastAddDomain": "Ajoutez au moins un domaine avant d'activer",
     "toastSaved": "Politique d'inscription enregistrée",
-    "toastFailed": "Échec de l'enregistrement"
+    "toastFailed": "Échec de l'enregistrement",
+    "loadFailed": "Impossible de charger la politique d’inscription."
   },
   "settings": {
     "title": "Paramètres",
@@ -6398,7 +6399,9 @@
         "iban": "IBAN (mod 97)",
         "il_id": "Numéro d'identité israélien (Teudat Zehut)",
         "aba": "Numéro de routage bancaire américain (ABA)"
-      }
+      },
+      "providersNoAccess": "Vous avez besoin de l’autorisation « {permission} » pour voir et choisir les politiques des fournisseurs.",
+      "providersLoadFailed": "Impossible de charger les fournisseurs LLM ; leurs politiques ne sont donc pas affichées."
     },
     "piiTab": "Données personnelles",
     "frameAncestors": {
