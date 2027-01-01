@@ -28,6 +28,9 @@ class InstructionVersion(BaseSchema):
     # Instruction status at time of version (draft/published/archived)
     status = Column(String(50), nullable=True, default='published')
     
+    # 'instruction' | 'skill'. Compared next to content_hash, which predates it.
+    kind = Column(String(50), nullable=True)
+
     # Loading behavior for AI context
     load_mode = Column(String(20), default='always')  # 'always' | 'intelligent' | 'disabled'
 

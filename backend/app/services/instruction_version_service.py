@@ -106,6 +106,7 @@ class InstructionVersionService:
             structured_data=instruction.structured_data,
             formatted_content=instruction.formatted_content,
             status=effective_status,
+            kind=instruction.kind,
             load_mode=instruction.load_mode or 'always',
             applicable_modes=instruction.applicable_modes,
             applicable_channels=instruction.applicable_channels,
@@ -137,6 +138,7 @@ class InstructionVersionService:
         structured_data: Optional[dict] = None,
         formatted_content: Optional[str] = None,
         status: str = 'published',
+        kind: Optional[str] = None,
         load_mode: str = 'always',
         applicable_modes: Optional[list] = None,
         applicable_channels: Optional[list] = None,
@@ -152,6 +154,7 @@ class InstructionVersionService:
         """
         Create a version from explicit data.
         Used for AI suggestions, git sync, or direct version creation.
+        ``kind`` left out is the instruction's own.
         """
         # Get next version number
         version_number = await self.get_next_version_number(db, instruction_id)
@@ -160,6 +163,8 @@ class InstructionVersionService:
             folder_ids = await instruction_folder_ids(db, instruction_id)
         if scope_mode is None:
             scope_mode = await db.scalar(select(Instruction.scope_mode).where(Instruction.id == instruction_id))
+        if kind is None:
+            kind = await db.scalar(select(Instruction.kind).where(Instruction.id == instruction_id))
 
         # Compute content hash
         version_data = {
@@ -191,6 +196,7 @@ class InstructionVersionService:
             structured_data=structured_data,
             formatted_content=formatted_content,
             status=status,
+            kind=kind,
             load_mode=load_mode,
             applicable_modes=applicable_modes,
             applicable_channels=applicable_channels,
@@ -348,6 +354,8 @@ class InstructionVersionService:
         if not latest_version:
             # No versions exist, so content is "changed"
             return True
+        if latest_version.kind is not None and latest_version.kind != instruction.kind:
+            return True
         
         # Compute current hash
         from app.services.folder_knowledge import instruction_folder_ids
@@ -413,7 +421,7 @@ class InstructionVersionService:
         
         changes = []
         fields = ['text', 'title', 'description', 'structured_data', 'formatted_content',
-                  'status', 'load_mode', 'applicable_modes', 'applicable_channels',
+                  'status', 'kind', 'load_mode', 'applicable_modes', 'applicable_channels',
                   'references_json', 'data_source_ids', 'folder_ids', 'scope_mode',
                   'label_ids', 'category_ids']
         

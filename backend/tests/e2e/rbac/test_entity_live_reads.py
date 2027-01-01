@@ -429,6 +429,7 @@ def _run(test_client, w, ent, who="member", **body):
 def _edit(test_client, w, ent, **fields):
     resp = test_client.put(f"/api/entities/{ent['id']}", json=fields, headers=_hdr(w["admin"]["token"], w["org_id"]))
     assert resp.status_code == 200, resp.text
+    return resp.json()
 
 
 def _tool(w, ent, who="member", **args):
@@ -500,6 +501,23 @@ def test_an_edit_whose_run_failed_leaves_no_old_rows_to_read(test_client, world)
     assert not got["output"]["data_preview"].get("rows")
     shown = _get(test_client, w, ent)
     assert not (shown["data"] or {}).get("rows") and shown["last_refreshed_at"] is None
+
+
+@pytest.mark.e2e
+def test_an_edit_shows_no_old_rows_and_opening_the_page_runs_it(test_client, world):
+    """Recent rows of the old code are not current rows of the new one."""
+    w = world
+    _set_value(w["path"], 7)
+    ent = _entity(test_client, w, auto_refresh_enabled=True,
+                  auto_refresh_interval=2, auto_refresh_interval_unit="days")
+    saved = _edit(test_client, w, ent, code=CODE.replace("SELECT label, value", "SELECT label, value + 100 AS value"))
+    assert (_values(saved["data"]), saved["last_refreshed_at"]) == ([], None)
+    for who in ("admin", "member"):
+        assert _values(_run(test_client, w, ent, who, auto=True)["data"]) == [107]
+    # Run once: now it is recent.
+    _set_value(w["path"], 8)
+    assert _values(_run(test_client, w, ent, "admin", auto=True)["data"]) == [107]
+    assert _values(_edit(test_client, w, ent, title="Renamed")["data"]) == [107]
 
 
 @pytest.mark.e2e

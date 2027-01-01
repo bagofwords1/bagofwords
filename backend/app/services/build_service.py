@@ -94,16 +94,6 @@ class BuildService:
             branch: Git branch name (for git source)
             copy_from_main: If True, copy all contents from current main build
         """
-        # Get next build number for this organization. One create at a time takes
-        # it: two saves at once would otherwise show as the same build number.
-        # Not a git sync: its build lives in one transaction for the whole sync,
-        # and holding this until then would stop every save in the organization.
-        if source == 'git':
-            pass
-        elif db.bind.dialect.name == "postgresql":
-            await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"build:{org_id}"})
-        else:  # any write takes SQLite's single-writer lock
-            await db.execute(sql_update(InstructionBuild).where(InstructionBuild.id == "").values(is_main=False))
         build_number = await self._get_next_build_number(db, org_id)
         
         build = InstructionBuild(
@@ -1430,6 +1420,7 @@ class BuildService:
                 InstructionVersion.text,
                 InstructionVersion.title,
                 InstructionVersion.description,
+                InstructionVersion.kind,
                 InstructionVersion.load_mode,
                 InstructionVersion.applicable_modes,
                 InstructionVersion.applicable_channels,
@@ -1459,7 +1450,7 @@ class BuildService:
                 )
             )
         )
-        for instruction_id, version_id, v_text, v_title, v_description, v_load_mode, v_applicable_modes, v_applicable_channels, v_category_ids, v_status, v_folders, v_scope, v_agents, owner_folder, is_change in rows.all():
+        for instruction_id, version_id, v_text, v_title, v_description, v_kind, v_load_mode, v_applicable_modes, v_applicable_channels, v_category_ids, v_status, v_folders, v_scope, v_agents, owner_folder, is_change in rows.all():
             category = None
             if v_category_ids:
                 category = v_category_ids[0] if isinstance(v_category_ids, list) else v_category_ids
@@ -1519,6 +1510,8 @@ class BuildService:
                 values["title"] = v_title
             # description is nullable and clearable — always sync it to the version's value
             values["description"] = v_description
+            if v_kind is not None:
+                values["kind"] = v_kind
             if v_load_mode is not None:
                 values["load_mode"] = v_load_mode
             # modes/channels are nullable and clearable — always sync to the version's value
@@ -1873,6 +1866,8 @@ class BuildService:
                         changed_fields.append('title')
                     if version_a.status != version_b.status:
                         changed_fields.append('status')
+                    if None not in (version_a.kind, version_b.kind) and version_a.kind != version_b.kind:
+                        changed_fields.append('kind')
                     if version_a.load_mode != version_b.load_mode:
                         changed_fields.append('load_mode')
                     if (version_a.applicable_modes or []) != (version_b.applicable_modes or []):
@@ -2043,13 +2038,28 @@ class BuildService:
     # ==================== Helpers ====================
     
     async def _get_next_build_number(self, db: AsyncSession, org_id: str) -> int:
-        """Get the next build number for an organization."""
-        result = await db.execute(
-            select(func.max(InstructionBuild.build_number))
-            .where(InstructionBuild.organization_id == org_id)
-        )
-        max_number = result.scalar() or 0
-        return max_number + 1
+        """Reserve the next build number for this transaction, without waiting.
+
+        A build written by a transaction that is still open (a git sync stays in
+        one for minutes) is invisible here, so the highest number alone would be
+        handed out twice. On PostgreSQL each number is claimed with a lock its
+        transaction holds to the end; a claimed one is skipped.
+        """
+        highest = select(func.max(InstructionBuild.build_number)).where(InstructionBuild.organization_id == org_id)
+        if db.bind.dialect.name != "postgresql":
+            # Any write takes SQLite's single-writer lock.
+            await db.execute(sql_update(InstructionBuild).where(InstructionBuild.id == "").values(is_main=False))
+            return (await db.scalar(highest) or 0) + 1
+        number = (await db.scalar(highest) or 0) + 1
+        while True:
+            claimed = await db.scalar(text("SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))"),
+                                      {"k": f"build:{org_id}:{number}"})
+            # Read again once claimed: the claim may have been free because the
+            # build that held it has been committed since.
+            used = await db.scalar(highest) or 0 if claimed else 0
+            if claimed and used < number:
+                return number
+            number = max(number, used) + 1
     
     async def update_build_stats(
         self,

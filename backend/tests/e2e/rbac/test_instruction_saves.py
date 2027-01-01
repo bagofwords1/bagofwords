@@ -1,4 +1,5 @@
 """Saving an instruction: what a save may contain, and two people saving at once."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -135,19 +136,82 @@ def test_a_save_that_loses_its_turn_once_is_published_all_the_same(org, busy_sto
     assert "Edited." in {i["text"] for i in org.call("GET", "?limit=100").json()["items"]}
 
 
-def test_a_save_that_could_not_be_published_can_simply_be_repeated(org, busy_store):
-    opened = org.create()
+@pytest.fixture
+def agents(org, sqlite_data_source):
+    return [sqlite_data_source(name=f"Agent {n}", user_token=org.admin["token"], org_id=org.admin["org_id"])["id"]
+            for n in range(2)]
+
+
+def _shown(org, iid):
+    shown = org.call("GET", f"/{iid}").json()
+    shown["data_sources"] = sorted(d["id"] for d in shown["data_sources"])
+    shown["labels"] = sorted(label["id"] for label in shown["labels"])
+    return {k: v for k, v in shown.items() if k != "updated_at"}
+
+
+def test_a_save_that_could_not_be_published_can_simply_be_repeated(org, agents, busy_store, test_client):
+    labels = [test_client.post(f"{URL}/labels", json={"name": n}, headers=org.headers).json()["id"] for n in "ab"]
+    made = org.create(title="Revenue", label_ids=labels[:1], data_source_ids=agents[:1], applicable_modes=["chat"])
+    opened = _shown(org, made["id"])
+    assert (opened["labels"], opened["data_sources"]) == (labels[:1], agents[:1])
     builds = {b["id"] for b in org.builds()}
-    edit = {"text": "Edited.", "base_version_id": opened["current_version_id"]}
+    edit = {"text": "Edited.", "title": "Net revenue", "kind": "skill", "category": "dashboard",
+            "label_ids": labels[1:], "data_source_ids": agents[1:], "applicable_modes": None,
+            "base_version_id": opened["current_version_id"]}
     busy_store(2)
     failed = org.call("PUT", f"/{opened['id']}", **edit)
     assert (failed.status_code, failed.json()["error_code"]) == (503, "instruction.store_busy")
     assert {b["id"] for b in org.builds()} == builds  # nothing half-published is left
+    assert _shown(org, opened["id"]) == opened  # readers see what is live, not the refused edit
     # The same save, from the version the editor still shows: no false conflict.
     again = org.call("PUT", f"/{opened['id']}", **edit)
     assert again.status_code == 200, again.text
     assert org.call("GET", "/counts").json()["not_live"] == 0
-    assert again.json()["current_version_id"] != opened["current_version_id"]
+    now = _shown(org, opened["id"])
+    assert now["current_version_id"] != opened["current_version_id"]
+    assert (now["text"], now["title"], now["kind"], now["labels"], now["data_sources"]) == (
+        "Edited.", "Net revenue", "skill", labels[1:], agents[1:])
+
+
+@pytest.mark.per_request_loop
+def test_a_save_that_could_not_be_published_leaves_a_newer_one_alone(org, own_loops, monkeypatch):
+    """Someone saves while the first save is failing to publish."""
+    from sqlalchemy.exc import OperationalError
+
+    from app.services.instruction_service import InstructionService
+    iid, real, seen = org.create()["id"], InstructionService._auto_finalize_build, []
+
+    async def finalize(self, db, build, *args, **kwargs):
+        seen.append(build.id)
+        if len(seen) == 1:
+            await db.rollback()
+            return False
+        if len(seen) == 2:  # the first save's second try
+            newer = await asyncio.to_thread(org.call, "PUT", f"/{iid}", text="Newer.")
+            assert newer.status_code == 200, newer.text
+            raise OperationalError("UPDATE instruction_builds", {}, Exception("lock timeout"))
+        return await real(self, db, build, *args, **kwargs)
+
+    monkeypatch.setattr(InstructionService, "_auto_finalize_build", finalize)
+    assert org.call("PUT", f"/{iid}", text="Refused.").status_code == 503
+    assert org.call("GET", f"/{iid}").json()["text"] == "Newer."
+    assert org.call("GET", "/counts").json()["not_live"] == 0
+
+
+def test_turning_an_instruction_into_a_skill_is_a_version_like_any_other_change(org):
+    opened = org.create(load_mode="intelligent")
+    iid, base = opened["id"], opened["current_version_id"]
+    skill = org.call("PUT", f"/{iid}", kind="skill", base_version_id=base)
+    assert skill.status_code == 200, skill.text
+    assert skill.json()["current_version_id"] != base
+    stale = org.call("PUT", f"/{iid}", text="Mine.", kind="instruction", base_version_id=base)
+    assert (stale.status_code, stale.json()["error_code"]) == (409, "instruction.changed")
+    now = org.call("GET", f"/{iid}").json()
+    assert (now["kind"], now["text"]) == ("skill", opened["text"])
+    # Saving what is stored adds no version; going back to the first one undoes the change.
+    assert org.call("PUT", f"/{iid}", kind="skill").json()["current_version_id"] == now["current_version_id"]
+    assert org.call("POST", f"/{iid}/versions/{base}/revert").status_code == 200
+    assert org.call("GET", f"/{iid}").json()["kind"] == "instruction"
 
 
 BAD = [("text", ""), ("text", "  \n "), ("status", "banana"), ("load_mode", "banana"), ("kind", "banana")]

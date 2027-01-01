@@ -1225,6 +1225,48 @@ class InstructionService:
         public_ids = {str(r[0]) for r in result.all()}
         return bool(ds_ids & public_ids)
 
+    @staticmethod
+    def _link_tables():
+        from app.models.folder import folder_instructions
+        from app.models.instruction import instruction_data_source_association
+        from app.models.instruction_label import instruction_label_association
+        from app.models.instruction_reference import InstructionReference
+        return (instruction_data_source_association, instruction_label_association, folder_instructions,
+                InstructionReference.__table__)
+
+    @staticmethod
+    async def _rows_of(db: AsyncSession, table, column, instruction_id: str) -> List[dict]:
+        rows = [dict(r) for r in (await db.execute(select(table).where(column == instruction_id))).mappings()]
+        return sorted(rows, key=lambda row: [str(v) for v in row.values()])
+
+    async def _saved_state(self, db: AsyncSession, instruction_id: str) -> dict:
+        """The instruction's row and its links, as this transaction sees them."""
+        row = Instruction.__table__
+        return {"row": (await self._rows_of(db, row, row.c.id, instruction_id))[0],
+                **{t.name: await self._rows_of(db, t, t.c.instruction_id, instruction_id) for t in self._link_tables()}}
+
+    async def _put_back(self, db: AsyncSession, instruction_id: str, before: dict, edited: dict, version_id: str) -> None:
+        """Undo a committed edit that could not be published: ``edited`` back
+        to ``before``, unless someone has saved the instruction since."""
+        from sqlalchemy import null
+        row = Instruction.__table__
+        previous = before["row"]["current_version_id"]
+        changed = {k: null() if v is None else v for k, v in before["row"].items() if edited["row"][k] != v}
+        # Another build promoted meanwhile points the row at the live version again.
+        ours = or_(row.c.current_version_id == version_id,
+                   row.c.current_version_id.is_(None) if previous is None else row.c.current_version_id == previous)
+        put_back = await db.execute(sql_update(row).where(row.c.id == instruction_id, ours).values(
+            **{**changed, "current_version_id": previous}))
+        if not put_back.rowcount:
+            return
+        for table in self._link_tables():
+            old, new = before[table.name], edited[table.name]
+            if old == new or await self._rows_of(db, table, table.c.instruction_id, instruction_id) != new:
+                continue
+            await db.execute(table.delete().where(table.c.instruction_id == instruction_id))
+            if old:
+                await db.execute(table.insert(), old)
+
     async def update_instruction(
         self,
         db: AsyncSession,
@@ -1264,6 +1306,7 @@ class InstructionService:
                 ErrorCode.INSTRUCTION_CHANGED,
                 "This instruction was changed by someone else since you opened it.",
             )
+        before = await self._saved_state(db, instruction_id)
 
         # Handle the update based on type
         if update_type == "admin_edit":
@@ -1336,6 +1379,7 @@ class InstructionService:
         # === Build System Integration ===
         # Create new version if content has changed
         live, failure, version_id, build_id = True, None, None, None
+        edited = await self._saved_state(db, instruction_id)
         try:
             # Re-fetch instruction with relationships for version creation
             fresh_for_version = await db.execute(
@@ -1413,16 +1457,21 @@ class InstructionService:
             # Leave the session usable: a failed statement aborts the transaction.
             await db.rollback()
             live, failure = False, e
+        if not live and build_id and await db.scalar(
+                select(InstructionBuild.is_main).where(InstructionBuild.id == build_id)):
+            # Only what follows the publication failed: the edit is live.
+            await db.refresh(current_user)
+            await db.refresh(organization)
+            live = True
         if not live:
-            # The agents still get the previous text. Drop the unpublished
-            # version and point back to the one before it, so that saving the
-            # same text again is a change, not a conflict, and publishes it.
+            # The agents still get the previous text. Put the instruction back
+            # as it was and drop the unpublished version, so that what readers
+            # see is what is live, and saving the same text again is a change,
+            # not a conflict, and publishes it.
             if version_id:
                 gone = {"deleted_at": datetime.utcnow()}
                 await db.execute(sql_update(InstructionVersion).where(InstructionVersion.id == version_id).values(**gone))
-                await db.execute(sql_update(Instruction).where(
-                    Instruction.id == instruction_id, Instruction.current_version_id == version_id,
-                ).values(current_version_id=previous_version_id))
+                await self._put_back(db, instruction_id, before, edited, version_id)
                 if build_id:
                     await db.execute(sql_update(InstructionBuild).where(
                         InstructionBuild.id == build_id, InstructionBuild.is_main.is_(False)).values(**gone))
@@ -1519,6 +1568,7 @@ class InstructionService:
             structured_data=target_version.structured_data,
             formatted_content=target_version.formatted_content,
             status=target_version.status or 'published',
+            kind=target_version.kind,
             load_mode=target_version.load_mode or 'always',
             references_json=target_version.references_json,
             data_source_ids=target_version.data_source_ids,

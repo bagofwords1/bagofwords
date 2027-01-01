@@ -292,8 +292,14 @@ def test_a_git_sync_in_progress_does_not_hold_up_a_save(create_user, login_user,
         async with db.bind.begin() as connection:
             async with create_async_session_factory()(
                     bind=connection, join_transaction_mode="rollback_only") as sync:
-                await BuildService().create_build(sync, org_id, source="git")
-                async with create_async_session_factory()() as save:
-                    await asyncio.wait_for(BuildService().create_build(save, org_id, source="user"), 10)
+                builds = [await BuildService().create_build(sync, org_id, source="git")]
+                for _ in range(2):
+                    async with create_async_session_factory()() as save:
+                        builds.append(await asyncio.wait_for(
+                            BuildService().create_build(save, org_id, source="user"), 10))
+        async with create_async_session_factory()() as later:
+            builds.append(await BuildService().create_build(later, org_id, source="user"))
+        numbers = [b.build_number for b in builds]
+        assert numbers == list(range(numbers[0], numbers[0] + 4))
 
     _run(scenario)

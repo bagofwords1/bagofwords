@@ -211,7 +211,7 @@ def _version_row(instruction_id: str, number: int, v: InstructionVersion, *, use
         "label_ids": label_ids, "category_ids": v.category_ids,
     }
     return InstructionVersion(
-        instruction_id=instruction_id, version_number=number, created_by_user_id=user_id,
+        instruction_id=instruction_id, version_number=number, kind=v.kind, created_by_user_id=user_id,
         content_hash=InstructionVersionService().compute_content_hash(data), **data,
     )
 
@@ -220,7 +220,7 @@ def _row_sync(v: InstructionVersion) -> dict:
     """The row fields promote_build syncs from a newly live version, so the
     row and its current version agree (loaders that read the row see the same
     text the agent context reads from the version)."""
-    values = {"text": v.text, "title": v.title, "description": v.description, "load_mode": v.load_mode,
+    values = {"text": v.text, "title": v.title, "description": v.description, "kind": v.kind, "load_mode": v.load_mode,
               "applicable_modes": v.applicable_modes, "applicable_channels": v.applicable_channels}
     values = {k: val for k, val in values.items()
               if val is not None or k in ("description", "applicable_modes", "applicable_channels")}
