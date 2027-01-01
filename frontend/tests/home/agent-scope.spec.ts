@@ -132,3 +132,39 @@ test('the agent picker filters by name, like the model picker', async ({ page })
   await search.fill('');
   await expect(page.getByTestId('agent-scope-auto')).toBeVisible();
 });
+
+test('a selected agent leads the panel: one click drops it, another puts it back', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'commit' });
+  await page.waitForLoadState('domcontentloaded');
+  await expect(trigger(page)).toBeVisible({ timeout: 20000 });
+
+  await openScopePanel(page);
+  const auto = page.getByTestId('agent-scope-auto');
+  const options = page.getByTestId('agent-scope-option');
+  if ((await options.count()) === 0) test.skip(true, 'workspace has no agents to scope');
+  const selected = page.getByTestId('agent-scope-selected');
+  await auto.click();
+  await expect(selected).toHaveCount(0);
+
+  const name = (await options.first().getAttribute('data-agent-name')) || '';
+  await options.first().click();
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toContainText(name);
+
+  // Dropping the last one is Auto. The row stays, off, until the panel closes.
+  await selected.click();
+  await expect(selected).toHaveAttribute('data-selected', 'false');
+  await expect(auto).toHaveAttribute('data-selected', 'true');
+  await selected.click();
+  await expect(selected).toHaveAttribute('data-selected', 'true');
+  await expect(auto).toHaveAttribute('data-selected', 'false');
+
+  // Typing highlights a match, never a selected row, so Enter can't drop one.
+  await page.getByTestId('agent-scope-search').fill(name);
+  await expect(selected).not.toHaveAttribute('data-kbd-active');
+  await page.getByTestId('agent-scope-search').fill('');
+
+  await page.getByTestId('agent-scope-reset').click();
+  await expect(selected).toHaveCount(0);
+  await expect(auto).toHaveAttribute('data-selected', 'true');
+});

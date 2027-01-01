@@ -1,6 +1,8 @@
 <template>
-  <button type="button" class="w-full text-start px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer flex items-center justify-between gap-2"
-      @click="$emit('select')"
+  <button type="button" class="w-full text-start px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center justify-between gap-2"
+      :class="coveredBy ? 'cursor-default' : 'cursor-pointer'"
+      :aria-disabled="coveredBy ? 'true' : undefined"
+      @click="coveredBy || $emit('select')"
       @mouseenter="$emit('hover', $event)"
       @mouseleave="$emit('leave')"
       data-kbd-option
@@ -11,7 +13,7 @@
   >
       <div class="flex items-center min-w-0">
           <DataSourceIcon :type="ds.type" :connector-key="ds.connector_key" :icon-token="ds.icon_token" :icon="ds.icon" class="h-4 flex-shrink-0" />
-          <span class="ms-2 truncate">{{ ds.name }}<span v-if="parentPath" class="block truncate text-2xs text-ink-muted">{{ parentPath }}</span></span>
+          <span class="ms-2 truncate">{{ ds.name }}<span v-if="parentPath" :title="parentPath" class="block truncate text-2xs text-ink-muted">{{ shortenFolderPath(parentPath) }}</span></span>
       </div>
       <!-- Badges sit at the far end of the row (before the check) so
            they line up in a column instead of trailing each name. -->
@@ -29,12 +31,16 @@
               v-if="serviceAccount"
               class="text-2xs text-ink-muted border border-gray-200 dark:border-gray-700 rounded px-1 py-0.5"
           >{{ $t('data.serviceAccount') }}</span>
+          <span v-if="coveredBy" class="max-w-[120px] truncate text-2xs text-ink-muted">{{ $t('prompt.viaFolder', { name: coveredBy }) }}</span>
           <Icon v-if="selected" name="heroicons-check" class="w-4 h-4 text-blue-500" />
       </div>
   </button>
 </template>
 <script setup lang="ts">
+import { shortenFolderPath } from '~/composables/useAgentFolderOptions'
 import { stageMeta, type AgentStage } from '~/composables/useDataSourcePublishStatus'
-defineProps<{ds: any, stage: AgentStage, selected: boolean, serviceAccount: boolean, parentPath?: string}>()
+// coveredBy: the selected folder this agent is already in scope through. Such a
+// row isn't a choice of its own, but still hovers for the agent's details.
+defineProps<{ds: any, stage: AgentStage, selected: boolean, serviceAccount: boolean, parentPath?: string, coveredBy?: string}>()
 defineEmits<{select: [], hover: [event: MouseEvent], leave: []}>()
 </script>
