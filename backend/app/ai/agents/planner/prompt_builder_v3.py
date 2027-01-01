@@ -1334,6 +1334,8 @@ EXAMPLES
             parts.append(f"  {pii_context(planner_input.secrets_context)}")
         if getattr(planner_input, "scheduled_tasks_context", None):
             parts.append(f"  {planner_input.scheduled_tasks_context}")
+        if getattr(planner_input, "watches_context", None):
+            parts.append(f"  {planner_input.watches_context}")
         if getattr(planner_input, "broadcasts_context", None):
             parts.append(f"  {planner_input.broadcasts_context}")
         # <app_activity> is the editor's own use of the app (never a viewer's),
@@ -1694,6 +1696,8 @@ EXAMPLES
             parts.append(f"  {pii_context(planner_input.secrets_context)}")
         if getattr(planner_input, "scheduled_tasks_context", None):
             parts.append(f"  {planner_input.scheduled_tasks_context}")
+        if getattr(planner_input, "watches_context", None):
+            parts.append(f"  {planner_input.watches_context}")
         if getattr(planner_input, "broadcasts_context", None):
             parts.append(f"  {planner_input.broadcasts_context}")
         # <app_activity> is the editor's own use of the app (never a viewer's),

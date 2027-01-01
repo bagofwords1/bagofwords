@@ -1051,6 +1051,33 @@
         "body_deleted": "La connexion « {connection} » a été supprimée. La prochaine actualisation du dashboard échouera.",
         "title_several": "« {dashboard} » utilise des connexions qui ont été retirées",
         "body_several": "Les connexions {connections} qu'utilise ce dashboard ont été retirées. Sa prochaine actualisation échouera ; le détail les liste une à une."
+      },
+      "watch_tripped": {
+        "title": "{name} s'est déclenchée",
+        "body": "{value}. Surveille : {rule}."
+      },
+      "watch_reminder": {
+        "title": "{name} est toujours déclenchée",
+        "body": "{value}. Surveille : {rule}."
+      },
+      "watch_normal": {
+        "title": "{name} est revenue à la normale",
+        "body": "{value}."
+      },
+      "watch_problem": {
+        "title": "{name} ne peut pas être vérifiée",
+        "body": "Les 3 dernières vérifications n'ont pas donné de réponse. Les essais continuent et vous serez prévenu quand elle fonctionnera à nouveau."
+      },
+      "watch_no_data": {
+        "title": "{name} n'a pas de données",
+        "body": "Les 3 dernières vérifications n'ont rien trouvé à comparer. Les essais continuent."
+      },
+      "watch_run_done": {
+        "title": "{name} : le prompt est terminé"
+      },
+      "share_watch": {
+        "title": "{actor} a partagé une surveillance avec vous",
+        "body": "Activez « {name} » pour être prévenu quand elle se déclenche."
       }
     },
     "checkin": {
@@ -1202,7 +1229,8 @@
         "stepNone": "#. Si aucune connexion ne les contient, dis-le-moi : ne devine pas de remplacement."
       }
     },
-    "filterBroadcasts": "Diffusions"
+    "filterBroadcasts": "Diffusions",
+    "filterWatches": "Surveillances"
   },
   "reviewFeed": {
     "title": "Revue",
@@ -1597,7 +1625,8 @@
       "createdViaExcel": "Créé via Excel",
       "runningOnSchedule": "Exécution planifiée",
       "createdBySchedule": "Créé par une tâche planifiée",
-      "createdByTrigger": "Créé par un déclencheur"
+      "createdByTrigger": "Créé par un déclencheur",
+      "createdByWatch": "Créé par une surveillance"
     },
     "pagination": {
       "showing": "Affichage de {from} à {to} sur {total} rapports",
@@ -4467,6 +4496,10 @@
         "broadcasts": {
           "title": "Diffusions",
           "description": "Envoyez un message à plusieurs personnes, chacune avec ses propres chiffres"
+        },
+        "watches": {
+          "title": "Surveillances",
+          "description": "Requêtes vérifiées à intervalles planifiés, qui préviennent quand une règle est remplie"
         }
       },
       "llmAccessWarning": "Modifier ce paramètre affecte la confidentialité des données. Une confirmation sera requise.",
@@ -4848,6 +4881,34 @@
         "enforce_private_connectors": {
           "name": "Garder les connecteurs personnels privés dans le Monitoring",
           "description": "Les connecteurs personnels (une messagerie, un chat, un drive ou une application auxquels chaque personne se connecte elle-même) sont privés au départ : le Monitoring montre aux autres qu'une conversation a eu lieu, pas ce qui s'y est dit. Activez ce réglage pour l'imposer à tous les connecteurs personnels et verrouiller le réglage de chaque connexion. Les conversations qui en ont déjà utilisé un deviennent privées elles aussi."
+        },
+        "enable_watches": {
+          "name": "Surveillances",
+          "description": "Permet de surveiller une requête à intervalles planifiés et d'être prévenu, ou de lancer un prompt, quand son résultat remplit une règle. Chaque vérification s'exécute au nom de la personne et n'utilise aucun modèle."
+        },
+        "watch_min_interval_minutes": {
+          "name": "Intervalle minimal (minutes)",
+          "description": "Durée minimale entre deux vérifications d'une surveillance."
+        },
+        "watch_max_active_per_user": {
+          "name": "Surveillances actives par personne",
+          "description": "Nombre maximal de surveillances qu'une personne peut avoir actives en même temps."
+        },
+        "watch_shared_min_interval_minutes": {
+          "name": "Intervalle minimal si partagée (minutes)",
+          "description": "Durée minimale entre deux vérifications d'une surveillance partagée. Chaque personne qui l'active lance sa propre vérification."
+        },
+        "watch_max_people_per_shared": {
+          "name": "Personnes par surveillance partagée",
+          "description": "Nombre maximal de personnes qui peuvent activer une même surveillance partagée."
+        },
+        "watch_history_days": {
+          "name": "Conserver l'historique des surveillances (jours)",
+          "description": "Chaque vérification est supprimée après ce nombre de jours."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Lancements automatiques du prompt par jour",
+          "description": "Le nombre maximal de fois en 24 heures où une surveillance lance son prompt seule. Celles qui s'exécutent dans la même conversation comptent ensemble. Ensuite, son propriétaire est toujours prévenu et peut le lancer."
         }
       },
       "retention": {
@@ -6740,7 +6801,26 @@
     "secret.name_taken": "Un secret portant ce nom existe déjà",
     "secret.name_invalid": "Utilisez des majuscules, des chiffres et des tirets bas, en commençant par une lettre, par exemple STRIPE_API_KEY",
     "secret.value_invalid": "Saisissez une valeur pour le secret",
-    "secret.access_invalid": "Ce secret ne peut pas être partagé ainsi"
+    "secret.access_invalid": "Ce secret ne peut pas être partagé ainsi",
+    "watch.not_found": "Cette surveillance n'existe plus.",
+    "watch.disabled": "Les surveillances sont désactivées pour cette organisation.",
+    "watch.limit": "Vous pouvez avoir {count} surveillances actives. Mettez-en une en pause d'abord.",
+    "watch.interval_min": "L'intervalle minimal est de {minutes} minutes.",
+    "watch.schedule_invalid": "Choisissez une heure quotidienne ou un intervalle.",
+    "watch.prompt_missing": "Saisissez le prompt à lancer.",
+    "watch.agents_invalid": "Vous ne pouvez pas utiliser l'un de ces agents.",
+    "watch.query_withheld": "Vous ne pouvez pas surveiller ce résultat.",
+    "watch.query_files": "Une requête qui lit des fichiers envoyés ne peut pas être surveillée, car ces fichiers ne changent pas.",
+    "watch.query_steps": "Une requête basée sur un autre résultat ne peut pas être surveillée. Demandez dans le chat une seule requête qui renvoie ceci.",
+    "watch.no_access": "Vous n'avez pas accès aux données vérifiées par cette surveillance.",
+    "watch.shared_edit": "Seule la personne qui a partagé cette surveillance peut la modifier.",
+    "watch.shared_full": "{count} personnes utilisent déjà cette surveillance, c'est le maximum autorisé.",
+    "watch.admin_shares": "Seul un administrateur peut partager une surveillance.",
+    "watch.not_tripped": "Cette surveillance ne s'est pas déclenchée, il n'y a donc rien à lancer.",
+    "watch.prompt_started": "Le prompt a déjà été lancé pour ce déclenchement.",
+    "watch.trip_over": "Elle s'est de nouveau déclenchée depuis. Ouvrez la surveillance pour lancer le prompt du dernier déclenchement.",
+    "watch.busy": "Vérification en cours. Réessayez dans un instant.",
+    "watch.report_invalid": "Le prompt ne peut s'exécuter que dans une de vos conversations."
   },
   "email": {
     "dashboardShare": {
@@ -8433,7 +8513,8 @@
     "scheduledTab": "Planifiées",
     "triggersTab": "Déclencheurs",
     "scheduledDescription": "Tâches récurrentes exécutées selon une planification.",
-    "broadcastsTab": "Diffusions"
+    "broadcastsTab": "Diffusions",
+    "watchesTab": "Surveillances"
   },
   "sharedTasks": {
     "enrolledCount": "{n} l'ont activée",
@@ -8638,6 +8719,7 @@
   "chatSummary": {
     "empty": "Aucun élément pour l'instant",
     "scheduledTasks": "Tâches planifiées",
+    "watches": "Surveillances",
     "broadcasts": "Diffusions",
     "broadcastSent": "{sent} sur {total} envoyés",
     "artifacts": "Artefacts",
@@ -11419,5 +11501,225 @@
         "code": "Fourni au code"
       }
     }
+  },
+  "watches": {
+    "description": "Soyez prévenu quand vos données remplissent une règle.",
+    "new": "Nouvelle surveillance",
+    "edit": "Modifier la surveillance",
+    "create": "Créer une surveillance",
+    "watching": "Sous surveillance",
+    "empty": "Aucune surveillance pour l'instant",
+    "emptyDescription": "Une surveillance vérifie une requête à intervalles planifiés et vous prévient quand son résultat remplit une règle.",
+    "search": "Rechercher des surveillances…",
+    "noMatch": "Aucune surveillance ne correspond.",
+    "loadFailed": "Impossible de charger vos surveillances",
+    "saveFailed": "Impossible d'enregistrer la surveillance",
+    "everyone": "De tout le monde",
+    "mine": "Les miennes",
+    "everyoneHint": "Surveillances des autres personnes. Leurs valeurs restent privées.",
+    "offByAdmin": "Les surveillances sont désactivées pour cette organisation.",
+    "status": {
+      "waiting": "Pas encore vérifiée",
+      "normal": "Normale",
+      "tripped": "Déclenchée",
+      "no_data": "Aucune donnée",
+      "error": "Vérification impossible",
+      "paused": "En pause",
+      "draft": "Non démarrée"
+    },
+    "title": "Titre",
+    "titlePlaceholder": "Commandes du jour",
+    "pickSource": "Que surveiller",
+    "pickSourcePlaceholder": "Choisissez une requête enregistrée",
+    "pickSourceHint": "Vous pouvez aussi cliquer sur Créer une surveillance sur n'importe quel résultat d'une conversation.",
+    "noSaved": "Aucune requête enregistrée pour l'instant. Cliquez sur Créer une surveillance sur un résultat d'une conversation, ou décrivez-la dans le chat.",
+    "running": "Exécution de la requête…",
+    "tellMeWhen": "Me prévenir quand",
+    "matchAll": "toutes",
+    "matchAny": "au moins une",
+    "sameRow": "Conditions remplies sur la même ligne : {match}",
+    "sameTotals": "Conditions remplies : {match}",
+    "anyRows": "la requête renvoie au moins une ligne",
+    "addCondition": "Ajouter une condition",
+    "removeCondition": "Retirer la condition",
+    "column": "Colonne",
+    "columnType": "Type de colonne",
+    "type": {
+      "number": "Nombre",
+      "text": "Texte",
+      "date": "Date",
+      "bool": "Oui/non"
+    },
+    "condition": "Condition",
+    "value": "Valeur",
+    "op": {
+      "lt": "inférieur à",
+      "gt": "supérieur à",
+      "eq": "est",
+      "ne": "n'est pas",
+      "contains": "contient",
+      "not_contains": "ne contient pas",
+      "older_than": "date de plus de",
+      "before": "avant",
+      "after": "après",
+      "is_true": "est vrai",
+      "is_false": "est faux"
+    },
+    "unit": {
+      "hours": "heures",
+      "days": "jours"
+    },
+    "rule": {
+      "has_rows": "au moins une ligne",
+      "and": "et",
+      "or": "ou",
+      "lt": "{c} inférieur à {v}",
+      "gt": "{c} supérieur à {v}",
+      "eq": "{c} est {v}",
+      "ne": "{c} n'est pas {v}",
+      "contains": "{c} contient {v}",
+      "not_contains": "{c} ne contient pas {v}",
+      "older_than_hours": "{c} date de plus de {v} heures",
+      "older_than_days": "{c} date de plus de {v} jours",
+      "before": "{c} avant {v}",
+      "after": "{c} après {v}",
+      "is_true": "{c} est vrai",
+      "is_false": "{c} est faux"
+    },
+    "valueIs": "{column} vaut {value}",
+    "emptyValue": "vide",
+    "oneRow": "1 ligne correspond",
+    "manyRows": "{count} lignes correspondent",
+    "latestValue": "Dernière valeur",
+    "wouldTrip": "La règle est déjà remplie : elle se déclenchera dès la première vérification.",
+    "queryFailed": "La requête ne s'est pas exécutée, elle ne peut donc pas encore être surveillée.",
+    "noColumns": "Cette requête n'a renvoyé aucune colonne à surveiller.",
+    "fixedDates": "Cette requête utilise des dates fixes, son résultat peut donc cesser de changer.",
+    "fixInChat": "Corriger dans le chat",
+    "fixPrompt": "Réécris la requête de « {title} » avec des dates relatives à aujourd'hui au lieu de dates fixes, puis crée une surveillance dessus.",
+    "needElse": "Besoin d'autre chose ?",
+    "describeInChat": "Décrivez-le dans le chat",
+    "describePrompt": "Crée une surveillance sur « {title} » qui me prévient quand ",
+    "describeNew": "Crée une surveillance qui me prévient quand ",
+    "editPrompt": "Modifie la surveillance « {title} » : ",
+    "check": "Vérification",
+    "daily": "Quotidienne",
+    "interval": "Par intervalle",
+    "everyDay": "Tous les jours",
+    "weekdays": "Jours ouvrés",
+    "setDays": "Certains jours",
+    "at": "à",
+    "every": "Toutes les",
+    "minutes": "minutes",
+    "hours": "heures",
+    "shortest": "L'intervalle minimal est de {n} minutes.",
+    "timezone": "Fuseau horaire : {tz}",
+    "whenItTrips": "Au déclenchement",
+    "notifyMe": "Me prévenir",
+    "runPrompt": "Lancer un prompt",
+    "notifyHint": "Vous recevez la valeur dans votre boîte de réception, et par Slack, Teams ou e-mail.",
+    "promptHint": "S'exécute en votre nom, avec les lignes correspondantes, une fois à chaque déclenchement.",
+    "prompt": "Prompt",
+    "agents": "Agents",
+    "promptMissing": "Saisissez le prompt à lancer.",
+    "autoRun": "Lancer le prompt automatiquement",
+    "autoRunOnHint": "Il est lancé en votre nom à chaque déclenchement.",
+    "autoRunOffHint": "Vous recevez une notification avec un bouton Lancer le prompt.",
+    "moreOptions": "Plus d'options",
+    "rows": "Vérifier",
+    "rowsLatest": "la dernière ligne",
+    "rowsAny": "n'importe quelle ligne",
+    "rowsSum": "le total de toutes les lignes",
+    "rowsAvg": "la moyenne de toutes les lignes",
+    "tripAfter": "Se déclenche après",
+    "checksInARow": "vérifications d'affilée",
+    "tellNormal": "Me prévenir du retour à la normale",
+    "remindEvery": "Me le rappeler toutes les",
+    "whileTripped": "heures tant qu'elle reste déclenchée",
+    "start": "Démarrer la surveillance",
+    "discard": "Abandonner",
+    "discarded": "Abandonnée. Rien n'est surveillé.",
+    "started": "{title} : surveillance en cours",
+    "saved": "Surveillance enregistrée",
+    "restartNote": "Modifier la règle fait repartir la surveillance de zéro.",
+    "back": "Surveillances",
+    "pause": "Mettre en pause",
+    "resume": "Reprendre",
+    "checkNow": "Vérifier maintenant",
+    "delete": "Supprimer",
+    "deleteConfirm": "Supprimer cette surveillance et son historique ?",
+    "deleteSharedConfirm": "Supprimer cette surveillance partagée ? Elle s'arrêtera pour tous ceux qui l'ont activée.",
+    "removeCopyConfirm": "Désactiver cette surveillance pour vous ? Son historique sera supprimé.",
+    "deleted": "Surveillance supprimée",
+    "editInChat": "Modifier dans le chat",
+    "lastChecks": "{column}, {n} dernières vérifications",
+    "limit": "Limite {value}",
+    "trips": "Déclenchements",
+    "noTrips": "Elle ne s'est pas encore déclenchée.",
+    "checks": "Vérifications",
+    "checked": "Vérifiée",
+    "result": "Résultat",
+    "setup": "Configuration",
+    "query": "Requête",
+    "ruleLabel": "Règle",
+    "openSource": "Ouvrir la conversation",
+    "openRun": "Ouvrir la session",
+    "runNow": "Lancer le prompt",
+    "runningNow": "Le prompt est en cours d'exécution",
+    "lastChecked": "Vérifiée {time}",
+    "nextCheck": "Prochaine vérification : {time}",
+    "trippedSince": "Déclenchée {time}",
+    "neverChecked": "La première vérification n'a pas encore eu lieu.",
+    "problem": {
+      "column_missing": "La requête ne renvoie plus une colonne utilisée par cette règle.",
+      "column_type": "Une colonne utilisée par cette règle a changé de type.",
+      "access_lost": "Vous n'avez plus accès à ces données.",
+      "query_failed": "La requête a échoué.",
+      "other": "La dernière vérification n'a pas donné de réponse. Les essais continuent.",
+      "share_ended": "Elle n'est plus partagée avec vous.",
+      "timeout": "La requête a pris trop de temps."
+    },
+    "share": "Partager",
+    "shared": "Partagée",
+    "shareTitle": "Partager {title}",
+    "shareWho": "Qui peut l'activer",
+    "sharePrivate": "Vous seul utilisez cette surveillance.",
+    "shareNote": "Elle est désactivée au départ pour les autres. Chacun l'active pour soi : elle vérifie avec ses propres accès et ne prévient que lui.",
+    "sharePromptNote": "Le prompt n'est lancé automatiquement que pour vous. Les autres reçoivent une notification avec un bouton Lancer le prompt et peuvent activer le lancement automatique pour eux-mêmes.",
+    "shareStopNote": "Enregistrer arrête le partage. Elle se désactive pour les autres et leur historique est supprimé.",
+    "peopleCount": "{n} l'ont activée",
+    "sharedBy": "Partagée par {name}",
+    "ownerOnly": "Seul le propriétaire, {name}, peut la modifier.",
+    "runsAt": "Vérifiée à",
+    "resetTime": "Revenir à {time}",
+    "updatedBadge": "Mise à jour",
+    "turnOn": "Activer pour moi",
+    "turnOff": "Désactiver pour moi",
+    "offForYou": "Désactivée pour vous",
+    "inviteLine": "{actor} a partagé la surveillance {title} avec vous",
+    "noAccess": "Vous ne pouvez pas l'activer. Vous n'avez pas accès à ses données.",
+    "duplicate": "Dupliquer pour moi",
+    "duplicateHelp": "Vous obtenez votre propre surveillance, que vous pouvez modifier. Elle est en pause jusqu'à ce que vous la repreniez.",
+    "duplicateStop": "Désactiver celle qui est partagée, pour ne pas être prévenu deux fois",
+    "duplicated": "Dupliquée. Elle est en pause jusqu'à ce que vous la repreniez.",
+    "copyTitle": "{title} (ma copie)",
+    "proposed": "{title}, prête à démarrer",
+    "changedInChat": "{title} : mise à jour",
+    "pausedInChat": "{title} : mise en pause",
+    "resumedInChat": "{title} : reprise",
+    "deletedInChat": "{title} : supprimée",
+    "settingUp": "Création d'une surveillance",
+    "gone": "Cette surveillance n'existe plus.",
+    "open": "Ouvrir dans Automatisations",
+    "editAction": "Modifier",
+    "eventTitle": "{title} s'est déclenchée",
+    "by": "par {name}",
+    "everyHour": "Toutes les heures",
+    "rowsMatching": "Lignes correspondantes",
+    "runsIn": "S'exécute dans",
+    "runsHere": "La conversation « {title} »",
+    "runsNew": "Une nouvelle session à chaque fois",
+    "runsHereShared": "D'autres personnes peuvent ouvrir cette conversation : elles verront ce qui est trouvé.",
+    "runLimit": "Il a déjà été lancé {n} fois ces dernières 24 heures, il n'a donc pas été lancé automatiquement."
   }
 }

@@ -1051,6 +1051,33 @@
         "body_deleted": "La connessione \"{connection}\" è stata eliminata. Il prossimo aggiornamento della dashboard non riuscirà.",
         "title_several": "\"{dashboard}\" usa connessioni che sono state rimosse",
         "body_several": "Le connessioni {connections} usate da questa dashboard sono state rimosse. Il suo prossimo aggiornamento non riuscirà; i dettagli le elencano una per una."
+      },
+      "watch_tripped": {
+        "title": "{name} è scattato",
+        "body": "{value}. Monitora: {rule}."
+      },
+      "watch_reminder": {
+        "title": "{name} è ancora scattato",
+        "body": "{value}. Monitora: {rule}."
+      },
+      "watch_normal": {
+        "title": "{name} è tornato alla normalità",
+        "body": "{value}."
+      },
+      "watch_problem": {
+        "title": "Impossibile controllare {name}",
+        "body": "Gli ultimi 3 controlli non hanno dato risposta. I tentativi continuano e riceverai un avviso quando funzionerà di nuovo."
+      },
+      "watch_no_data": {
+        "title": "{name} non ha dati",
+        "body": "Gli ultimi 3 controlli non hanno trovato nulla da confrontare. I tentativi continuano."
+      },
+      "watch_run_done": {
+        "title": "{name}: il prompt è terminato"
+      },
+      "share_watch": {
+        "title": "{actor} ha condiviso un monitoraggio con te",
+        "body": "Attiva «{name}» per ricevere un avviso quando scatta."
       }
     },
     "checkin": {
@@ -1202,7 +1229,8 @@
         "stepNone": "#. Se nessuna connessione le ha, dimmelo: non indovinare un sostituto."
       }
     },
-    "filterBroadcasts": "Comunicazioni"
+    "filterBroadcasts": "Comunicazioni",
+    "filterWatches": "Monitoraggi"
   },
   "reviewFeed": {
     "title": "Revisione",
@@ -1597,7 +1625,8 @@
       "createdViaExcel": "Creato tramite Excel",
       "runningOnSchedule": "In esecuzione su pianificazione",
       "createdBySchedule": "Creato da un'attività pianificata",
-      "createdByTrigger": "Creato da un trigger"
+      "createdByTrigger": "Creato da un trigger",
+      "createdByWatch": "Creato da un monitoraggio"
     },
     "pagination": {
       "showing": "Visualizzati da {from} a {to} di {total} report",
@@ -4467,6 +4496,10 @@
         "broadcasts": {
           "title": "Comunicazioni",
           "description": "Invia un messaggio a molte persone, ciascuna con i propri numeri"
+        },
+        "watches": {
+          "title": "Monitoraggi",
+          "description": "Query controllate a orari pianificati che avvisano quando una regola è soddisfatta"
         }
       },
       "llmAccessWarning": "La modifica di questa impostazione influisce sulla privacy dei dati. Sarà richiesta una conferma.",
@@ -4848,6 +4881,34 @@
         "enforce_private_connectors": {
           "name": "Mantieni privati i connettori personali nel Monitoraggio",
           "description": "I connettori personali (una casella di posta, chat, drive o app a cui ogni persona accede da sé) sono privati in partenza: il Monitoraggio mostra agli altri che una conversazione è avvenuta, non che cosa è stato detto. Attiva questa opzione per imporlo a tutti i connettori personali e bloccare l'impostazione su ogni connessione. Anche le conversazioni che ne hanno già usato uno diventano private."
+        },
+        "enable_watches": {
+          "name": "Monitoraggi",
+          "description": "Consente di monitorare una query a orari pianificati e di ricevere un avviso, o eseguire un prompt, quando il risultato soddisfa una regola. Ogni controllo viene eseguito a nome della persona e non usa alcun modello."
+        },
+        "watch_min_interval_minutes": {
+          "name": "Intervallo minimo (minuti)",
+          "description": "Tempo minimo tra due controlli di un monitoraggio."
+        },
+        "watch_max_active_per_user": {
+          "name": "Monitoraggi attivi per persona",
+          "description": "Numero massimo di monitoraggi che una persona può avere attivi contemporaneamente."
+        },
+        "watch_shared_min_interval_minutes": {
+          "name": "Intervallo minimo se condiviso (minuti)",
+          "description": "Tempo minimo tra due controlli di un monitoraggio condiviso. Per ogni persona che lo attiva viene eseguito un controllo separato."
+        },
+        "watch_max_people_per_shared": {
+          "name": "Persone per monitoraggio condiviso",
+          "description": "Numero massimo di persone che possono attivare uno stesso monitoraggio condiviso."
+        },
+        "watch_history_days": {
+          "name": "Conserva la cronologia dei monitoraggi (giorni)",
+          "description": "Ogni controllo viene eliminato dopo questo numero di giorni."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Esecuzioni automatiche del prompt al giorno",
+          "description": "Il numero massimo di volte in 24 ore in cui un monitoraggio esegue da solo il prompt. Quelli nella stessa conversazione si contano insieme. Dopo, il proprietario viene comunque avvisato e può eseguirlo."
         }
       },
       "retention": {
@@ -6740,7 +6801,26 @@
     "secret.name_taken": "Esiste già un segreto con questo nome",
     "secret.name_invalid": "Usa lettere maiuscole, cifre e trattini bassi, iniziando con una lettera, ad esempio STRIPE_API_KEY",
     "secret.value_invalid": "Inserisci un valore per il segreto",
-    "secret.access_invalid": "Questo segreto non può essere condiviso in questo modo"
+    "secret.access_invalid": "Questo segreto non può essere condiviso in questo modo",
+    "watch.not_found": "Questo monitoraggio non esiste più.",
+    "watch.disabled": "I monitoraggi sono disattivati per questa organizzazione.",
+    "watch.limit": "Puoi avere {count} monitoraggi attivi. Prima mettine uno in pausa.",
+    "watch.interval_min": "L'intervallo minimo è di {minutes} minuti.",
+    "watch.schedule_invalid": "Scegli un orario giornaliero o un intervallo.",
+    "watch.prompt_missing": "Scrivi il prompt da eseguire.",
+    "watch.agents_invalid": "Non puoi usare uno di questi agenti.",
+    "watch.query_withheld": "Non puoi monitorare questo risultato.",
+    "watch.query_files": "Una query che legge file caricati non può essere monitorata, perché i file non cambiano.",
+    "watch.query_steps": "Una query basata su un altro risultato non può essere monitorata. Chiedi in chat un'unica query che restituisca questi dati.",
+    "watch.no_access": "Non hai accesso ai dati controllati da questo monitoraggio.",
+    "watch.shared_edit": "Solo chi ha condiviso questo monitoraggio può modificarlo.",
+    "watch.shared_full": "{count} persone usano già questo monitoraggio, il massimo consentito.",
+    "watch.admin_shares": "Solo un amministratore può condividere un monitoraggio.",
+    "watch.not_tripped": "Questo monitoraggio non è scattato, quindi non c'è nulla da eseguire.",
+    "watch.prompt_started": "Il prompt è già stato eseguito per questa occasione.",
+    "watch.trip_over": "È scattato di nuovo da allora. Apri il monitoraggio per eseguire il prompt dell'ultima occasione.",
+    "watch.busy": "Controllo in corso. Riprova tra un attimo.",
+    "watch.report_invalid": "Il prompt può essere eseguito solo in una tua conversazione."
   },
   "email": {
     "dashboardShare": {
@@ -8433,7 +8513,8 @@
     "scheduledTab": "Pianificate",
     "triggersTab": "Trigger",
     "scheduledDescription": "Attività ricorrenti eseguite in base a una pianificazione.",
-    "broadcastsTab": "Comunicazioni"
+    "broadcastsTab": "Comunicazioni",
+    "watchesTab": "Monitoraggi"
   },
   "sharedTasks": {
     "enrolledCount": "{n} l'hanno attivata",
@@ -8638,6 +8719,7 @@
   "chatSummary": {
     "empty": "Ancora nessun elemento",
     "scheduledTasks": "Attività pianificate",
+    "watches": "Monitoraggi",
     "broadcasts": "Broadcast",
     "broadcastSent": "{sent} di {total} inviati",
     "artifacts": "Artefatti",
@@ -11419,5 +11501,225 @@
         "code": "Fornito al codice"
       }
     }
+  },
+  "watches": {
+    "description": "Ricevi un avviso quando i tuoi dati soddisfano una regola.",
+    "new": "Nuovo monitoraggio",
+    "edit": "Modifica monitoraggio",
+    "create": "Crea monitoraggio",
+    "watching": "In monitoraggio",
+    "empty": "Ancora nessun monitoraggio",
+    "emptyDescription": "Un monitoraggio controlla una query a orari pianificati e ti avvisa quando il risultato soddisfa una regola.",
+    "search": "Cerca monitoraggi…",
+    "noMatch": "Nessun monitoraggio corrisponde.",
+    "loadFailed": "Impossibile caricare i tuoi monitoraggi",
+    "saveFailed": "Impossibile salvare il monitoraggio",
+    "everyone": "Di tutti",
+    "mine": "I miei",
+    "everyoneHint": "Monitoraggi di altre persone. I loro valori restano privati.",
+    "offByAdmin": "I monitoraggi sono disattivati per questa organizzazione.",
+    "status": {
+      "waiting": "Non ancora controllato",
+      "normal": "Normale",
+      "tripped": "Scattato",
+      "no_data": "Nessun dato",
+      "error": "Controllo impossibile",
+      "paused": "In pausa",
+      "draft": "Non avviato"
+    },
+    "title": "Titolo",
+    "titlePlaceholder": "Ordini giornalieri",
+    "pickSource": "Cosa monitorare",
+    "pickSourcePlaceholder": "Scegli una query salvata",
+    "pickSourceHint": "Puoi anche premere Crea monitoraggio su qualsiasi risultato in una conversazione.",
+    "noSaved": "Ancora nessuna query salvata. Premi Crea monitoraggio su un risultato in una conversazione oppure descrivilo in chat.",
+    "running": "Esecuzione della query…",
+    "tellMeWhen": "Avvisami quando",
+    "matchAll": "tutte",
+    "matchAny": "almeno una",
+    "sameRow": "Condizioni soddisfatte nella stessa riga: {match}",
+    "sameTotals": "Condizioni soddisfatte: {match}",
+    "anyRows": "la query restituisce almeno una riga",
+    "addCondition": "Aggiungi condizione",
+    "removeCondition": "Rimuovi condizione",
+    "column": "Colonna",
+    "columnType": "Tipo di colonna",
+    "type": {
+      "number": "Numero",
+      "text": "Testo",
+      "date": "Data",
+      "bool": "Sì/no"
+    },
+    "condition": "Condizione",
+    "value": "Valore",
+    "op": {
+      "lt": "sotto",
+      "gt": "sopra",
+      "eq": "è",
+      "ne": "non è",
+      "contains": "contiene",
+      "not_contains": "non contiene",
+      "older_than": "più vecchio di",
+      "before": "prima di",
+      "after": "dopo",
+      "is_true": "è vero",
+      "is_false": "è falso"
+    },
+    "unit": {
+      "hours": "ore",
+      "days": "giorni"
+    },
+    "rule": {
+      "has_rows": "qualsiasi riga",
+      "and": "e",
+      "or": "o",
+      "lt": "{c} sotto {v}",
+      "gt": "{c} sopra {v}",
+      "eq": "{c} è {v}",
+      "ne": "{c} non è {v}",
+      "contains": "{c} contiene {v}",
+      "not_contains": "{c} non contiene {v}",
+      "older_than_hours": "{c} più vecchio di {v} ore",
+      "older_than_days": "{c} più vecchio di {v} giorni",
+      "before": "{c} prima di {v}",
+      "after": "{c} dopo {v}",
+      "is_true": "{c} è vero",
+      "is_false": "{c} è falso"
+    },
+    "valueIs": "{column} è {value}",
+    "emptyValue": "vuoto",
+    "oneRow": "1 riga corrisponde",
+    "manyRows": "{count} righe corrispondono",
+    "latestValue": "Ultimo valore",
+    "wouldTrip": "La regola è già soddisfatta, quindi scatterà al primo controllo.",
+    "queryFailed": "La query non è stata eseguita, quindi non può ancora essere monitorata.",
+    "noColumns": "Questa query non ha restituito colonne da monitorare.",
+    "fixedDates": "Questa query usa date fisse, quindi il risultato potrebbe smettere di cambiare.",
+    "fixInChat": "Correggi in chat",
+    "fixPrompt": "Riscrivi la query di \"{title}\" con date relative a oggi invece di date fisse, poi crea un monitoraggio su di essa.",
+    "needElse": "Ti serve altro?",
+    "describeInChat": "Descrivilo in chat",
+    "describePrompt": "Crea un monitoraggio su \"{title}\" che mi avvisi quando ",
+    "describeNew": "Crea un monitoraggio che mi avvisi quando ",
+    "editPrompt": "Modifica il monitoraggio \"{title}\": ",
+    "check": "Controllo",
+    "daily": "Giornaliero",
+    "interval": "A intervalli",
+    "everyDay": "Ogni giorno",
+    "weekdays": "Giorni feriali",
+    "setDays": "Giorni specifici",
+    "at": "alle",
+    "every": "Ogni",
+    "minutes": "minuti",
+    "hours": "ore",
+    "shortest": "L'intervallo minimo è di {n} minuti.",
+    "timezone": "Fuso orario: {tz}",
+    "whenItTrips": "Quando scatta",
+    "notifyMe": "Avvisami",
+    "runPrompt": "Esegui un prompt",
+    "notifyHint": "Ricevi il valore nella tua casella e tramite Slack, Teams o email.",
+    "promptHint": "Viene eseguito a tuo nome, con le righe corrispondenti, una volta a ogni scatto.",
+    "prompt": "Prompt",
+    "agents": "Agenti",
+    "promptMissing": "Scrivi il prompt da eseguire.",
+    "autoRun": "Esegui il prompt automaticamente",
+    "autoRunOnHint": "Viene eseguito a tuo nome ogni volta che scatta.",
+    "autoRunOffHint": "Ricevi una notifica con il pulsante Esegui il prompt.",
+    "moreOptions": "Altre opzioni",
+    "rows": "Controlla",
+    "rowsLatest": "l'ultima riga",
+    "rowsAny": "qualsiasi riga",
+    "rowsSum": "il totale di tutte le righe",
+    "rowsAvg": "la media di tutte le righe",
+    "tripAfter": "Scatta dopo",
+    "checksInARow": "controlli di fila",
+    "tellNormal": "Avvisami quando torna alla normalità",
+    "remindEvery": "Ricordamelo ogni",
+    "whileTripped": "ore finché resta scattato",
+    "start": "Avvia monitoraggio",
+    "discard": "Scarta",
+    "discarded": "Scartato. Non viene monitorato nulla.",
+    "started": "{title}: monitoraggio in corso",
+    "saved": "Monitoraggio salvato",
+    "restartNote": "Se cambi la regola, il monitoraggio riparte da zero.",
+    "back": "Monitoraggi",
+    "pause": "Metti in pausa",
+    "resume": "Riprendi",
+    "checkNow": "Controlla ora",
+    "delete": "Elimina",
+    "deleteConfirm": "Eliminare questo monitoraggio e la sua cronologia?",
+    "deleteSharedConfirm": "Eliminare questo monitoraggio condiviso? Si interromperà per tutti quelli che l'hanno attivato.",
+    "removeCopyConfirm": "Disattivare questo monitoraggio per te? La sua cronologia verrà eliminata.",
+    "deleted": "Monitoraggio eliminato",
+    "editInChat": "Modifica in chat",
+    "lastChecks": "{column}, ultimi {n} controlli",
+    "limit": "Limite {value}",
+    "trips": "Quando è scattato",
+    "noTrips": "Non è ancora scattato.",
+    "checks": "Controlli",
+    "checked": "Controllato",
+    "result": "Risultato",
+    "setup": "Configurazione",
+    "query": "Query",
+    "ruleLabel": "Regola",
+    "openSource": "Apri la conversazione",
+    "openRun": "Apri la sessione",
+    "runNow": "Esegui il prompt",
+    "runningNow": "Il prompt è in esecuzione",
+    "lastChecked": "Controllato {time}",
+    "nextCheck": "Prossimo controllo: {time}",
+    "trippedSince": "Scattato {time}",
+    "neverChecked": "Il primo controllo non è ancora stato eseguito.",
+    "problem": {
+      "column_missing": "La query non restituisce più una colonna usata da questa regola.",
+      "column_type": "Una colonna usata da questa regola ha cambiato tipo.",
+      "access_lost": "Non hai più accesso a questi dati.",
+      "query_failed": "La query non è riuscita.",
+      "other": "L'ultimo controllo non ha dato risposta. I tentativi continuano.",
+      "share_ended": "Non è più condiviso con te.",
+      "timeout": "La query ha impiegato troppo tempo."
+    },
+    "share": "Condividi",
+    "shared": "Condiviso",
+    "shareTitle": "Condividi {title}",
+    "shareWho": "Chi può attivarlo",
+    "sharePrivate": "Solo tu usi questo monitoraggio.",
+    "shareNote": "All'inizio è disattivato per gli altri. Ogni persona lo attiva per sé: controlla con i suoi accessi e avvisa solo lei.",
+    "sharePromptNote": "Il prompt viene eseguito automaticamente solo per te. Gli altri ricevono una notifica con il pulsante Esegui il prompt e possono attivare l'esecuzione automatica per sé.",
+    "shareStopNote": "Salvando si interrompe la condivisione. Si disattiva per gli altri e la loro cronologia viene eliminata.",
+    "peopleCount": "{n} l'hanno attivato",
+    "sharedBy": "Condiviso da {name}",
+    "ownerOnly": "Solo {name} può modificarlo.",
+    "runsAt": "Controllato alle",
+    "resetTime": "Torna a {time}",
+    "updatedBadge": "Aggiornato",
+    "turnOn": "Attiva per me",
+    "turnOff": "Disattiva per me",
+    "offForYou": "Disattivato per te",
+    "inviteLine": "{actor} ha condiviso il monitoraggio {title} con te",
+    "noAccess": "Non puoi attivarlo. Non hai accesso ai suoi dati.",
+    "duplicate": "Duplica come mio",
+    "duplicateHelp": "Avrai un monitoraggio tuo, che puoi modificare. Resta in pausa finché non lo riprendi.",
+    "duplicateStop": "Disattiva quello condiviso, così non ricevi l'avviso due volte",
+    "duplicated": "Duplicato. Resta in pausa finché non lo riprendi.",
+    "copyTitle": "{title} (mia copia)",
+    "proposed": "{title}, pronto per l'avvio",
+    "changedInChat": "{title}: aggiornato",
+    "pausedInChat": "{title}: messo in pausa",
+    "resumedInChat": "{title}: ripreso",
+    "deletedInChat": "{title}: eliminato",
+    "settingUp": "Creazione di un monitoraggio",
+    "gone": "Questo monitoraggio non esiste più.",
+    "open": "Apri in Automazioni",
+    "editAction": "Modifica",
+    "eventTitle": "{title} è scattato",
+    "by": "di {name}",
+    "everyHour": "Ogni ora",
+    "rowsMatching": "Righe corrispondenti",
+    "runsIn": "Viene eseguito in",
+    "runsHere": "La conversazione «{title}»",
+    "runsNew": "Una nuova sessione ogni volta",
+    "runsHereShared": "Altre persone possono aprire questa conversazione, quindi vedranno ciò che viene trovato.",
+    "runLimit": "È già stato eseguito {n} volte nelle ultime 24 ore, quindi non è partito da solo."
   }
 }

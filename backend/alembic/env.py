@@ -16,6 +16,7 @@ from app.models.base import BaseSchema
 from app.models.report import Report
 from app.models.artifact_release import ArtifactRelease, ArtifactShare
 from app.models.shared_scheduled_task import SharedScheduledTask
+from app.models.watch import SharedWatch, Watch, WatchCheck
 from app.models.automation_share import AutomationShare
 from app.models.trigger_enrollment import TriggerEnrollment
 from app.models.automation_transfer import AutomationTransfer

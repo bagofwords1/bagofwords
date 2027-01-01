@@ -1,3 +1,5 @@
+import { ruleText, valueText } from './watches.ts'
+
 // Shared presentation rules for the notification inbox (NotificationModal.vue)
 // and the Review feed (ReviewFeed.vue): icons, source filters, per-type
 // actions/links and locale-aware title/body rendering.
@@ -50,6 +52,13 @@ export const TYPE_ICONS: Record<string, string> = {
   dashboard_entity_changed: 'i-heroicons-chart-bar-square',
   dashboard_connection_removed: 'i-heroicons-chart-bar-square',
   delivery_skipped: 'i-heroicons-envelope',
+  watch_tripped: 'i-heroicons-eye',
+  watch_reminder: 'i-heroicons-eye',
+  watch_normal: 'i-heroicons-check-circle',
+  watch_problem: 'i-heroicons-exclamation-triangle',
+  watch_no_data: 'i-heroicons-exclamation-triangle',
+  watch_run_done: 'i-heroicons-chat-bubble-left-right',
+  share_watch: 'i-heroicons-eye',
   prompt_run_for: 'i-heroicons-play-circle',
   notify: 'i-heroicons-sparkles',
 }
@@ -65,6 +74,7 @@ export const SOURCE_ICONS: Record<string, string> = {
   connection: 'i-heroicons-circle-stack',
   dashboard: 'i-heroicons-chart-bar-square',
   broadcast: 'i-heroicons-megaphone',
+  watch: 'i-heroicons-eye',
 }
 
 export function iconFor(n: NotificationLike): string {
@@ -78,6 +88,7 @@ export const NOTIFICATION_FILTERS = [
   { value: 'agents', labelKey: 'notifications.filterAgents', sources: ['review'] },
   { value: 'shares', labelKey: 'notifications.filterShares', sources: ['share'] },
   { value: 'runs', labelKey: 'notifications.filterRuns', sources: ['schedule', 'trigger', 'report_tool', 'checkin', 'model_training'] },
+  { value: 'watches', labelKey: 'notifications.filterWatches', sources: ['watch'] },
   { value: 'connections', labelKey: 'notifications.filterConnections', sources: ['connection'] },
   { value: 'broadcasts', labelKey: 'notifications.filterBroadcasts', sources: ['broadcast'] },
 ] as const
@@ -193,6 +204,13 @@ export function displayTitle(n: NotificationLike, t: T, te: TE): string {
 
 export function displayBody(n: NotificationLike, t: T, te: TE): string | null {
   const p = i18nParams(n)
+  const s = (n.subject || {}) as Record<string, any>
+  if (p && s.kind === 'watch' && s.value) {
+    // The rule and the value are data; the sentence around them is ours.
+    p.rule = ruleText(s.rule, t)
+    p.value = valueText(s.value, t)
+    if (!p.value && n.type === 'watch_normal') return null
+  }
   if (p) {
     // A `variant` selects an alternate body template (e.g. body_no_actor); a
     // variant with no catalogue entry deliberately falls through to the stored

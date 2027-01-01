@@ -63,9 +63,18 @@ export function useCitationChips<M>(opts: {
     showTimer = setTimeout(() => show(source, number, el, false, page), SHOW_DELAY_MS)
   }
 
+  // A dialog opened from the preview lives in it: nothing closes the preview
+  // while it is up.
+  let held = false
+  function hold(on: boolean) {
+    held = on
+    if (on) clearTimers()
+    else hideSoon()  // the pointer is elsewhere by now, unless it re-enters
+  }
+
   function hideSoon() {
     if (showTimer) { clearTimeout(showTimer); showTimer = null }
-    if (active.value?.pinned) return
+    if (held || active.value?.pinned) return
     if (hideTimer) clearTimeout(hideTimer)
     hideTimer = setTimeout(() => { active.value = null }, HIDE_DELAY_MS)
   }
@@ -79,6 +88,7 @@ export function useCitationChips<M>(opts: {
   }
 
   function hide() {
+    if (held) return
     clearTimers()
     active.value = null
   }
@@ -163,5 +173,5 @@ export function useCitationChips<M>(opts: {
     document.removeEventListener('scroll', onDocumentScroll, { capture: true })
   })
 
-  return { active, preview, pin, hideSoon, hide, keep, onOver, onOut, onFocusIn, onFocusOut, onClick, onKeydown }
+  return { active, preview, pin, hideSoon, hide, keep, hold, onOver, onOut, onFocusIn, onFocusOut, onClick, onKeydown }
 }

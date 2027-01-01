@@ -10,7 +10,7 @@
       :data-testid="`transfer-request-${req.id}`"
     >
       <div class="flex items-center gap-2">
-        <UIcon :name="req.automation_type === 'trigger' ? 'i-heroicons-bolt' : 'i-heroicons-clock'" class="w-4 h-4 shrink-0 text-blue-500" />
+        <UIcon :name="req.automation_type === 'trigger' ? 'i-heroicons-bolt' : req.automation_type === 'watch' ? 'i-heroicons-eye' : 'i-heroicons-clock'" class="w-4 h-4 shrink-0 text-blue-500" />
         <span class="min-w-0 flex-1">
           <template v-if="req.status === 'accepted'">
             <UIcon name="i-heroicons-check" class="w-3 h-3 align-[-2px] text-green-600" />

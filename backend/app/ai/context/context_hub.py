@@ -1320,6 +1320,12 @@ class ContextHub:
             scheduled_tasks = None
 
         try:
+            watches = await self._build_watches_section()
+        except Exception as e:
+            _hub_logger.warning(f"[context_hub:refresh_warm] watches failed: {e}")
+            watches = None
+
+        try:
             broadcasts = await self._build_broadcasts_section()
         except Exception as e:
             _hub_logger.warning(f"[context_hub:refresh_warm] broadcasts failed: {e}")
@@ -1342,6 +1348,7 @@ class ContextHub:
             "mentions": mentions if not isinstance(mentions, Exception) else None,
             "entities": entities if not isinstance(entities, Exception) else None,
             "scheduled_tasks": scheduled_tasks,
+            "watches": watches,
             "broadcasts": broadcasts,
         })
 
@@ -1398,6 +1405,48 @@ class ContextHub:
         if received is None and not items:
             return None
         return BroadcastSection(received=received, items=items)
+
+    async def _build_watches_section(self):
+        """<watches>: the person's watches, this conversation's first. One that
+        was only proposed shows in its own conversation. Nothing when none."""
+        from sqlalchemy import and_, or_, select
+
+        from app.ai.context.sections.watches_section import WatchesSection, WatchItem
+        from app.models.user import User
+        from app.models.watch import SharedWatch, Watch
+        from app.services.watch_text import rule as rule_text
+        if not self.report or not self.user:
+            return None
+        org_id = str(self.report.organization_id)
+        here = or_(Watch.source_report_id == str(self.report.id),
+                   Watch.id == str(getattr(self.report, "watch_id", None) or ""))
+        rows = (await self.db.execute(
+            select(Watch, here, User.name, User.email)
+            .outerjoin(SharedWatch, and_(SharedWatch.id == Watch.template_id, SharedWatch.organization_id == org_id,
+                                         SharedWatch.created_by != str(self.user.id)))
+            .outerjoin(User, User.id == SharedWatch.created_by)
+            .where(Watch.organization_id == org_id, Watch.user_id == str(self.user.id),
+                   Watch.deleted_at.is_(None), or_(here, Watch.is_draft.is_(False)))
+            .order_by(here.desc(), Watch.created_at.desc()).limit(20))).all()
+
+        def state(w) -> str:
+            if w.is_draft:
+                return "proposed, not started by the user yet"
+            if not w.is_active:
+                return "paused"
+            return "running: started by the user, " + (
+                "first check still to come" if w.status == "waiting" else f"last check {w.status}")
+
+        if not rows:
+            return None
+        from app.services.watch_service import org_settings
+        limits = await org_settings(self.db, org_id)
+        return WatchesSection(shortest_interval_minutes=limits.watch_min_interval_minutes, items=[WatchItem(
+            id=str(w.id), title=w.title, rule=rule_text("en", w.rule),
+            schedule=f"every {w.interval_minutes} minutes" if w.interval_minutes else f"cron {w.cron_schedule}",
+            status=state(w), prompt=((w.prompt or {}).get("content") or "")[:200] or None,
+            from_here=bool(is_here), shared_by=name or email,
+        ) for w, is_here, name, email in rows])
 
     async def _build_scheduled_tasks_section(self):
         """Build the <scheduled_tasks> section for the current report.
@@ -1480,6 +1529,7 @@ class ContextHub:
             mentions=self._warm_cache.get("mentions", None),
             entities=self._warm_cache.get("entities", None),
             scheduled_tasks=self._warm_cache.get("scheduled_tasks", None),
+            watches=self._warm_cache.get("watches", None),
             broadcasts=self._warm_cache.get("broadcasts", None),
             app_activity=self._warm_cache.get("app_activity", None),
         )

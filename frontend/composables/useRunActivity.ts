@@ -196,6 +196,8 @@ export const DELIVERABLE_TOOLS = new Set<string>([
   'suggest_instructions',
   'create_scheduled_task',
   'edit_scheduled_task',
+  'create_watch',
+  'edit_watch',
   'artifact_settings',
   'create_prompt',
   'edit_prompt',

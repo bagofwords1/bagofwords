@@ -1597,7 +1597,7 @@ class AgentV2:
         # `notify` (whose check-in guardrails send_email would bypass). Nor do
         # they publish or share: artifact_settings opens links to readers.
         if getattr(self, "_head_trigger_source", None) == "checkin":
-            _checkin_hidden = ('create_scheduled_task', 'edit_scheduled_task', 'wait', 'send_email', 'artifact_settings')
+            _checkin_hidden = ('create_scheduled_task', 'edit_scheduled_task', 'create_watch', 'edit_watch', 'wait', 'send_email', 'artifact_settings')
             all_catalog_dicts = [t for t in all_catalog_dicts if t['name'] not in _checkin_hidden]
         # User memory (create/edit/search_memory) is gated by the org setting and
         # only offered on human-initiated turns with a user — never on machine
@@ -9479,6 +9479,7 @@ class AgentV2:
                         entities_context = (view.warm.entities.render() if getattr(view.warm, "entities", None) else "")
                         # Active scheduled tasks for this report (for dedupe + cancellation)
                         scheduled_tasks_context = (view.warm.scheduled_tasks.render() if getattr(view.warm, "scheduled_tasks", None) else "")
+                        watches_context = (view.warm.watches.render() if getattr(view.warm, "watches", None) else "")
                         broadcasts_context = (view.warm.broadcasts.render() if getattr(view.warm, "broadcasts", None) else "")
                         app_activity_context = (view.warm.app_activity.render() if getattr(view.warm, "app_activity", None) else "")
                         # Loadable prior steps (so the planner prefers reuse via load_step)
@@ -9602,6 +9603,7 @@ class AgentV2:
                             entities_context=entities_context,
                             available_steps_context=available_steps_context,
                             scheduled_tasks_context=scheduled_tasks_context,
+                            watches_context=watches_context or None,
                             secrets_context=(await self._get_run_secrets()).render_block() or None,
                             broadcasts_context=broadcasts_context or None,
                             app_activity_context=app_activity_context or None,
@@ -12595,6 +12597,7 @@ class AgentV2:
             planner_input.memory_hint = None
             planner_input.scheduled_context = None
             planner_input.scheduled_tasks_context = None
+            planner_input.watches_context = None
             planner_input.broadcasts_context = None
             planner_input.app_activity_context = None
             planner_input.sub_agents_enabled = False
@@ -12758,6 +12761,7 @@ class AgentV2:
         mentions_context = (view.warm.mentions.render() if getattr(view.warm, "mentions", None) else "")
         entities_context = (view.warm.entities.render() if getattr(view.warm, "entities", None) else "")
         scheduled_tasks_context = (view.warm.scheduled_tasks.render() if getattr(view.warm, "scheduled_tasks", None) else "")
+        watches_context = (view.warm.watches.render() if getattr(view.warm, "watches", None) else "")
         broadcasts_context = (view.warm.broadcasts.render() if getattr(view.warm, "broadcasts", None) else "")
         app_activity_context = (view.warm.app_activity.render() if getattr(view.warm, "app_activity", None) else "")
         available_steps_context = await self._build_available_steps_context()
@@ -12787,6 +12791,7 @@ class AgentV2:
             entities_context=entities_context,
             available_steps_context=available_steps_context,
             scheduled_tasks_context=scheduled_tasks_context,
+            watches_context=watches_context or None,
             secrets_context=(await self._get_run_secrets()).render_block() or None,
             broadcasts_context=broadcasts_context or None,
             app_activity_context=app_activity_context or None,

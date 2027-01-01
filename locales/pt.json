@@ -1051,6 +1051,33 @@
         "body_deleted": "A conexão \"{connection}\" foi excluída. A próxima atualização do dashboard vai falhar.",
         "title_several": "\"{dashboard}\" usa conexões que foram removidas",
         "body_several": "As conexões {connections} que este dashboard usa foram removidas. A próxima atualização vai falhar; os detalhes listam cada uma."
+      },
+      "watch_tripped": {
+        "title": "{name} disparou",
+        "body": "{value}. Vigiando: {rule}."
+      },
+      "watch_reminder": {
+        "title": "{name} continua disparado",
+        "body": "{value}. Vigiando: {rule}."
+      },
+      "watch_normal": {
+        "title": "{name} voltou ao normal",
+        "body": "{value}."
+      },
+      "watch_problem": {
+        "title": "Não é possível verificar {name}",
+        "body": "As últimas 3 verificações não deram resposta. As tentativas continuam, e você recebe um aviso quando voltar a funcionar."
+      },
+      "watch_no_data": {
+        "title": "{name} não tem dados",
+        "body": "As últimas 3 verificações não encontraram nada para comparar. As tentativas continuam."
+      },
+      "watch_run_done": {
+        "title": "{name}: o prompt terminou"
+      },
+      "share_watch": {
+        "title": "{actor} compartilhou uma vigilância com você",
+        "body": "Ative “{name}” para receber um aviso quando disparar."
       }
     },
     "checkin": {
@@ -1202,7 +1229,8 @@
         "stepNone": "#. Se nenhuma conexão as tiver, me diga: não adivinhe um substituto."
       }
     },
-    "filterBroadcasts": "Comunicados"
+    "filterBroadcasts": "Comunicados",
+    "filterWatches": "Vigilâncias"
   },
   "reviewFeed": {
     "title": "Revisão",
@@ -1597,7 +1625,8 @@
       "createdViaExcel": "Criado via Excel",
       "runningOnSchedule": "Executando em agendamento",
       "createdBySchedule": "Criado por uma tarefa agendada",
-      "createdByTrigger": "Criado por um gatilho"
+      "createdByTrigger": "Criado por um gatilho",
+      "createdByWatch": "Iniciado por uma vigilância"
     },
     "pagination": {
       "showing": "Mostrando de {from} a {to} de {total} relatórios",
@@ -4467,6 +4496,10 @@
         "broadcasts": {
           "title": "Comunicados",
           "description": "Envie uma mensagem a muitas pessoas, cada uma com os seus próprios números"
+        },
+        "watches": {
+          "title": "Vigilâncias",
+          "description": "Consultas verificadas conforme um agendamento que avisam as pessoas quando uma regra é atendida"
         }
       },
       "llmAccessWarning": "Alterar esta configuração afeta a privacidade dos dados. Será necessária uma confirmação.",
@@ -4848,6 +4881,34 @@
         "enforce_private_connectors": {
           "name": "Manter os conectores pessoais privados no Monitoramento",
           "description": "Os conectores pessoais (uma caixa de correio, chat, drive ou aplicativo em que cada pessoa entra por conta própria) começam privados: o Monitoramento mostra aos outros que uma conversa ocorreu, não o que foi dito. Ative para impor isso a todos os conectores pessoais e bloquear a configuração em cada conexão. As conversas que já usaram um deles também se tornam privadas."
+        },
+        "enable_watches": {
+          "name": "Vigilâncias",
+          "description": "Permite vigiar uma consulta conforme um agendamento e receber um aviso, ou executar um prompt, quando o resultado atende a uma regra. Cada verificação é executada em nome da pessoa e não usa nenhum modelo."
+        },
+        "watch_min_interval_minutes": {
+          "name": "Menor intervalo (minutos)",
+          "description": "Com que frequência máxima uma vigilância pode verificar."
+        },
+        "watch_max_active_per_user": {
+          "name": "Vigilâncias ativas por pessoa",
+          "description": "Número máximo de vigilâncias que uma pessoa pode ter ativas ao mesmo tempo."
+        },
+        "watch_shared_min_interval_minutes": {
+          "name": "Menor intervalo quando compartilhada (minutos)",
+          "description": "Com que frequência máxima uma vigilância compartilhada pode verificar. Cada pessoa que a ativa executa a própria verificação."
+        },
+        "watch_max_people_per_shared": {
+          "name": "Pessoas por vigilância compartilhada",
+          "description": "Número máximo de pessoas que podem ativar uma vigilância compartilhada."
+        },
+        "watch_history_days": {
+          "name": "Manter o histórico das vigilâncias (dias)",
+          "description": "Cada verificação é excluída após esse número de dias."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Execuções automáticas do prompt por dia",
+          "description": "O máximo de vezes em 24 horas que uma vigilância executa o prompt sozinha. As que executam na mesma conversa contam juntas. Depois disso, o proprietário continua sendo avisado e pode executá-lo."
         }
       },
       "retention": {
@@ -6740,7 +6801,26 @@
     "secret.name_taken": "Já existe um segredo com este nome",
     "secret.name_invalid": "Use maiúsculas, dígitos e sublinhados, começando por uma letra, por exemplo STRIPE_API_KEY",
     "secret.value_invalid": "Introduza um valor para o segredo",
-    "secret.access_invalid": "Este segredo não pode ser partilhado dessa forma"
+    "secret.access_invalid": "Este segredo não pode ser partilhado dessa forma",
+    "watch.not_found": "Esta vigilância não existe mais.",
+    "watch.disabled": "As vigilâncias estão desativadas para esta organização.",
+    "watch.limit": "Você pode ter {count} vigilâncias ativas. Pause uma primeiro.",
+    "watch.interval_min": "O menor intervalo é de {minutes} minutos.",
+    "watch.schedule_invalid": "Escolha um horário diário ou um intervalo.",
+    "watch.prompt_missing": "Escreva o prompt a ser executado.",
+    "watch.agents_invalid": "Você não pode usar um destes agentes.",
+    "watch.query_withheld": "Você não pode vigiar este resultado.",
+    "watch.query_files": "Uma consulta que lê arquivos enviados não pode ser vigiada, porque os arquivos não mudam.",
+    "watch.query_steps": "Uma consulta baseada em outro resultado não pode ser vigiada. Peça no chat uma única consulta que retorne isto.",
+    "watch.no_access": "Você não tem acesso aos dados que esta vigilância verifica.",
+    "watch.shared_edit": "Só quem compartilhou esta vigilância pode alterá-la.",
+    "watch.shared_full": "{count} pessoas já usam esta vigilância, que é o máximo permitido.",
+    "watch.admin_shares": "Só um administrador pode compartilhar uma vigilância.",
+    "watch.not_tripped": "Esta vigilância não disparou, então não há nada para executar.",
+    "watch.prompt_started": "O prompt já foi executado para este disparo.",
+    "watch.trip_over": "Ela disparou novamente desde então. Abra a vigilância para executar o prompt do último disparo.",
+    "watch.busy": "Ela está sendo verificada agora. Tente novamente em instantes.",
+    "watch.report_invalid": "O prompt só pode ser executado em uma conversa sua."
   },
   "email": {
     "dashboardShare": {
@@ -8433,7 +8513,8 @@
     "scheduledTab": "Agendadas",
     "triggersTab": "Gatilhos",
     "scheduledDescription": "Tarefas recorrentes que rodam conforme um agendamento.",
-    "broadcastsTab": "Comunicados"
+    "broadcastsTab": "Comunicados",
+    "watchesTab": "Vigilâncias"
   },
   "sharedTasks": {
     "enrolledCount": "{n} ativaram",
@@ -8638,6 +8719,7 @@
   "chatSummary": {
     "empty": "Nenhum item ainda",
     "scheduledTasks": "Tarefas agendadas",
+    "watches": "Vigilâncias",
     "broadcasts": "Transmissões",
     "broadcastSent": "{sent} de {total} enviados",
     "artifacts": "Artefatos",
@@ -11419,5 +11501,225 @@
         "code": "Fornecido ao código"
       }
     }
+  },
+  "watches": {
+    "description": "Receba um aviso quando seus dados atenderem a uma regra.",
+    "new": "Nova vigilância",
+    "edit": "Editar vigilância",
+    "create": "Criar vigilância",
+    "watching": "Em vigilância",
+    "empty": "Nenhuma vigilância ainda",
+    "emptyDescription": "Uma vigilância verifica uma consulta conforme um agendamento e avisa você quando o resultado atende a uma regra.",
+    "search": "Buscar vigilâncias…",
+    "noMatch": "Nenhuma vigilância encontrada.",
+    "loadFailed": "Não foi possível carregar suas vigilâncias",
+    "saveFailed": "Não foi possível salvar a vigilância",
+    "everyone": "De todos",
+    "mine": "Minhas",
+    "everyoneHint": "Vigilâncias de outras pessoas. Os valores continuam privados.",
+    "offByAdmin": "As vigilâncias estão desativadas para esta organização.",
+    "status": {
+      "waiting": "Ainda não verificada",
+      "normal": "Normal",
+      "tripped": "Disparou",
+      "no_data": "Sem dados",
+      "error": "Não é possível verificar",
+      "paused": "Pausada",
+      "draft": "Não iniciada"
+    },
+    "title": "Título",
+    "titlePlaceholder": "Pedidos diários",
+    "pickSource": "O que vigiar",
+    "pickSourcePlaceholder": "Escolha uma consulta salva",
+    "pickSourceHint": "Você também pode clicar em “Criar vigilância” em qualquer resultado de uma conversa.",
+    "noSaved": "Nenhuma consulta salva ainda. Clique em “Criar vigilância” em um resultado de uma conversa ou descreva o que quer no chat.",
+    "running": "Executando a consulta…",
+    "tellMeWhen": "Avise-me quando",
+    "matchAll": "todas",
+    "matchAny": "qualquer uma",
+    "sameRow": "a mesma linha atender a {match} destas condições",
+    "sameTotals": "o resultado atender a {match} destas condições",
+    "anyRows": "a consulta retornar alguma linha",
+    "addCondition": "Adicionar condição",
+    "removeCondition": "Remover condição",
+    "column": "Coluna",
+    "columnType": "Tipo de coluna",
+    "type": {
+      "number": "Número",
+      "text": "Texto",
+      "date": "Data",
+      "bool": "Sim/não"
+    },
+    "condition": "Condição",
+    "value": "Valor",
+    "op": {
+      "lt": "está abaixo de",
+      "gt": "está acima de",
+      "eq": "é",
+      "ne": "não é",
+      "contains": "contém",
+      "not_contains": "não contém",
+      "older_than": "tem mais de",
+      "before": "é antes de",
+      "after": "é depois de",
+      "is_true": "é verdadeiro",
+      "is_false": "é falso"
+    },
+    "unit": {
+      "hours": "horas",
+      "days": "dias"
+    },
+    "rule": {
+      "has_rows": "quaisquer linhas",
+      "and": "e",
+      "or": "ou",
+      "lt": "{c} abaixo de {v}",
+      "gt": "{c} acima de {v}",
+      "eq": "{c} é {v}",
+      "ne": "{c} não é {v}",
+      "contains": "{c} contém {v}",
+      "not_contains": "{c} não contém {v}",
+      "older_than_hours": "{c} com mais de {v} horas",
+      "older_than_days": "{c} com mais de {v} dias",
+      "before": "{c} antes de {v}",
+      "after": "{c} depois de {v}",
+      "is_true": "{c} é verdadeiro",
+      "is_false": "{c} é falso"
+    },
+    "valueIs": "{column} é {value}",
+    "emptyValue": "vazio",
+    "oneRow": "1 linha corresponde",
+    "manyRows": "{count} linhas correspondem",
+    "latestValue": "Último valor",
+    "wouldTrip": "A regra já é atendida, então a primeira verificação vai disparar.",
+    "queryFailed": "A consulta não foi executada, então ainda não pode ser vigiada.",
+    "noColumns": "Esta consulta não retornou colunas para vigiar.",
+    "fixedDates": "Esta consulta usa datas fixas, então o resultado pode parar de mudar.",
+    "fixInChat": "Corrigir no chat",
+    "fixPrompt": "Reescreva a consulta por trás de “{title}” com datas relativas a hoje em vez de datas fixas e depois configure uma vigilância para ela.",
+    "needElse": "Precisa de outra coisa?",
+    "describeInChat": "Descrever no chat",
+    "describePrompt": "Configure uma vigilância em “{title}” que me avise quando ",
+    "describeNew": "Configure uma vigilância que me avise quando ",
+    "editPrompt": "Altere a vigilância “{title}”: ",
+    "check": "Verificar",
+    "daily": "Diariamente",
+    "interval": "Intervalo",
+    "everyDay": "Todos os dias",
+    "weekdays": "Dias úteis",
+    "setDays": "Dias específicos",
+    "at": "às",
+    "every": "A cada",
+    "minutes": "minutos",
+    "hours": "horas",
+    "shortest": "O menor intervalo é de {n} minutos.",
+    "timezone": "Fuso horário: {tz}",
+    "whenItTrips": "Quando disparar",
+    "notifyMe": "Avisar-me",
+    "runPrompt": "Executar um prompt",
+    "notifyHint": "Você recebe o valor na sua caixa de entrada e por Slack, Teams ou e-mail.",
+    "promptHint": "Executa em seu nome, com as linhas correspondentes, uma vez a cada disparo.",
+    "prompt": "Prompt",
+    "agents": "Agentes",
+    "promptMissing": "Escreva o prompt a ser executado.",
+    "autoRun": "Executar o prompt automaticamente",
+    "autoRunOnHint": "É executado em seu nome a cada disparo.",
+    "autoRunOffHint": "Você recebe uma notificação com o botão “Executar o prompt”.",
+    "moreOptions": "Mais opções",
+    "rows": "Verificar",
+    "rowsLatest": "a última linha",
+    "rowsAny": "qualquer linha",
+    "rowsSum": "o total de todas as linhas",
+    "rowsAvg": "a média de todas as linhas",
+    "tripAfter": "Disparar após",
+    "checksInARow": "verificações seguidas",
+    "tellNormal": "Avise-me quando voltar ao normal",
+    "remindEvery": "Lembrar-me a cada",
+    "whileTripped": "horas enquanto continuar disparada",
+    "start": "Iniciar vigilância",
+    "discard": "Descartar",
+    "discarded": "Descartada. Nada está sendo vigiado.",
+    "started": "Vigiando {title}",
+    "saved": "Vigilância salva",
+    "restartNote": "Alterar a regra reinicia a vigilância.",
+    "back": "Vigilâncias",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "checkNow": "Verificar agora",
+    "delete": "Excluir",
+    "deleteConfirm": "Excluir esta vigilância e o histórico dela?",
+    "deleteSharedConfirm": "Excluir esta vigilância compartilhada? Ela deixará de funcionar para todos que a ativaram.",
+    "removeCopyConfirm": "Desativar esta vigilância para você? O histórico dela será excluído.",
+    "deleted": "Vigilância excluída",
+    "editInChat": "Editar no chat",
+    "lastChecks": "{column}, últimas {n} verificações",
+    "limit": "Limite {value}",
+    "trips": "Disparos",
+    "noTrips": "Ainda não disparou.",
+    "checks": "Verificações",
+    "checked": "Verificada",
+    "result": "Resultado",
+    "setup": "Configuração",
+    "query": "Consulta",
+    "ruleLabel": "Regra",
+    "openSource": "Abrir a conversa",
+    "openRun": "Abrir a sessão",
+    "runNow": "Executar o prompt",
+    "runningNow": "O prompt está em execução",
+    "lastChecked": "Verificada {time}",
+    "nextCheck": "Próxima verificação {time}",
+    "trippedSince": "Disparou {time}",
+    "neverChecked": "A primeira verificação ainda não foi feita.",
+    "problem": {
+      "column_missing": "A consulta não retorna mais uma coluna usada por esta regra.",
+      "column_type": "Uma coluna usada por esta regra mudou de tipo.",
+      "access_lost": "Você não tem mais acesso a estes dados.",
+      "query_failed": "A consulta falhou.",
+      "other": "A última verificação não deu resposta. As tentativas continuam.",
+      "share_ended": "Ela não é mais compartilhada com você.",
+      "timeout": "A consulta demorou demais."
+    },
+    "share": "Compartilhar",
+    "shared": "Compartilhada",
+    "shareTitle": "Compartilhar {title}",
+    "shareWho": "Quem pode ativar",
+    "sharePrivate": "Só você usa esta vigilância.",
+    "shareNote": "Ela começa desativada para os demais. Cada pessoa a ativa por conta própria; a verificação usa o acesso dela e avisa só a ela.",
+    "sharePromptNote": "O prompt é executado automaticamente só para você. Os demais recebem uma notificação com o botão “Executar o prompt” e podem ativar a execução automática para si.",
+    "shareStopNote": "Salvar interrompe o compartilhamento. Ela é desativada para os demais, e o histórico deles é excluído.",
+    "peopleCount": "{n} ativaram",
+    "sharedBy": "Compartilhada por {name}",
+    "ownerOnly": "Só {name} pode alterá-la.",
+    "runsAt": "Verifica às",
+    "resetTime": "Voltar para {time}",
+    "updatedBadge": "Atualizada",
+    "turnOn": "Ativar para mim",
+    "turnOff": "Desativar para mim",
+    "offForYou": "Desativada para você",
+    "inviteLine": "{actor} compartilhou a vigilância {title} com você",
+    "noAccess": "Você não pode ativá-la porque não tem acesso aos dados dela.",
+    "duplicate": "Duplicar como minha",
+    "duplicateHelp": "Você recebe uma vigilância própria que pode alterar. Ela fica pausada até você retomá-la.",
+    "duplicateStop": "Desativar a compartilhada para não receber avisos em dobro",
+    "duplicated": "Duplicada. Fica pausada até você retomá-la.",
+    "copyTitle": "{title} (minha cópia)",
+    "proposed": "{title}, pronta para iniciar",
+    "changedInChat": "{title} atualizada",
+    "pausedInChat": "{title} pausada",
+    "resumedInChat": "{title} retomada",
+    "deletedInChat": "{title} excluída",
+    "settingUp": "Configurando uma vigilância",
+    "gone": "Esta vigilância não existe mais.",
+    "open": "Abrir em Automações",
+    "editAction": "Editar",
+    "eventTitle": "{title} disparou",
+    "by": "por {name}",
+    "everyHour": "A cada hora",
+    "rowsMatching": "Linhas correspondentes",
+    "runsIn": "Executa em",
+    "runsHere": "A conversa “{title}”",
+    "runsNew": "Uma nova sessão a cada vez",
+    "runsHereShared": "Outras pessoas podem abrir esta conversa, por isso verão o que for encontrado.",
+    "runLimit": "Já foi executado {n} vezes nas últimas 24 horas, por isso não foi executado automaticamente."
   }
 }

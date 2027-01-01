@@ -834,6 +834,12 @@ class OrganizationService:
         except Exception:
             logger.warning("Failed to deactivate scheduled prompts for removed member", exc_info=True)
 
+        try:
+            from app.services.watch_service import pause_for_departed
+            await pause_for_departed(db, organization_id, user_id)
+        except Exception:
+            logger.warning("Failed to pause watches for removed member", exc_info=True)
+
         await db.commit()
 
         # Drop the cron jobs after the DB state is committed. Import locally to

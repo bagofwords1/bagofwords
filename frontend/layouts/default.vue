@@ -860,6 +860,8 @@
 
   <!-- Per-user notification inbox (bell in the sidebar) -->
   <NotificationModal />
+  <!-- Loaded the first time it is opened: it brings the prompt box with it. -->
+  <WatchForm v-if="watchFormUsed" />
 
   <!-- Global ⌘K / Ctrl+K command palette -->
   <CommandPalette />
@@ -880,6 +882,11 @@ import SharedTaskInvites from '~/components/automations/SharedTaskInvites.vue'
   import { useCan, useCanAny, useCanAccessMonitoring } from '~/composables/usePermissions'
   import { useAdminNav, isAdminRoute, useAdminReturnPath } from '~/composables/useAdminNav'
   import AdminSidebarNav from '~/components/AdminSidebarNav.vue'
+
+  const WatchForm = defineAsyncComponent(() => import('~/components/watches/WatchForm.vue'))
+  const { form: watchForm } = useWatches()
+  const watchFormUsed = ref(false)
+  watch(watchForm, (v) => { if (v) watchFormUsed.value = true })
 
   const { isMcpEnabled } = useOrgSettings()
   const showMcpModal = ref(false)

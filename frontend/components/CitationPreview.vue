@@ -3,7 +3,7 @@
 		<!-- Stays mounted (v-show) so the result cards below survive between
 		     hovers: each card hydrates once, not on every hover of its chip. -->
 		<div
-			v-show="visible"
+			v-show="visible && !held"
 			ref="rootEl"
 			class="citation-preview fixed z-popover w-[420px] max-w-[calc(100vw-24px)] overflow-hidden rounded-lg border border-line bg-surface-elevated text-start shadow-lg"
 			:style="style"
@@ -22,9 +22,11 @@
 				:tool-execution="source.toolExecution"
 				compact
 				readonly
+				:actions="canAct"
 				:can-expand="canOpen"
 				data-testid="citation-preview-card"
 				@openDataPanel="$emit('open')"
+				@hold="onHold"
 			>
 				<template #header-prefix>
 					<span v-if="number" class="citation-number me-2 shrink-0" aria-hidden="true">{{ number }}</span>
@@ -145,6 +147,25 @@
 				</div>
 			</div>
 			<div v-else class="px-3 py-3 text-2xs text-ink-muted">{{ translate('reportView.citations.noPreview') }}</div>
+			<div v-if="canAct && te?.created_step?.id" class="flex justify-end gap-2 border-t border-line px-3 py-1.5">
+				<WatchButton :step-id="te.created_step.id" :title="title" />
+				<button v-if="!te.created_step.created_entity_id" type="button" class="flex items-center rounded px-2 py-0.5 text-xs hover:bg-surface-muted" data-testid="citation-save-query" @click="saveOpen = true">
+					<Icon name="heroicons-bookmark" class="me-1 h-3.5 w-3.5 text-blue-500" />{{ translate('tools.widgetPreview.saveQuery') }}
+				</button>
+			</div>
+			<EntityCreateModal
+				v-if="saveOpen"
+				:visible="saveOpen"
+				:initial-title="title"
+				:initial-code="te?.created_step?.code || ''"
+				:initial-view="view?.view || view || null"
+				:initial-data="data"
+				:data-model="dataModel"
+				:step-id="te?.created_step?.id || null"
+				:parameters="[]"
+				@close="saveOpen = false"
+				@saved="saveOpen = false"
+			/>
 			</template>
 		</div>
 	</Teleport>
@@ -168,6 +189,8 @@ import RenderVisual from '~/components/RenderVisual.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import FilePreview from '~/components/FilePreview.vue'
 import Spinner from '~/components/Spinner.vue'
+import EntityCreateModal from '~/components/entity/EntityCreateModal.vue'
+import WatchButton from '~/components/watches/WatchButton.vue'
 
 const props = defineProps<{
 	source: CitationSource | null
@@ -181,8 +204,18 @@ const props = defineProps<{
 	page?: number | null
 	/** File previews can load here (a signed-in reader; not a shared link). */
 	canViewFiles?: boolean
+	/** Offer Save Query and Create watch (not on a shared link). */
+	canAct?: boolean
 }>()
-defineEmits<{ (e: 'enter'): void; (e: 'leave'): void; (e: 'open'): void }>()
+const emit = defineEmits<{ (e: 'enter'): void; (e: 'leave'): void; (e: 'open'): void; (e: 'hold', open: boolean): void }>()
+const saveOpen = ref(false)
+// Out of the way while its Save Query dialog is open, still mounted under it.
+const held = ref(false)
+function onHold(on: boolean) {
+	held.value = on
+	emit('hold', on)
+}
+watch(saveOpen, onHold)
 
 const MAX_ROWS = 5
 const MAX_COLUMNS = 4

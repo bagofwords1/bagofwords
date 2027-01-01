@@ -123,6 +123,7 @@ from app.routes import (
     rbac,
     usage_limits,
     scheduled_prompt,
+    watch,
     shared_scheduled_task,
     trigger_sharing,
     prompt as prompt_routes,
@@ -347,6 +348,7 @@ from app.routes import run_jobs as _run_job_routes  # noqa: E402
 app.include_router(_run_job_routes.router, prefix="/api")
 app.include_router(project.router, prefix="/api")
 app.include_router(scheduled_prompt.router, prefix="/api")
+app.include_router(watch.router, prefix="/api")
 app.include_router(shared_scheduled_task.router, prefix="/api")
 app.include_router(trigger_sharing.router, prefix="/api")
 from app.routes import broadcast as _broadcast_routes  # noqa: E402
@@ -681,6 +683,18 @@ async def startup_event():
             app.state.default_skill_backfill_task = _asyncio.create_task(run_default_skill_backfill())
         except Exception as e:
             logger.error(f"Failed to start default skill backfill: {e}")
+
+    # Watches: one job starts every check that is due (watch_runner.py).
+    if is_scheduler_leader:
+        try:
+            from app.services.watch_runner import scheduled_purge_watch_history, scheduled_watch_tick
+            scheduler.add_job(scheduled_watch_tick, trigger="cron", minute="*", id="watch_tick",
+                              replace_existing=True, coalesce=True, max_instances=1, misfire_grace_time=60)
+            scheduler.add_job(scheduled_purge_watch_history, trigger="cron", hour=3, minute=40,
+                              id="purge_watch_history_daily", replace_existing=True, coalesce=True,
+                              max_instances=1, misfire_grace_time=3600)
+        except Exception:
+            logger.exception("Failed to schedule watches")
 
     # Register daily maintenance jobs
     if is_scheduler_leader:

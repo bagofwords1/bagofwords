@@ -1051,6 +1051,33 @@
         "body_deleted": "Anslutningen \"{connection}\" har raderats. Dashboardens nästa uppdatering kommer att misslyckas.",
         "title_several": "\"{dashboard}\" använder anslutningar som har tagits bort",
         "body_several": "Anslutningarna {connections} som den här dashboarden använder har tagits bort. Dess nästa uppdatering kommer att misslyckas; detaljerna listar var och en."
+      },
+      "watch_tripped": {
+        "title": "{name} har löst ut",
+        "body": "{value}. Bevakar: {rule}."
+      },
+      "watch_reminder": {
+        "title": "{name} är fortfarande utlöst",
+        "body": "{value}. Bevakar: {rule}."
+      },
+      "watch_normal": {
+        "title": "{name} är åter normal",
+        "body": "{value}."
+      },
+      "watch_problem": {
+        "title": "{name} kan inte kontrolleras",
+        "body": "De senaste 3 kontrollerna gav inget svar. Försöken fortsätter, och du meddelas när det fungerar igen."
+      },
+      "watch_no_data": {
+        "title": "{name} saknar data",
+        "body": "De senaste 3 kontrollerna hittade inget att jämföra. Försöken fortsätter."
+      },
+      "watch_run_done": {
+        "title": "{name}: prompten är klar"
+      },
+      "share_watch": {
+        "title": "{actor} delade en bevakning med dig",
+        "body": "Slå på ”{name}” för att få veta när den löser ut."
       }
     },
     "checkin": {
@@ -1202,7 +1229,8 @@
         "stepNone": "#. Om ingen anslutning har dem, säg till: gissa inte en ersättning."
       }
     },
-    "filterBroadcasts": "Utskick"
+    "filterBroadcasts": "Utskick",
+    "filterWatches": "Bevakningar"
   },
   "reviewFeed": {
     "title": "Granskning",
@@ -1597,7 +1625,8 @@
       "createdViaExcel": "Skapad via Excel",
       "runningOnSchedule": "Körs enligt schema",
       "createdBySchedule": "Skapad av en schemalagd uppgift",
-      "createdByTrigger": "Skapad av en trigger"
+      "createdByTrigger": "Skapad av en trigger",
+      "createdByWatch": "Startad av en bevakning"
     },
     "pagination": {
       "showing": "Visar {from} till {to} av {total} rapporter",
@@ -4467,6 +4496,10 @@
         "broadcasts": {
           "title": "Utskick",
           "description": "Skicka ett meddelande till många, var och en med sina egna siffror"
+        },
+        "watches": {
+          "title": "Bevakningar",
+          "description": "Frågor som kontrolleras enligt ett schema och meddelar personer när en regel uppfylls"
         }
       },
       "llmAccessWarning": "Att ändra den här inställningen påverkar datasekretessen. En bekräftelse krävs.",
@@ -4848,6 +4881,34 @@
         "enforce_private_connectors": {
           "name": "Håll personliga kopplingar privata i Övervakning",
           "description": "Personliga kopplingar (en brevlåda, chatt, enhet eller app som varje person själv loggar in i) börjar som privata: Övervakning visar andra att en konversation ägde rum, inte vad som sades. Slå på detta för att tvinga det för alla personliga kopplingar och låsa inställningen på varje anslutning. Konversationer som redan har använt en blir också privata."
+        },
+        "enable_watches": {
+          "name": "Bevakningar",
+          "description": "Låt personer bevaka en fråga enligt ett schema och få ett meddelande, eller få en prompt körd, när resultatet uppfyller en regel. Varje kontroll körs som personen och använder ingen modell."
+        },
+        "watch_min_interval_minutes": {
+          "name": "Kortaste intervall (minuter)",
+          "description": "Hur ofta en bevakning som mest får kontrollera."
+        },
+        "watch_max_active_per_user": {
+          "name": "Aktiva bevakningar per person",
+          "description": "Största antal bevakningar en person kan ha aktiva samtidigt."
+        },
+        "watch_shared_min_interval_minutes": {
+          "name": "Kortaste intervall för delade (minuter)",
+          "description": "Hur ofta en delad bevakning som mest får kontrollera. Var och en som aktiverar den kör sin egen kontroll."
+        },
+        "watch_max_people_per_shared": {
+          "name": "Personer per delad bevakning",
+          "description": "Största antal personer som kan aktivera en delad bevakning."
+        },
+        "watch_history_days": {
+          "name": "Behåll bevakningshistorik (dagar)",
+          "description": "Varje kontroll tas bort efter så här många dagar."
+        },
+        "watch_max_runs_per_day": {
+          "name": "Automatiska promptkörningar per dag",
+          "description": "Det högsta antalet gånger på 24 timmar som en bevakning kör sin prompt själv. Bevakningar som körs i samma konversation räknas tillsammans. Därefter meddelas ägaren fortfarande och kan köra den."
         }
       },
       "retention": {
@@ -6740,7 +6801,26 @@
     "secret.name_taken": "Det finns redan en hemlighet med det namnet",
     "secret.name_invalid": "Använd versaler, siffror och understreck och börja med en bokstav, till exempel STRIPE_API_KEY",
     "secret.value_invalid": "Ange ett värde för hemligheten",
-    "secret.access_invalid": "Den här hemligheten kan inte delas så"
+    "secret.access_invalid": "Den här hemligheten kan inte delas så",
+    "watch.not_found": "Bevakningen finns inte längre.",
+    "watch.disabled": "Bevakningar är avstängda för den här organisationen.",
+    "watch.limit": "Du kan ha {count} aktiva bevakningar. Pausa en först.",
+    "watch.interval_min": "Det kortaste intervallet är {minutes} minuter.",
+    "watch.schedule_invalid": "Välj en daglig tid eller ett intervall.",
+    "watch.prompt_missing": "Skriv prompten som ska köras.",
+    "watch.agents_invalid": "Du kan inte använda en av de här agenterna.",
+    "watch.query_withheld": "Du kan inte bevaka det här resultatet.",
+    "watch.query_files": "En fråga som läser uppladdade filer kan inte bevakas, eftersom filerna inte ändras.",
+    "watch.query_steps": "En fråga som bygger på ett annat resultat kan inte bevakas. Be i chatten om en enda fråga som returnerar detta.",
+    "watch.no_access": "Du har inte åtkomst till de data som bevakningen kontrollerar.",
+    "watch.shared_edit": "Bara den som delade bevakningen kan ändra den.",
+    "watch.shared_full": "{count} personer använder redan bevakningen, vilket är det högsta tillåtna antalet.",
+    "watch.admin_shares": "Bara en administratör kan dela en bevakning.",
+    "watch.not_tripped": "Bevakningen har inte löst ut, så det finns inget att köra.",
+    "watch.prompt_started": "Prompten har redan körts för den här utlösningen.",
+    "watch.trip_over": "Den har löst ut igen sedan dess. Öppna bevakningen för att köra prompten för den senaste utlösningen.",
+    "watch.busy": "Den kontrolleras just nu. Försök igen om en stund.",
+    "watch.report_invalid": "Prompten kan bara köras i en av dina egna konversationer."
   },
   "email": {
     "dashboardShare": {
@@ -8433,7 +8513,8 @@
     "scheduledTab": "Schemalagda",
     "triggersTab": "Utlösare",
     "scheduledDescription": "Återkommande uppgifter som körs enligt ett schema.",
-    "broadcastsTab": "Utskick"
+    "broadcastsTab": "Utskick",
+    "watchesTab": "Bevakningar"
   },
   "sharedTasks": {
     "enrolledCount": "{n} har aktiverat",
@@ -8638,6 +8719,7 @@
   "chatSummary": {
     "empty": "Inga objekt ännu",
     "scheduledTasks": "Schemalagda uppgifter",
+    "watches": "Bevakningar",
     "broadcasts": "Utskick",
     "broadcastSent": "{sent} av {total} skickade",
     "artifacts": "Artefakter",
@@ -11419,5 +11501,225 @@
         "code": "Gavs till kod"
       }
     }
+  },
+  "watches": {
+    "description": "Få veta när dina data uppfyller en regel.",
+    "new": "Ny bevakning",
+    "edit": "Redigera bevakning",
+    "create": "Skapa bevakning",
+    "watching": "Bevakas",
+    "empty": "Inga bevakningar än",
+    "emptyDescription": "En bevakning kontrollerar en fråga enligt ett schema och meddelar dig när resultatet uppfyller en regel.",
+    "search": "Sök bevakningar…",
+    "noMatch": "Inga bevakningar matchar.",
+    "loadFailed": "Det gick inte att ladda dina bevakningar",
+    "saveFailed": "Det gick inte att spara bevakningen",
+    "everyone": "Allas",
+    "mine": "Mina",
+    "everyoneHint": "Andras bevakningar. Deras värden förblir privata.",
+    "offByAdmin": "Bevakningar är avstängda för den här organisationen.",
+    "status": {
+      "waiting": "Inte kontrollerad än",
+      "normal": "Normal",
+      "tripped": "Utlöst",
+      "no_data": "Inga data",
+      "error": "Kan inte kontrolleras",
+      "paused": "Pausad",
+      "draft": "Inte startad"
+    },
+    "title": "Titel",
+    "titlePlaceholder": "Dagliga beställningar",
+    "pickSource": "Vad som ska bevakas",
+    "pickSourcePlaceholder": "Välj en sparad fråga",
+    "pickSourceHint": "Du kan också klicka på ”Skapa bevakning” vid ett resultat i en konversation.",
+    "noSaved": "Inga sparade frågor än. Klicka på ”Skapa bevakning” vid ett resultat i en konversation eller beskriv den i chatten.",
+    "running": "Kör frågan…",
+    "tellMeWhen": "Meddela mig när",
+    "matchAll": "alla",
+    "matchAny": "någon",
+    "sameRow": "{match} av dessa stämmer på samma rad",
+    "sameTotals": "{match} av dessa stämmer",
+    "anyRows": "frågan returnerar några rader",
+    "addCondition": "Lägg till villkor",
+    "removeCondition": "Ta bort villkor",
+    "column": "Kolumn",
+    "columnType": "Kolumntyp",
+    "type": {
+      "number": "Tal",
+      "text": "Text",
+      "date": "Datum",
+      "bool": "Ja/nej"
+    },
+    "condition": "Villkor",
+    "value": "Värde",
+    "op": {
+      "lt": "är under",
+      "gt": "är över",
+      "eq": "är",
+      "ne": "är inte",
+      "contains": "innehåller",
+      "not_contains": "innehåller inte",
+      "older_than": "är äldre än",
+      "before": "är före",
+      "after": "är efter",
+      "is_true": "är sant",
+      "is_false": "är falskt"
+    },
+    "unit": {
+      "hours": "timmar",
+      "days": "dagar"
+    },
+    "rule": {
+      "has_rows": "några rader",
+      "and": "och",
+      "or": "eller",
+      "lt": "{c} under {v}",
+      "gt": "{c} över {v}",
+      "eq": "{c} är {v}",
+      "ne": "{c} är inte {v}",
+      "contains": "{c} innehåller {v}",
+      "not_contains": "{c} innehåller inte {v}",
+      "older_than_hours": "{c} äldre än {v} timmar",
+      "older_than_days": "{c} äldre än {v} dagar",
+      "before": "{c} före {v}",
+      "after": "{c} efter {v}",
+      "is_true": "{c} är sant",
+      "is_false": "{c} är falskt"
+    },
+    "valueIs": "{column} är {value}",
+    "emptyValue": "tom",
+    "oneRow": "1 rad matchar",
+    "manyRows": "{count} rader matchar",
+    "latestValue": "Senaste värde",
+    "wouldTrip": "Regeln är redan uppfylld, så den första kontrollen löser ut.",
+    "queryFailed": "Frågan kunde inte köras, så den kan inte bevakas än.",
+    "noColumns": "Frågan returnerade inga kolumner att bevaka.",
+    "fixedDates": "Frågan använder fasta datum, så resultatet kan sluta ändras.",
+    "fixInChat": "Åtgärda i chatten",
+    "fixPrompt": "Skriv om frågan bakom ”{title}” med datum relativa till i dag i stället för fasta datum och skapa sedan en bevakning på den.",
+    "needElse": "Behöver du något annat?",
+    "describeInChat": "Beskriv det i chatten",
+    "describePrompt": "Skapa en bevakning på ”{title}” som meddelar mig när ",
+    "describeNew": "Skapa en bevakning som meddelar mig när ",
+    "editPrompt": "Ändra bevakningen ”{title}”: ",
+    "check": "Kontrollera",
+    "daily": "Dagligen",
+    "interval": "Intervall",
+    "everyDay": "Varje dag",
+    "weekdays": "Vardagar",
+    "setDays": "Vissa dagar",
+    "at": "kl.",
+    "every": "Var",
+    "minutes": "minut",
+    "hours": "timme",
+    "shortest": "Det kortaste intervallet är {n} minuter.",
+    "timezone": "Tidszon: {tz}",
+    "whenItTrips": "När den löser ut",
+    "notifyMe": "Meddela mig",
+    "runPrompt": "Kör en prompt",
+    "notifyHint": "Du får värdet i din inkorg och via Slack, Teams eller e-post.",
+    "promptHint": "Körs som du, med matchande rader, en gång varje gång den löser ut.",
+    "prompt": "Prompt",
+    "agents": "Agenter",
+    "promptMissing": "Skriv prompten som ska köras.",
+    "autoRun": "Kör prompten automatiskt",
+    "autoRunOnHint": "Den körs som du varje gång bevakningen löser ut.",
+    "autoRunOffHint": "Du får en avisering med knappen ”Kör prompten”.",
+    "moreOptions": "Fler alternativ",
+    "rows": "Kontrollera",
+    "rowsLatest": "den senaste raden",
+    "rowsAny": "valfri rad",
+    "rowsSum": "summan av alla rader",
+    "rowsAvg": "genomsnittet av alla rader",
+    "tripAfter": "Lös ut efter",
+    "checksInARow": "kontroller i rad",
+    "tellNormal": "Meddela mig när den är åter normal",
+    "remindEvery": "Påminn mig var",
+    "whileTripped": "timme så länge den är utlöst",
+    "start": "Börja bevaka",
+    "discard": "Släng",
+    "discarded": "Slängd. Inget bevakas.",
+    "started": "Bevakar {title}",
+    "saved": "Bevakningen sparad",
+    "restartNote": "Om du ändrar regeln börjar bevakningen om från början.",
+    "back": "Bevakningar",
+    "pause": "Pausa",
+    "resume": "Återuppta",
+    "checkNow": "Kontrollera nu",
+    "delete": "Ta bort",
+    "deleteConfirm": "Ta bort bevakningen och dess historik?",
+    "deleteSharedConfirm": "Ta bort den här delade bevakningen? Den upphör för alla som har aktiverat den.",
+    "removeCopyConfirm": "Stänga av bevakningen för dig? Dess historik tas bort.",
+    "deleted": "Bevakningen borttagen",
+    "editInChat": "Redigera i chatten",
+    "lastChecks": "{column}, senaste {n} kontrollerna",
+    "limit": "Gräns {value}",
+    "trips": "Utlösningar",
+    "noTrips": "Den har inte löst ut än.",
+    "checks": "Kontroller",
+    "checked": "Kontrollerad",
+    "result": "Resultat",
+    "setup": "Inställningar",
+    "query": "Fråga",
+    "ruleLabel": "Regel",
+    "openSource": "Öppna konversationen",
+    "openRun": "Öppna sessionen",
+    "runNow": "Kör prompten",
+    "runningNow": "Prompten körs",
+    "lastChecked": "Kontrollerad {time}",
+    "nextCheck": "Nästa kontroll {time}",
+    "trippedSince": "Utlöst {time}",
+    "neverChecked": "Den första kontrollen har inte körts än.",
+    "problem": {
+      "column_missing": "Frågan returnerar inte längre en kolumn som regeln använder.",
+      "column_type": "En kolumn som regeln använder har bytt typ.",
+      "access_lost": "Du har inte längre åtkomst till dessa data.",
+      "query_failed": "Frågan misslyckades.",
+      "other": "Den senaste kontrollen gav inget svar. Försöken fortsätter.",
+      "share_ended": "Den delas inte längre med dig.",
+      "timeout": "Frågan tog för lång tid."
+    },
+    "share": "Dela",
+    "shared": "Delad",
+    "shareTitle": "Dela {title}",
+    "shareWho": "Vem kan aktivera den",
+    "sharePrivate": "Bara du använder bevakningen.",
+    "shareNote": "Den är avstängd för dem från början. Var och en aktiverar den själv, och den kontrollerar med personens egen åtkomst och meddelar bara den personen.",
+    "sharePromptNote": "Prompten körs automatiskt bara för dig. Alla andra får en avisering med knappen ”Kör prompten” och kan slå på automatisk körning för egen del.",
+    "shareStopNote": "När du sparar slutar delningen. Den stängs av för alla andra och deras historik tas bort.",
+    "peopleCount": "{n} har aktiverat",
+    "sharedBy": "Delad av {name}",
+    "ownerOnly": "Bara {name} kan ändra den.",
+    "runsAt": "Kontrolleras kl.",
+    "resetTime": "Tillbaka till {time}",
+    "updatedBadge": "Uppdaterad",
+    "turnOn": "Aktivera för mig",
+    "turnOff": "Stäng av för mig",
+    "offForYou": "Av för dig",
+    "inviteLine": "{actor} delade bevakningen {title} med dig",
+    "noAccess": "Du kan inte aktivera den eftersom du inte har åtkomst till dess data.",
+    "duplicate": "Duplicera som min",
+    "duplicateHelp": "Du får en egen bevakning som du kan ändra. Den är pausad tills du återupptar den.",
+    "duplicateStop": "Stäng av den delade så att du inte meddelas två gånger",
+    "duplicated": "Duplicerad. Den är pausad tills du återupptar den.",
+    "copyTitle": "{title} (min kopia)",
+    "proposed": "{title}, redo att startas",
+    "changedInChat": "{title} uppdaterad",
+    "pausedInChat": "{title} pausad",
+    "resumedInChat": "{title} återupptagen",
+    "deletedInChat": "{title} borttagen",
+    "settingUp": "Skapar en bevakning",
+    "gone": "Bevakningen finns inte längre.",
+    "open": "Öppna i Automatiseringar",
+    "editAction": "Redigera",
+    "eventTitle": "{title} har löst ut",
+    "by": "av {name}",
+    "everyHour": "Varje timme",
+    "rowsMatching": "Matchande rader",
+    "runsIn": "Körs i",
+    "runsHere": "Konversationen ”{title}”",
+    "runsNew": "En ny session varje gång",
+    "runsHereShared": "Andra kan öppna den här konversationen och ser då vad körningen hittar.",
+    "runLimit": "Den har redan körts {n} gånger de senaste 24 timmarna och kördes därför inte automatiskt."
   }
 }

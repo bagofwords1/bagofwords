@@ -337,6 +337,12 @@ const FEATURE_PARENT: Record<string, string> = {
     broadcast_allow_email: 'enable_broadcasts',
     broadcast_allow_slack: 'enable_broadcasts',
     broadcast_allow_whatsapp: 'enable_broadcasts',
+    watch_min_interval_minutes: 'enable_watches',
+    watch_max_active_per_user: 'enable_watches',
+    watch_shared_min_interval_minutes: 'enable_watches',
+    watch_max_people_per_shared: 'enable_watches',
+    watch_max_runs_per_day: 'enable_watches',
+    watch_history_days: 'enable_watches',
     broadcast_whatsapp_wait_days: 'enable_broadcasts',
     broadcast_allow_external: 'enable_broadcasts',
     broadcast_external_domains: 'enable_broadcasts',
@@ -367,6 +373,8 @@ const SECTIONS: { id: string, keys: string[] }[] = [
     { id: 'limits', keys: ['limit_row_count', 'mcp_create_data_preview_rows', 'llm_preview_max_cell_chars', 'agent_max_steps', 'agent_loop_retries', 'limit_code_retries', 'ai_tool_concurrency', 'query_timeout_seconds', 'max_concurrent_queries_per_connection', 'enable_query_cost_check', 'max_instructions_in_context', 'smart_instructions_on_demand', 'top_k_schema', 'top_k_schema_columns', 'top_k_metadata_resources', 'agent_roster_top_k'] },
     // One message to many people, each with their own numbers (broadcasts).
     { id: 'broadcasts', keys: ['enable_broadcasts'] },
+    // Queries checked on a schedule against a rule.
+    { id: 'watches', keys: ['enable_watches'] },
     { id: 'workspace', keys: ['allow_public_sharing', 'allow_access_requests', 'allow_user_api_keys', 'allow_report_webhooks', 'allow_forks', 'dashboard_prerun_with_user_signins', 'dashboard_prerun_max_people'] },
     // Nightly deletes, for good. The *_retention_days in RETENTION_KEYS show
     // 0 (off) as an empty "Keep forever" field; see app/services/retention/.

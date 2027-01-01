@@ -118,7 +118,7 @@ async def last_run_statuses(db: AsyncSession, report_ids: list[str]) -> dict[str
 async def notify_owner_of_failure(
     db: AsyncSession,
     *,
-    kind: str,                      # 'task' | 'trigger'
+    kind: str,                      # 'task' | 'trigger' | 'watch'
     automation_id: str,
     automation_name: str,
     owner: User,
@@ -165,7 +165,7 @@ async def notify_owner_of_failure(
             db,
             organization_id=str(organization.id),
             user_ids=[str(owner.id)],
-            source="trigger" if kind == "trigger" else "schedule",
+            source={"trigger": "trigger", "watch": "watch"}.get(kind, "schedule"),
             type="automation_failed",
             title=title,
             body=body,
