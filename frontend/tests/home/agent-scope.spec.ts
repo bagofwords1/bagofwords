@@ -10,6 +10,16 @@ import { test, expect } from '../fixtures/feature-test';
 
 const trigger = (page) => page.getByTestId('agent-scope-trigger').first();
 
+async function apiHeaders(page) {
+  const cookies = await page.context().cookies();
+  const token = cookies.find((c) => c.name === 'auth.token' || c.name === 'auth_token')?.value;
+  const bearer = decodeURIComponent(token || '');
+  const auth = bearer.startsWith('Bearer') ? bearer : `Bearer ${bearer}`;
+  const whoami = await page.request.get('/api/users/whoami', { headers: { Authorization: auth } });
+  expect(whoami.ok()).toBeTruthy();
+  return { Authorization: auth, 'X-Organization-Id': (await whoami.json()).organizations[0].id };
+}
+
 async function openScopePanel(page) {
   // The panel stays open after picking a row, so close anything already open
   // before toggling — otherwise the click just dismisses it.
@@ -47,31 +57,49 @@ test('the prompt box opens on Auto, with no agent pinned', async ({ page }) => {
 });
 
 test('picking one agent from Auto pins exactly that agent', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'commit' });
-  await page.waitForLoadState('domcontentloaded');
-  await expect(trigger(page)).toBeVisible({ timeout: 20000 });
+  // An agent of this test's own: specs running alongside move and delete
+  // theirs, which shifts the list under the click. Deleting it at the end also
+  // unpins it, so a failure here leaves nothing pinned for the shared user.
+  const headers = await apiHeaders(page);
+  const name = `Scope Agent ${Date.now()}`;
+  const created = await page.request.post('/api/data_sources', { headers, data: {
+    name, type: 'sqlite', config: { database: ':memory:' }, credentials: {}, auth_policy: 'system_only',
+  } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const agentId = (await created.json()).id;
+  const pinned = () => page.locator('[data-testid="agent-scope-option"][data-selected="true"]');
+  const option = page.locator(`[data-testid="agent-scope-option"][data-agent-name="${name}"]`);
+  // Resolves when the scope the server holds is these agents.
+  const savedAs = (ids: string[]) => page.waitForResponse((r) => r.request().method() === 'PUT'
+    && new URL(r.url()).pathname === '/api/users/me/default_agents' && r.ok()
+    && JSON.stringify(r.request().postDataJSON().data_source_ids) === JSON.stringify(ids), { timeout: 30000 });
 
-  await openScopePanel(page);
-  const options = page.getByTestId('agent-scope-option');
-  if ((await options.count()) === 0) test.skip(true, 'workspace has no agents to scope');
+  try {
+    await page.goto('/', { waitUntil: 'commit' });
+    await page.waitForLoadState('domcontentloaded');
+    await expect(trigger(page)).toBeVisible({ timeout: 20000 });
 
-  const target = options.first();
-  const name = await target.getAttribute('data-agent-name');
-  await target.click();
-  await page.waitForTimeout(1000);
+    await openScopePanel(page);
+    await expect(page.getByTestId('agent-scope-auto')).toHaveAttribute('data-selected', 'true');
+    const savedPin = savedAs([agentId]);
+    await option.click();
+    await savedPin;
 
-  await openScopePanel(page);
-  await expect(page.getByTestId('agent-scope-auto')).toHaveAttribute('data-selected', 'false');
-  await expect(page.locator('[data-testid="agent-scope-option"][data-selected="true"]')).toHaveCount(1);
-  await expect(page.locator(`[data-testid="agent-scope-option"][data-agent-name="${name}"]`))
-    .toHaveAttribute('data-selected', 'true');
+    await openScopePanel(page);
+    await expect(page.getByTestId('agent-scope-auto')).toHaveAttribute('data-selected', 'false');
+    await expect(pinned()).toHaveCount(1);
+    await expect(option).toHaveAttribute('data-selected', 'true');
 
-  // ...and Auto is one click back, not N.
-  await page.getByTestId('agent-scope-auto').click();
-  await page.waitForTimeout(1000);
-  await openScopePanel(page);
-  await expect(page.getByTestId('agent-scope-auto')).toHaveAttribute('data-selected', 'true');
-  await expect(page.locator('[data-testid="agent-scope-option"][data-selected="true"]')).toHaveCount(0);
+    // ...and Auto is one click back, not N.
+    const savedAuto = savedAs([]);
+    await page.getByTestId('agent-scope-auto').click();
+    await savedAuto;
+    await openScopePanel(page);
+    await expect(page.getByTestId('agent-scope-auto')).toHaveAttribute('data-selected', 'true');
+    await expect(pinned()).toHaveCount(0);
+  } finally {
+    await page.request.delete(`/api/data_sources/${agentId}`, { headers });
+  }
 });
 
 test('the agent picker filters by name, like the model picker', async ({ page }) => {

@@ -45,12 +45,27 @@ logger = logging.getLogger(__name__)
 DEFAULT_ORG_NAME = "Main Org"
 DEFAULT_ORG_DESCRIPTION = ""
 
+# The one length rule for a password a person chooses: sign-up, reset and
+# profile change (UserManager.validate_password). The sign-up and reset pages
+# check the same number (frontend/utils/password.ts).
+MIN_PASSWORD_LENGTH = 6
+
+
 class UserManager(BaseUserManager[User, str]):
     reset_password_token_secret = SECRET
     verification_token_secret = SECRET
 
     def parse_id(self, value: Any) -> str:
         return str(value)
+
+    async def validate_password(self, password: str, user) -> None:
+        """Called by fastapi-users wherever a password is set by its owner.
+        Never at sign-in, so passwords chosen before the rule keep working,
+        and not for generated ones (SSO, LDAP, SCIM), which skip this path."""
+        if len(password or "") < MIN_PASSWORD_LENGTH:
+            raise exceptions.InvalidPasswordException(
+                reason=f"Password must be at least {MIN_PASSWORD_LENGTH} characters long"
+            )
 
     async def authenticate(self, credentials) -> Optional[User]:
         """
@@ -431,6 +446,10 @@ class UserManager(BaseUserManager[User, str]):
             if not settings.bow_config.features.verify_emails:
                 user.is_verified = True
 
+            await self._assert_admitted(user, session)
+            # Writes the account (still uncommitted, see dependencies.UserDatabase)
+            # and its membership together. Any failure above leaves neither, so
+            # the same person can simply sign up again.
             await session.commit()
             # Auto-create organization for the first uninvited user
             await self._ensure_org_for_first_uninvited_user(session, user)
@@ -467,6 +486,29 @@ class UserManager(BaseUserManager[User, str]):
         # An invite link names the organization the user just joined; without
         # one the email service picks deterministically among the memberships.
         self._fire_welcome_email(user.id, getattr(self, "_invite_organization_id", None))
+
+    @staticmethod
+    async def _assert_admitted(user: User, session: AsyncSession) -> None:
+        """Refuse a registration that was let in to join an organization but
+        joined none (its seats are taken, the invite was withdrawn meanwhile).
+
+        Where sign-up is closed such an account is a dead end: it belongs
+        nowhere, and its address can no longer register."""
+        if settings.bow_config.features.allow_uninvited_signups:
+            return
+        joined = (await session.execute(
+            select(Membership.id).where(
+                Membership.user_id == user.id, Membership.deleted_at.is_(None),
+            ).limit(1)
+        )).first()
+        if joined is not None:
+            return
+        others = (await session.execute(select(User.id).where(User.id != user.id).limit(1))).first()
+        if others is not None:  # the instance's first user creates the organization
+            raise HTTPException(
+                status_code=400,
+                detail="You could not be added to the organization. Ask your admin for an invite.",
+            )
 
     @staticmethod
     def _fire_welcome_email(user_id, organization_id=None) -> None:
@@ -867,8 +909,9 @@ class UserManager(BaseUserManager[User, str]):
 
         The login email is the key invites and first sign-in match on, so a user
         cannot change their own; an administrator can (PATCH /users/{id}).
-        A new password is refused when the deployment is ``sso_only``; a
-        ``current_password`` sent with it must be correct.
+        A new password is refused when the deployment is ``sso_only``, and
+        needs the correct ``current_password``: a session token alone must not
+        be enough to take over the account.
         """
         if safe:
             new_email = getattr(user_update, "email", None)
@@ -883,14 +926,32 @@ class UserManager(BaseUserManager[User, str]):
                         status_code=400,
                         detail="Passwords are managed by your sign-in provider.",
                     )
-                # Optional (existing API clients send only the new password);
-                # when supplied it has to be right.
                 current = getattr(user_update, "current_password", None)
-                if current is not None:
+                if current is None:
+                    if not await self._signs_in_externally(user):
+                        raise HTTPException(
+                            status_code=400,
+                            detail="Enter your current password to set a new one.",
+                        )
+                else:
                     verified, _ = self.password_helper.verify_and_update(current, user.hashed_password)
                     if not verified:
                         raise HTTPException(status_code=400, detail="Your current password is incorrect.")
         return await super().update(user_update, user, safe, request)
+
+    async def _signs_in_externally(self, user: User) -> bool:
+        """Whether the account is linked to a sign-in provider (OIDC/Google,
+        SAML, LDAP). Such an account may have been created with a generated
+        password its owner has never seen, so it cannot be asked for it."""
+        if user.ldap_subject:
+            return True
+        from app.models.saml import SAMLIdentity
+        session = self.user_db.session
+        for model in (OAuthAccount, SAMLIdentity):
+            linked = await session.execute(select(model.id).where(model.user_id == str(user.id)).limit(1))
+            if linked.first() is not None:
+                return True
+        return False
 
     async def accept_invite(self, user: User, token: str) -> Membership:
         """Join the organization whose invite link ``token`` belongs to.
@@ -1095,7 +1156,7 @@ class UserManager(BaseUserManager[User, str]):
                 expires = membership.invite_expires_at
                 if expires is not None and expires <= datetime.utcnow():
                     raise HTTPException(status_code=400, detail="This invite link has expired. Ask your admin to resend it.")
-                if membership.email and membership.email.lower() != (email or "").lower():
+                if not _same_email(membership.email, email):
                     raise HTTPException(status_code=400, detail="This invite was sent to a different email address.")
                 # Remembered for on_after_register: the link admits the new
                 # user to the organization that issued it, and only that one.

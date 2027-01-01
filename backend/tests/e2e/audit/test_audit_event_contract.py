@@ -91,7 +91,8 @@ def test_logout_and_password_change_are_recorded(test_client, bootstrap_admin, l
     assert out.status_code == 204
     token = login_user(admin["email"], admin["password"])
     new_pw = "Changed-" + uuid.uuid4().hex[:8] + "!"
-    r = test_client.patch("/api/users/me", json={"password": new_pw}, headers={"Authorization": f"Bearer {token}"})
+    r = test_client.patch("/api/users/me", json={"password": new_pw, "current_password": admin["password"]},
+                          headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
     admin["token"] = login_user(admin["email"], new_pw)
 

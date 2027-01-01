@@ -17,6 +17,12 @@ test('a folder-scoped instruction shows its folder, not "All agents"', async ({ 
   expect(orgId, 'admin user should belong to an organization').toBeTruthy();
   const headers = { Authorization: auth, 'X-Organization-Id': orgId };
 
+  // The list follows the user's agent scope; start from Auto, whatever is saved.
+  const scope = await page.request.put('/api/users/me/default_agents', {
+    headers, data: { data_source_ids: [], agent_folder_ids: [] },
+  });
+  expect(scope.ok(), `reset agent scope failed: ${scope.status()}`).toBeTruthy();
+
   const tag = Date.now().toString(36);
   const folderName = `Scope folder ${tag}`;
   const folderRes = await page.request.post('/api/folders', { headers, data: { name: folderName, parent_id: null } });

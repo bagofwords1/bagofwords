@@ -344,12 +344,14 @@ async function doExport(format: 'json' | 'csv') {
   exporting.value = true
   try {
     const { token } = useAuth()
+    const { $reportRefused } = useNuxtApp()
     const { organization } = useOrganization()
     const params = new URLSearchParams({ format })
     for (const [k, v] of Object.entries(buildFilters())) if (v) params.append(k, String(v))
     const resp = await fetch(`/api/enterprise/audit/export?${params.toString()}`, {
       headers: { Authorization: `${token.value}`, 'X-Organization-Id': organization.value.id },
     })
+    if (resp.status === 401) await $reportRefused?.({ status: 401, authorization: `${token.value}` })
     if (!resp.ok) {
       let body: any = null
       try { body = await resp.json() } catch {}

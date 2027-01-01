@@ -44,7 +44,10 @@
 
         <div class="mt-4">
           <label for="password" :class="labelClass">{{ $t('auth.password') }}</label>
-          <input id="password" v-model="password" type="password" autocomplete="new-password" :class="inputClass" />
+          <input id="password" v-model="password" type="password" autocomplete="new-password" :class="inputClass"
+            :aria-invalid="!!passwordError" :aria-describedby="passwordError ? 'password-error' : undefined"
+            @input="passwordError = ''" />
+          <p v-if="passwordError" id="password-error" class="mt-1.5 text-sm text-red-500">{{ passwordError }}</p>
         </div>
 
         <ProductUpdatesOptIn
@@ -86,6 +89,7 @@ import { ref, computed, onMounted } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import ProductUpdatesOptIn from '~/components/ProductUpdatesOptIn.vue'
 import { definePageMeta, useAuth, useRoute } from '#imports'
+import { MIN_PASSWORD_LENGTH, isPasswordRefused } from '~/utils/password'
 const { t } = useI18n()
 const { rawToken } = useAuthState()
 const route = useRoute()
@@ -103,6 +107,7 @@ const email = ref('');
 const password = ref('');
 const inviteToken = ref('');
 const error_message = ref('')
+const passwordError = ref('')
 // Someone who already has an account takes the invite with them to sign-in.
 const signInLink = computed(() => inviteToken.value
   ? { path: '/users/sign-in', query: { invite_token: inviteToken.value } }
@@ -249,6 +254,10 @@ async function signInWithCredentials(email: string, password: string) {
 }
 
 async function submit() {
+if (password.value.length < MIN_PASSWORD_LENGTH) {
+  passwordError.value = t('auth.passwordTooShort')
+  return
+}
 isSubmitting.value = true
 error_message.value = ''
 const payload: Record<string, string | boolean> = {
@@ -293,7 +302,11 @@ try {
     return
   }
   console.error('Error fetching data:', error);
-  error_message.value = extractErrorMessage(error, t('auth.registrationError'))
+  if (isPasswordRefused(error)) {
+    passwordError.value = t('auth.passwordTooShort')
+  } else {
+    error_message.value = extractErrorMessage(error, t('auth.registrationError'))
+  }
   isSubmitting.value = false
 }
 }
