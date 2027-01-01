@@ -264,6 +264,7 @@ PARAMS_REFUSED: dict[tuple[str, str], str] = dict([
     _refused("kms_lighthouse_client", "KmsLighthouseClient", f"{_FILE}, kms_lighthouse_client.py:2931"),
     _refused("confluence_dc_client", "ConfluenceDcClient", f"{_FILE}, confluence_dc_client.py:588"),
     _refused("jira_dc_client", "JiraDcClient", f"{_JSON}, jira_dc_client.py:619"),
+    _refused("freshdesk_client", "FreshdeskClient", f"{_JSON}, freshdesk_client.py:659"),
     _refused("teamcenter_client", "TeamcenterClient", f"{_JSON}, teamcenter_client.py:1347"),
     _refused("qlik_sense_client", "QlikSenseClient", f"{_ID} (app), qlik_sense_client.py:559"),
     _refused("qlik_sense_onprem_client", "QlikSenseOnPremClient",
@@ -455,6 +456,10 @@ EXEMPT_CLIENTS: dict[tuple[str, str], str] = dict([
     _exempt("jira_dc_client", "JiraDcClient",
             f"{_SPEC}: table spec mapped to GETs, JQL only to the search read API (jira_dc_client.py:571), "
             "jira_dc_client.py:619, every request one GET, _atlassian_dc_http.py:234"),
+    # Freshdesk: writes exist only as tools (call_tool, behind the tool policy), never through execute_query.
+    _exempt("freshdesk_client", "FreshdeskClient",
+            f"{_SPEC}: table and filters mapped to GETs, freshdesk_client.py:659, "
+            "each sent by _get or _list, freshdesk_client.py:446"),
     # Teamcenter: the spec picks a table; every request is one of the fixed read-only SOA
     # operations (queries, properties, transient BOM windows, read tickets), never caller text.
     _exempt("teamcenter_client", "TeamcenterClient",

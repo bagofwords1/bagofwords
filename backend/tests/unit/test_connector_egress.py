@@ -140,6 +140,7 @@ CASES = [
     ("qlik_sense_onprem", lambda u: _client("qlik_sense_onprem_client", "QlikSenseOnPremClient")(server_url=_https(u), client_cert="c", client_key="k"), None, NAME),
     ("vcenter", lambda u: _client("vcenter_client", "VCenterClient")(host=NAME, username="u", password="p"), _open_rest_session, NAME),
     # Vendor hosts.
+    ("freshdesk", lambda u: _client("freshdesk_client", "FreshdeskClient")(subdomain="acme", api_key="k" * 20), None, "acme.freshdesk.com"),
     ("azure_cost", lambda u: _client("azure_cost_client", "AzureCostClient")(scope="subscriptions/s"), _azure_cost_request, "management.azure.com"),
     ("monday", lambda u: _client("monday_client", "MondayClient")(api_token="k"), None, "api.monday.com"),
     ("powerbi", lambda u: _client("powerbi_client", "PowerBIClient")(tenant_id="t", client_id="i", client_secret="s"), None, "login.microsoftonline.com"),

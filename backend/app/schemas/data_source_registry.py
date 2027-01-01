@@ -68,6 +68,8 @@ from app.schemas.data_sources.configs import (
     ConfluenceDcConfig,
     ConfluenceDcTokenCredentials,
     ConfluenceDcUserPassCredentials,
+    FreshdeskConfig,
+    FreshdeskCredentials,
     JiraDcConfig,
     JiraDcTokenCredentials,
     JiraDcUserPassCredentials,
@@ -1110,6 +1112,25 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         }),
         # Explicit path: dynamic resolution would derive "ServicenowClient" (lowercase n).
         client_path="app.data_sources.clients.servicenow_client.ServiceNowClient",
+        version="beta",
+    ),
+    "freshdesk": DataSourceRegistryEntry(
+        type="freshdesk",
+        category="services",
+        title="Freshdesk",
+        description=(
+            "Analyze support tickets, response and resolution times, satisfaction and time spent as live tables, and "
+            "let the agent read a ticket or the knowledge base. Optional tools add a note, update, create or reply "
+            "to a ticket, each as the person asking, with their own API key."
+        ),
+        config_schema=FreshdeskConfig,
+        credentials_auth=AuthOptions(
+            default="api_key",
+            by_auth={
+                "api_key": AuthVariant(title="API key", schema=FreshdeskCredentials, scopes=["system", "user"]),
+            },
+        ),
+        client_path="app.data_sources.clients.freshdesk_client.FreshdeskClient",
         version="beta",
     ),
     "jira_dc": DataSourceRegistryEntry(

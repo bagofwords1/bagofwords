@@ -8513,6 +8513,7 @@
     "connection.jira_login_rejected": "Jira did not accept this personal access token or login, so it was not saved. Check it, or create a new token in Jira under Profile > Personal Access Tokens.",
     "connection.jira_login_captcha": "Jira requires a CAPTCHA for this account after failed logins, so it was not saved. Sign in to Jira once in a browser to clear it, or use a personal access token.",
     "connection.teamcenter_login_rejected": "Teamcenter did not accept this user ID and password, so they were not saved. Check them, including the group or role if your site requires one.",
+    "connection.freshdesk_key_rejected": "Freshdesk did not accept this API key, so it was not saved. Copy it again from Profile settings in Freshdesk.",
     "access_request.disabled": "Access requests are turned off for this organization.",
     "access_request.not_allowed": "This dashboard does not need an access request.",
     "access_request.already_has_access": "You already have access to this dashboard.",
@@ -12496,6 +12497,7 @@
   "connectionTools": {
     "tab": "Tools",
     "intro": "Choose what agents can do in this system. Agents and users can make a tool stricter, never looser than a locked setting here.",
+    "ownKeyOnly": "Tools that change something run only with each person's own key, never the shared one. For that, require user authentication on this connection.",
     "empty": "This connection has no tools yet.",
     "loadFailed": "Couldn't load the tools.",
     "saveFailed": "Couldn't save the change.",
