@@ -441,12 +441,14 @@ test('agent wizard: each connection counts its own tables', async ({ page }) => 
   // Reopened from the summary, the selector agrees with its row.
   await builder.getByTestId(`agent-builder-token-tables:${first.id}`).click()
   await expect(workspace).toContainText(`2/${first.table_count}`)
+  await builder.getByTestId('agent-builder-return').click()
+  await expect(summary(builder)).toBeVisible()
 
   // A connection with nothing selected says so instead of borrowing the other's count.
-  await advance(builder)
+  await builder.getByTestId(`agent-builder-token-tables:${second.id}`).click()
   await expect(title).toContainText(second.name)
   await choose(0)
-  await toSummary(builder)
+  await builder.getByTestId('agent-builder-return').click()
   await expect(detail(second)).toHaveText('No tables chosen yet')
   await expect(detail(first)).toHaveText(`2 of ${first.table_count} tables`)
 
@@ -542,3 +544,157 @@ test('agent wizard: a connection that is several things is listed under each and
   await page.keyboard.press('Escape')
   await expect(builder).toHaveCount(0)
 })
+
+test('agent wizard: Edit from the summary ends with Done, straight back to the summary', async ({ page }) => {
+  const { headers, agents } = await api(page)
+  const [first] = await twoTableConnections(page, headers)
+  test.skip(!first, 'needs a connection with tables')
+  const name = `Round trip ${Date.now()}`
+  const builder = await openBuilder(page)
+  const workspace = builder.getByTestId('agent-builder-workspace-tables')
+  const detail = builder.getByTestId(`agent-builder-detail-tables:${first.id}`)
+  await builder.getByTestId('agent-builder-name').fill(name)
+  await pick(builder, first)
+  await advance(builder)
+  await expect(workspace).toBeVisible({ timeout: 20_000 })
+  await deselectAll(page, workspace)
+  // The first walkthrough uses Next.
+  await expect(next(builder)).toBeVisible()
+  await expect(builder.getByTestId('agent-builder-return')).toHaveCount(0)
+  await toSummary(builder)
+  await expect(detail).toHaveText('No tables chosen yet')
+
+  // From the summary: Done, not Next, and it lands on the summary again.
+  await builder.getByTestId(`agent-builder-token-tables:${first.id}`).click()
+  await expect(workspace).toBeVisible()
+  await expect(next(builder)).toHaveCount(0)
+  await workspace.locator('input[type=checkbox]:not(:checked)').first().check()
+  await builder.getByTestId('agent-builder-return').click()
+  await expect(summary(builder)).toBeVisible()
+  await expect(detail).toHaveText(`1 of ${first.table_count} tables`)
+
+  // Instructions opened from the summary come back the same way.
+  await builder.getByTestId('agent-builder-token-instructions').click()
+  await expect(builder.getByTestId('agent-builder-instructions-list')).toBeVisible()
+  await builder.getByTestId('agent-builder-return').click()
+  await expect(summary(builder)).toBeVisible()
+
+  await discard(builder)
+  await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
+})
+
+test('agent wizard: the summary says when a connection has no tables chosen', async ({ page }) => {
+  const { headers, agents, remove } = await api(page)
+  const [first] = await twoTableConnections(page, headers)
+  test.skip(!first, 'needs a connection with tables')
+  const name = `Readiness ${Date.now()}`
+  let builder = await openBuilder(page)
+  const workspace = builder.getByTestId('agent-builder-workspace-tables')
+  await builder.getByTestId('agent-builder-name').fill(name)
+  await pick(builder, first)
+  await advance(builder)
+  await expect(workspace).toBeVisible({ timeout: 20_000 })
+  await deselectAll(page, workspace)
+  await toSummary(builder)
+
+  // Not "Ready to create": it names the connection and offers the way to fix it.
+  const warning = builder.getByTestId('agent-builder-not-ready')
+  await expect(builder.getByTestId('agent-builder-ready')).toHaveCount(0)
+  await expect(warning).toContainText(first.name)
+  await builder.getByTestId('agent-builder-choose-tables').click()
+  await expect(workspace).toBeVisible()
+  await workspace.locator('input[type=checkbox]:not(:checked)').first().check()
+  await builder.getByTestId('agent-builder-return').click()
+  await expect(builder.getByTestId('agent-builder-ready')).toBeVisible()
+  await expect(warning).toHaveCount(0)
+  await discard(builder)
+  await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
+
+  // An agent with no connection at all is intentional: it is ready, and can be created.
+  let id = ''
+  try {
+    builder = await openBuilder(page)
+    await builder.getByTestId('agent-builder-name').fill(name)
+    await toSummary(builder)
+    await expect(builder.getByTestId('agent-builder-ready')).toBeVisible()
+    await create(builder).click()
+    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
+  } finally {
+    if (id) await remove(id)
+  }
+})
+
+test('agent wizard: the first instruction is written inline and saved by Next', async ({ page }) => {
+  const { headers, remove } = await api(page)
+  const name = `Inline ${Date.now()}`
+  let id = ''
+  try {
+    const builder = await openBuilder(page)
+    const list = builder.getByTestId('agent-builder-instructions-list')
+    const inline = builder.getByTestId('agent-builder-first-instruction')
+    await builder.getByTestId('agent-builder-name').fill(name)
+    await advance(builder)
+    // No extra screen: type the rule and continue.
+    await inline.fill('Weeks start on Monday.')
+    await expect(builder.getByTestId('agent-builder-token-count')).toContainText('tokens')
+    await advance(builder)
+    await expect(builder.getByTestId('agent-builder-detail-instructions')).toContainText('1')
+
+    // Back on the step it is listed, and the inline box has made way for the list.
+    await builder.getByTestId('agent-builder-token-instructions').click()
+    await expect(list.locator('[data-testid^=agent-builder-instruction-]')).toHaveCount(1)
+    await expect(inline).toHaveCount(0)
+    await builder.getByTestId('agent-builder-return').click()
+    await create(builder).click()
+    await expect(page).toHaveURL(/\/agents\/[0-9a-f-]{36}/, { timeout: 20_000 })
+    id = page.url().split('/agents/')[1].split(/[?#/]/)[0]
+    const instructions = await (await page.request.get(`/api/instructions?data_source_ids=${id}&include_global=false&include_drafts=true&limit=20`, { headers })).json()
+    expect(instructions.items.map((i: any) => [i.text, i.status])).toEqual([['Weeks start on Monday.', 'published']])
+  } finally {
+    if (id) await remove(id)
+  }
+
+  // The full editor is still there, and picks up what was typed inline.
+  const builder = await openBuilder(page)
+  await advance(builder)
+  await builder.getByTestId('agent-builder-first-instruction').fill('Started inline.')
+  await builder.getByTestId('agent-builder-add-instruction').click()
+  await expect(builder.getByTestId('agent-builder-instruction-editor')).toContainText('Started inline.')
+  await discard(builder)
+})
+
+for (const edition of [
+  { label: 'without the groups entitlement (Community)', license: { licensed: false, tier: 'community', features: [] }, placeholder: 'Add people', asksForGroups: false },
+  { label: 'with the groups entitlement', license: { licensed: true, tier: 'enterprise', features: ['custom_roles'] }, placeholder: 'Add people or groups', asksForGroups: true },
+]) {
+  test(`agent wizard: sharing ${edition.label}`, async ({ page }) => {
+    // The license decides. Without the entitlement the groups endpoint answers
+    // 402, so it must not be asked for and groups must not be promised.
+    await page.route('**/api/license', route => route.fulfill({ json: edition.license }))
+    const groupRequests: string[] = []
+    await page.route(/\/api\/organizations\/[^/]+\/groups(\?.*)?$/, (route) => {
+      groupRequests.push(route.request().url())
+      return edition.asksForGroups
+        ? route.fulfill({ json: [{ id: '00000000-0000-4000-8000-0000000000aa', name: 'Analysts', member_count: 3 }] })
+        : route.fulfill({ status: 402, contentType: 'application/json', body: '{"detail":"Upgrade required"}' })
+    })
+    const builder = await openBuilder(page)
+    await toSummary(builder)
+    const search = builder.getByTestId('agent-builder-invite-search')
+    await expect(search).toHaveAttribute('placeholder', edition.placeholder)
+    // People are offered either way.
+    await expect(builder.locator('[data-testid^=agent-builder-person-]').first()).toBeVisible()
+    await search.fill('Analysts')
+    if (edition.asksForGroups) {
+      await expect(builder.getByTestId('agent-builder-person-00000000-0000-4000-8000-0000000000aa')).toBeVisible()
+      expect(groupRequests.length).toBeGreaterThan(0)
+    } else {
+      await expect(builder.locator('[data-testid^=agent-builder-person-]')).toHaveCount(0)
+      expect(groupRequests).toEqual([])
+    }
+    await search.fill('')
+    await page.keyboard.press('Escape')
+    await expect(builder).toHaveCount(0)
+  })
+}

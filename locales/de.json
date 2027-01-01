@@ -14312,7 +14312,10 @@
       "statusDraft": "Entwurf",
       "statusPublished": "Veröffentlicht",
       "aiBadge": "KI",
-      "selectHint": "Wähle eine Anweisung aus, um sie zu lesen."
+      "selectHint": "Wähle eine Anweisung aus, um sie zu lesen.",
+      "inlinePlaceholder": "Schreibe eine Regel, eine Definition oder was zu vermeiden ist…",
+      "inlineHint": "Weiter speichert es. Oder lass die KI aus dem lernen, was du hinzugefügt hast.",
+      "fullEditor": "Vollständigen Editor öffnen"
     },
     "errors": {
       "create": "Der Agent konnte nicht erstellt werden.",
@@ -14328,7 +14331,8 @@
     "selected": "Nichts ausgewählt | {n} ausgewählt | {n} ausgewählt",
     "action": {
       "review": "Prüfen",
-      "edit": "Bearbeiten"
+      "edit": "Bearbeiten",
+      "tables": "Tabellen auswählen"
     },
     "detail": {
       "tables": "{n} von {total} Tabellen",
@@ -14343,12 +14347,14 @@
       "files": "Welche Dateien?",
       "instructions": "Was soll er wissen?",
       "instructionsHint": "Definitionen und Regeln, denen der Agent folgt.",
-      "summary": "Bereit zum Erstellen."
+      "summary": "Bereit zum Erstellen.",
+      "noTables": "Er kann noch keine Tabellen aus {names} lesen."
     },
     "share": {
       "title": "Wer ihn nutzen kann",
       "search": "Personen oder Gruppen hinzufügen",
-      "remove": "{name} entfernen"
+      "remove": "{name} entfernen",
+      "searchPeople": "Personen hinzufügen"
     }
   }
 }

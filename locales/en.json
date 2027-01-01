@@ -14316,7 +14316,10 @@
       "statusDraft": "Draft",
       "statusPublished": "Published",
       "aiBadge": "AI",
-      "selectHint": "Select an instruction to read it."
+      "selectHint": "Select an instruction to read it.",
+      "inlinePlaceholder": "Write a rule, a definition, or what to avoid…",
+      "inlineHint": "Next saves it. Or let AI learn from what you added.",
+      "fullEditor": "Open the full editor"
     },
     "errors": {
       "create": "Couldn't create the agent.",
@@ -14332,7 +14335,8 @@
     "selected": "Nothing selected | {n} selected | {n} selected",
     "action": {
       "review": "Review",
-      "edit": "Edit"
+      "edit": "Edit",
+      "tables": "Choose tables"
     },
     "detail": {
       "tables": "{n} of {total} tables",
@@ -14347,12 +14351,14 @@
       "files": "Which files?",
       "instructions": "What should it know?",
       "instructionsHint": "Definitions and rules the agent follows.",
-      "summary": "Ready to create."
+      "summary": "Ready to create.",
+      "noTables": "It won't be able to read any tables from {names} yet."
     },
     "share": {
       "title": "Who can use it",
       "search": "Add people or groups",
-      "remove": "Remove {name}"
+      "remove": "Remove {name}",
+      "searchPeople": "Add people"
     }
   }
 }

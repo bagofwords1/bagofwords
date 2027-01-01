@@ -14312,7 +14312,10 @@
       "statusDraft": "Brouillon",
       "statusPublished": "Publiée",
       "aiBadge": "IA",
-      "selectHint": "Sélectionnez une instruction pour la lire."
+      "selectHint": "Sélectionnez une instruction pour la lire.",
+      "inlinePlaceholder": "Écrivez une règle, une définition ou ce qu'il faut éviter…",
+      "inlineHint": "Suivant l'enregistre. Ou laissez l'IA apprendre de ce que vous avez ajouté.",
+      "fullEditor": "Ouvrir l'éditeur complet"
     },
     "errors": {
       "create": "Impossible de créer l'agent.",
@@ -14328,7 +14331,8 @@
     "selected": "Rien de sélectionné | {n} sélectionnée | {n} sélectionnées",
     "action": {
       "review": "Examiner",
-      "edit": "Modifier"
+      "edit": "Modifier",
+      "tables": "Choisir les tables"
     },
     "detail": {
       "tables": "{n} tables sur {total}",
@@ -14343,12 +14347,14 @@
       "files": "Quels fichiers ?",
       "instructions": "Que doit-il savoir ?",
       "instructionsHint": "Les définitions et règles que l'agent suit.",
-      "summary": "Prêt à être créé."
+      "summary": "Prêt à être créé.",
+      "noTables": "Il ne pourra encore lire aucune table de {names}."
     },
     "share": {
       "title": "Qui peut l'utiliser",
       "search": "Ajouter des personnes ou des groupes",
-      "remove": "Retirer {name}"
+      "remove": "Retirer {name}",
+      "searchPeople": "Ajouter des personnes"
     }
   }
 }

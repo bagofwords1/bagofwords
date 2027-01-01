@@ -14312,7 +14312,10 @@
       "statusDraft": "Utkast",
       "statusPublished": "Publicerad",
       "aiBadge": "AI",
-      "selectHint": "Välj en instruktion för att läsa den."
+      "selectHint": "Välj en instruktion för att läsa den.",
+      "inlinePlaceholder": "Skriv en regel, en definition eller vad som ska undvikas…",
+      "inlineHint": "Nästa sparar den. Eller låt AI lära sig av det du lagt till.",
+      "fullEditor": "Öppna den fullständiga redigeraren"
     },
     "errors": {
       "create": "Det gick inte att skapa agenten.",
@@ -14328,7 +14331,8 @@
     "selected": "Inget valt | {n} vald | {n} valda",
     "action": {
       "review": "Granska",
-      "edit": "Redigera"
+      "edit": "Redigera",
+      "tables": "Välj tabeller"
     },
     "detail": {
       "tables": "{n} av {total} tabeller",
@@ -14343,12 +14347,14 @@
       "files": "Vilka filer?",
       "instructions": "Vad ska den veta?",
       "instructionsHint": "Definitioner och regler som agenten följer.",
-      "summary": "Redo att skapas."
+      "summary": "Redo att skapas.",
+      "noTables": "Den kan ännu inte läsa några tabeller från {names}."
     },
     "share": {
       "title": "Vem som kan använda den",
       "search": "Lägg till personer eller grupper",
-      "remove": "Ta bort {name}"
+      "remove": "Ta bort {name}",
+      "searchPeople": "Lägg till personer"
     }
   }
 }

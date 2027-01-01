@@ -150,11 +150,25 @@
               <span class="text-xs text-ink-muted">{{ $t('agentBuilder.sub.learning') }}</span>
             </li>
           </ul>
-          <p v-if="!instructionRows.length && !store.learning.value" class="text-sm text-ink-muted" data-testid="agent-builder-instructions-empty">
-            {{ store.linked.value.length ? $t('agentBuilder.instructions.emptyBody') : $t('agentBuilder.instructions.emptyBodyNoData') }}
-          </p>
+          <!-- Nothing yet: type the first rule right here. Next (or Back) saves it. -->
+          <div v-if="!instructionRows.length && !store.learning.value" data-testid="agent-builder-instructions-empty">
+            <label for="agent-builder-first-instruction" class="sr-only">{{ $t('agentBuilder.instructions.add') }}</label>
+            <textarea
+              id="agent-builder-first-instruction"
+              v-model="firstInstruction"
+              dir="auto"
+              rows="6"
+              class="ab-textarea"
+              :placeholder="$t('agentBuilder.instructions.inlinePlaceholder')"
+              data-testid="agent-builder-first-instruction"
+            ></textarea>
+            <div class="mt-1 flex items-center justify-between text-xs text-ink-muted">
+              <span>{{ store.linked.value.length ? $t('agentBuilder.instructions.inlineHint') : $t('agentBuilder.instructions.emptyBodyNoData') }}</span>
+              <span v-if="firstInstruction.trim()" class="nums" data-testid="agent-builder-token-count">{{ $t('agentsPage.tokenCount', { count: formatTokens(estimateTokens(firstInstruction)) }) }}</span>
+            </div>
+          </div>
           <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
-            <button type="button" class="ab-link" data-testid="agent-builder-add-instruction" @click="newInstruction">{{ $t('agentBuilder.instructions.add') }}</button>
+            <button type="button" class="ab-link" data-testid="agent-builder-add-instruction" @click="newInstruction">{{ instructionRows.length ? $t('agentBuilder.instructions.add') : $t('agentBuilder.instructions.fullEditor') }}</button>
             <UTooltip :text="store.linked.value.length ? '' : $t('agentBuilder.instructions.learnNeedsData')" :prevent="!!store.linked.value.length">
               <button
                 type="button"
@@ -204,7 +218,11 @@
             @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
           />
           <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
-          <p class="mt-0.5 mb-3 text-sm text-ink-muted">{{ $t('agentBuilder.ask.summary') }}</p>
+          <p v-if="!emptyTableLines.length" class="mt-0.5 mb-3 text-sm text-ink-muted" data-testid="agent-builder-ready">{{ $t('agentBuilder.ask.summary') }}</p>
+          <p v-else class="mt-0.5 mb-3 text-sm text-amber-700 dark:text-amber-300" role="status" data-testid="agent-builder-not-ready">
+            {{ $t('agentBuilder.ask.noTables', { names: emptyTableLines.map(l => l.conn.name).join(', ') }) }}
+            <button type="button" class="ab-link ms-1" data-testid="agent-builder-choose-tables" @click="editFromSummary(emptyTableLines[0].key)">{{ $t('agentBuilder.action.tables') }}</button>
+          </p>
 
           <ul>
             <li v-for="line in store.lines.value" :key="line.key" class="ab-row" :data-testid="`agent-builder-line-${line.kind}`">
@@ -212,13 +230,13 @@
               <UIcon v-else name="i-heroicons-arrow-up-tray" class="w-4 h-4 shrink-0 text-ink-muted" />
               <span class="flex-1 min-w-0 truncate text-sm font-medium text-ink" dir="auto">{{ line.conn ? line.conn.name : $t('agentBuilder.uploads.title') }}</span>
               <span class="shrink-0 nums text-xs" :class="line.todo ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-ink-muted'" :data-testid="`agent-builder-detail-${line.key}`">{{ detailText(line) }}</span>
-              <button type="button" class="ab-link" :data-testid="`agent-builder-token-${line.key}`" @click="go(line.key)">{{ $t('agentBuilder.action.edit') }}</button>
+              <button type="button" class="ab-link" :data-testid="`agent-builder-token-${line.key}`" @click="editFromSummary(line.key)">{{ line.todo ? $t('agentBuilder.action.tables') : $t('agentBuilder.action.edit') }}</button>
             </li>
             <li class="ab-row" data-testid="agent-builder-line-instructions">
               <UIcon name="i-heroicons-document-text" class="w-4 h-4 shrink-0 text-ink-muted" />
               <span class="flex-1 min-w-0 truncate text-sm font-medium text-ink">{{ $t('agentBuilder.instructions.title') }}</span>
               <span class="shrink-0 nums text-xs text-ink-muted" data-testid="agent-builder-detail-instructions">{{ instructionsDetail }}</span>
-              <button type="button" class="ab-link" data-testid="agent-builder-token-instructions" @click="go('instructions')">{{ $t('agentBuilder.action.edit') }}</button>
+              <button type="button" class="ab-link" data-testid="agent-builder-token-instructions" @click="editFromSummary('instructions')">{{ $t('agentBuilder.action.edit') }}</button>
             </li>
           </ul>
 
@@ -241,8 +259,8 @@
                 v-model="inviteQuery"
                 type="search"
                 class="flex-1 min-w-[8rem] h-7 bg-transparent text-sm text-ink placeholder:text-ink-muted outline-none"
-                :placeholder="$t('agentBuilder.share.search')"
-                :aria-label="$t('agentBuilder.share.search')"
+                :placeholder="groupsAvailable ? $t('agentBuilder.share.search') : $t('agentBuilder.share.searchPeople')"
+                :aria-label="groupsAvailable ? $t('agentBuilder.share.search') : $t('agentBuilder.share.searchPeople')"
                 data-testid="agent-builder-invite-search"
               />
             </div>
@@ -273,8 +291,12 @@
         <UButton color="blue" size="sm" data-testid="agent-builder-done" @click="go('instructions')">{{ $t('agentBuilder.done') }}</UButton>
       </template>
       <template v-else>
-        <button v-if="stepIndex > 0" type="button" class="h-8 px-1 text-sm font-medium text-ink-2 hover:text-ink" data-testid="agent-builder-prev" @click="goPrev">{{ $t('agentBuilder.back') }}</button>
-        <UButton color="blue" size="sm" :loading="primaryBusy" :disabled="primaryDisabled" :data-testid="isLast ? 'agent-builder-primary' : 'agent-builder-next'" @click="onNext">{{ primaryLabel }}</UButton>
+        <!-- Opened from the summary's "Edit": one button, straight back to the summary. -->
+        <UButton v-if="fromSummary" color="blue" size="sm" :loading="advancing" data-testid="agent-builder-return" @click="returnToSummary">{{ $t('agentBuilder.done') }}</UButton>
+        <template v-else>
+          <button v-if="stepIndex > 0" type="button" class="h-8 px-1 text-sm font-medium text-ink-2 hover:text-ink" data-testid="agent-builder-prev" @click="goPrev">{{ $t('agentBuilder.back') }}</button>
+          <UButton color="blue" size="sm" :loading="primaryBusy" :disabled="primaryDisabled" :data-testid="isLast ? 'agent-builder-primary' : 'agent-builder-next'" @click="onNext">{{ primaryLabel }}</UButton>
+        </template>
       </template>
     </footer>
 
@@ -332,6 +354,7 @@ import AgentBuilderInstructions from '~/components/agentBuilder/AgentBuilderInst
 import { useAgentBuilder, instructionLabel, type BuilderLine, type BuilderMode } from '~/composables/useAgentBuilder'
 import { isIndexingActive } from '~/composables/useConnectionStatus'
 import { estimateTokens, formatTokens } from '~/utils/tokens'
+import { useEnterprise } from '~/ee/composables/useEnterprise'
 
 const props = withDefaults(defineProps<{
   mode?: BuilderMode
@@ -359,6 +382,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { organization } = useOrganization()
+const { hasFeature } = useEnterprise()
+// Groups come with the custom-roles entitlement; without it the endpoint answers 402.
+const groupsAvailable = computed(() => hasFeature('custom_roles'))
 const store = useAgentBuilder({ mode: props.mode, folderId: () => props.folderId })
 
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -427,6 +453,8 @@ const instructionRows = computed(() => [
   ...[...store.liveInstructions.value, ...store.ownDrafts.value].map(ins => ({ ins, suggested: false })),
   ...store.suggestions.value.map(ins => ({ ins, suggested: true })),
 ])
+// Connections that are attached but give the agent nothing to read yet.
+const emptyTableLines = computed(() => store.lines.value.filter(l => l.kind === 'tables' && l.count === 0 && l.conn))
 const instructionsDetail = computed(() => {
   const n = store.liveInstructions.value.length
   return n ? t('agentBuilder.status.instructions', n) : t('agentBuilder.status.noInstructions')
@@ -463,6 +491,7 @@ async function move(key: string) {
   // Leaving a step keeps what was done on it.
   if (!(await saveTables())) return
   if (store.active.value === 'instruction' && !(await store.saveEditing())) return
+  if (store.active.value === 'instructions' && key !== 'instruction' && !(await store.saveEditing())) return
   if (key === 'pick') { picked.value = [...linkedIds.value]; pickedUploads.value = store.wantUploads.value || store.uploads.value.length > 0 }
   swapName.value = depth(key) >= depth(store.active.value) ? 'ab-swap-forward' : 'ab-swap-back'
   expanded.value = false
@@ -470,6 +499,18 @@ async function move(key: string) {
 }
 
 const goPrev = () => go(steps.value[Math.max(0, stepIndex.value - 1)])
+
+// A step opened from the summary's "Edit" is a visit, not the walkthrough:
+// it ends with Done, which saves and goes straight back to the summary.
+const fromSummary = ref(false)
+function editFromSummary(key: string) {
+  fromSummary.value = true
+  go(key)
+}
+async function returnToSummary() {
+  advancing.value = true
+  try { await go('summary') } finally { advancing.value = false }
+}
 
 // Table picks are local to the selector until saved; `dirty` says some are pending.
 const tablesDirty = ref(false)
@@ -481,7 +522,7 @@ watch(() => store.active.value, (now, before) => {
   tablesDirty.value = false
   // Tool toggles save themselves: re-read the counts when the tools step is left.
   if (String(before).startsWith('tools:') && store.dsId.value) store.refreshTools()
-  if (now === 'summary') loadPeople()
+  if (now === 'summary') { fromSummary.value = false; loadPeople() }
 })
 
 // A connection that is still being read: poll until its catalog is there.
@@ -553,11 +594,21 @@ function openInstruction(ins: any) {
   store.selectedInstructionId.value = ins.id
   go('instruction')
 }
+// The full editor picks up whatever was typed inline.
 function newInstruction() {
   store.selectedInstructionId.value = null
-  store.editing.value = { id: null, title: '', text: '', references: [] }
+  if (!store.editing.value || store.editing.value.id) store.editing.value = { id: null, title: '', text: '', references: [] }
   go('instruction')
 }
+// The inline first instruction is the store's "instruction being written",
+// so it is guarded on close and saved like any other.
+const firstInstruction = computed({
+  get: () => (store.editing.value && !store.editing.value.id ? store.editing.value.text : ''),
+  set: (text: string) => {
+    if (store.editing.value && !store.editing.value.id) store.editing.value.text = text
+    else if (text) store.editing.value = { id: null, title: '', text, references: [] }
+  },
+})
 // Saving or cancelling an instruction returns to the list of them.
 watch(() => !!store.editing.value, (now, was) => { if (was && !now && store.active.value === 'instruction') go('instructions') })
 
@@ -583,7 +634,7 @@ async function loadPeople() {
   const me = String((useAuth().data.value as any)?.id || '')
   const [users, groups] = await Promise.all([
     useMyFetch('/organization/members', { method: 'GET' }),
-    organization.value?.id ? useMyFetch(`/organizations/${organization.value.id}/groups`, { method: 'GET' }) : Promise.resolve(null),
+    groupsAvailable.value && organization.value?.id ? useMyFetch(`/organizations/${organization.value.id}/groups`, { method: 'GET' }) : Promise.resolve(null),
   ])
   const list: Person[] = []
   for (const u of ((users.data.value as any[]) || [])) {
@@ -706,6 +757,22 @@ input.ab-title-input:not([type='checkbox']):not([type='radio']):not([type='range
   outline: none;
 }
 .ab-title-input::placeholder { color: rgb(var(--bow-ink-muted-rgb)); font-weight: 500; }
+
+.ab-textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  padding: 0.5rem 0;
+  border: 0;
+  border-bottom: 1px solid rgb(var(--bow-line-rgb));
+  background: transparent;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: rgb(var(--bow-ink-rgb));
+  outline: none;
+}
+.ab-textarea:focus { border-bottom-color: rgb(var(--bow-accent-500)); }
+.ab-textarea::placeholder { color: rgb(var(--bow-ink-muted-rgb)); }
 
 /* Rows are separated by space, not by boxes. */
 .ab-row {
