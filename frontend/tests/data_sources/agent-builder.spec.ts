@@ -396,10 +396,11 @@ test('agent builder: a connection that is several things is listed under each', 
     if (route.request().method() !== 'GET') return route.continue()
     const response = await route.fetch()
     const real = await response.json()
+    // First in the list: the picker shows 40 at a time, and an organization can have more.
     await route.fulfill({ response, json: [
-      ...real,
       { id: '00000000-0000-4000-8000-000000000001', name: 'Shared mailbox', type: 'outlook_mail', data_shape: 'files', table_count: 40, tool_count: 6, is_active: true },
       { id: '00000000-0000-4000-8000-000000000002', name: 'Plain database', type: 'postgresql', data_shape: 'tables', table_count: 12, tool_count: 0, is_active: true },
+      ...real,
     ] })
   })
   const builder = await openBuilder(page)
