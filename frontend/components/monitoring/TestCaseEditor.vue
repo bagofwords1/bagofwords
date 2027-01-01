@@ -7,15 +7,20 @@
                  one in its header, so it hides this row rather than showing the
                  same words twice. -->
             <div v-if="closable" class="flex items-center justify-between">
-                <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ isEditing ? 'Edit Test Case' : 'Add Test Case' }}</h3>
-                <UButton color="gray" variant="ghost" icon="i-heroicons-x-mark-20-solid" @click="close" />
+                <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ isEditing ? $t('agentsPage.editTest') : $t('agentsPage.newTest') }}</h3>
+                <UButton color="gray" variant="ghost" icon="i-heroicons-x-mark-20-solid" @click="requestClose" />
             </div>
             <USelectMenu v-if="folderId && folderSuites?.length && !isEditing" v-model="selectedSuiteIdLocal"
               :options="folderSuites" option-attribute="name" value-attribute="id" size="xs" class="mt-2 md:w-64"
               :aria-label="$t('evals.tests.colSuite')" />
+            <div class="mt-2 flex flex-col md:flex-row md:items-center gap-2">
+                <label for="test-case-name" class="text-xs text-gray-600 dark:text-gray-400 md:w-20">{{ $t('evals.editor.name') }}</label>
+                <UInput id="test-case-name" v-model="caseName" size="xs" class="flex-1 md:max-w-lg" maxlength="200" :placeholder="$t('evals.editor.namePlaceholder')" />
+                <span v-if="promptMode && promptMode !== 'chat'" data-testid="case-mode" class="shrink-0 inline-flex items-center px-1.5 h-5 rounded bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400 text-2xs font-medium">{{ $t('evals.editor.mode', { mode: promptMode === 'training' ? $t('prompts.modeTraining') : promptMode }) }}</span>
+            </div>
             <div v-if="!folderId" class="mt-2 space-y-2">
                 <div class="flex flex-col md:flex-row md:items-center gap-2">
-                    <div class="text-xs text-gray-600 dark:text-gray-400 md:w-20">Suite</div>
+                    <div class="text-xs text-gray-600 dark:text-gray-400 md:w-20">{{ $t('evals.tests.colSuite') }}</div>
                     <div class="flex-1">
                         <USelectMenu
                             v-model="selectedSuiteIdLocal"
@@ -37,7 +42,7 @@
                     </div>
                 </div>
                 <div class="flex flex-col md:flex-row md:items-center gap-2">
-                    <div class="text-xs text-gray-600 dark:text-gray-400 md:w-20">Build</div>
+                    <div class="text-xs text-gray-600 dark:text-gray-400 md:w-20">{{ $t('evals.runs.colBuild') }}</div>
                     <div class="flex-1">
                         <USelectMenu
                             v-model="selectedBuildId"
@@ -55,19 +60,25 @@
                     </div>
                 </div>
                 <div class="text-2xs text-ink-muted">
-                    Select an existing suite{{ isEditing ? '' : ' or choose "Create New Suite…" to add one' }}. Build version affects "Save and Run".
+                    {{ $t('evals.editor.buildHint') }}
                 </div>
             </div>
     </div>
     <div class="max-h-[62vh] overflow-hidden pe-1">
         <div v-if="initialLoading" class="min-h-[420px] flex flex-col items-center justify-center gap-2 text-ink-muted">
             <UIcon name="i-heroicons-arrow-path" class="w-6 h-6 animate-spin" />
-            <div class="text-xs">{{ isEditing ? 'Loading test case…' : 'Loading…' }}</div>
+            <div class="text-xs">{{ $t('common.loading') }}</div>
+        </div>
+        <!-- Nothing to edit: a blank form here would overwrite the saved test. -->
+        <div v-else-if="loadError" class="min-h-[420px] flex flex-col items-center justify-center gap-2 text-center" role="alert" data-testid="case-load-error">
+            <div class="text-sm font-medium text-gray-900 dark:text-white">{{ $t('evals.editor.loadFailed') }}</div>
+            <div class="text-xs text-ink-muted">{{ loadError }}</div>
+            <UButton size="xs" color="gray" variant="soft" icon="i-heroicons-arrow-path" @click="props.caseId && loadCaseForEdit(props.caseId)">{{ $t('common.retry') }}</UButton>
         </div>
         <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4 min-h-[420px]">
         <!-- Left: Prompt -->
         <div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-            <div class="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-400">Prompt</div>
+            <div class="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-400">{{ $t('evals.run.prompt') }}</div>
             <div class="p-2">
                 <TestPromptBox
                     :folder-id="folderId"
@@ -84,25 +95,32 @@
                     @update:uploadedFiles="(v:any[]) => testUploadedFiles = v"
                     @update:mentions="(v:any[]) => testMentions = v"
                 />
+                <div v-if="keptFiles.length" class="px-3 pb-2 flex flex-wrap items-center gap-1.5 text-2xs" data-testid="case-files">
+                    <span v-for="f in keptFiles" :key="f.id" class="inline-flex items-center gap-1 max-w-full rounded bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 text-gray-700 dark:text-gray-300">
+                        <UIcon name="i-heroicons-paper-clip" class="w-3 h-3 shrink-0" />
+                        <span class="truncate" dir="auto">{{ f.filename || $t('evals.editor.missingFile') }}</span>
+                        <button type="button" :aria-label="$t('common.remove')" @click="keptFiles = keptFiles.filter(k => k.id !== f.id)"><UIcon name="i-heroicons-x-mark" class="w-3 h-3" /></button>
+                    </span>
+                </div>
             </div>
         </div>
 
         <!-- Right: Expectations Builder -->
         <div class="border border-gray-100 dark:border-gray-800 rounded-lg overflow-hidden flex flex-col max-h-[58vh]">
-            <div class="px-3 py-2 border-b border-gray-100 dark:border-gray-800 text-xs text-gray-700 dark:text-gray-300">Expectations</div>
+            <div class="px-3 py-2 border-b border-gray-100 dark:border-gray-800 text-xs text-gray-700 dark:text-gray-300">{{ $t('evals.run.expectations') }}</div>
             <div class="p-3 flex-1 flex flex-col space-y-3 overflow-y-auto">
-                <div v-if="categoryRules.length === 0" class="p-6 text-center">
-                  <div class="text-sm font-medium text-gray-800 dark:text-gray-200 mb-1">No rules yet</div>
-                  <div class="text-2xs text-gray-500 dark:text-gray-400 mb-3">Define expectations for your test. Add your first rule to get started.</div>
+                <div v-if="categoryRules.length === 0 && !otherRules.length" class="p-6 text-center" data-testid="case-no-rules">
+                  <div class="text-sm font-medium text-gray-800 dark:text-gray-200 mb-1">{{ $t('evals.editor.noRulesTitle') }}</div>
+                  <div class="text-2xs text-gray-500 dark:text-gray-400 mb-3">{{ $t('evals.editor.noRulesHint') }}</div>
                   <div class="flex items-center justify-center">
-                    <UButton color="blue" size="xs" variant="soft" icon="i-heroicons-plus" @click="addCategory">Add rule</UButton>
+                    <UButton color="blue" size="xs" variant="soft" icon="i-heroicons-plus" @click="addCategory">{{ $t('evals.editor.addRule') }}</UButton>
                   </div>
-                  <div class="text-2xs text-gray-500 dark:text-gray-400 mt-2" v-if="catalogLoading">Loading catalog…</div>
+                  <div class="text-2xs text-gray-500 dark:text-gray-400 mt-2" v-if="catalogLoading">{{ $t('common.loading') }}</div>
                 </div>
                 <template v-else>
                   <div class="flex items-center gap-2">
-                      <UButton color="blue" size="xs" variant="soft" icon="i-heroicons-plus" @click="addCategory">Add rule</UButton>
-                      <div class="text-2xs text-gray-500 dark:text-gray-400 ms-auto" v-if="catalogLoading">Loading catalog…</div>
+                      <UButton color="blue" size="xs" variant="soft" icon="i-heroicons-plus" @click="addCategory">{{ $t('evals.editor.addRule') }}</UButton>
+                      <div class="text-2xs text-gray-500 dark:text-gray-400 ms-auto" v-if="catalogLoading">{{ $t('common.loading') }}</div>
                   </div>
                   <!-- Category list -->
                   <div class="space-y-3">
@@ -142,24 +160,24 @@
                     <div v-if="cat.categoryId === 'judge'" class="px-3 pb-3 space-y-3">
                       <!-- Judge prompt textarea -->
                       <div class="space-y-1">
-                        <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Prompt</div>
+                        <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.run.prompt') }}</div>
                         <textarea v-text-dir.align
                           v-model="(getJudgeRule(cat, 'prompt').matcher as any).value"
                           rows="4"
                           class="border border-gray-300 dark:border-gray-600 rounded px-2 py-1 text-xs w-full"
-                          placeholder="Write the evaluation prompt..."
+                          :placeholder="$t('evals.editor.judgePlaceholder')"
                         />
                       </div>
                       <div class="space-y-1">
-                        <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Output</div>
+                        <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.editor.output') }}</div>
                         <div class="flex items-center gap-2">
-                          <span class="bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300 text-xs px-2 py-1 rounded-md">Pass</span>
-                          <span class="bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-300 text-xs px-2 py-1 rounded-md">Fail</span>
+                          <span class="bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300 text-xs px-2 py-1 rounded-md">{{ $t('evals.run.rulePass') }}</span>
+                          <span class="bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-300 text-xs px-2 py-1 rounded-md">{{ $t('evals.run.ruleFail') }}</span>
                         </div>
                       </div>
                       <!-- Judge model selector (popover UI like PromptBoxV2) -->
                       <div class="space-y-1">
-                        <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Model</div>
+                        <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.run.model') }}</div>
                         <UPopover>
                           <UTooltip :text="judgeSelectedModelLabel(cat)" :popper="{ strategy: 'fixed', placement: 'bottom-start' }">
                             <button class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 rounded-md px-2 py-1 text-xs flex items-center border border-gray-200 dark:border-gray-700">
@@ -169,6 +187,10 @@
                           </UTooltip>
                           <template #panel="{ close }">
                             <div class="p-2 text-xs max-h-64 overflow-y-auto w-[260px]">
+                              <div class="px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center" @click="() => { setJudgeModel(cat, null); close(); }">
+                                <span class="font-medium flex-1 text-start">{{ $t('evals.editor.judgeDefault') }}</span>
+                                <Icon v-if="!(getJudgeRule(cat, 'model_id').matcher as any).value" name="heroicons-check" class="w-4 h-4 text-blue-500 ms-2 flex-shrink-0" />
+                              </div>
                               <div v-for="m in judgeModels" :key="m.id || m.model_id" class="px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer flex items-center" @click="() => { setJudgeModel(cat, m); close(); }">
                                 <div class="me-2">
                                   <LLMProviderIcon :provider="m.provider?.provider_type || 'default'" :icon="true" class="w-4 h-4" />
@@ -177,7 +199,7 @@
                                   <span class="font-medium truncate">{{ m.name || m.model_id }}</span>
                                   <span class="text-gray-500 dark:text-gray-400 text-2xs truncate">{{ m.provider?.name || m.provider_name || '' }}</span>
                                 </div>
-                                <Icon v-if="(getJudgeRule(cat, 'model_id').matcher as any).value === (m.model_id || m.value)" name="heroicons-check" class="w-4 h-4 text-blue-500 ms-2 flex-shrink-0" />
+                                <Icon v-if="(getJudgeRule(cat, 'model_id').matcher as any).value && [m.id, m.model_id].includes((getJudgeRule(cat, 'model_id').matcher as any).value)" name="heroicons-check" class="w-4 h-4 text-blue-500 ms-2 flex-shrink-0" />
                               </div>
                             </div>
                           </template>
@@ -188,7 +210,7 @@
                       <div v-for="fr in cat.fieldRules" :key="fr.key" class="grid grid-cols-1 md:grid-cols-8 gap-2 items-center">
                         <!-- Field -->
                         <div class="md:col-span-2">
-                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Field</div>
+                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.editor.field') }}</div>
                           <USelectMenu
                             v-model="fr.target.field"
                             :options="fieldOptionsForCategory(cat.categoryId)"
@@ -209,7 +231,7 @@
                         </div>
                         <!-- Op -->
                         <div class="md:col-span-2">
-                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Operator</div>
+                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.editor.operator') }}</div>
                           <USelectMenu
                             v-model="(fr.matcher as any).type"
                             :options="opOptionsFor(cat, fr)"
@@ -230,7 +252,7 @@
                         </div>
                         <!-- Value editor -->
                         <div class="md:col-span-3">
-                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Value</div>
+                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.editor.value') }}</div>
                           <div v-if="(fr.matcher as any).type === 'number.cmp' || (fr.matcher as any).type === 'length.cmp'" class="flex items-center gap-2">
                             <USelectMenu
                               v-model="(fr.matcher as any).op"
@@ -268,7 +290,7 @@
                         </div>
                       </div>
                       <div class="pt-1" v-if="cat.categoryId !== 'judge'">
-                        <UButton color="gray" variant="soft" size="xs" icon="i-heroicons-plus" @click="addField(cat)">Add condition</UButton>
+                        <UButton color="gray" variant="soft" size="xs" icon="i-heroicons-plus" @click="addField(cat)">{{ $t('evals.editor.addCondition') }}</UButton>
                       </div>
                     </div>
                   </div>
@@ -277,8 +299,8 @@
 
                 <!-- Other rules (preserved through round-trip) -->
                 <div v-if="otherRules.length" class="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
-                  <div class="text-2xs text-gray-500 dark:text-gray-400">Other rules</div>
-                  <div v-for="(r, idx) in otherRules" :key="`other:${idx}`" class="rounded-md border border-blue-200 px-3 py-2 space-y-2">
+                  <div class="text-2xs text-gray-500 dark:text-gray-400">{{ $t('evals.editor.otherRules') }}</div>
+                  <div v-for="({ rule: r }, idx) in otherRules" :key="`other:${idx}`" class="rounded-md border border-blue-200 px-3 py-2 space-y-2">
                     <div class="flex items-center gap-2">
                       <span class="bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-2xs uppercase tracking-wide px-2 py-0.5 rounded">{{ r.type }}</span>
                       <UButton class="ms-auto" color="gray" variant="ghost" size="xs" icon="i-heroicons-trash" @click="removeOtherRule(idx)" />
@@ -287,15 +309,15 @@
                     <template v-if="r.type === 'tool.calls'">
                       <div class="grid grid-cols-1 md:grid-cols-8 gap-2 items-center">
                         <div class="md:col-span-3">
-                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Tool</div>
+                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.editor.tool') }}</div>
                           <input type="text" v-model="r.tool" class="border border-gray-300 dark:border-gray-600 rounded px-2 py-1 text-xs w-full" placeholder="e.g. create_data" />
                         </div>
                         <div class="md:col-span-2">
-                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Min calls</div>
+                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.editor.minCalls') }}</div>
                           <input type="number" min="0" v-model.number="r.min_calls" class="border border-gray-300 dark:border-gray-600 rounded px-2 py-1 text-xs w-full" />
                         </div>
                         <div class="md:col-span-3">
-                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">Max calls (optional)</div>
+                          <div class="text-2xs text-gray-500 dark:text-gray-400 mb-1">{{ $t('evals.editor.maxCalls') }}</div>
                           <input type="number" min="0" :value="r.max_calls ?? ''" @input="(e: any) => { const v = e.target.value; r.max_calls = v === '' ? null : Number(v) }" class="border border-gray-300 dark:border-gray-600 rounded px-2 py-1 text-xs w-full" />
                         </div>
                       </div>
@@ -303,16 +325,16 @@
 
                     <template v-else-if="r.type === 'ordering'">
                       <div class="text-2xs text-gray-600 dark:text-gray-400">
-                        Mode: <span class="font-medium">{{ r.mode || 'flexible' }}</span> · Sequence: <span class="font-mono">{{ (r.sequence || []).map((s: any) => s.tool_or_bind).join(' → ') }}</span>
+                        {{ $t('evals.editor.toolOrder') }} <span class="font-mono" dir="ltr">{{ (r.sequence || []).map((s: any) => s.tool_or_bind).join(' → ') }}</span>
                       </div>
-                      <div class="text-2xs text-ink-muted">Read-only — edit via JSON for now.</div>
+                      <div class="text-2xs text-ink-muted">{{ $t('evals.editor.readOnly') }}</div>
                     </template>
 
                     <template v-else-if="r.type === 'phase'">
                       <div class="text-2xs text-gray-600 dark:text-gray-400">
-                        Phase <span class="font-medium">{{ r.phase }}</span> {{ r.occurred === false ? 'did NOT run' : 'ran' }}{{ typeof r.turn === 'number' ? ` on turn ${r.turn}` : '' }}
+                        {{ $t(r.occurred === false ? 'evals.editor.phaseDidNotRun' : 'evals.editor.phaseRan', { phase: r.phase }) }}
                       </div>
-                      <div class="text-2xs text-ink-muted">Read-only — edit via JSON for now.</div>
+                      <div class="text-2xs text-ink-muted">{{ $t('evals.editor.readOnly') }}</div>
                     </template>
 
                     <template v-else>
@@ -339,6 +361,7 @@ import CreateSuiteModal from '~/components/monitoring/CreateSuiteModal.vue'
 const { selectedAgentObjects } = useAgent()
 const toast = useToast()
 const { t } = useI18n()
+const { getErrorMessage } = useErrorMessage()
 
 const props = withDefaults(defineProps<{
   modelValue?: boolean, suiteId: string, caseId?: string, agentId?: string, folderId?: string, folderName?: string, folderSuites?: {id:string, name:string}[],
@@ -362,6 +385,13 @@ const isEditing = computed(() => !!props.caseId)
 // again, filing a duplicate. Once set, every save is an update of this case.
 const savedCaseId = ref<string | null>(null)
 const persistedCaseId = computed(() => props.caseId || savedCaseId.value)
+// The saved case as loaded. A save changes only what was edited: everything
+// else (mode, files, mentions, a rule's phase and turn) stays as it is here.
+const loadedCase = ref<any>(null)
+const loadError = ref('')
+const caseName = ref('')
+const promptMode = ref('')
+const keptFiles = ref<{ id: string, filename?: string }[]>([])
 const promptText = ref('')
 const isSaving = ref(false)
 const isRunning = ref(false)
@@ -392,10 +422,10 @@ const suiteOptions = computed(() => {
     // suite here is org-wide and the tag would be on every row. 'other' is the
     // one case worth flagging regardless — a shelf belonging to a different
     // agent, which only appears when an existing case is already filed there.
-    hint: s.scope === 'other' ? 'Another agent'
-      : (props.agentId && s.scope === 'global') ? 'Org-wide' : '',
+    hint: s.scope === 'other' ? t('evals.editor.anotherAgent')
+      : (props.agentId && s.scope === 'global') ? t('evals.strip.orgWide') : '',
   }))
-  return [...base, { label: 'Create New Suite…', value: '__create__', hint: '' }]
+  return [...base, { label: t('evals.editor.createSuite'), value: '__create__', hint: '' }]
 })
 const showCreateSuiteModal = ref(false)
 // Build selection for test runs
@@ -403,9 +433,9 @@ interface BuildItem { id: string; build_number: number; source?: string; is_main
 const builds = ref<BuildItem[]>([])
 const selectedBuildId = ref<string>('latest')
 const buildOptions = computed(() => {
-    const opts = [{ label: 'Latest (Main Build)', value: 'latest' }]
+    const opts = [{ label: t('evals.editor.latestBuild'), value: 'latest' }]
     const entries = builds.value.map(b => ({
-        label: `Build #${b.build_number}${b.is_main ? ' (current)' : ''} - ${b.source || 'user'}`,
+        label: `${t('evals.run.build', { n: b.build_number })}${b.is_main ? ` (${t('evals.editor.currentBuild')})` : ''} - ${b.source || 'user'}`,
         value: b.id
     }))
     return [...opts, ...entries]
@@ -434,6 +464,9 @@ const categoryById = computed(() => Object.fromEntries(categories.value.map(c =>
 type Matcher = any
 type FieldRuleUI = {
   key: string
+  /** The saved rule this row was read from, and its place in the case. */
+  src?: any
+  order?: number
   categoryKind: CategoryDescriptor['kind']
   target: { category: string, field: string, occurrence?: number }
   allowedOps: AllowedOp[]
@@ -453,7 +486,7 @@ const categoryRules = ref<CategoryRuleUI[]>([])
 // verbatim on save so create_eval-authored drafts don't lose data when an
 // admin opens them in this modal. `judge` (new shape) is converted to/from
 // the legacy judge category UI instead of living here.
-const otherRules = ref<any[]>([])
+const otherRules = ref<{ rule: any, order: number }[]>([])
 const judgeModels = ref<any[]>([])
 
 const cmpOps = [
@@ -467,8 +500,7 @@ const cmpOps = [
 
 const categoryOptions = computed(() => (categories.value || []).map(c => ({ id: c.id, label: c.label })))
 const categoryShortHelp = (categoryId: string) => {
-  if (categoryId === 'judge') return 'Will use the full trace, and output pass/fail'
-  return 'The following rules will pass if any of the generated widgets/data will pass'
+  return categoryId === 'judge' ? t('evals.editor.judgeHelp') : t('evals.editor.fieldHelp')
 }
 
 const fieldOptionsForCategory = (categoryId: string) => {
@@ -487,15 +519,15 @@ const opOptionsFor = (cat: CategoryRuleUI, r: FieldRuleUI) => {
   const field = catMeta?.fields.find(f => f.key === r.target.field)
   const ops = field?.allowed_ops || []
   const labelFor = (op: AllowedOp) => {
-    if (op === 'text.contains') return 'text contains'
-    if (op === 'text.not_contains') return 'text not contains'
-    if (op === 'text.equals') return 'text equals'
-    if (op === 'text.regex') return 'text matches regex'
-    if (op === 'number.cmp') return 'number compare'
-    if (op === 'length.cmp') return 'length compare'
-    if (op === 'list.contains') return 'list contains value'
-    if (op === 'list.contains_any') return 'list contains any'
-    if (op === 'list.contains_all') return 'list contains all'
+    if (op === 'text.contains') return t('evals.op.textContains')
+    if (op === 'text.not_contains') return t('evals.op.textNotContains')
+    if (op === 'text.equals') return t('evals.op.textEquals')
+    if (op === 'text.regex') return t('evals.op.textRegex')
+    if (op === 'number.cmp') return t('evals.op.numberCmp')
+    if (op === 'length.cmp') return t('evals.op.lengthCmp')
+    if (op === 'list.contains') return t('evals.op.listContains')
+    if (op === 'list.contains_any') return t('evals.op.listContainsAny')
+    if (op === 'list.contains_all') return t('evals.op.listContainsAll')
     return op
   }
   return ops.map(op => ({ label: labelFor(op), value: op }))
@@ -682,7 +714,7 @@ async function ensureSuiteId(): Promise<string> {
   // Prefer explicit selection
   if (selectedSuiteIdLocal.value) return selectedSuiteIdLocal.value
   if (props.suiteId) return props.suiteId
-  throw new Error('Please select an existing suite or provide a name for a new suite.')
+  throw new Error(t('evals.editor.suiteRequired'))
 }
 
 function onSuiteMenuChanged() {
@@ -766,7 +798,6 @@ const addCategory = async () => {
     fieldRules: [fieldRule],
   }
   categoryRules.value.push(entry)
-  if (cat.id === 'judge') ensureDefaultJudgeModel(entry)
 }
 
 const addField = (cat: CategoryRuleUI) => {
@@ -809,10 +840,6 @@ async function loadJudgeModels() {
     const { data } = await useMyFetch('/api/llm/models?is_enabled=true')
     // The judge grades text; image-generation models can't (server options exclude them too).
     judgeModels.value = ((data as any)?.value || []).filter((m: any) => !m?.supports_image_generation)
-    // Auto-select default model for any existing judge categories without a selection
-    for (const cat of categoryRules.value) {
-      if (cat.categoryId === 'judge') ensureDefaultJudgeModel(cat)
-    }
   } catch (e) {
     judgeModels.value = []
   }
@@ -820,27 +847,13 @@ async function loadJudgeModels() {
 
 function judgeSelectedModelLabel(cat: CategoryRuleUI): string {
   const val = (getJudgeRule(cat, 'model_id').matcher as any).value
-  const m = (judgeModels.value || []).find((x: any) => (x.model_id || x.value) === val)
-  return m?.name || m?.model_id || ((judgeModels.value || [])[0]?.name || (judgeModels.value || [])[0]?.model_id || 'Select Model')
+  if (!val) return t('evals.editor.judgeDefault')
+  const m = (judgeModels.value || []).find((x: any) => x.id === val || x.model_id === val)
+  return m?.name || m?.model_id || val
 }
 
 function setJudgeModel(cat: CategoryRuleUI, m: any) {
   (getJudgeRule(cat, 'model_id').matcher as any).value = m?.model_id || m?.value || ''
-}
-
-function ensureDefaultJudgeModel(cat: CategoryRuleUI) {
-  const currentVal = (getJudgeRule(cat, 'model_id').matcher as any).value
-  if (currentVal) return
-  // The list only holds models this user may use, so a restricted org
-  // default is absent; prefer their inherited (group) default next.
-  const list = judgeModels.value || []
-  const small = list.find((m: any) => m.is_small_default)
-  const inherited = list.find((m: any) => m.is_inherited_default)
-  const reg = list.find((m: any) => m.is_default)
-  const pick = small || inherited || reg || list[0]
-  if (pick) {
-    (getJudgeRule(cat, 'model_id').matcher as any).value = pick.model_id || pick.value || ''
-  }
 }
 
 const onChangeCategory = (cat: CategoryRuleUI) => {
@@ -855,7 +868,6 @@ const onChangeCategory = (cat: CategoryRuleUI) => {
     if (modelField && modelField !== promptField) rules.push(makeFieldRuleFor(meta, modelField))
     cat.categoryKind = meta.kind
     cat.fieldRules = rules
-    ensureDefaultJudgeModel(cat)
     return
   }
   const firstField = meta.fields[0]
@@ -872,8 +884,6 @@ const onChangeField = (cat: CategoryRuleUI, r: FieldRuleUI) => {
   r.allowedOps = field.allowed_ops
   r.matcher = defaultMatcherFor(field)
   r.valuesComma = ''
-  // If judge model field, ensure default model applied
-  if (cat.categoryId === 'judge' && r.target.field === 'model_id') ensureDefaultJudgeModel(cat)
 }
 
 const onChangeOp = (r: FieldRuleUI) => {
@@ -893,35 +903,104 @@ const normalizeMatcher = (m: any) => {
   return m
 }
 
-// Emit rules in the canonical schema shapes the backend expects:
-//   - judge category UI -> {type:"judge", prompt, model} (new shape)
+// Emit rules in the shapes the backend expects, in the case's own order, each
+// keeping whatever this editor does not show (phase, turn, a target's extras):
+//   - judge category UI -> {type:"judge", prompt, model}
 //   - other categories  -> {type:"field", target, matcher}
-//   - preserved rules from `otherRules` (tool.calls / ordering / phase /
-//     unknown) appended verbatim so create_eval-authored drafts survive
-//     a save round-trip without losing data.
+//   - `otherRules` (tool.calls / ordering / phase / unknown) as they are.
 const serializeRules = (): any[] => {
-  const out: any[] = []
+  const out: { order: number, rule: any }[] = []
+  const last = Number.MAX_SAFE_INTEGER
   for (const cat of categoryRules.value) {
     if (cat.categoryId === 'judge') {
-      const promptVal = (cat.fieldRules.find(fr => fr.target.field === 'prompt')?.matcher as any)?.value ?? ''
-      const modelVal = (cat.fieldRules.find(fr => fr.target.field === 'model_id')?.matcher as any)?.value ?? ''
-      const rule: any = { type: 'judge', prompt: String(promptVal || '') }
-      if (modelVal) rule.model = String(modelVal)
-      out.push(rule)
+      const prompt = cat.fieldRules.find(fr => fr.target.field === 'prompt')
+      const model = (cat.fieldRules.find(fr => fr.target.field === 'model_id')?.matcher as any)?.value
+      const { target: _target, matcher: _matcher, ...kept } = prompt?.src || {}
+      const rule: any = { ...kept, type: 'judge', prompt: String((prompt?.matcher as any)?.value || '') }
+      if (model) rule.model = String(model)
+      else delete rule.model
+      out.push({ order: prompt?.order ?? last, rule })
       continue
     }
     for (const r of cat.fieldRules) {
-      out.push({ type: 'field', target: r.target, matcher: normalizeMatcher(r.matcher) })
+      const sameTarget = r.src?.target?.category === r.target.category && r.src?.target?.field === r.target.field
+      const sameOp = r.src?.matcher?.type === (r.matcher as any)?.type
+      out.push({ order: r.order ?? last, rule: {
+        ...r.src,
+        type: 'field',
+        target: { ...(sameTarget ? r.src.target : {}), ...r.target },
+        matcher: { ...(sameOp ? r.src.matcher : {}), ...normalizeMatcher(r.matcher) },
+      } })
     }
   }
-  for (const r of otherRules.value) {
-    out.push(r)
-  }
-  return out
+  return out.concat(otherRules.value).sort((a, b) => a.order - b.order).map(e => e.rule)
 }
+
+// ---- What was edited ----------------------------------------------------
+
+async function namedFiles(c: any): Promise<{ id: string, filename?: string }[]> {
+  const ids = (c.prompt_json?.files || []).map((f: any) => String(f?.id || f)).filter(Boolean)
+  if (!ids.length) return []
+  // The folder's case list carries no file names; the case itself does.
+  let named = c.prompt_files
+  if (!named) named = ((await useMyFetch<any>(`/api/tests/cases/${c.id}`)).data.value as any)?.prompt_files
+  const names = Object.fromEntries((named || []).map((f: any) => [String(f.id), f.filename]))
+  return ids.map((id: string) => ({ id, filename: names[id] }))
+}
+
+const MENTION_GROUPS: [string, string][] = [['DATA SOURCES', 'data_source'], ['TABLES', 'datasource_table'], ['FILES', 'file'], ['ENTITIES', 'entity']]
+// Mentions as the prompt box stores them: one group per kind. A saved mention
+// goes only when its name was taken out of the text.
+function currentMentions(): { name: string, items: any[] }[] {
+  const saved: any[] = loadedCase.value?.prompt_json?.mentions || []
+  const before = String(loadedCase.value?.prompt_json?.content || '')
+  const keep = (m: any) => {
+    const label = String(m?.name || m?.filename || m?.title || '')
+    return !label || !before.includes(label) || promptText.value.includes(label)
+  }
+  const added = testMentions.value || []
+  const flat = saved.filter(g => g && !Array.isArray(g.items))
+  const groups = MENTION_GROUPS.map(([name, type]) => {
+    const kept = [...(saved.find(g => g?.name === name)?.items || []), ...flat.filter(m => m.type === type)].filter(keep)
+    const ids = new Set(kept.map((m: any) => String(m.id)))
+    return { name, items: [...kept, ...added.filter((m: any) => m.type === type && !ids.has(String(m.id)))] }
+  })
+  return groups
+}
+
+// Everything this editor can change, comparable field by field.
+const currentState = () => ({
+  name: caseName.value.trim(),
+  content: promptText.value.trim(),
+  model_id: testSelectedModelId.value || '',
+  reasoning_effort: testSelectedEffort.value || '',
+  files: [...new Set([...keptFiles.value, ...(testUploadedFiles.value || [])].map((f: any) => String(f.id || '')).filter(Boolean))],
+  mentions: currentMentions(),
+  agents: (testSelectedDataSources.value || []).map((ds: any) => String(ds.id)).sort(),
+  suite: selectedSuiteIdLocal.value || '',
+  rules: serializeRules(),
+})
+type EditorState = ReturnType<typeof currentState>
+const savedState = ref<EditorState | null>(null)
+const markSaved = () => { savedState.value = JSON.parse(JSON.stringify(currentState())) }
+const edited = (field: keyof EditorState, now: EditorState) =>
+  JSON.stringify(now[field]) !== JSON.stringify(savedState.value?.[field])
+const canSave = computed(() => !initialLoading.value && !loadError.value)
+const isDirty = computed(() => {
+  if (!canSave.value || !savedState.value) return false
+  const now = currentState()
+  return (Object.keys(now) as (keyof EditorState)[]).some(field => edited(field, now))
+})
+/** True when closing loses nothing, or the user agreed to lose it. */
+const canLeave = () => !isDirty.value || confirm(t('evals.editor.discardConfirm'))
+onBeforeRouteLeave(() => canLeave())
+const warnBeforeUnload = (e: BeforeUnloadEvent) => { if (isDirty.value) e.preventDefault() }
+onMounted(() => window.addEventListener('beforeunload', warnBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload))
 
 // Both signals: a modal host listens for update:modelValue, a pane for close.
 const close = () => { emit('update:modelValue', false); emit('close') }
+const requestClose = () => { if (canLeave()) close() }
 
 // Default the "Agents" selection. An explicit in-context agent (modal opened
 // from an agent's panel) wins; otherwise inherit the globally-selected agents,
@@ -950,158 +1029,114 @@ function resetFormForCreate() {
   testMentions.value = []
   selectedSuiteIdLocal.value = props.suiteId || ''
   savedCaseId.value = null
+  loadedCase.value = null
+  loadError.value = ''
+  caseName.value = ''
+  promptMode.value = ''
+  keptFiles.value = []
   // New cases default the expectation to a Judge rule (not create_data).
   categoryRules.value = []
   otherRules.value = []
-  void addCategory()
+  void addCategory().then(markSaved)
+}
+
+const folderCasesPath = computed(() => `/folders/${props.folderId}/knowledge/evals/${selectedSuiteIdLocal.value || props.suiteId}/cases`)
+
+async function createCase(now: EditorState): Promise<any> {
+  const suiteId = await ensureSuiteId()
+  const res: any = await useMyFetch(props.folderId ? folderCasesPath.value : `/api/tests/suites/${suiteId}/cases`, {
+    method: 'POST',
+    body: {
+      name: now.name || now.content.slice(0, 60),
+      prompt_json: {
+        content: now.content, model_id: now.model_id || undefined, reasoning_effort: now.reasoning_effort || undefined,
+        mentions: now.mentions, files: now.files,
+      },
+      expectations_json: { spec_version: 1, rules: now.rules },
+      data_source_ids_json: now.agents,
+    },
+  })
+  if (res?.error?.value) throw res.error.value
+  return res.data.value
+}
+
+// Sends only what was edited, so a save can't undo what this editor does not show.
+async function updateCase(now: EditorState): Promise<any | null> {
+  const body: any = {}
+  if (edited('name', now)) body.name = now.name || now.content.slice(0, 60)
+  const prompt = (['content', 'model_id', 'reasoning_effort', 'files', 'mentions'] as const).filter(f => edited(f, now))
+  if (prompt.length) {
+    body.prompt_json = { ...(loadedCase.value?.prompt_json || {}) }
+    for (const f of prompt) body.prompt_json[f] = now[f] || (f === 'content' ? '' : undefined)
+  }
+  if (edited('rules', now)) body.expectations_json = { ...(loadedCase.value?.expectations_json || { spec_version: 1 }), rules: now.rules }
+  if (!props.folderId) {
+    if (edited('agents', now)) body.data_source_ids_json = now.agents
+    if (edited('suite', now)) body.suite_id = await ensureSuiteId()
+  }
+  if (!Object.keys(body).length) return null
+  const id = persistedCaseId.value
+  const res: any = await useMyFetch(props.folderId ? `${folderCasesPath.value}/${id}` : `/api/tests/cases/${id}`, { method: 'PATCH', body })
+  if (res?.error?.value) throw res.error.value
+  return res.data.value
+}
+
+/** Save what changed and return the case's id. Throws the server's refusal. */
+async function persist(): Promise<string> {
+  const now = currentState()
+  if (persistedCaseId.value) {
+    const updated = await updateCase(now)
+    if (updated) {
+      if (updated.prompt_json) loadedCase.value = { ...loadedCase.value, ...updated }
+      savedState.value = JSON.parse(JSON.stringify(now))
+      emit('updated', updated)
+    }
+    return String(persistedCaseId.value)
+  }
+  const created = await createCase(now)
+  savedCaseId.value = String(created.id)
+  loadedCase.value = created
+  savedState.value = JSON.parse(JSON.stringify(now))
+  emit('created', created)
+  return savedCaseId.value
 }
 
 const save = async () => {
+  if (isSaving.value || isRunning.value || !canSave.value) return
   isSaving.value = true
   try {
-    if (persistedCaseId.value) {
-      const updated = await updateCase(persistedCaseId.value)
-      const res = updated?.raw
-      if (!updated?.case) throw new Error('Failed to update case')
-      // Editing existing case: emit only updated for in-place list updates
-      // @ts-ignore - extended event (extended event type)
-      emit('updated', (res as any)?.data?.value)
-      if ((res as any)?.error?.value) throw (res as any).error.value
-    } else {
-      const created = await createCase()
-      const res = created?.raw
-      if (!created?.case) throw new Error('Failed to create case')
-      emit('created', (res as any)?.data?.value)
-      if ((res as any)?.error?.value) throw (res as any).error.value
-    }
+    await persist()
     close()
   } catch (e: any) {
-    // Surface the server's reason. This only logged to the console before, so a
-    // rejected save looked identical to a save that did nothing: the modal
-    // stayed open, the button un-spun, and nothing said why. The common case is
-    // a real and actionable 403 — "Org-level 'manage_evals' required" when the
-    // Agents picker is left on Auto, which authors an org-wide case.
-    toast.add({ title: t('evals.tests.saveFailed'), description: errorDetail(e), color: 'red' })
-    console.error('Failed to save test case', e)
+    // Say why: a rejected save keeps the editor open with everything in it.
+    toast.add({ title: t('evals.tests.saveFailed'), description: getErrorMessage(e, e?.message), color: 'red' })
   } finally {
     isSaving.value = false
   }
 }
 
-// The server's reason for a rejected request, when it gave one as text.
-function errorDetail(e: any): string | undefined {
-  const detail = e?.data?.detail || e?.response?._data?.detail || e?.statusMessage || e?.message
-  return typeof detail === 'string' ? detail : undefined
-}
-
-// Helper used by both save() and runNow()
-const folderCasesPath = computed(() => `/folders/${props.folderId}/knowledge/evals/${selectedSuiteIdLocal.value || props.suiteId}/cases`)
-const createCase = async (): Promise<{ case: any | null, raw: any } | null> => {
-  const flatRules: any[] = serializeRules()
-  const expectations = { spec_version: 1, rules: flatRules }
-  const trimmed = promptText.value.trim()
-  const name = (trimmed.length > 0 ? trimmed : 'Untitled test').slice(0, 60)
-  // Build mentions grouped like PromptBoxV2
-  const mentionsByType = {
-    data_sources: (testMentions.value || []).filter((m: any) => m.type === 'data_source'),
-    tables: (testMentions.value || []).filter((m: any) => m.type === 'datasource_table'),
-    files: (testMentions.value || []).filter((m: any) => m.type === 'file'),
-    entities: (testMentions.value || []).filter((m: any) => m.type === 'entity')
-  }
-  const mentions = [
-    { name: 'DATA SOURCES', items: mentionsByType.data_sources },
-    { name: 'TABLES', items: mentionsByType.tables },
-    { name: 'FILES', items: mentionsByType.files },
-    { name: 'ENTITIES', items: mentionsByType.entities }
-  ]
-  const fileIds = (testUploadedFiles.value || []).map((f: any) => f.id).filter(Boolean)
-  const suiteId = await ensureSuiteId()
-  const res = await useMyFetch(props.folderId ? folderCasesPath.value : `/api/tests/suites/${suiteId}/cases`, {
-    method: 'POST',
-    body: {
-      name,
-      prompt_json: { content: promptText.value, model_id: testSelectedModelId.value || undefined, reasoning_effort: testSelectedEffort.value || undefined, mentions, files: fileIds },
-      expectations_json: expectations,
-      data_source_ids_json: (testSelectedDataSources.value || []).map((ds: any) => ds.id)
-    }
-  })
-  const created = (res as any)?.data?.value
-  return { case: created || null, raw: res }
-}
-
-const updateCase = async (caseId: string): Promise<{ case: any | null, raw: any } | null> => {
-  const flatRules: any[] = serializeRules()
-  const expectations = { spec_version: 1, rules: flatRules }
-  const trimmed = promptText.value.trim()
-  const name = (trimmed.length > 0 ? trimmed : 'Untitled test').slice(0, 60)
-  // Reuse mentions/files/data sources captured from PromptBox session (best-effort)
-  const mentions = testMentions.value || []
-  const fileIds = (testUploadedFiles.value || []).map((f: any) => f.id).filter(Boolean)
-  const suiteId = await ensureSuiteId()
-  const res = await useMyFetch(props.folderId ? folderCasesPath.value + "/" + caseId : `/api/tests/cases/${caseId}`, {
-    method: 'PATCH',
-    body: {
-      name,
-      prompt_json: { content: promptText.value, model_id: testSelectedModelId.value || undefined, reasoning_effort: testSelectedEffort.value || undefined, mentions, files: fileIds },
-      expectations_json: expectations,
-      data_source_ids_json: (testSelectedDataSources.value || []).map((ds: any) => ds.id),
-      // The suite picker was already rendered and resolved on the edit path, but
-      // its value was computed and thrown away — the API had no way to move a
-      // case, so re-filing one silently did nothing. It accepts suite_id now.
-      suite_id: suiteId,
-    }
-  })
-  const updated = (res as any)?.data?.value
-  return { case: updated || null, raw: res }
-}
-
 const runNow = async () => {
-  if (isRunning.value) return
+  if (isRunning.value || isSaving.value || !canSave.value) return
   isRunning.value = true
   try {
-    let caseId: string | null = null
+    let caseId: string
     try {
-      if (persistedCaseId.value) {
-        // Update then run
-        const updated = await updateCase(persistedCaseId.value)
-        if ((updated?.raw as any)?.error?.value) throw (updated?.raw as any).error.value
-        if (!updated?.case?.id) throw new Error('Failed to update case')
-        // Editing existing case: emit only updated for in-place list updates
-        // @ts-ignore - extended event (extended event type)
-        emit('updated', updated.case)
-        caseId = updated.case.id
-      } else {
-        const created = await createCase()
-        if ((created?.raw as any)?.error?.value) throw (created?.raw as any).error.value
-        if (!created?.case?.id) throw new Error('Failed to create case')
-        savedCaseId.value = String(created.case.id)
-        emit('created', created.case)
-        caseId = created.case.id
-      }
+      caseId = await persist()
     } catch (e: any) {
-      toast.add({ title: t('evals.tests.saveFailed'), description: errorDetail(e), color: 'red' })
-      console.error('Failed to save test case', e)
+      toast.add({ title: t('evals.tests.saveFailed'), description: getErrorMessage(e, e?.message), color: 'red' })
       return
     }
-    // Create the run for this single case with selected build
     const buildId = selectedBuildId.value === 'latest' ? null : selectedBuildId.value
     const runRes: any = await useMyFetch('/api/tests/runs', {
       method: 'POST',
       body: { case_ids: [caseId], folder_id: props.folderId, trigger_reason: 'manual', build_id: buildId }
     })
     if (runRes?.error?.value) throw runRes.error.value
-    const run = runRes?.data?.value
-    // 3) Navigate to run details
-    if (run?.id) {
-      close()
-      router.push(`/evals/runs/${run.id}`)
-    }
-  } catch (e) {
-    // The case is saved at this point; only the run failed. Say so — this
-    // used to log to the console only, leaving an open editor that looked
-    // like nothing had happened.
-    toast.add({ title: t('evals.tests.runFailed'), description: errorDetail(e), color: 'red' })
-    console.error('Failed to run test now', e)
+    await router.push(`/evals/runs/${runRes.data.value.id}`)
+    close()
+  } catch (e: any) {
+    // The case is saved at this point; only the run failed.
+    toast.add({ title: t('evals.tests.runFailed'), description: getErrorMessage(e, e?.message), color: 'red' })
   } finally {
     isRunning.value = false
   }
@@ -1119,7 +1154,7 @@ async function promote() {
     emit('promoted', { id, status: caseStatus.value })
     toast.add({ title: t('evals.tests.toastPromoted'), color: 'green' })
   } catch (e: any) {
-    toast.add({ title: t('evals.tests.toastPromoteFailed'), description: errorDetail(e), color: 'red' })
+    toast.add({ title: t('evals.tests.toastPromoteFailed'), description: getErrorMessage(e), color: 'red' })
   } finally {
     isPromoting.value = false
   }
@@ -1127,10 +1162,15 @@ async function promote() {
 
 async function loadCaseForEdit(caseId: string) {
   caseLoading.value = true
+  loadError.value = ''
   try {
     const res: any = await useMyFetch(props.folderId ? folderCasesPath.value : `/api/tests/cases/${caseId}`)
     const c = props.folderId ? res?.data?.value?.find((item:any) => item.id === caseId) : res?.data?.value
-    if (!c) return
+    if (res?.error?.value) throw res.error.value
+    if (!c) throw new Error(t('evals.tests.caseNotFound'))
+    loadedCase.value = c
+    caseName.value = c.name || ''
+    promptMode.value = c.prompt_json?.mode || ''
     caseStatus.value = c.status || ''
     caseAgentIds.value = (c.data_source_ids_json || []).map(String)
     // Suite
@@ -1138,6 +1178,9 @@ async function loadCaseForEdit(caseId: string) {
     await ensureSuiteListed(selectedSuiteIdLocal.value)
     // Prompt
     promptText.value = (c.prompt_json?.content || '').trim()
+    testUploadedFiles.value = []
+    testMentions.value = []
+    keptFiles.value = await namedFiles(c)
     testSelectedModelId.value = c.prompt_json?.model_id || ''
     testSelectedEffort.value = c.prompt_json?.reasoning_effort || ''
     // Data sources (best-effort; PromptBox does not accept initial props)
@@ -1165,7 +1208,7 @@ async function loadCaseForEdit(caseId: string) {
 
     // Reset preserved-other rules; we'll repopulate from this case's payload
     otherRules.value = []
-    for (const r of rules) {
+    for (const [order, r] of rules.entries()) {
       if (r?.type !== 'field') {
         // create_eval (and any new authoring path) emits non-field rule
         // shapes: tool.calls / judge / ordering / phase. The legacy
@@ -1181,6 +1224,8 @@ async function loadCaseForEdit(caseId: string) {
             if (promptField) {
               const fr = makeFieldRuleFor(judgeMeta, promptField)
               ;(fr.matcher as any) = { type: 'text.equals', value: r.prompt }
+              fr.src = r
+              fr.order = order
               group.fieldRules.push(fr)
             }
             if (modelField) {
@@ -1189,10 +1234,10 @@ async function loadCaseForEdit(caseId: string) {
               group.fieldRules.push(fr)
             }
           } else {
-            otherRules.value.push(r)
+            otherRules.value.push({ rule: r, order })
           }
         } else if (r && typeof r === 'object') {
-          otherRules.value.push(r)
+          otherRules.value.push({ rule: r, order })
         }
         continue
       }
@@ -1220,7 +1265,9 @@ async function loadCaseForEdit(caseId: string) {
 
       const fr = makeFieldRuleFor(catMeta, field)
       // Overwrite matcher and target occurrence if present
-      fr.matcher = r.matcher || fr.matcher
+      fr.src = r
+      fr.order = order
+      fr.matcher = r.matcher ? { ...r.matcher } : fr.matcher
       // Prefill comma input for list.contains_any/all for proper display
       if (fr.matcher?.type === 'list.contains_any' || fr.matcher?.type === 'list.contains_all') {
         const vals = Array.isArray((fr.matcher as any).values) ? (fr.matcher as any).values : []
@@ -1229,12 +1276,12 @@ async function loadCaseForEdit(caseId: string) {
       if (typeof r?.target?.occurrence === 'number') fr.target.occurrence = r.target.occurrence
       group.fieldRules.push(fr)
     }
-    const flattened = Object.values(groupedByCategory).flat()
-    if (flattened.length) {
-      categoryRules.value = flattened
-    }
-  } catch (e) {
+    categoryRules.value = Object.values(groupedByCategory).flat()
+    markSaved()
+  } catch (e: any) {
     console.error('Failed to load case for edit', e)
+    loadedCase.value = null
+    loadError.value = getErrorMessage(e, e?.message)
   } finally {
     caseLoading.value = false
   }
@@ -1243,5 +1290,5 @@ async function loadCaseForEdit(caseId: string) {
 // The host owns the footer — a modal renders Cancel/Save/Save-and-Run, the
 // right-hand pane renders its own — so the actions and their pending state are
 // exposed rather than duplicated in both.
-defineExpose({ save, runNow, promote, isSaving, isRunning, isPromoting, isDraft, canPromote, initialLoading, isEditing })
+defineExpose({ canSave, isDirty, canLeave, requestClose, save, runNow, promote, isSaving, isRunning, isPromoting, isDraft, canPromote, initialLoading, isEditing })
 </script>

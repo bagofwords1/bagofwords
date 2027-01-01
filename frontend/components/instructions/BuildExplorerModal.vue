@@ -953,6 +953,8 @@ const testResults = ref<TestResult[]>([])
 const pollInterval = ref<ReturnType<typeof setInterval> | null>(null)
 
 const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
+const { toastSkipped } = useEvalRunStart()
 
 // Permission check - use computed for reactivity
 // Approve/reject/publish/rollback are allowed for users with manage_instructions
@@ -1615,15 +1617,17 @@ const runEval = async () => {
             body: {
                 suite_id: selectedSuiteId.value,
                 build_id: selectedBuild.value.id,
-                trigger_reason: 'manual'
+                trigger_reason: 'manual',
+                skip_unrunnable: true
             }
         })
         
         if (response.error.value) {
-            throw new Error((response.error.value as any)?.data?.detail || 'Failed to start test run')
+            throw response.error.value
         }
         
         if (response.data.value) {
+            toastSkipped(response.data.value)
             activeTestRun.value = response.data.value
             buildTestRuns.value.unshift(response.data.value)
             await fetchTestResults(response.data.value.id)
@@ -1639,8 +1643,8 @@ const runEval = async () => {
     } catch (e: any) {
         console.error('Failed to run eval:', e)
         toast.add({
-            title: 'Failed to start eval',
-            description: e.message || 'An error occurred',
+            title: t('agentsPage.toastEvalStartFailed'),
+            description: getErrorMessage(e),
             color: 'red',
             icon: 'i-heroicons-x-circle'
         })

@@ -7,7 +7,7 @@
         @click="openInstructions"
       >
         <Icon name="heroicons-cube" class="w-4 h-4 me-1" />
-        Instructions
+        {{ $t('agentsPage.instructions') }}
       </button>
     </div>
 
@@ -29,7 +29,7 @@
     <div class="mt-1 space-y-0.5">
       <!-- Data source selector -->
       <div class="flex items-center gap-2">
-        <div class="text-2xs text-gray-500 dark:text-gray-400 flex-none w-28 whitespace-nowrap">Agents</div>
+        <div class="text-2xs text-gray-500 dark:text-gray-400 flex-none w-28 whitespace-nowrap">{{ $t('agentsPage.title') }}</div>
         <div class="flex-1 min-w-0 flex items-center min-h-[32px]">
           <span v-if="folderId" class="inline-flex max-w-full items-center gap-1.5 px-2 text-xs text-ink-muted">
             <Icon name="heroicons-folder" class="size-4 shrink-0" />
@@ -54,6 +54,7 @@
             <template #panel="{ close }">
               <ModelPickerPanel
                 :models="models"
+                show-default
                 :model-value="selectedModelId"
                 :effort="selectedEffort"
                 @update:model-value="(id) => selectModel(models.find(m => (m.id || m.model_id) === id))"
@@ -114,7 +115,8 @@ const emit = defineEmits([
   'update:mentions'
 ])
 
-const placeholder = 'Ask for data, dashboard or a deep analysis'
+const { t } = useI18n()
+const placeholder = computed(() => t('evals.editor.promptPlaceholder'))
 const text = ref(props.textareaContent)
 const selectedDataSources = ref<any[]>([])
 const uploadedFiles = ref<any[]>([])
@@ -135,7 +137,7 @@ const popperLegacy = computed(() => ({ strategy: 'absolute' as const, placement:
 
 const selectedModelLabel = computed(() => {
   const m = models.value.find(x => (x.id || x.model_id) === selectedModelId.value)
-  return m?.name || m?.model_id || 'Select Model'
+  return m?.name || m?.model_id || selectedModelId.value || t('prompts.modelDefault')
 })
 
 function handleMentionsUpdate(mentions: any[]) {
@@ -163,14 +165,10 @@ async function loadModels() {
     // Exclude image-generation models (e.g. gpt-image-2.5-sunburst) — not chat models.
     const list = ((data as any)?.value || []).filter((m: any) => !m?.supports_image_generation)
     models.value = list
-    // Prefer the user's personal default, then regular default, then small default, then first
-    const regular = list.find((m: any) => m.is_user_default) || list.find((m: any) => m.is_inherited_default) || list.find((m: any) => m.is_default)
-    const small = list.find((m: any) => m.is_small_default)
-    // Only default when nothing was handed down. An explicit choice must
-    // survive the models list arriving after mount.
-    if (selectedModelId.value && list.some((m: any) => (m.id || m.model_id) === selectedModelId.value)) return
-    const pick = regular || small || list[0]
-    if (pick) selectModel(pick)
+    // No choice stays no choice: the case then runs on the default model of
+    // whoever runs it, instead of being pinned to today's.
+    const named = list.find((m: any) => m.model_id === selectedModelId.value)
+    if (named?.id) selectedModelId.value = named.id
   } catch {
     models.value = []
   }
@@ -186,7 +184,8 @@ watch(() => props.textareaContent, (v) => {
 // honoured before loadModels() resolves; assigning the ref rather than calling
 // selectModel avoids echoing the parent's own value straight back at it.
 watch(() => props.selectedModelId, (v) => {
-  if (typeof v === 'string' && v && v !== selectedModelId.value) selectedModelId.value = v
+  if (typeof v !== 'string') return
+  selectedModelId.value = models.value.find((m: any) => m.model_id === v)?.id || v
 }, { immediate: true })
 
 // Keep internal data source selection synced with parent. Immediate, and with

@@ -67,13 +67,13 @@
                 <span class="ms-auto text-2xs text-ink-muted">{{ data.case_count }}</span>
               </button>
 
-              <div v-for="g in data.groups" :key="g.scope" class="mt-1.5">
+              <div v-for="g in data.groups" :key="g.scope + g.label" class="mt-1.5">
                 <div class="flex items-center gap-1 px-0.5 text-2xs uppercase tracking-wide text-ink-muted">
-                  <UIcon :name="g.scope === 'global' ? 'i-heroicons-globe-alt' : 'i-heroicons-cpu-chip'" class="w-3 h-3 shrink-0" />
+                  <UIcon :name="g.scope === 'global' ? 'i-heroicons-globe-alt' : g.scope === 'folder' ? 'i-heroicons-folder' : 'i-heroicons-cpu-chip'" class="w-3 h-3 shrink-0" />
                   <span class="truncate">{{ g.scope === 'global' ? $t('evals.strip.orgWide') : g.label }}</span>
                   <!-- A global instruction has no agents of its own; say so
                        rather than let the chat's agents read as the truth. -->
-                  <span v-if="data.scope_source === 'report' && g.scope !== 'global'" class="normal-case shrink-0">· {{ $t('evals.strip.fromChat') }}</span>
+                  <span v-if="data.scope_source === 'report' && g.scope !== 'global' && g.scope !== 'folder'" class="normal-case shrink-0">· {{ $t('evals.strip.fromChat') }}</span>
                 </div>
 
                 <div v-if="!g.suites.length" class="px-2 py-1 text-2xs text-ink-muted">
@@ -161,11 +161,8 @@
 //
 // Two details that are easy to get wrong and were wrong here before:
 //
-//   * The run goes to POST /tests/runs/batch, NOT /tests/runs. The latter only
-//     creates `init` placeholder results and leaves execution to whoever opens
-//     the run page's SSE stream (see TestRunService.create_run) — from here
-//     nobody ever does, so the strip sat at "Running 0/1" until the 15-minute
-//     watchdog errored it out. /runs/batch executes in the background itself.
+//   * The run goes to POST /tests/runs/batch, which can report back into the
+//     conversation (origin_report_id) when the run finishes.
 //   * It runs explicit case_ids rather than a suite_id. A suite is a home, not
 //     a scope: a suite-level run takes every case filed there, including ones
 //     targeting a different agent. The ids shown in a row are the ids that run.
@@ -189,6 +186,9 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
+const { toastSkipped } = useEvalRunStart()
 
 const TERMINAL = ['pass', 'fail', 'error', 'stopped']
 
@@ -200,7 +200,8 @@ const launchedCaseIds = ref<string[]>([])
 const isStopping = ref(false)
 let poll: any = null
 
-const isRunning = computed(() => activeRun.value?.status === 'in_progress')
+const isStarting = ref(false)
+const isRunning = computed(() => isStarting.value || activeRun.value?.status === 'in_progress')
 const allCaseIds = computed<string[]>(() => (data.value?.cases || []).map((c: any) => String(c.id)))
 const hasShelf = computed(() => (data.value?.groups || []).some((g: any) => (g.suites || []).length))
 
@@ -232,6 +233,7 @@ const prettyStatus = computed(() => {
   if (s === 'in_progress') return t('agentsPage.evalStatusRunning')
   if (s === 'success') return t('agentsPage.evalStatusPassed')
   if (s === 'fail' || s === 'error') return t('agentsPage.evalStatusFailed')
+  if (s === 'stopped') return t('evals.run.statusStopped')
   return s || '—'
 })
 
@@ -277,10 +279,12 @@ async function load() {
 async function runCases(caseIds: string[]) {
   const ids = (caseIds || []).filter(Boolean)
   if (!ids.length || isRunning.value) return
+  isStarting.value = true
+  activeRun.value = null
   results.value = []
   launchedCaseIds.value = ids
   try {
-    const body: any = { case_ids: ids, trigger_reason: 'resolved_eval' }
+    const body: any = { case_ids: ids, trigger_reason: 'resolved_eval', skip_unrunnable: true }
     if (props.buildId) body.build_id = props.buildId
     // Name this conversation as the run's origin so it reports back here when
     // it finishes. Without it the result lives only in this component, and a
@@ -291,13 +295,19 @@ async function runCases(caseIds: string[]) {
       body.wake_on_finish = true
     }
     const res: any = await useMyFetch('/api/tests/runs/batch', { method: 'POST', body })
+    if (res?.error?.value) throw res.error.value
     const run = res?.data?.value
-    if (!run?.id) { launchedCaseIds.value = []; return }
+    const skipped = new Set((run.skipped_cases || []).map((c: any) => String(c.case_id)))
+    launchedCaseIds.value = ids.filter(id => !skipped.has(id))
+    toastSkipped(run)
     activeRun.value = run
     await refreshRun()
     startPoll()
   } catch (e) {
     launchedCaseIds.value = []
+    toast.add({ title: t('agentsPage.toastEvalStartFailed'), description: getErrorMessage(e), color: 'red' })
+  } finally {
+    isStarting.value = false
   }
 }
 
@@ -310,7 +320,7 @@ async function refreshRun() {
       useMyFetch<any[]>(`/api/tests/runs/${id}/results`),
     ])
     if (runRes?.data?.value) activeRun.value = runRes.data.value
-    results.value = resRes?.data?.value || []
+    if (resRes?.data?.value) results.value = resRes.data.value
   } catch (e) { /* keep the last good view; the poll will retry */ }
 }
 
@@ -322,10 +332,11 @@ async function stopRun() {
     // Stop the TestRun directly. There is no parent completion to sigkill the
     // way RunEvalTool does for an attached agent run — this run has no tool
     // call behind it, only the REST create.
-    await useMyFetch(`/api/tests/runs/${id}/stop`, { method: 'POST' })
+    const res: any = await useMyFetch(`/api/tests/runs/${id}/stop`, { method: 'POST' })
+    if (res?.error?.value) throw res.error.value
     await refreshRun()
   } catch (e) {
-    /* the run page remains the fallback */
+    toast.add({ title: t('evals.run.stopFailed'), description: getErrorMessage(e), color: 'red' })
   } finally {
     isStopping.value = false
   }

@@ -9,15 +9,15 @@
                  run header carries its own context) -->
             <div v-if="!openRunId" class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-gray-500 dark:text-gray-400 mb-4">
                 <span v-if="agentId" class="inline-flex items-center gap-1.5">
-                    Status:
+                    {{ $t('evals.panel.status') }}
                     <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-medium', reliabilityBadgeClass]">
                         <UIcon :name="reliabilityIcon" class="w-3 h-3" />{{ reliabilityLabel }}
                     </span>
                 </span>
-                <span><span class="font-semibold text-gray-900 dark:text-white">{{ agentCases.length }}</span> test cases</span>
-                <span><span class="font-semibold text-gray-900 dark:text-white">{{ agentRuns.length }}</span> runs</span>
+                <span data-testid="evals-case-count"><span class="font-semibold text-gray-900 dark:text-white">{{ scopedCases.length }}</span> {{ $t('evals.panel.testCases', scopedCases.length) }}</span>
+                <span><span class="font-semibold text-gray-900 dark:text-white">{{ agentRuns.length }}</span> {{ $t('evals.panel.runs', agentRuns.length) }}</span>
                 <span class="inline-flex items-center gap-1.5">
-                    Last result:
+                    {{ $t('evals.panel.lastResult') }}
                     <span v-if="lastRunStatus" :class="['inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-medium', statusClass(lastRunStatus)]">
                         {{ localizedStatus(lastRunStatus) }}
                     </span>
@@ -33,7 +33,7 @@
                 </div>
                 <div class="ms-auto flex flex-wrap items-center gap-2 whitespace-nowrap">
                     <slot name="actions" />
-                    <button v-if="canManage && agentId" type="button" class="h-7 px-2.5 rounded-md border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1" title="Configure Self Learning" @click="showSelfLearning = true"><UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5 text-blue-500" />Self Learning</button>
+                    <button v-if="canManage && agentId" type="button" class="h-7 px-2.5 rounded-md border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 text-xs font-medium hover:bg-gray-50 dark:hover:bg-gray-800/50 inline-flex items-center gap-1" @click="showSelfLearning = true"><UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5 text-blue-500" />{{ $t('agentsPage.selfLearning') }}</button>
                     <input
                         v-if="activeTab === 'tests'"
                         v-model="searchTerm"
@@ -42,8 +42,8 @@
                         class="h-7 px-2 text-xs bg-gray-50 border border-gray-200 rounded-md outline-none focus:border-gray-400 focus:bg-white placeholder:text-ink-subtle w-32 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
                     />
                     <template v-if="activeTab === 'tests'">
-                        <UButton :disabled="selectedIds.size === 0 || (!!folderId && !folderCanQuery)" color="blue" size="xs" icon="i-heroicons-play" @click="runSelected">
-                            {{ $t('evals.tests.runSelected') }}
+                        <UButton :disabled="!selectedRunnable.length || !!starting" :loading="starting === 'selected'" data-testid="run-selected" color="blue" size="xs" icon="i-heroicons-play" @click="runSelected">
+                            {{ $t('evals.tests.runSelected') }}<template v-if="selectedRunnable.length"> ({{ selectedRunnable.length }})</template>
                         </UButton>
                         <UButton v-if="selectedDrafts.length" data-testid="promote-selected" :loading="promoting" color="green" size="xs" variant="soft" icon="i-heroicons-check-badge" @click="promoteCases(selectedDrafts)">
                             {{ $t('evals.tests.promoteSelected', { n: selectedDrafts.length }) }}
@@ -63,7 +63,7 @@
                             <th class="py-2 pe-2 w-8 text-start">
                                 <input type="checkbox" :checked="allVisibleSelected" @change="toggleAllVisible" />
                             </th>
-                            <th class="py-2 pe-4 text-start">{{ $t('evals.tests.colPrompt') }}</th>
+                            <th class="py-2 pe-4 text-start">{{ $t('evals.tests.colTest') }}</th>
                             <th class="py-2 pe-4 text-start">{{ $t('evals.tests.colRules') }}</th>
                             <th class="py-2 pe-4 text-start">{{ $t('evals.tests.colSuite') }}</th>
                             <th class="py-2 text-start">{{ $t('evals.tests.colOptions') }}</th>
@@ -79,11 +79,12 @@
                             </td>
                             <td class="py-2 pe-4">
                                 <div class="flex items-center gap-1.5 max-w-[360px]">
-                                    <span v-if="c.status === 'draft'" class="inline-flex items-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium px-2 py-0.5 shrink-0">Draft</span>
-                                    <span v-else-if="c.status === 'archived'" class="inline-flex items-center rounded-full bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300 text-2xs font-medium px-2 py-0.5 shrink-0">Archived</span>
-                                    <span v-if="c.auto_generated" class="inline-flex items-center rounded-full bg-purple-100 text-purple-800 dark:bg-purple-500/10 dark:text-purple-400 text-2xs font-medium px-2 py-0.5 shrink-0">Auto</span>
-                                    <span v-text-dir class="truncate flex-1" :title="c.prompt_json?.content || ''">{{ c.prompt_json?.content || '—' }}</span>
+                                    <span v-if="c.status === 'draft'" class="inline-flex items-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400 text-2xs font-medium px-2 py-0.5 shrink-0">{{ $t('evals.panel.draft') }}</span>
+                                    <span v-else-if="c.status === 'archived'" class="inline-flex items-center rounded-full bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-300 text-2xs font-medium px-2 py-0.5 shrink-0">{{ $t('evals.panel.archived') }}</span>
+                                    <span v-if="c.auto_generated" class="inline-flex items-center rounded-full bg-purple-100 text-purple-800 dark:bg-purple-500/10 dark:text-purple-400 text-2xs font-medium px-2 py-0.5 shrink-0">{{ $t('evals.panel.auto') }}</span>
+                                    <span v-text-dir class="truncate flex-1" :title="c.prompt_json?.content || ''">{{ ownName(c) || c.prompt_json?.content || '—' }}</span>
                                 </div>
+                                <div v-if="ownName(c) && c.prompt_json?.content" v-text-dir class="truncate max-w-[360px] text-2xs text-ink-muted" :title="c.prompt_json.content">{{ c.prompt_json.content }}</div>
                             </td>
                             <td class="py-2 pe-4 text-gray-700 dark:text-gray-300">
                                 <div class="flex flex-wrap gap-1 max-w-[200px]">
@@ -92,6 +93,7 @@
                                         :key="cat.key"
                                         :class="['inline-flex items-center rounded-full border text-2xs px-2 py-0.5', badgeClassesFor(cat.key)]"
                                     >{{ cat.label }}</span>
+                                    <span v-if="!hasChecks(c)" data-testid="no-checks" class="inline-flex items-center rounded-full border border-dashed border-gray-300 dark:border-gray-700 text-ink-muted text-2xs px-2 py-0.5" :title="$t('evals.run.noChecksHint')">{{ $t('evals.run.noChecks') }}</span>
                                 </div>
                             </td>
                             <td class="py-2 pe-4 text-gray-600 dark:text-gray-400">{{ c.suite_name }}</td>
@@ -99,13 +101,13 @@
                                 <div class="flex items-center gap-1">
                                     <UButton v-if="c.status === 'draft' && canEditCase(c)" color="green" size="2xs" variant="ghost" icon="i-heroicons-check-badge" :disabled="promoting" @click="promoteCases([c])">{{ $t('evals.tests.promote') }}</UButton>
                                     <UButton v-if="canEditCase(c)" color="gray" size="2xs" variant="ghost" icon="i-heroicons-pencil-square" @click="editCase(c)">{{ $t('evals.tests.actionEdit') }}</UButton>
-                                    <UButton v-if="folderId ? folderCanQuery && c.status === 'active' : canEditCase(c)" color="blue" size="2xs" variant="ghost" icon="i-heroicons-play" @click="runCase(c)">{{ $t('evals.tests.actionRunTest') }}</UButton>
+                                    <UButton v-if="canRunCase(c)" color="blue" size="2xs" variant="ghost" icon="i-heroicons-play" :disabled="!!starting" :loading="starting === c.id" @click="runCase(c)">{{ $t('evals.tests.actionRunTest') }}</UButton>
                                     <UButton v-if="canEditCase(c)" color="red" size="2xs" variant="ghost" icon="i-heroicons-trash" @click="deleteCase(c)">{{ $t('evals.tests.actionDelete') }}</UButton>
                                 </div>
                             </td>
                         </tr>
                         <tr v-if="!loadingCases && pagedCases.length === 0">
-                            <td colspan="5" class="text-center text-ink-muted text-xs py-8">{{ $t('evals.tests.empty') }}</td>
+                            <td colspan="5" class="text-center text-ink-muted text-xs py-8">{{ loadFailed || (scopedCases.length ? $t('evals.tests.noMatch') : $t('evals.tests.empty')) }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -120,24 +122,24 @@
 
             <!-- Runs tab: nested run detail (stays inside the explorer) -->
             <div v-else-if="activeTab === 'runs' && openRunId">
-                <EvalRunDetail :run-id="openRunId" embedded @back="closeRunDetail" @open-case="openCaseFromRun" />
+                <EvalRunDetail :run-id="openRunId" embedded @back="closeRunDetail" @open-case="openCaseFromRun" @targets="leaveForeignRun" />
             </div>
 
             <!-- Runs tab (manual checks + automation, one list) -->
             <div v-else-if="activeTab === 'runs'">
                 <div class="flex items-center justify-between mb-3">
-                    <div class="text-xs text-gray-500 dark:text-gray-400">Every eval run — manual checks and automation.</div>
-                    <UButton v-if="canManage && agentId && suiteGroups.size > 0" color="blue" size="xs" variant="soft" icon="i-heroicons-bolt"
+                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ $t('evals.panel.runsHint') }}</div>
+                    <UButton v-if="suiteGroups.size > 0" data-testid="run-evals" color="blue" size="xs" variant="soft" icon="i-heroicons-bolt"
                         @click="openRunEvalsModal">
-                        Run evals
+                        {{ $t('evals.panel.runEvals') }}
                     </UButton>
                 </div>
                 <div v-if="canManage && agentId && autoEnabled === false" class="mb-4 flex items-center justify-between gap-3 rounded-md border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40 px-3 py-2">
                     <div class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
                         <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-blue-500 shrink-0" />
-                        Self Learning is off — auto-run evals &amp; self-heal instructions when things change.
+                        {{ $t('evals.panel.selfLearningOff') }}
                     </div>
-                    <button type="button" class="shrink-0 h-7 px-2.5 rounded-md bg-blue-600 text-white text-xs font-medium hover:bg-blue-700" @click="showSelfLearning = true">Set up</button>
+                    <button type="button" class="shrink-0 h-7 px-2.5 rounded-md bg-blue-600 text-white text-xs font-medium hover:bg-blue-700" @click="showSelfLearning = true">{{ $t('evals.panel.setUp') }}</button>
                 </div>
                 <table class="min-w-full text-xs">
                     <thead>
@@ -162,7 +164,7 @@
                             </td>
                             <td class="py-2 pe-4 text-gray-600 dark:text-gray-400 whitespace-nowrap">{{ formatDate(r.started_at) }}</td>
                             <td class="py-2 pe-4">
-                                <span class="capitalize text-gray-600 dark:text-gray-400">{{ r.trigger_reason || $t('evals.run.triggerManually') }}</span>
+                                <span class="text-gray-600 dark:text-gray-400 first-letter:uppercase inline-block">{{ triggerLabel(r.trigger_reason) }}</span>
                                 <span v-if="runOutcome(r.id)" class="ms-1.5 inline-flex px-1.5 py-0.5 rounded text-2xs font-medium align-middle" :class="runOutcome(r.id).cls" :title="runOutcome(r.id).title">
                                     {{ runOutcome(r.id).label }}
                                 </span>
@@ -196,7 +198,7 @@
             :folder-can-query="folderCanQuery"
             :folder-suites="folderSuites?.filter(s => s.owned)"
             @created="onCaseCreated"
-            @updated="onCaseUpdated"
+            @updated="onCaseSaved"
             @promoted="onCasePromoted"
         />
 
@@ -205,9 +207,9 @@
             <div class="p-5">
                 <div class="flex items-center gap-2 mb-3">
                     <UIcon name="i-heroicons-bolt" class="w-4 h-4 text-blue-500" />
-                    <div class="text-sm font-semibold text-gray-900 dark:text-white">Run evals</div>
+                    <div class="text-sm font-semibold text-gray-900 dark:text-white">{{ $t('evals.panel.runEvals') }}</div>
                 </div>
-                <label class="block text-sm font-medium text-gray-900 dark:text-white mb-1.5">Suites</label>
+                <label class="block text-sm font-medium text-gray-900 dark:text-white mb-1.5">{{ $t('evals.panel.suites') }}</label>
                 <USelectMenu
                     v-model="runEvalsSuiteIds"
                     :options="runEvalsSuiteOptions"
@@ -219,21 +221,21 @@
                     :ui="{ width: 'w-full' }"
                 >
                     <template #label>
-                        <span v-if="runEvalsAllSelected">All suites ({{ runEvalsCount }} cases)</span>
-                        <span v-else-if="runEvalsSuiteIds.length">{{ runEvalsSuiteIds.length }} suite{{ runEvalsSuiteIds.length === 1 ? '' : 's' }} · {{ runEvalsCount }} cases</span>
-                        <span v-else class="text-ink-muted">No suites selected</span>
+                        <span v-if="runEvalsAllSelected">{{ $t('evals.panel.allSuites', { n: runEvalsCount }) }}</span>
+                        <span v-else-if="runEvalsSuiteIds.length">{{ $t('evals.panel.suitesPicked', { n: runEvalsSuiteIds.length, cases: runEvalsCount }, runEvalsSuiteIds.length) }}</span>
+                        <span v-else class="text-ink-muted">{{ $t('evals.panel.noSuitesPicked') }}</span>
                     </template>
                 </USelectMenu>
                 <p class="mt-1.5 text-2xs text-ink-muted">
-                    Runs every case in the selected suites as one test run.
+                    {{ $t('evals.panel.runHint') }}
                 </p>
                 <p v-if="runEvalsSkipped > 0" class="mt-1 text-2xs text-amber-600 dark:text-amber-400">
                     {{ $t('evals.runEvals.notRun', { n: runEvalsSkipped }, runEvalsSkipped) }}
                 </p>
                 <div class="flex justify-end gap-2 mt-5">
-                    <button class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="showRunEvals = false">Cancel</button>
-                    <UButton color="blue" size="sm" :disabled="runEvalsCount === 0" :loading="triggering" @click="runEvalsFromModal">
-                        Run {{ runEvalsCount }} eval{{ runEvalsCount === 1 ? '' : 's' }}
+                    <button class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="showRunEvals = false">{{ $t('common.cancel') }}</button>
+                    <UButton color="blue" size="sm" :disabled="runEvalsCount === 0" :loading="starting === 'suites'" @click="runEvalsFromModal">
+                        {{ $t('evals.panel.runCount', { n: runEvalsCount }, runEvalsCount) }}
                     </UButton>
                 </div>
             </div>
@@ -244,11 +246,11 @@
             <div class="p-5">
                 <div class="flex items-center gap-2 mb-1">
                     <UIcon name="i-heroicons-sparkles" class="w-4 h-4 text-blue-500" />
-                    <div class="text-sm font-semibold text-gray-900 dark:text-white">Self Learning</div>
+                    <div class="text-sm font-semibold text-gray-900 dark:text-white">{{ $t('agentsPage.selfLearning') }}</div>
                 </div>
                 <AgentAutomationSettings v-if="showSelfLearning && agentId" :agent-id="agentId" @saved="onSelfLearningSaved" />
                 <div class="flex justify-end mt-4">
-                    <button class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="showSelfLearning = false">Close</button>
+                    <button class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="showSelfLearning = false">{{ $t('common.close') }}</button>
                 </div>
             </div>
         </UModal>
@@ -258,12 +260,15 @@
 <script setup lang="ts">
 import AddTestCaseModal from '~/components/monitoring/AddTestCaseModal.vue'
 import AgentAutomationSettings from '~/components/AgentAutomationSettings.vue'
+import type { Ref } from 'vue'
 import EvalRunDetail from '~/components/EvalRunDetail.vue'
 
 const { t } = useI18n()
 const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
+const { toastSkipped, triggerLabel } = useEvalRunStart()
 
-const props = defineProps<{ agentId?: string; folderId?: string; folderName?: string; folderCanQuery?: boolean; folderSuites?: {id:string,name:string,owned?:boolean}[]; initialSuiteId?: string; global?: boolean; initialRunId?: string }>()
+const props = defineProps<{ agentId?: string; folderId?: string; folderName?: string; folderCanQuery?: boolean; folderSuites?: {id:string,name:string,owned?:boolean}[]; initialSuiteId?: string; global?: boolean }>()
 const emit = defineEmits<{createSuite:[]}>()
 const agentId = computed(() => props.agentId || '')
 // Global mode shows org-wide evals (cases not scoped to any data source/agent),
@@ -272,6 +277,7 @@ const isGlobal = computed(() => !!props.global)
 
 interface TestCaseRow {
     id: string
+    name?: string
     suite_id: string
     suite_name: string
     prompt_json?: { content?: string }
@@ -289,16 +295,31 @@ interface RunItem {
     status?: string
 }
 
-// Test cases are the panel's main view; runs are opened from it (or arrive via
-// initialRunId, which switches to the runs tab below).
+// The run whose detail is open. Shared with the host, which keeps it in the
+// page's address and opens runs started from the tree here.
+const openRunId = defineModel<string>('runId', { default: '' })
+
+// Test cases are the panel's main view; runs are opened from it.
 const activeTab = ref<'tests' | 'runs' | 'automation'>('tests')
 const loadingCases = ref(false)
+const loadFailed = ref('')
 const loadingRuns = ref(false)
 const allCases = ref<TestCaseRow[]>([])
 const allRuns = ref<RunItem[]>([])
 // The server refused the listing: say so instead of showing an empty table.
 const forbidden = ref(false)
-const runResults = ref<Record<string, { total: number; passed: number; failed: number; error: number }>>({})
+const runResults = computed<Record<string, { total: number; passed: number; failed: number; error: number; stopped: number; unchecked: boolean }>>(() => {
+    // Per-case statuses come embedded in the listing (case_results).
+    const noChecks = new Set(allCases.value.filter(c => !hasChecks(c)).map(c => c.id))
+    return Object.fromEntries(allRuns.value.map((r) => {
+        const rows: any[] = (r as any).case_results || []
+        const count = (status: string) => rows.filter(it => it.status === status).length
+        return [r.id, {
+            total: rows.length, passed: count('pass'), failed: count('fail'), error: count('error'), stopped: count('stopped'),
+            unchecked: rows.length > 0 && rows.every(it => noChecks.has(String(it.case_id))),
+        }]
+    }))
+})
 const suitesById = ref<Record<string, string>>({})
 // The subset of suitesById homed on this scope — the only valid default
 // destination when authoring a new case here.
@@ -306,6 +327,7 @@ const ownSuiteIds = ref<Set<string>>(new Set())
 const searchTerm = ref('')
 const selectedIds = ref<Set<string>>(new Set())
 const casesPage = ref(1)
+const starting = ref('')
 const casesLimit = 20
 const showAddCase = ref(false)
 const selectedSuiteId = ref('')
@@ -321,13 +343,21 @@ const selectedCaseId = ref('')
 // a test case erased every past run of it from the agent's history, because
 // runs were found only *via* the case list; and typing in the Tests search box
 // emptied the Runs tab, since the search fed the same case set.
-const agentCases = computed(() => {
+const scopedCases = computed(() => {
     if (!props.folderId && !isGlobal.value && !agentId.value) return []
-    const term = searchTerm.value.trim().toLowerCase()
-    const cases = props.initialSuiteId ? allCases.value.filter(c => c.suite_id === props.initialSuiteId) : allCases.value
-    if (!term) return cases
-    return cases.filter(c => (c.prompt_json?.content || '').toLowerCase().includes(term))
+    return props.initialSuiteId ? allCases.value.filter(c => c.suite_id === props.initialSuiteId) : allCases.value
 })
+const agentCases = computed(() => {
+    const term = searchTerm.value.trim().toLowerCase()
+    if (!term) return scopedCases.value
+    return scopedCases.value.filter(c => `${c.name || ''}\n${c.prompt_json?.content || ''}`.toLowerCase().includes(term))
+})
+// A name someone chose. Tests saved without one are named after their prompt.
+function ownName(c: TestCaseRow) {
+    const name = (c.name || '').trim()
+    return name && !(c.prompt_json?.content || '').trim().startsWith(name) ? name : ''
+}
+const hasChecks = (c: TestCaseRow) => !!c.expectations_json?.rules?.length
 
 const agentRuns = computed(() => {
     if (!props.folderId && !isGlobal.value && !agentId.value) return []
@@ -373,6 +403,7 @@ function localizedStatus(status?: string) {
         in_progress: 'evals.run.statusInProgress',
         pass: 'evals.run.rulePass',
         stopped: 'evals.run.statusStopped',
+        no_checks: 'evals.run.noChecks',
     }
     const k = map[status]
     return k ? t(k) : status
@@ -384,7 +415,7 @@ function derivedRunStatus(r: RunItem) {
     if (r.status === 'stopped') return 'stopped'
     const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0 }
     if (r.status === 'in_progress') return 'in_progress'
-    if (c.total > 0 && c.passed === c.total) return 'success'
+    if (c.total > 0 && c.passed === c.total) return c.unchecked ? 'no_checks' : 'success'
     // Same reading as the run page: cases that gave no verdict are an error,
     // not a quality failure.
     if (c.error > 0) return 'error'
@@ -400,9 +431,12 @@ function runStatusClass(r: RunItem) {
 }
 
 function resultSummary(r: RunItem) {
-    const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0 }
-    const passed = `${c.passed}/${c.total}`
-    return c.error ? `${passed} · ${t('evals.run.error', { n: c.error })}` : passed
+    const c = runResults.value[r.id] || { total: 0, passed: 0, failed: 0, error: 0, stopped: 0 }
+    return [
+        `${c.passed}/${c.total}`,
+        c.error ? t('evals.run.error', { n: c.error }) : '',
+        c.stopped ? t('evals.run.stoppedCount', { n: c.stopped }) : '',
+    ].filter(Boolean).join(' · ')
 }
 
 function resultBadgeClass(r: RunItem) {
@@ -498,12 +532,16 @@ function addNewTest() {
 
 // Nested run detail — runs open in place inside the explorer instead of
 // navigating away to /evals/runs/{id}.
-const openRunId = ref<string>('')
 // A run launched from outside the panel (the tree's "run suite") opens straight
 // into its detail. Immediate, since the panel is mounted by the same click.
-watch(() => props.initialRunId, (id) => {
-    if (id && id !== openRunId.value) { activeTab.value = 'runs'; openRunId.value = String(id) }
-}, { immediate: true })
+watch(openRunId, (id) => { if (id) activeTab.value = 'runs' }, { immediate: true })
+// An address can name a run of another agent. Show that one on its own page,
+// not under this agent's name.
+function leaveForeignRun(targets: string[][]) {
+    if (props.folderId || !targets.length) return
+    const foreign = (ids: string[]) => ids.length > 0 && !(agentId.value && ids.includes(agentId.value))
+    if (targets.every(foreign)) navigateTo(`/evals/runs/${openRunId.value}`, { replace: true })
+}
 // A run's case result links back to the test case that produced it: leave the
 // run, land on the Tests tab with that case on screen and highlighted, and open
 // its editor when the viewer may edit it.
@@ -512,7 +550,7 @@ async function openCaseFromRun(caseId: string) {
     openRunId.value = ''
     activeTab.value = 'tests'
     searchTerm.value = ''
-    if (!allCases.value.length) await loadCases()
+    await loadCases()
     const idx = agentCases.value.findIndex(c => c.id === caseId)
     if (idx < 0) {
         toast.add({ title: t('evals.tests.caseNotFound'), color: 'amber' })
@@ -532,34 +570,35 @@ function closeRunDetail() {
     loadRuns()
 }
 
-async function runCase(c: TestCaseRow) {
+// One start at a time: a second click while the request is out is the same run.
+async function startRun(key: string, case_ids: string[]) {
+    if (starting.value || !case_ids.length) return
+    starting.value = key
     try {
-        const res: any = await useMyFetch('/api/tests/runs', { method: 'POST', body: { case_ids: [c.id], folder_id:props.folderId, trigger_reason: 'manual' } })
+        const res: any = await useMyFetch('/api/tests/runs', { method: 'POST', body: {
+            case_ids, folder_id: props.folderId, trigger_reason: 'manual', skip_unrunnable: case_ids.length > 1,
+        } })
         if (res?.error?.value) throw res.error.value
-        const run = res?.data?.value
-        if (run?.id) { activeTab.value = 'runs'; openRunId.value = String(run.id) }
-    } catch (e) {
-        toast.add({ title: 'Failed to run test', color: 'red' })
-    }
-}
-
-async function runSelected() {
-    if (!selectedIds.value.size) return
-    try {
-        const case_ids = [...selectedIds.value]
-        const res: any = await useMyFetch('/api/tests/runs', { method: 'POST', body: { case_ids, folder_id:props.folderId, trigger_reason: 'manual' } })
-        if (res.error.value) throw res.error.value
-        const run = res?.data?.value
+        toastSkipped(res.data.value)
+        showRunEvals.value = false
         activeTab.value = 'runs'
-        if (run?.id) openRunId.value = String(run.id)
-    } catch {
-        toast.add({ title: 'Failed to run tests', color: 'red' })
+        openRunId.value = String(res.data.value.id)
+    } catch (e) {
+        toast.add({ title: t('evals.run.startFailed'), description: getErrorMessage(e), color: 'red' })
+    } finally {
+        starting.value = ''
     }
 }
+const runCase = (c: TestCaseRow) => startRun(c.id, [c.id])
+// Only what the table shows: a row the search hides stays selected, not run.
+const selectedRunnable = computed(() => agentCases.value.filter(c => selectedIds.value.has(c.id) && canRunCase(c)))
+const runSelected = () => startRun('selected', selectedRunnable.value.map(c => c.id))
 
-// The explorer's tree draws its own copy of these cases; tell it, or its Draft
-// badge outlives the promotion. Absent where the panel is shown without a tree.
+// The explorer's tree draws its own copy of these cases: each tells the other
+// what it changed. Absent where the panel is shown without a tree.
 const syncTreeStatus = inject<((caseId: string, status: string) => void) | null>('evalCaseStatusChanged', null)
+const tree = inject<{ changed: () => void, revision: Ref<number> } | null>('evalTree', null)
+watch(() => tree?.revision.value, () => { loadSuites().then(() => loadCases(true)) })
 function onCasePromoted(c: { id: string; status: string }) {
     allCases.value = allCases.value.map(x => x.id === c.id ? { ...x, status: c.status } : x)
     syncTreeStatus?.(c.id, c.status)
@@ -574,6 +613,7 @@ async function promoteCases(cases: TestCaseRow[]) {
     promoting.value = true
     let done = 0
     const total = cases.length
+    let refusal: any = null
     try {
         for (const { id } of [...cases]) {
             try {
@@ -582,14 +622,14 @@ async function promoteCases(cases: TestCaseRow[]) {
                 onCasePromoted({ id, status: res?.data?.value?.status || 'active' })
                 done++
             } catch (e) {
-                console.error('Failed to promote test case', e)
+                refusal = e
             }
         }
     } finally {
         promoting.value = false
     }
     if (done === total) toast.add({ title: total === 1 ? t('evals.tests.toastPromoted') : t('evals.tests.toastPromotedMany', { n: total }), color: 'green' })
-    else toast.add({ title: done ? t('evals.tests.toastPromotePartial', { done, total }) : t('evals.tests.toastPromoteFailed'), color: 'red' })
+    else toast.add({ title: done ? t('evals.tests.toastPromotePartial', { done, total }) : t('evals.tests.toastPromoteFailed'), description: getErrorMessage(refusal), color: 'red' })
 }
 
 async function deleteCase(c: TestCaseRow) {
@@ -600,44 +640,22 @@ async function deleteCase(c: TestCaseRow) {
         allCases.value = allCases.value.filter(x => x.id !== c.id)
         const s = new Set(selectedIds.value); s.delete(c.id); selectedIds.value = s
         toast.add({ title: t('evals.tests.toastDeleted'), color: 'green' })
-    } catch {
-        toast.add({ title: t('evals.tests.toastDeleteFailed'), color: 'red' })
+        tree?.changed()
+    } catch (e) {
+        toast.add({ title: t('evals.tests.toastDeleteFailed'), description: getErrorMessage(e), color: 'red' })
     }
 }
 
-function onCaseCreated(c: any) {
-    if (props.folderId) { loadCases(); return }
-    const row: TestCaseRow = {
-        id: c.id,
-        suite_id: c.suite_id,
-        suite_name: suitesById.value[c.suite_id] || '—',
-        prompt_json: c.prompt_json,
-        expectations_json: c.expectations_json,
-        data_source_ids_json: c.data_source_ids_json || [],
-        status: c.status,
-        auto_generated: !!c.auto_generated,
-    }
-    allCases.value = [...allCases.value, row]
+// Reloaded rather than patched in, so a saved test sits where the next visit
+// will show it.
+function onCaseSaved() {
     selectedCaseId.value = ''
+    loadCases(true)
+    tree?.changed()
+}
+function onCaseCreated() {
+    onCaseSaved()
     toast.add({ title: t('evals.tests.toastCreated'), color: 'green' })
-}
-
-function onCaseUpdated(c: any) {
-    if (props.folderId) { loadCases(); return }
-    const row: TestCaseRow = {
-        id: c.id,
-        suite_id: c.suite_id,
-        suite_name: suitesById.value[c.suite_id] || '—',
-        prompt_json: c.prompt_json,
-        expectations_json: c.expectations_json,
-        data_source_ids_json: c.data_source_ids_json || [],
-        status: c.status,
-        auto_generated: !!c.auto_generated,
-    }
-    const idx = allCases.value.findIndex(x => x.id === c.id)
-    if (idx >= 0) { const copy = [...allCases.value]; copy[idx] = row; allCases.value = copy }
-    else allCases.value = [...allCases.value, row]
-    selectedCaseId.value = ''
 }
 
 // Deliberately org-wide: this is the id→name map for the Suite column, and a
@@ -668,61 +686,54 @@ const scopeQuery = computed(() =>
 async function loadScopedCases() {
     const res = await useMyFetch<any[]>(`/api/tests/cases?limit=500&${scopeQuery.value}`)
     forbidden.value = (res.error.value as any)?.statusCode === 403
+    if (res.error.value && !forbidden.value) throw res.error.value
     return res.data.value || []
 }
 
-async function loadCases() {
-    loadingCases.value = true
+async function loadCases(quiet = false) {
+    loadingCases.value = !quiet
+    loadFailed.value = ''
     try {
         const items = props.folderId
             ? (await Promise.all((props.folderSuites || []).map(async suite => {
                 const res = await useMyFetch<any[]>(`/folders/${props.folderId}/knowledge/evals/${suite.id}/cases`)
+                if (res.error.value) throw res.error.value
                 return (res.data.value || []).map(c => ({...c, suite_id:suite.id}))
             }))).flat()
             : await loadScopedCases()
         allCases.value = items.map((c: any) => ({
             id: c.id,
+            name: c.name,
             suite_id: c.suite_id,
-            suite_name: suitesById.value[c.suite_id] || c.suite_id,
+            suite_name: suitesById.value[c.suite_id] || '—',
             prompt_json: c.prompt_json,
             expectations_json: c.expectations_json,
             data_source_ids_json: c.data_source_ids_json || [],
             status: c.status,
             auto_generated: !!c.auto_generated,
         }))
-    } catch {
+    } catch (e) {
         allCases.value = []
+        loadFailed.value = getErrorMessage(e)
     } finally {
         loadingCases.value = false
     }
 }
 
-async function loadRuns() {
-    loadingRuns.value = true
+async function loadRuns(quiet = false) {
+    loadingRuns.value = !quiet
     try {
         const res = await useMyFetch<any[]>(`/api/tests/runs?limit=100&${scopeQuery.value}`)
-        const runs = (res.data.value as any[]) || []
-        allRuns.value = runs
-        // Per-case statuses come embedded in the listing (case_results) —
-        // fetching /runs/{id}/results per run was 100 extra requests here.
-        const map: Record<string, any> = {}
-        for (const r of runs) {
-            const rows = (r as any).case_results || []
-            const summary = { total: rows.length, passed: 0, failed: 0, error: 0 }
-            for (const it of rows) {
-                if (it.status === 'pass') summary.passed++
-                else if (it.status === 'fail') summary.failed++
-                else if (it.status === 'error') summary.error++
-            }
-            map[r.id] = summary
-        }
-        runResults.value = map
-    } catch {
-        allRuns.value = []
+        if (res.data.value) allRuns.value = res.data.value as any[]
     } finally {
         loadingRuns.value = false
     }
 }
+// Runs finish while the list is on screen, including the one just left.
+const runsTimer = setInterval(() => {
+    if (!openRunId.value && allRuns.value.some(r => r.status === 'in_progress')) loadRuns(true)
+}, 4000)
+onBeforeUnmount(() => clearInterval(runsTimer))
 
 watch([agentId, () => props.folderSuites], () => {
     if (props.folderId || isGlobal.value || agentId.value) { loadSuites().then(loadCases); loadRuns() }
@@ -750,11 +761,18 @@ function canEditCase(c: TestCaseRow) {
     return useCanAll('manage_evals', 'data_source', c.data_source_ids_json || [])
 }
 
+// Running one: the same authority, and something that can run. A folder runs
+// its active tests; an agent's draft can be tried before it is promoted.
+function canRunCase(c: TestCaseRow) {
+    if (props.folderId) return !!props.folderCanQuery && c.status === 'active'
+    return c.status !== 'archived' && canEditCase(c)
+}
+
 const autoEnabled = ref<boolean | null>(null)
 const reliabilityStatus = ref('training')
 const publishStatus = ref('published')
 const showSelfLearning = ref(false)
-function onSelfLearningSaved() { toast.add({ title: 'Self Learning settings saved', color: 'green' }) }
+function onSelfLearningSaved() { toast.add({ title: t('agentsPage.toastSelfLearningSaved'), color: 'green' }) }
 
 // --- Run-evals modal: pick a suite, run its cases as one test run ---
 const showRunEvals = ref(false)
@@ -768,7 +786,7 @@ const suiteGroups = computed(() => {
     const m = new Map<string, { name: string; ids: string[]; skipped: number }>()
     for (const c of allCases.value) {
         const g = m.get(c.suite_id) || { name: suitesById.value[c.suite_id] || c.suite_name || '—', ids: [], skipped: 0 }
-        if (c.status === 'active') g.ids.push(c.id)
+        if (c.status === 'active' && canRunCase(c)) g.ids.push(c.id)
         else g.skipped++
         m.set(c.suite_id, g)
     }
@@ -788,36 +806,17 @@ function openRunEvalsModal() {
     runEvalsSuiteIds.value = [...suiteGroups.value.keys()]
     showRunEvals.value = true
 }
-async function runEvalsFromModal() {
-    const seen = new Set<string>()
-    const case_ids: string[] = []
-    for (const sid of runEvalsSuiteIds.value) {
-        for (const id of (suiteGroups.value.get(sid)?.ids || [])) { if (!seen.has(id)) { seen.add(id); case_ids.push(id) } }
-    }
-    if (!case_ids.length) return
-    triggering.value = true
-    try {
-        const res: any = await useMyFetch('/api/tests/runs', { method: 'POST', body: { case_ids, folder_id:props.folderId, trigger_reason: 'manual' } })
-        if (res?.error?.value) throw res.error.value
-        const run = res?.data?.value
-        showRunEvals.value = false
-        activeTab.value = 'runs'
-        if (run?.id) openRunId.value = String(run.id)
-        setTimeout(() => loadRuns(), 1000)
-    } catch (e) {
-        toast.add({ title: 'Failed to run evals', color: 'red' })
-    } finally { triggering.value = false }
-}
+const runEvalsFromModal = () =>
+    startRun('suites', [...new Set(runEvalsSuiteIds.value.flatMap(sid => suiteGroups.value.get(sid)?.ids || []))])
 
 const autoRuns = ref<any[]>([])
 const loadingAutoRuns = ref(false)
-const triggering = ref(false)
 
 const reliabilityLabel = computed(() => {
-    if (publishStatus.value === 'disabled') return 'Disabled'
-    if (reliabilityStatus.value === 'development') return 'Development'
-    if (reliabilityStatus.value === 'training') return 'Training'
-    return 'Healthy'
+    if (publishStatus.value === 'disabled') return t('agentsPage.disabledBadge')
+    if (reliabilityStatus.value === 'development') return t('evals.panel.development')
+    if (reliabilityStatus.value === 'training') return t('evals.panel.training')
+    return t('evals.panel.healthy')
 })
 const reliabilityBadgeClass = computed(() => {
     if (publishStatus.value === 'disabled') return 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
@@ -841,8 +840,8 @@ function autoStatusClass(s?: string) {
 }
 function autoStatusLabel(s?: string) {
     return ({
-        passed: 'Passed', passed_pending: 'Awaiting approval', gave_up: 'Gave up',
-        no_evals: 'No evals', skipped: 'Skipped', running: 'Running', error: 'Error',
+        passed: t('agentsPage.evalStatusPassed'), passed_pending: t('evals.panel.awaitingApproval'), gave_up: t('evals.panel.gaveUp'),
+        no_evals: t('evals.panel.noEvals'), skipped: t('evals.run.ruleSkipped'), running: t('agentsPage.runningLabel'), error: t('evals.run.statusError'),
     } as Record<string, string>)[s || ''] || s || '—'
 }
 function autoDetailText(r: any) {
@@ -863,11 +862,11 @@ function runOutcome(runId: string) {
     const ar = runOutcomeMap.value[String(runId)]
     if (!ar) return null
     const action = ar.detail?.outcome_action
-    const extra = action === 'development' ? ' → Development' : action === 'training' ? ' → Training' : ''
+    const extra = ['development', 'training'].includes(action) ? ` → ${t(`evals.panel.${action}`)}` : ''
     return {
         label: autoStatusLabel(ar.status) + extra,
         cls: autoStatusClass(ar.status),
-        title: autoDetailText(ar) || 'Automation run',
+        title: autoDetailText(ar) || t('evals.panel.automationRun'),
     }
 }
 

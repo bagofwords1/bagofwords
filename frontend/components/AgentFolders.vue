@@ -116,7 +116,7 @@ import type { ShareTarget } from '~/utils/accessShare'
 import AccessShareModal from './AccessShareModal.vue'
 
 type Folder = { id: string, parent_id: string | null, name: string, limited_access: boolean, is_public?: boolean, public_via?: {id: string, name: string} | null, can_manage: boolean, can_move_from_folder: boolean, can_query: boolean, capabilities: string[] }
-const props = defineProps<{ agents: DragAgent[], knowledgeRevision: number, loading: boolean, showAll?: boolean, activeFolder?: string | null, activeAgent?: string | null }>()
+const props = defineProps<{ agents: DragAgent[], knowledgeRevision: number, loading: boolean, showAll?: boolean, canLeave?: () => boolean, activeFolder?: string | null, activeAgent?: string | null }>()
 const emit = defineEmits<{ knowledge: [folderId:string, kind:'instructions'|'evals'|'files', item?:{id:string,name:string}], select: [id: string | null], create: [parentId: string | null], createInstruction: [folderId: string], uploadFiles: [folderId: string], changed: [] }>()
 const foldersLoaded = ref(false), foldersFailed = ref(false)
 const expanded = ref(new Set<string>())
@@ -128,6 +128,7 @@ const busy = ref(false)
 const toast = useToast()
 
 function open(id: string | null) {
+  if (props.canLeave && !props.canLeave()) return
   selected.value = id
   expandPath(id ? foldersById.value.get(id)?.parent_id : null)
   emit('select', id)
