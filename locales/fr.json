@@ -7890,7 +7890,7 @@
       "search_file": "Rechercher dans les fichiers",
       "system_status": "Consulter l’état du système"
     },
-    "networkDirIndexDescription": "Le mode en direct lit les fichiers à la demande. La liste des fichiers conserve les noms, les tailles et les dates. Les modes Mots-clés et Texte intégral conservent aussi les données PCAP, QVD et des journaux d’événements Windows (EVTX) décodées pour les requêtes SQL. Le mode Texte intégral indexe le contenu des documents pour la recherche. L’actualisation traite les fichiers modifiés.",
+    "networkDirIndexDescription": "Le mode en direct lit les fichiers à la demande. La liste des fichiers conserve les noms, les tailles et les dates. Les modes Mots-clés et Texte intégral conservent aussi les données PCAP, CAD, QVD et des journaux d’événements Windows (EVTX) décodées pour les requêtes SQL. Le mode Texte intégral indexe le contenu des documents pour la recherche. L’actualisation traite les fichiers modifiés.",
     "sshSetup": {
       "title": "Vérifier l’identité du serveur",
       "hint": "Comparez l’empreinte avec celle fournie par l’administrateur ou des données SSH fiables. Récupérer une clé ne la vérifie pas.",
@@ -8290,6 +8290,7 @@
     "connection.jira_login_rejected": "Jira n'a pas accepté ce jeton d'accès personnel ou cet identifiant ; il n'a donc pas été enregistré. Vérifiez-le ou créez un nouveau jeton dans Jira, sous Profil > Jetons d'accès personnels.",
     "connection.jira_login_captcha": "Jira exige un CAPTCHA pour ce compte après des échecs de connexion ; il n'a donc pas été enregistré. Connectez-vous une fois à Jira dans un navigateur pour le lever, ou utilisez un jeton d'accès personnel.",
     "connection.teamcenter_login_rejected": "Teamcenter n'a pas accepté cet identifiant et ce mot de passe ; ils n'ont donc pas été enregistrés. Vérifiez-les, ainsi que le groupe ou le rôle si votre site en exige un.",
+    "connection.solidworks_pdm_login_rejected": "SOLIDWORKS PDM n'a pas accepté ce nom d'utilisateur et ce mot de passe ; ils n'ont donc pas été enregistrés. Vérifiez-les et réessayez.",
     "connection.freshdesk_key_rejected": "Freshdesk n'a pas accepté cette clé API ; elle n'a donc pas été enregistrée. Copiez-la à nouveau depuis les paramètres du profil dans Freshdesk.",
     "access_request.disabled": "Les demandes d'accès sont désactivées pour cette organisation.",
     "access_request.not_allowed": "Ce tableau de bord n'a pas besoin d'une demande d'accès.",
@@ -10767,7 +10768,10 @@
     "zoom": "Zoom",
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
-    "zoomReset": "Ajuster à la largeur"
+    "zoomReset": "Ajuster à la largeur",
+    "modelFailed": "Vue 3D indisponible pour ce fichier",
+    "modelLabel": "Modèle 3D de {name}",
+    "modelReset": "Réinitialiser la vue"
   },
   "entityForm": {
     "title": "Titre",

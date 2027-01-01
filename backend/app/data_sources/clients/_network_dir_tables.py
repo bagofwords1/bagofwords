@@ -18,7 +18,7 @@ import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 
 from app.ai.prompt_formatters import Table, TableColumn
-from app.data_sources.clients import _evtx_parquet
+from app.data_sources.clients import _cad_parquet, _evtx_parquet
 from app.data_sources.clients._evtx_parquet import EVENT_SCHEMA
 from app.data_sources.clients._pcap_parquet import FRAME_SCHEMA, DecodeError, convert_capture
 from app.data_sources.clients.progress import IndexingCancelled
@@ -26,9 +26,9 @@ from app.data_sources.fast.parquet_crypto import decryption_properties, encrypt_
 from app.services import storage
 
 logger = logging.getLogger(__name__)
-EXTENSIONS = {"pcap", "pcapng", "qvd", "evtx"}
+EXTENSIONS = {"pcap", "pcapng", "qvd", "evtx"} | _cad_parquet.EXTENSIONS
 # Relations that union every ready file of their kind, under a fixed base schema.
-UNION_TABLES = {"packets": FRAME_SCHEMA, "events": EVENT_SCHEMA}
+UNION_TABLES = {"packets": FRAME_SCHEMA, "events": EVENT_SCHEMA, "cad_files": _cad_parquet.CAD_SCHEMA}
 STATUS_SCHEMA = pa.schema([(key, pa.string()) for key in ("file_id", "table_name", "status", "reason")])
 CACHE_VERSION = 2
 
@@ -90,6 +90,8 @@ class Source:
                 # Display information saved (or replaced) later is a new version.
                 info = messages.stat()
                 identity += [messages, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+        elif Path(file_id).suffix.lower().lstrip(".") in _cad_parquet.EXTENSIONS:
+            table_name = "cad_files"
         version = _digest(*identity)
         artifact = cache_directory(owner) / f"{version}.parquet"
         if file_id.lower().endswith(".qvd"):
@@ -146,6 +148,9 @@ class Source:
                     convert_capture(self.path, self.file_id, result, checkpoint)
                 elif self.table_name == "events":
                     _evtx_parquet.convert_event_log(self.path, self.file_id, result, checkpoint, self.messages)
+                elif self.table_name == "cad_files":
+                    checkpoint()
+                    _cad_parquet.convert_cad_file(self.path, self.file_id, result)
                 else:
                     from app.data_sources.clients.qvd_client import QVDClient
 
@@ -224,7 +229,7 @@ def catalog_relations(schemas_by_table):
         else:
             schemas[name] = file_schemas[0] if file_schemas else pa.schema([])
     descriptions = {
-        "indexed_files": "Coverage of packet captures, QVDs and Windows event logs. Check status before reporting totals.",
+        "indexed_files": "Coverage of packet captures, QVDs, Windows event logs and CAD files. Check status before reporting totals.",
         "packets": "One row per frame. Discover all decoded fields with SELECT column_name FROM duckdb_columns() WHERE table_name='packets' AND column_name LIKE 'dns.%'. Quote dotted fields; protocol values are lists.",
         "events": (
             "One row per Windows event log record (.evtx), log_file naming its log. time_created is UTC: "
@@ -232,6 +237,7 @@ def catalog_relations(schemas_by_table):
             "information (Event Viewer, Save All Events As); otherwise read event_id, provider and "
             "event_data, a JSON object (event_data::JSON->>'Field')."
         ),
+        "cad_files": _cad_parquet.DESCRIPTION,
     }
     return [
         Table(
@@ -324,7 +330,10 @@ def query_tables(client, sql):
                 )
             con.register("indexed_files", pa.Table.from_pylist(status_rows, schema=STATUS_SCHEMA))
         for name in UNION_TABLES.keys() & allowed:
-            schema = client._packet_schema if name == "packets" else EVENT_SCHEMA
+            schema = client._packet_schema if name == "packets" else UNION_TABLES[name]
             files = unions.get(name)
+            if name == "cad_files" and files:
+                con.register(name, _cad_parquet.joined_table(files))
+                continue
             con.register(name, ds.dataset(files, format=parquet, schema=schema) if files else schema.empty_table())
         return con.execute(sql).df()

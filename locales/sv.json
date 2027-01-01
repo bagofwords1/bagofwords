@@ -7890,7 +7890,7 @@
       "search_file": "Sök i filer",
       "system_status": "Visa systemstatus"
     },
-    "networkDirIndexDescription": "I liveläget läses filer vid behov. Fillistan lagrar namn, storlekar och datum. Lägena för nyckelord och fulltext lagrar även avkodade PCAP-, QVD- och Windows-händelseloggdata (EVTX) för SQL-frågor. Fulltextläget indexerar dokumentens innehåll för sökning. Vid uppdatering bearbetas ändrade filer.",
+    "networkDirIndexDescription": "I liveläget läses filer vid behov. Fillistan lagrar namn, storlekar och datum. Lägena för nyckelord och fulltext lagrar även avkodade PCAP-, CAD-, QVD- och Windows-händelseloggdata (EVTX) för SQL-frågor. Fulltextläget indexerar dokumentens innehåll för sökning. Vid uppdatering bearbetas ändrade filer.",
     "sshSetup": {
       "title": "Verifiera serverns identitet",
       "hint": "Jämför fingeravtrycket med uppgifter från administratören eller betrodda SSH-poster. Att hämta en nyckel verifierar den inte.",
@@ -8290,6 +8290,7 @@
     "connection.jira_login_rejected": "Jira godkände inte den här personliga åtkomsttoken eller inloggningen, så den sparades inte. Kontrollera den, eller skapa en ny token i Jira under Profil > Personliga åtkomsttoken.",
     "connection.jira_login_captcha": "Jira kräver en CAPTCHA för det här kontot efter misslyckade inloggningar, så den sparades inte. Logga in i Jira en gång i en webbläsare för att häva det, eller använd en personlig åtkomsttoken.",
     "connection.teamcenter_login_rejected": "Teamcenter godkände inte det här användar-ID:t och lösenordet, så de sparades inte. Kontrollera dem, även grupp eller roll om er webbplats kräver det.",
+    "connection.solidworks_pdm_login_rejected": "SOLIDWORKS PDM godkände inte användarnamnet och lösenordet, så de sparades inte. Kontrollera dem och försök igen.",
     "connection.freshdesk_key_rejected": "Freshdesk godkände inte den här API-nyckeln, så den sparades inte. Kopiera den igen från profilinställningarna i Freshdesk.",
     "access_request.disabled": "Åtkomstbegäranden är avstängda för den här organisationen.",
     "access_request.not_allowed": "Den här instrumentpanelen behöver ingen åtkomstbegäran.",
@@ -10767,7 +10768,10 @@
     "zoom": "Zoom",
     "zoomIn": "Zooma in",
     "zoomOut": "Zooma ut",
-    "zoomReset": "Anpassa till bredden"
+    "zoomReset": "Anpassa till bredden",
+    "modelFailed": "3D-vy är inte tillgänglig för den här filen",
+    "modelLabel": "3D-modell av {name}",
+    "modelReset": "Återställ vy"
   },
   "entityForm": {
     "title": "Titel",

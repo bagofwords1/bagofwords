@@ -7993,6 +7993,9 @@ class DataSourceService:
         logger.info(f"sync_domain_tables_from_connection: Found {len(conn_tables)} ConnectionTable records for connection {connection_id_str}")
 
         from app.services.new_table_policy import RefreshRule
+        # A network directory's own SQL relations; always useful, so always on.
+        from app.data_sources.clients._network_dir_tables import UNION_TABLES
+        file_relations = {"indexed_files", *UNION_TABLES}
         new_table_rule = await RefreshRule.load(
             db, str(data_source.id), connection_id_str, may_activate=activate_new_tables)
 
@@ -8164,7 +8167,7 @@ class DataSourceService:
                             if is_bow
                             else should_activate or rule_activates or (
                                 connection.type == "network_dir"
-                                and conn_table.name in {"packets", "events", "indexed_files"}
+                                and conn_table.name in file_relations
                                 and (conn_table.metadata_json or {}).get("network_dir_relation") is True
                             )
                         ),

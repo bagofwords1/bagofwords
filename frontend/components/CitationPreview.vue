@@ -57,7 +57,7 @@
 			<div v-if="fileViewable" class="p-2">
 				<FilePreview
 					:key="`${source.key}:${filePage || ''}`"
-					:kind="(source.file.kind as 'pdf' | 'image')"
+					:kind="(source.file.kind as 'pdf' | 'image' | 'model')"
 					:file-id="source.file.fileId"
 					:image-file-ids="source.file.imageFileIds"
 					:target-page="filePage"
@@ -184,7 +184,7 @@
  * where the host has somewhere to open it.
  */
 import { computed, nextTick, onErrorCaptured, ref, watch } from 'vue'
-import type { CitationSource } from '~/composables/useCitations'
+import { isViewableFileKind, type CitationSource } from '~/composables/useCitations'
 import RenderVisual from '~/components/RenderVisual.vue'
 import ToolWidgetPreview from '~/components/tools/ToolWidgetPreview.vue'
 import FilePreview from '~/components/FilePreview.vue'
@@ -237,7 +237,7 @@ const filePageLabel = computed(() => {
 })
 const fileViewable = computed(() => {
 	const f = props.source?.file
-	return !!(props.canViewFiles && f && (f.kind === 'pdf' || f.kind === 'image') && f.fileId)
+	return !!(props.canViewFiles && f && isViewableFileKind(f.kind) && f.fileId)
 })
 // A text read (or a shared link, where the viewer cannot load): what the
 // agent read, from the start of the cited page when the text marks it.

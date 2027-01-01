@@ -8029,7 +8029,7 @@
       "search_file": "Buscar en archivos",
       "system_status": "Consultar el estado del sistema"
     },
-    "networkDirIndexDescription": "El modo en vivo lee archivos bajo demanda. La lista de archivos guarda nombres, tamaños y fechas. Los modos de palabras clave y texto completo también guardan los datos decodificados de PCAP, QVD y registros de eventos de Windows (EVTX) para consultas SQL. El texto completo indexa el contenido de los documentos para búsquedas. Al actualizar, se procesan los archivos modificados.",
+    "networkDirIndexDescription": "El modo en vivo lee archivos bajo demanda. La lista de archivos guarda nombres, tamaños y fechas. Los modos de palabras clave y texto completo también guardan los datos decodificados de PCAP, CAD, QVD y registros de eventos de Windows (EVTX) para consultas SQL. El texto completo indexa el contenido de los documentos para búsquedas. Al actualizar, se procesan los archivos modificados.",
     "sshSetup": {
       "title": "Verificar identidad del servidor",
       "hint": "Compare la huella con la proporcionada por el administrador o registros SSH fiables. Obtener una clave no la verifica.",
@@ -8429,6 +8429,7 @@
     "connection.jira_login_rejected": "Jira no aceptó este token de acceso personal o inicio de sesión, así que no se guardó. Revísalo o crea un token nuevo en Jira, en Perfil > Tokens de acceso personal.",
     "connection.jira_login_captcha": "Jira exige un CAPTCHA para esta cuenta tras inicios de sesión fallidos, así que no se guardó. Inicia sesión una vez en Jira desde el navegador para resolverlo, o usa un token de acceso personal.",
     "connection.teamcenter_login_rejected": "Teamcenter no aceptó este ID de usuario y contraseña, así que no se guardaron. Revísalos, incluido el grupo o rol si tu sitio lo requiere.",
+    "connection.solidworks_pdm_login_rejected": "SOLIDWORKS PDM no aceptó este usuario y contraseña, así que no se guardaron. Revísalos e inténtalo de nuevo.",
     "connection.freshdesk_key_rejected": "Freshdesk no aceptó esta clave de API, así que no se guardó. Cópiala de nuevo desde la configuración del perfil en Freshdesk.",
     "access_request.disabled": "Las solicitudes de acceso están desactivadas para esta organización.",
     "access_request.not_allowed": "Este panel no necesita una solicitud de acceso.",
@@ -10813,7 +10814,10 @@
     "zoom": "Zoom",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
-    "zoomReset": "Ajustar al ancho"
+    "zoomReset": "Ajustar al ancho",
+    "modelFailed": "Vista 3D no disponible para este archivo",
+    "modelLabel": "Modelo 3D de {name}",
+    "modelReset": "Restablecer vista"
   },
   "entityForm": {
     "title": "Título",

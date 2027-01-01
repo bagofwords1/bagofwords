@@ -580,6 +580,69 @@ async def get_file_content(file_id: str, request: Request, current_user: User = 
     )
 
 
+# Largest CAD file read to show its 3D model or picture.
+CAD_PREVIEW_MAX_BYTES = 100 * 1024 * 1024
+
+
+async def cad_preview_or_http_error(content: bytes, name: str) -> tuple[bytes, str, str]:
+    """(bytes, file name, mime) of what a browser can draw of a CAD file."""
+    from app.data_sources.clients._cad_file import is_cad_ext
+    from app.data_sources.clients._step_model import StepModelBusy, cad_preview
+
+    if not is_cad_ext(name.rsplit(".", 1)[-1] if "." in name else ""):
+        raise HTTPException(status_code=400, detail="3D preview is only available for CAD files.")
+    try:
+        shown = await cad_preview(content, name)
+    except StepModelBusy:
+        raise HTTPException(status_code=503, detail="The 3D converter is busy. Try again in a moment.")
+    if shown is None:
+        raise HTTPException(status_code=422, detail="This CAD file has no preview that can be shown.")
+    data, mime = shown
+    return data, f"{name.rsplit('.', 1)[0]}.{'glb' if mime.startswith('model/') else 'png'}", mime
+
+
+@router.get("/files/{file_id}/cad")
+@requires_permission('manage_files')
+async def get_file_cad_preview(
+    file_id: str,
+    request: Request,
+    current_user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_async_db),
+    organization: Organization = Depends(get_current_organization),
+):
+    """The 3D model (GLB) of a STEP file, or the picture saved in a SOLIDWORKS
+    file. Authorized by the same per-file access rule as /content."""
+    import uuid as _uuid
+    try:
+        _uuid.UUID(file_id)
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=404, detail="File not found")
+
+    file = await file_access.get_viewable_file_or_404(db, current_user, organization, file_id)
+    content = await asyncio.to_thread(_read_file_bytes_or_404, file)
+    if len(content) > CAD_PREVIEW_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="File is too large to preview.")
+    data, name, mime = await cad_preview_or_http_error(content, file.filename or "")
+    # The model is the file's full geometry: opening it is recorded like a download.
+    try:
+        await audit_service.log(
+            db=db,
+            organization_id=organization.id,
+            action="file.downloaded",
+            user_id=current_user.id,
+            resource_type="file",
+            resource_id=file_id,
+            details={"filename": file.filename, "view": "cad"},
+            request=request,
+        )
+    except Exception:
+        pass
+    return Response(content=data, media_type=mime, headers={
+        "Content-Disposition": _content_disposition("attachment", name),
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
 def _read_file_bytes_or_404(file: FileModel) -> bytes:
     """Read a stored file's bytes from the trusted uploads root (path-traversal
     guarded), or raise 404. Shared by the authed and token-gated servers."""

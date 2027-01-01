@@ -7890,7 +7890,7 @@
       "search_file": "Dateien durchsuchen",
       "system_status": "Systemstatus prüfen"
     },
-    "networkDirIndexDescription": "Im Live-Modus werden Dateien bei Bedarf gelesen. Die Dateiliste speichert Namen, Größen und Datumsangaben. Die Modi für Stichwörter und Volltext speichern auch dekodierte PCAP-, QVD- und Windows-Ereignisprotokolldaten (EVTX) für SQL-Abfragen. Die Volltextsuche indiziert den Dokumentinhalt. Beim Aktualisieren werden geänderte Dateien verarbeitet.",
+    "networkDirIndexDescription": "Im Live-Modus werden Dateien bei Bedarf gelesen. Die Dateiliste speichert Namen, Größen und Datumsangaben. Die Modi für Stichwörter und Volltext speichern auch dekodierte PCAP-, CAD-, QVD- und Windows-Ereignisprotokolldaten (EVTX) für SQL-Abfragen. Die Volltextsuche indiziert den Dokumentinhalt. Beim Aktualisieren werden geänderte Dateien verarbeitet.",
     "sshSetup": {
       "title": "Serveridentität prüfen",
       "hint": "Vergleichen Sie den Fingerabdruck mit Angaben des Administrators oder vertrauenswürdigen SSH-Einträgen. Das Abrufen bestätigt die Identität nicht.",
@@ -8290,6 +8290,7 @@
     "connection.jira_login_rejected": "Jira hat dieses persönliche Zugriffstoken bzw. diese Anmeldung nicht akzeptiert, daher wurde es nicht gespeichert. Prüfen Sie es oder erstellen Sie in Jira unter Profil > Persönliche Zugriffstoken ein neues Token.",
     "connection.jira_login_captcha": "Jira verlangt für dieses Konto nach fehlgeschlagenen Anmeldungen ein CAPTCHA, daher wurde nichts gespeichert. Melden Sie sich einmal im Browser bei Jira an, um es aufzuheben, oder verwenden Sie ein persönliches Zugriffstoken.",
     "connection.teamcenter_login_rejected": "Teamcenter hat diese Benutzer-ID und dieses Passwort nicht akzeptiert, daher wurden sie nicht gespeichert. Prüfen Sie sie, auch Gruppe oder Rolle, falls Ihr Standort diese verlangt.",
+    "connection.solidworks_pdm_login_rejected": "SOLIDWORKS PDM hat diesen Benutzernamen und dieses Passwort nicht akzeptiert, daher wurden sie nicht gespeichert. Prüfen Sie sie und versuchen Sie es erneut.",
     "connection.freshdesk_key_rejected": "Freshdesk hat diesen API-Schlüssel nicht akzeptiert, daher wurde er nicht gespeichert. Kopieren Sie ihn erneut aus den Profileinstellungen in Freshdesk.",
     "access_request.disabled": "Zugriffsanfragen sind für diese Organisation deaktiviert.",
     "access_request.not_allowed": "Dieses Dashboard benötigt keine Zugriffsanfrage.",
@@ -10767,7 +10768,10 @@
     "zoom": "Zoom",
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
-    "zoomReset": "An Breite anpassen"
+    "zoomReset": "An Breite anpassen",
+    "modelFailed": "3D-Ansicht für diese Datei nicht verfügbar",
+    "modelLabel": "3D-Modell von {name}",
+    "modelReset": "Ansicht zurücksetzen"
   },
   "entityForm": {
     "title": "Titel",

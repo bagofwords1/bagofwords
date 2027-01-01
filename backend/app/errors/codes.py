@@ -257,6 +257,8 @@ class ErrorCode(str, Enum):
     CONNECTION_TEAMCENTER_LOGIN_REJECTED = "connection.teamcenter_login_rejected"
     # Freshdesk member credentials (raised only for type freshdesk)
     CONNECTION_FRESHDESK_KEY_REJECTED = "connection.freshdesk_key_rejected"
+    # SOLIDWORKS PDM member credentials (raised only for type solidworks_pdm)
+    CONNECTION_SOLIDWORKS_PDM_LOGIN_REJECTED = "connection.solidworks_pdm_login_rejected"
     CONNECTION_TABLE_NOT_FOUND = "connection.table_not_found"
     # Connection Queries view (query_executions)
     CONNECTION_QUERY_NOT_FOUND = "connection.query_not_found"

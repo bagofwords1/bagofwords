@@ -1291,7 +1291,7 @@ async def get_connection_file_content(
     connection_id: str,
     request: Request,
     file_id: str = Query(..., min_length=1),
-    format: str = Query("raw", pattern="^(raw|table|pdf)$"),
+    format: str = Query("raw", pattern="^(raw|table|pdf|cad)$"),
     sheet: Optional[str] = None,
     db: AsyncSession = Depends(get_async_db),
     organization: Organization = Depends(get_current_organization),
@@ -1305,13 +1305,20 @@ async def get_connection_file_content(
     copied into BOW (unlike read_file's viewer, which keeps the original as a
     File). `format=table` returns the first rows of a CSV / Excel file as CSV
     text; `format=pdf` converts a Word / PowerPoint document to PDF with
-    LibreOffice — the converter read_file's vision fallback uses.
+    LibreOffice — the converter read_file's vision fallback uses. `format=cad`
+    returns what a browser can draw of a CAD file: the 3D model (GLB) of a STEP
+    file, the picture saved in a SOLIDWORKS file.
     """
     from app.services.connection_service import ConnectionService
     from app.data_sources.clients._file_source_common import FileTooLargeError, GlobScopeError
     from app.ai.tools.implementations._file_tool_common import (
         _PREVIEW_MAX_BYTES, audit_file_access_denied, read_source_bytes,
     )
+    from app.routes.file import CAD_PREVIEW_MAX_BYTES, cad_preview_or_http_error
+
+    # Only the picture of a CAD file reaches the browser, so the source may be
+    # larger than a document that is sent whole.
+    max_bytes = CAD_PREVIEW_MAX_BYTES if format == "cad" else _PREVIEW_MAX_BYTES
 
     conn = await _attached_connection(db, data_source_id, connection_id, organization)
     try:
@@ -1330,7 +1337,7 @@ async def get_connection_file_content(
     try:
         # max_bytes lets the client reject an oversize file from its reported
         # size, before downloading it.
-        content, name, mime = await read_source_bytes(client, file_id, max_bytes=_PREVIEW_MAX_BYTES)
+        content, name, mime = await read_source_bytes(client, file_id, max_bytes=max_bytes)
     except GlobScopeError as e:
         # Off-glob AND root/prefix escapes (ScopeEscapeError) — both audited,
         # and neither echoes the requested path back.
@@ -1347,7 +1354,7 @@ async def get_connection_file_content(
 
     # Backstop for readers that report no size up front (OneNote pages,
     # Google-native exports).
-    if len(content) > _PREVIEW_MAX_BYTES:
+    if len(content) > max_bytes:
         raise HTTPException(status_code=413, detail="File is too large to preview.")
 
     try:
@@ -1381,6 +1388,9 @@ async def get_connection_file_content(
             # LibreOffice missing (a dev machine) or the document would not convert.
             raise HTTPException(status_code=422, detail="This document can't be previewed on this server.")
         content, name, mime = converted, f"{name.rsplit('.', 1)[0]}.pdf", "application/pdf"
+
+    if format == "cad":
+        content, name, mime = await cad_preview_or_http_error(content, name)
 
     from app.routes.file import _content_disposition
     import mimetypes

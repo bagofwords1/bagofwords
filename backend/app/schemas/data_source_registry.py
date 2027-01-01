@@ -77,6 +77,8 @@ from app.schemas.data_sources.configs import (
     TeamcenterUserPassCredentials,
     TeamcenterKerberosCredentials,
     TeamcenterKerberosDelegatedCredentials,
+    SolidworksPdmConfig,
+    SolidworksPdmCredentials,
     SharePointOnpremKerberosCredentials,
     ExchangeOnpremConfig,
     ExchangeOnpremNtlmCredentials,
@@ -1155,6 +1157,38 @@ REGISTRY: Dict[str, DataSourceRegistryEntry] = {
         client_path="app.data_sources.clients.jira_dc_client.JiraDcClient",
         requires_license="enterprise",
         version="beta",
+    ),
+    "solidworks_pdm": DataSourceRegistryEntry(
+        type="solidworks_pdm",
+        category="services",
+        title="SOLIDWORKS PDM",
+        description=(
+            "Search a SOLIDWORKS PDM Professional vault: files, data card variables, bills of materials, where-used, "
+            "history and workflow states, and read the models, drawings and documents in it (read-only, live). "
+            "PDM permissions apply; one shared vault user or each member's own."
+        ),
+        setup_guide=[
+            SetupStep(
+                title="Check that the PDM Web API Server is installed",
+                body="It is part of SOLIDWORKS PDM Professional 2024 or later and runs on IIS, separately from Web2. Opening this address should show the server's version.",
+                code="https://pdm.example.com/api/version/webapi",
+                language="text",
+            ),
+            SetupStep(
+                title="Create a vault user for Bag of Words",
+                body="In the PDM Administration tool, add a user with read permission on the folders and workflow states the agent may see. Members can also sign in with their own vault user.",
+            ),
+        ],
+        config_schema=SolidworksPdmConfig,
+        credentials_auth=AuthOptions(
+            default="userpass",
+            by_auth={
+                "userpass": AuthVariant(title="SOLIDWORKS PDM username and password", schema=SolidworksPdmCredentials,
+                                        scopes=["system", "user"]),
+            },
+        ),
+        client_path="app.data_sources.clients.solidworks_pdm_client.SolidworksPdmClient",
+        requires_license="enterprise",
     ),
     "teamcenter": DataSourceRegistryEntry(
         type="teamcenter",

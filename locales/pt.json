@@ -7890,7 +7890,7 @@
       "search_file": "Pesquisar em arquivos",
       "system_status": "Verificar o estado do sistema"
     },
-    "networkDirIndexDescription": "O modo ao vivo lê os arquivos sob demanda. A lista de arquivos armazena nomes, tamanhos e datas. Os modos de palavras-chave e texto completo também armazenam dados PCAP, QVD e de logs de eventos do Windows (EVTX) decodificados para consultas SQL. O modo de texto completo indexa o conteúdo dos documentos para pesquisa. A atualização processa os arquivos alterados.",
+    "networkDirIndexDescription": "O modo ao vivo lê os arquivos sob demanda. A lista de arquivos armazena nomes, tamanhos e datas. Os modos de palavras-chave e texto completo também armazenam dados PCAP, CAD, QVD e de logs de eventos do Windows (EVTX) decodificados para consultas SQL. O modo de texto completo indexa o conteúdo dos documentos para pesquisa. A atualização processa os arquivos alterados.",
     "sshSetup": {
       "title": "Verificar identidade do servidor",
       "hint": "Compare a impressão digital com a fornecida pelo administrador ou registros SSH confiáveis. Buscar uma chave não a verifica.",
@@ -8290,6 +8290,7 @@
     "connection.jira_login_rejected": "O Jira não aceitou este token de acesso pessoal ou login, por isso ele não foi salvo. Verifique-o ou crie um novo token no Jira em Perfil > Tokens de acesso pessoal.",
     "connection.jira_login_captcha": "O Jira exige um CAPTCHA para esta conta após logins com falha, por isso nada foi salvo. Entre no Jira uma vez pelo navegador para liberar, ou use um token de acesso pessoal.",
     "connection.teamcenter_login_rejected": "O Teamcenter não aceitou este ID de usuário e senha, por isso eles não foram salvos. Verifique-os, incluindo o grupo ou a função, se o seu site exigir.",
+    "connection.solidworks_pdm_login_rejected": "O SOLIDWORKS PDM não aceitou este nome de usuário e senha, por isso eles não foram salvos. Verifique-os e tente novamente.",
     "connection.freshdesk_key_rejected": "O Freshdesk não aceitou esta chave de API, por isso ela não foi salva. Copie-a novamente das configurações do perfil no Freshdesk.",
     "access_request.disabled": "As solicitações de acesso estão desativadas para esta organização.",
     "access_request.not_allowed": "Este painel não precisa de uma solicitação de acesso.",
@@ -10767,7 +10768,10 @@
     "zoom": "Zoom",
     "zoomIn": "Ampliar",
     "zoomOut": "Reduzir",
-    "zoomReset": "Ajustar à largura"
+    "zoomReset": "Ajustar à largura",
+    "modelFailed": "Vista 3D indisponível para este ficheiro",
+    "modelLabel": "Modelo 3D de {name}",
+    "modelReset": "Repor vista"
   },
   "entityForm": {
     "title": "Título",

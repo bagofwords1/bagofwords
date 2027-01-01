@@ -5212,6 +5212,82 @@ class TeamcenterKerberosDelegatedCredentials(BaseModel):
         return self
 
 
+class SolidworksPdmConfig(BaseModel):
+    base_url: str = Field(
+        ...,
+        title="PDM Web API URL",
+        description=(
+            "The address of the SOLIDWORKS PDM Web API Server (PDM Professional 2024 or later), with its port or site "
+            "path if it has one, e.g. https://pdm.example.com."
+        ),
+        json_schema_extra={"ui:type": "string", "ui:order": 1},
+    )
+    vault: str = Field(
+        ..., min_length=1, max_length=128, title="Vault name",
+        description="The file vault's name, exactly as it appears in SOLIDWORKS PDM.",
+        json_schema_extra={"ui:type": "string", "ui:order": 2},
+    )
+    include_documents: bool = Field(
+        True, title="Read files",
+        description="Let the agent search and read the files in the vault: models, drawings, PDF, Office and text files.",
+        json_schema_extra={"ui:type": "boolean", "ui:order": 3},
+    )
+    verify_ssl: bool = Field(
+        True, title="Verify SSL",
+        description=(
+            "Verify the server TLS certificate. Disable only for internal CAs the backend host does not trust: "
+            "the sign-in is then sent to a server that is not verified."
+        ),
+        json_schema_extra={"ui:type": "boolean", "ui:order": 4},
+    )
+    max_file_size_mb: int = Field(
+        100, ge=1, le=500, title="Max file size (MB)",
+        description="Files larger than this are not read.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 10},
+    )
+    max_rows: int = Field(
+        20000, ge=1, le=100000, title="Max rows per query",
+        description="Upper bound on the rows one query returns. The agent is told when more matched.",
+        json_schema_extra={"ui:type": "number", "ui:advanced": True, "ui:order": 11},
+    )
+    allow_http: bool = Field(
+        False, title="Allow HTTP (test labs only)",
+        description="Allow unencrypted HTTP for an isolated lab. Use HTTPS with a trusted certificate for real deployments.",
+        json_schema_extra={"ui:type": "boolean", "ui:advanced": True, "ui:order": 12},
+    )
+
+    @field_validator("vault")
+    @classmethod
+    def _vault_name(cls, value):
+        value = value.strip()
+        if not value or value in (".", "..") or re.search(r"[/\\?#\x00-\x1f]", value):
+            raise ValueError("Enter the vault name exactly as it appears in SOLIDWORKS PDM.")
+        return value
+
+
+class SolidworksPdmCredentials(BaseModel):
+    """A SOLIDWORKS PDM vault user (the Web API's only sign-in)."""
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    username: str = Field(..., min_length=1, title="Username",
+        description="SOLIDWORKS PDM username. PDM's folder and state permissions for this user apply.",
+        json_schema_extra={"ui:type": "string"})
+    password: str = Field(..., min_length=1, title="Password", description="SOLIDWORKS PDM password.",
+        json_schema_extra={"ui:type": "password"})
+
+    @field_validator("username", "password")
+    @classmethod
+    def _not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("Enter a value, not only spaces.")
+        return value
+
+    @field_validator("username")
+    @classmethod
+    def _trim(cls, value):
+        return value.strip()
+
+
 # SharePoint Lists (Microsoft Graph — same auth as SharePoint, but surfaces
 # the site's LISTS as queryable tables instead of its libraries as files).
 # Microsoft Intune (Microsoft Graph, app-only). Tenant-wide device inventory is
@@ -5690,7 +5766,7 @@ class NetworkDirConfig(BaseModel):
         title="Indexing",
         description=(
             "Live mode reads files on demand. File list stores names, sizes, and dates. "
-            "Keywords and Full text also store decoded PCAP, QVD and Windows event log (EVTX) data for SQL queries. "
+            "Keywords and Full text also store decoded PCAP, CAD, QVD and Windows event log (EVTX) data for SQL queries. "
             "Full text indexes document contents for search. Refresh processes changed files."
         ),
         json_schema_extra={

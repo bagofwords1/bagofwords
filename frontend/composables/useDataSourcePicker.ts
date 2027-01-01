@@ -63,6 +63,7 @@ const SEARCH_ALIASES: Record<string, string[]> = {
   jira_dc: ['atlassian', 'issues', 'tickets', 'sprints', 'agile', 'jql', 'server', 'on-prem', 'onprem'],
   freshdesk: ['freshworks', 'help desk', 'helpdesk', 'support', 'tickets', 'customer service', 'csat'],
   teamcenter: ['siemens', 'plm', 'pdm', 'bom', 'bill of materials', 'parts', 'engineering change', 'ecn', 'ecr', 'cad', 'active workspace'],
+  solidworks_pdm: ['solidworks', 'pdm', 'epdm', 'dassault', 'cad', 'vault', 'bom', 'bill of materials', 'parts', 'drawings', 'sldprt', 'sldasm'],
   teams_messages: ['microsoft', 'teams', 'chat', 'messages', 'channels', 'office'],
   slack_messages: ['slack', 'chat', 'messages', 'channels', 'dm', 'threads'],
   onedrive: ['microsoft', 'office'],
