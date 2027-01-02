@@ -397,7 +397,10 @@ const props = withDefaults(defineProps<{
   section?: 'data' | 'instructions'
   folderId?: string | null
   folderName?: string
-}>(), { mode: 'create', dsId: '', section: 'data', folderId: null, folderName: '' })
+  // Create mode: connections to start with already ticked (the wizard was
+  // opened from a connection that was just added).
+  initialConnectionIds?: string[]
+}>(), { mode: 'create', dsId: '', section: 'data', folderId: null, folderName: '', initialConnectionIds: () => [] })
 
 const emit = defineEmits<{
   // Create mode: the agent now exists and is published. `then` is where the
@@ -865,6 +868,9 @@ async function begin() {
   } else {
     // start() resets to the pick step itself. Nothing is set after it: a Next
     // pressed while the connection list was still loading must not be undone.
+    // Ticked before the list loads, for the same reason: the tick is what the
+    // person came with, and the pick step only shows it once the row exists.
+    if (props.initialConnectionIds.length) picked.value = props.initialConnectionIds.map(String)
     await store.start()
   }
 }

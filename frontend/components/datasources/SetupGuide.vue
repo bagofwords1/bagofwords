@@ -1,20 +1,23 @@
 <template>
-  <div v-if="guideSteps.length" class="p-3 rounded border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20" data-testid="setup-guide">
-    <button type="button" class="flex items-center justify-between w-full text-start" @click="open = !open">
-      <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ $t('data.setupGuideTitle') }}</span>
-      <UIcon :name="open ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="w-4 h-4 text-ink-muted" />
+  <div v-if="guideSteps.length" class="rounded-lg border border-line bg-surface px-4 py-3" data-testid="setup-guide">
+    <button type="button" class="flex w-full items-center justify-between gap-3 text-start" :aria-expanded="open" @click="open = !open">
+      <span class="text-sm font-semibold text-ink">{{ $t('data.setupGuideTitle') }}</span>
+      <span class="flex items-center gap-2 text-xs text-ink-muted">
+        <span v-if="!open" class="nums">{{ guideSteps.length }}</span>
+        <UIcon :name="open ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="h-4 w-4" />
+      </span>
     </button>
-    <ol v-show="open" class="mt-2 space-y-3">
-      <li v-for="(step, i) in guideSteps" :key="i" class="flex gap-2">
-        <span class="flex-none w-5 h-5 rounded-full bg-blue-600 text-white text-2xs font-semibold flex items-center justify-center mt-0.5">{{ i + 1 }}</span>
+    <ol v-show="open" class="mt-3 space-y-3">
+      <li v-for="(step, i) in guideSteps" :key="i" class="flex gap-2.5">
+        <span class="nums w-4 flex-none pt-px text-xs leading-5 text-ink-muted">{{ i + 1 }}.</span>
         <div class="min-w-0 flex-1">
-          <div class="text-xs font-medium text-gray-800 dark:text-gray-200">{{ stepText(step, i, 'title') }}</div>
-          <div v-if="stepText(step, i, 'body')" class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 whitespace-pre-line">{{ stepText(step, i, 'body') }}</div>
-          <div v-if="step.code" class="relative mt-1.5">
-            <pre class="text-2xs leading-snug bg-gray-900 text-gray-100 rounded-md p-2 pe-16 overflow-x-auto max-h-56 rtl-no-flip" dir="ltr"><code>{{ step.code }}</code></pre>
-            <button type="button" class="absolute top-1.5 end-1.5 text-2xs px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-100" @click="copyStep(step.code, i)">
+          <div v-if="stepText(step, i, 'title')" class="text-sm font-medium leading-5 text-ink">{{ stepText(step, i, 'title') }}</div>
+          <div v-if="stepText(step, i, 'body')" class="mt-0.5 whitespace-pre-line text-xs leading-5 text-ink-muted">{{ stepText(step, i, 'body') }}</div>
+          <div v-if="step.code" class="mt-1.5 flex items-start gap-2 rounded-md border border-line bg-surface-subtle py-1.5 pe-1.5 ps-2.5">
+            <pre class="max-h-56 min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-all py-0.5 text-xs leading-5 text-ink-2 rtl-no-flip" dir="ltr"><code>{{ step.code }}</code></pre>
+            <UButton color="white" size="2xs" class="flex-none" @click="copyStep(step.code, i)">
               {{ copiedStep === i ? $t('data.setupGuideCopied') : (copyFailedStep === i ? $t('data.setupGuideCopyFailed') : $t('data.setupGuideCopy')) }}
-            </button>
+            </UButton>
           </div>
         </div>
       </li>

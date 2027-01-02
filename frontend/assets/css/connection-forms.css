@@ -1,0 +1,69 @@
+/*
+ * The tool-provider connection forms (sign-in integrations, MCP, custom API,
+ * browser) as the add-connection dialog shows them.
+ *
+ * Those forms are separate components with their own markup. Inside the dialog
+ * they take the same field sizes, label weight and pinned action bar as the
+ * registry-driven form (datasources/ConnectForm.vue), so moving between
+ * connectors does not feel like moving between products. The rules are scoped
+ * to `.connection-tool-form`, which only the dialog sets: the same components
+ * opened elsewhere keep their own look.
+ */
+.connection-tool-form label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: rgb(var(--bow-ink-rgb));
+}
+.connection-tool-form input:not([type='radio']):not([type='checkbox']):not([type='file']):not([type='color']),
+.connection-tool-form select,
+.connection-tool-form textarea {
+  min-height: 40px;
+  border: 1px solid rgb(var(--bow-line-strong-rgb));
+  border-radius: 8px;
+  font-size: 14px;
+  box-shadow: none;
+  background-color: rgb(var(--bow-bg-rgb));
+  color: rgb(var(--bow-ink-rgb));
+  transition: border-color 120ms, outline-color 120ms;
+}
+.connection-tool-form input:not([type='radio']):not([type='checkbox']):not([type='file']):not([type='color']):focus,
+.connection-tool-form select:focus,
+.connection-tool-form textarea:focus {
+  border-color: rgb(var(--bow-accent-500));
+  outline: 3px solid rgb(var(--bow-accent-500) / 0.18);
+  outline-offset: 0;
+  --tw-ring-shadow: 0 0 #0000;
+}
+/* Compact inputs inside a tool's parameter table keep their density. */
+.connection-tool-form table input,
+.connection-tool-form table select,
+.connection-tool-form .connection-dense input,
+.connection-tool-form .connection-dense select {
+  min-height: 32px;
+  font-size: 13px;
+}
+.connection-tool-form label.connection-heading,
+.connection-tool-form .connection-heading,
+.connection-heading {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: rgb(var(--bow-ink-rgb));
+}
+.connection-tool-form .connection-divided {
+  margin-top: 8px;
+  padding-top: 24px;
+  border-top: 1px solid rgb(var(--bow-line-rgb));
+}
+/* The form's own buttons, pinned to the bottom of the dialog's scroll area. */
+.connection-tool-form .connection-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 20px calc(var(--connection-body-pad-x, 20px) * -1) 0;
+  padding: 12px var(--connection-footer-pad-x, 16px);
+  border-top: 1px solid rgb(var(--bow-line-rgb));
+  background: rgb(var(--bow-bg-rgb));
+}

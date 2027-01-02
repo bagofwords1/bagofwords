@@ -419,12 +419,12 @@
             <button type="button" class="inline-flex items-center justify-center h-6 px-1.5 rounded-md border border-gray-200 dark:border-gray-800 text-2xs font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50" @click="showConnectionsModal = true">+{{ connections.length - 4 }}</button>
           </UTooltip>
           <UTooltip v-if="canCreateConnection && connections.length" class="shrink-0" :text="$t('agentsPage.newConnection')">
-            <button type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md border border-dashed border-gray-300 dark:border-gray-700 text-ink-muted hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-600 dark:hover:text-gray-400" @click="connTargetAgentId = null; showAddConnection = true">
+            <button type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md border border-dashed border-gray-300 dark:border-gray-700 text-ink-muted hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-600 dark:hover:text-gray-400" data-testid="explorer-add-connection" @click="connTargetAgentId = null; showAddConnection = true">
               <UIcon name="i-heroicons-plus" class="w-3.5 h-3.5" />
             </button>
           </UTooltip>
           <!-- Empty state: explicit CTA so connecting data is discoverable even with no agents yet -->
-          <button v-if="connectionsLoaded && canCreateConnection && connections.length === 0" type="button" class="shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-dashed border-gray-300 dark:border-gray-700 text-2xs font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-700 dark:hover:text-gray-300" @click="connTargetAgentId = null; showAddConnection = true">
+          <button v-if="connectionsLoaded && canCreateConnection && connections.length === 0" type="button" class="shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-dashed border-gray-300 dark:border-gray-700 text-2xs font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-gray-700 dark:hover:text-gray-300" data-testid="explorer-add-connection" @click="connTargetAgentId = null; showAddConnection = true">
             <UIcon name="i-heroicons-plus" class="w-3.5 h-3.5" />
             {{ $t('agentsPage.addConnection') }}
           </button>
@@ -1267,8 +1267,8 @@
       :connections="connModalConnections"
       @changed="onConnModalChanged"
     />
-    <AddConnectionModal v-model="showAddConnection" @created="onConnCreated" />
-    <NewAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" v-model="showNewAgent" @finished="onNewAgentFinished" />
+    <AddConnectionModal v-model="showAddConnection" :offer-create-agent="canCreateAgent && !connTargetAgentId" @created="onConnCreated" @create-agent="onCreateAgentFromConnection" />
+    <NewAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" :initial-connection-ids="newAgentConnectionIds" v-model="showNewAgent" @finished="onNewAgentFinished" />
     <AgentCloneModal v-model="showCloneAgent" :agent="cloneSource" @finished="onCloneFinished" />
     <ImportAgentWizardModal :folder-id="newAgentFolder" :folder-name="newAgentFolderName" v-model="showImportAgent" @finished="onImportAgentFinished" />
     <input ref="fileInputRef" type="file" multiple class="hidden" @change="onUploadInput" />
@@ -3234,6 +3234,14 @@ const showConnectionsModal = ref(false)
 const selectedConnection = ref<any>(null)
 const showAddConnection = ref(false)
 const showNewAgent = ref(false)
+// Connections the new-agent wizard opens with already ticked: set when it is
+// opened from a connection that was just added, cleared when it closes.
+const newAgentConnectionIds = ref<string[]>([])
+function onCreateAgentFromConnection(conn: any) {
+  newAgentConnectionIds.value = conn?.id ? [String(conn.id)] : []
+  showNewAgent.value = true
+}
+watch(showNewAgent, (open) => { if (!open) newAgentConnectionIds.value = [] })
 const showImportAgent = ref(false)
 
 const showAgentCard = ref(false)
