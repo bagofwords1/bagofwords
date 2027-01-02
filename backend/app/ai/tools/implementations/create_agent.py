@@ -271,6 +271,11 @@ class CreateAgentTool(Tool):
                 is_public=bool(data.is_public),
                 use_llm_sync=False,
             )
+            # Read before the create: discovering a connection's tools can fail
+            # and roll the session back, which expires every loaded object.
+            # Touching user.id afterwards loads it outside a greenlet, and that
+            # error used to replace the tool's result for an agent that was saved.
+            user_id, organization_id = str(user.id), str(organization.id)
             try:
                 created = await service.create_data_source(db, organization, user, payload)
             except HTTPException as he:
@@ -282,13 +287,18 @@ class CreateAgentTool(Tool):
             # The service granted the creator `manage` on the new agent; drop the
             # per-session RBAC memo so later tool calls in this run (e.g.
             # create_instruction) resolve against the fresh grant.
+            from sqlalchemy import inspect as _inspect
             from app.core.permission_resolver import invalidate_rbac_memo
-            invalidate_rbac_memo(db, str(user.id), str(organization.id))
+            invalidate_rbac_memo(db, user_id, organization_id)
+            for loaded in (user, organization):
+                if _inspect(loaded).expired:
+                    await db.refresh(loaded)
+            created_id = str(created.id)        # a schema object: nothing to expire
 
             ds_q = await db.execute(
                 select(DataSource)
                 .options(selectinload(DataSource.connections))
-                .where(DataSource.id == str(created.id))
+                .where(DataSource.id == created_id)
             )
             ds = ds_q.scalar_one()
 
