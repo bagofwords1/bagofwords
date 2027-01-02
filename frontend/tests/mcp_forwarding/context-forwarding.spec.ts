@@ -112,7 +112,10 @@ test('MCP context forwarding: configure, test, save through the UI', async ({ pa
   await expect(mcpTile).toBeVisible({ timeout: 20000 })
   await mcpTile.click()
 
-  // Modal step 2: the MCP form.
+  // Modal step 2: what the connection is. Continue to its form.
+  await page.getByTestId('connection-about-connect').click()
+
+  // Modal step 3: the MCP form.
   await expect(page.locator('[data-test="mcp-name"]')).toBeVisible({ timeout: 15000 })
   await page.locator('[data-test="mcp-name"]').fill('Echo MCP')
   await page.locator('[data-test="mcp-url"]').fill(ECHO_URL)
@@ -175,7 +178,7 @@ test('MCP context forwarding: configure, test, save through the UI', async ({ pa
   const connect = page.getByRole('button', { name: /^(Connect|Add connection|Save)$/ })
   await connect.click()
 
-  // The modal advances past the form (indexing/success) — the form inputs go away.
+  // The modal advances past the form to the setup screen — the form inputs go away.
   await expect(page.locator('[data-test="mcp-name"]')).toBeHidden({ timeout: 30000 })
   await shot(page, '04-connection-created')
 

@@ -35,6 +35,12 @@ try {
     else if(/organizations|catalog|presets|demos/.test(url.pathname))body=[];
     await route.fulfill({json:body});
   });
+  // The dialog folds optional settings; open the fold to reach them.
+  const openOptional=async()=>{
+    const fold=page.getByTestId('connection-optional-toggle');
+    if(await fold.count() && await fold.getAttribute('aria-expanded')==='false') await fold.click();
+  };
+  const setup=page.getByTestId('add-connection-setup');
   const visit=async(type,mode='')=>{
     await page.goto(`${process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3100'}/users/connection-fields-evidence?type=${type}${mode?'&mode='+mode:''}`);
     await page.locator('form').waitFor();
@@ -55,6 +61,7 @@ try {
       const s=getComputedStyle(el);return {background:s.backgroundColor,fontSize:s.fontSize,height:s.height,padding:s.padding,borderRadius:s.borderRadius};
     };
     const primaryStyle=await page.getByRole('button',{name:'Connect',exact:true}).evaluate(buttonStyle);
+    await openOptional();
     await page.locator('#sslmode').selectOption('verify-full');
     await page.screenshot({path:out+'after-postgres.png'});
     await page.locator('#host').fill('db.example.com');
@@ -62,7 +69,7 @@ try {
     await page.locator('#user').fill('readonly');
     await page.locator('#password').fill('synthetic-example');
     await page.getByRole('button',{name:'Connect',exact:true}).click();
-    await expect(page.locator('aside')).toContainText('Connection saved');
+    await expect(setup).toContainText('Found 27 tables');
     expect(testCalls.at(-1).config.sslmode).toBe('verify-full');
     expect(saves.at(-1).config.sslmode).toBe('verify-full');
     await page.screenshot({path:out+'saved.png'});
@@ -80,29 +87,34 @@ try {
       await expect(save).toBeDisabled();
     }
     await visit('teradata');
-    await expect(page.locator('#logmech option')).toHaveCount(4);
+    await expect(page.locator('#logmech option')).toHaveCount(2);
     await expect(page.locator('#logmech')).toHaveValue('TD2');
+    await openOptional();
     await page.locator('#logmech').selectOption('LDAP');
     await page.screenshot({path:out+'after-teradata.png'});
     await visit('MSSQL');
     await expect(page.locator('#odbc_driver option')).toHaveCount(2);
+    await openOptional();
     await page.locator('#odbc_driver').selectOption('17');
     await page.getByRole('button',{name:'Connect',exact:true}).click();
     await expect.poll(()=>saves.at(-1)?.type).toBe('MSSQL');
     expect(saves.at(-1).config.odbc_driver).toBe(17);
     await visit('powerbi');
     await page.screenshot({path:out+'after-powerbi.png'});
-    // Identical spacing between sections and between credential fields.
+    // Identical spacing between the fields of a section.
     const gaps=await page.locator('form').evaluate(form=>{
-      const inputs=[...form.querySelectorAll('input')].filter(e=>e.getBoundingClientRect().height);
-      return inputs.slice(1).map((input,i)=>input.closest('div').querySelector('label')?.getBoundingClientRect().top-inputs[i].getBoundingClientRect().bottom).filter(Number.isFinite);
+      const fields=[...form.querySelectorAll('.connection-credential-grid > .connection-field')].filter(e=>e.getBoundingClientRect().height);
+      // Fields sit two abreast: measure each column on its own.
+      const left=Math.round(fields[0].getBoundingClientRect().left);const column=fields.filter(f=>Math.round(f.getBoundingClientRect().left)===left);
+      return column.slice(1).map((field,i)=>field.getBoundingClientRect().top-column[i].getBoundingClientRect().bottom);
     });
+    expect(gaps.length).toBeGreaterThan(0);
     expect(Math.max(...gaps)-Math.min(...gaps)).toBeLessThanOrEqual(2);
     testResponse={success:false,connectivity:true,message:'The service principal cannot query these datasets.'};
     await page.getByRole('switch').first().click();
     await page.getByRole('button',{name:'Connect',exact:true}).click();
-    await expect(page.locator('aside')).toContainText('service principal');
-    await expect(page.locator('aside')).toContainText('Connection saved');
+    await expect(setup.getByTestId('setup-connected-warning')).toContainText('service principal');
+    await expect(setup.getByTestId('setup-row-catalog')).toHaveAttribute('data-state','completed');
     await page.screenshot({path:out+'powerbi-warning.png'});
     await page.evaluate(()=>localStorage.setItem('bow.locale','he'));
     await visit('postgresql');await expect(page.locator('html')).toHaveAttribute('dir','rtl');
@@ -112,6 +124,7 @@ try {
     await page.evaluate(()=>localStorage.setItem('nuxt-color-mode','light'));
     await page.setViewportSize({width:390,height:844});await visit('postgresql');
     await expect(page.getByRole('button',{name:'Connect',exact:true})).toBeInViewport();
+    await openOptional();
     await page.locator('#sslmode').scrollIntoViewIfNeeded();await page.screenshot({path:out+'after-mobile.png'});
     expect(errors).toEqual([]);
     console.log('PASS: actual PostgreSQL/Teradata/numeric choices, submitted values, edit/onboarding test invalidation, Power BI spacing and warning, saved state, RTL, dark mode and mobile.');

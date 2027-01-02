@@ -1,21 +1,18 @@
 <template>
   <div>
     <form @submit.prevent="handleSubmit" class="space-y-4">
+      <h4 class="connection-heading">{{ $t('data.formSectionConnection') }}</h4>
       <div>
-        <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.connectionName') }}</label>
-        <input v-model="form.name" type="text" :placeholder="props.integrationTitle"
+        <label for="integration-name" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.connectionName') }}</label>
+        <input id="integration-name" v-model="form.name" type="text" :placeholder="props.integrationTitle"
                class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
-      </div>
-
-      <div class="rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3 text-xs text-gray-600 dark:text-gray-400 space-y-1">
-        <div class="font-medium text-gray-700 dark:text-gray-300">{{ $t('data.setupTitle') }}</div>
-        <div>
-          {{ isSharedAuth ? $t('data.integrationSharedSetupHint') : $t('data.integrationSetupHint') }}
-        </div>
       </div>
 
       <div v-if="loadingFields" class="text-xs text-ink-muted">{{ $t('common.loading') }}</div>
       <template v-else>
+        <div class="connection-divided space-y-4" data-testid="integration-sign-in">
+        <h4 class="connection-heading">{{ $t('data.formSectionSignIn') }}</h4>
+        <p class="text-xs leading-5 text-ink-muted">{{ isSharedAuth ? $t('data.integrationSharedSetupHint') : $t('data.integrationSetupHint') }}</p>
         <SetupGuide :type="props.integrationType" :steps="setupGuide" :default-open="!isEditMode" />
         <!-- Only when the registry offers more than one admin option (e.g.
              Google Drive: OAuth client vs. shared service account). Fixed in
@@ -31,15 +28,16 @@
           />
         </div>
         <div v-for="field in credentialFields" :key="field.key" class="flex flex-col">
-          <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+          <label :for="`integration-${field.key}`" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
             {{ field.title }}
-            <span v-if="field.required" class="text-red-500">*</span>
+            <span v-if="field.required" class="text-red-500" aria-hidden="true">*</span>
           </label>
           <input
             v-if="field.type === 'string' && field.format !== 'textarea'"
+            :id="`integration-${field.key}`"
             :type="field.format === 'password' ? 'password' : 'text'"
             v-model="form.credentials[field.key]"
-            :placeholder="isEditMode && field.format === 'password' ? $t('settings.mcpModal.unchanged') : (field.description || '')"
+            :placeholder="isEditMode && field.format === 'password' ? $t('settings.mcpModal.unchanged') : ''"
             class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           <textarea
@@ -50,12 +48,14 @@
           <UCheckbox v-else-if="field.type === 'boolean'" v-model="form.credentials[field.key]">{{ field.title }}</UCheckbox>
           <input v-else v-model="form.credentials[field.key]"
                  class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
-          <div v-if="field.description" class="text-2xs text-ink-muted mt-0.5">{{ field.description }}</div>
+          <FieldHint :text="field.description" class="mt-1.5" />
+        </div>
         </div>
 
         <!-- Connection settings the registry marks `ui:integration` (e.g. an
              Outlook shared mailbox and its search index). -->
-        <div v-if="configFields.length" class="space-y-3 border-t border-line pt-3" data-testid="integration-config">
+        <div v-if="configFields.length" class="connection-divided space-y-4" data-testid="integration-config">
+          <h4 class="connection-heading">{{ $t('data.formSectionOptional') }}</h4>
           <div v-for="field in configFields" :key="field.key" class="flex flex-col" :data-testid="`config-${field.key}`">
             <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ field.title }}</label>
             <USelectMenu
@@ -73,7 +73,7 @@
               :max="field.maximum"
             />
             <UInput v-else v-model="form.config[field.key]" type="text" />
-            <div v-if="field.description" class="text-2xs text-ink-muted mt-0.5">{{ field.description }}</div>
+            <FieldHint :text="field.description" class="mt-1.5" />
           </div>
           <div v-if="indexNeedsMailbox" class="text-xs text-red-600 dark:text-red-400" data-testid="index-needs-mailbox">
             {{ $t('data.mailIndex.needsMailbox') }}
@@ -81,8 +81,8 @@
         </div>
       </template>
 
-      <div class="rounded-md border border-blue-100 bg-blue-50 dark:bg-blue-950 p-3 text-xs text-blue-800 dark:text-blue-300 flex items-start gap-2">
-        <UIcon name="heroicons-information-circle" class="w-4 h-4 mt-0.5" />
+      <div class="flex items-start gap-2 text-xs leading-5 text-ink-muted">
+        <UIcon name="heroicons-information-circle" class="mt-0.5 h-4 w-4 flex-none" />
         <div>
           {{ isSharedAuth ? $t('data.integrationSharedAfterSaveHint') : $t('data.integrationAfterSaveHint') }}
         </div>
@@ -100,10 +100,9 @@
         {{ testResult.message }}
       </div>
 
-      <div class="flex items-center justify-between pt-2">
+      <div class="connection-form-actions flex items-center justify-between pt-2">
         <UButton
-          color="gray"
-          variant="ghost"
+          color="white"
           size="sm"
           :loading="testing"
           :disabled="hasMissingRequired || indexNeedsMailbox"
@@ -125,6 +124,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import SetupGuide from '~/components/datasources/SetupGuide.vue'
+import FieldHint from '~/components/connections/FieldHint.vue'
 
 const props = defineProps<{
   integrationType: string

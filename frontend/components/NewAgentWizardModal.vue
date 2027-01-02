@@ -21,6 +21,7 @@
           mode="create"
           :folder-id="folderId"
           :folder-name="folderName"
+          :initial-connection-ids="initialConnectionIds"
           @dirty="dirty = $event"
           @expanded="expanded = $event"
           @compact="compact = $event"
@@ -35,7 +36,7 @@
 <script setup lang="ts">
 import AgentBuilder from '~/components/agentBuilder/AgentBuilder.vue'
 
-const props = defineProps<{ modelValue: boolean, folderId?: string | null, folderName?: string }>()
+const props = defineProps<{ modelValue: boolean, folderId?: string | null, folderName?: string, initialConnectionIds?: string[] }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   // `then`: where the person chose to go from a first agent's celebration.
