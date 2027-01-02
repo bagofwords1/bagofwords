@@ -174,8 +174,8 @@
           <div class="flex h-7 w-7 flex-none items-center justify-center rounded-md border border-line bg-surface">
             <DataSourceIcon :type="selectedDataSource?.type" :connector-key="selectedDataSource?.connector_key" class="h-4 max-w-4" />
           </div>
-          <h3 class="min-w-0 truncate text-base font-semibold text-ink">{{ selectedDataSource?.title }}</h3>
-          <span class="hidden flex-none text-sm text-ink-muted sm:inline">{{ createdConnection ? $t('data.editSettings') : $t('data.formNewConnection') }}</span>
+          <h3 class="min-w-0 truncate text-sm font-semibold text-ink">{{ selectedDataSource?.title }}</h3>
+          <span class="hidden flex-none text-xs text-ink-muted sm:inline">{{ createdConnection ? $t('data.editSettings') : $t('data.formNewConnection') }}</span>
           <button type="button" :aria-label="$t('common.close')" class="-me-1 ms-auto flex h-8 w-8 flex-none items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink" @click="isOpen = false">
             <UIcon name="heroicons-x-mark" class="h-5 w-5" />
           </button>
@@ -187,11 +187,11 @@
           <div
             v-if="formState.error"
             role="alert"
-            class="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-950/40"
+            class="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 dark:border-red-900 dark:bg-red-950/40"
             data-testid="add-connection-error"
           >
             <div class="flex items-center justify-between gap-3">
-              <div class="text-sm font-semibold text-red-700 dark:text-red-300">{{ $t('data.connectionFailed') }}</div>
+              <div class="text-xs font-semibold text-red-700 dark:text-red-300">{{ $t('data.connectionFailed') }}</div>
               <UButton color="white" size="2xs" class="flex-none" @click="copyError">{{ errorCopied ? $t('data.setupGuideCopied') : $t('data.setupGuideCopy') }}</UButton>
             </div>
             <!-- The source's own words. Where a provider answered with a JSON
@@ -203,9 +203,9 @@
             </details>
             <div v-if="!createdConnection" class="mt-1.5 text-xs text-red-700 dark:text-red-300">{{ $t('data.formNothingSaved') }}</div>
           </div>
-          <div v-else-if="formState.warning" role="status" class="mb-5 whitespace-pre-wrap break-words rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="add-connection-warning">{{ formState.warning }}</div>
-          <div v-else-if="formState.message && !formState.busy" role="status" class="mb-5 flex items-start gap-2 whitespace-pre-wrap break-words rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm leading-6 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200" data-testid="add-connection-test-ok">
-            <UIcon name="i-heroicons-check" class="mt-1 h-4 w-4 flex-none" />
+          <div v-else-if="formState.warning" role="status" class="mb-4 whitespace-pre-wrap break-words rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="add-connection-warning">{{ formState.warning }}</div>
+          <div v-else-if="formState.message && !formState.busy" role="status" class="mb-4 flex items-start gap-2 whitespace-pre-wrap break-words rounded-md border border-green-200 bg-green-50 px-3 py-2 text-xs leading-5 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-200" data-testid="add-connection-test-ok">
+            <UIcon name="i-heroicons-check" class="mt-0.5 h-4 w-4 flex-none" />
             <span class="min-w-0">{{ formState.message }}</span>
           </div>
 
@@ -284,8 +284,8 @@
           <div class="flex h-7 w-7 flex-none items-center justify-center rounded-md border border-line bg-surface">
             <DataSourceIcon :type="selectedDataSource?.type" :connector-key="selectedDataSource?.connector_key" class="h-4 max-w-4" />
           </div>
-          <h3 class="min-w-0 truncate text-base font-semibold text-ink">{{ selectedDataSource?.title }}</h3>
-          <span class="flex-none text-sm text-ink-muted" :data-outcome="setupOutcome" data-testid="add-connection-setup-state">{{ setupHeadline }}</span>
+          <h3 class="min-w-0 truncate text-sm font-semibold text-ink">{{ selectedDataSource?.title }}</h3>
+          <span class="flex-none text-xs text-ink-muted" :data-outcome="setupOutcome" data-testid="add-connection-setup-state">{{ setupHeadline }}</span>
           <button type="button" :aria-label="$t('common.close')" class="-me-1 ms-auto flex h-8 w-8 flex-none items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink" @click="isOpen = false">
             <UIcon name="heroicons-x-mark" class="h-5 w-5" />
           </button>
@@ -429,7 +429,7 @@ const modalUi = {
 const cardWidth = computed(() => {
   if (step.value === 'select') return 'sm:max-w-4xl'
   if (step.value === 'form' && selectedDataSource.value?.type === 'custom_api') return 'sm:max-w-4xl'
-  return 'sm:max-w-2xl'
+  return 'sm:max-w-xl'
 })
 const registryByType = computed<Record<string, any>>(() =>
   Object.fromEntries((dataSources.value || []).map((d: any) => [d.type, d])))

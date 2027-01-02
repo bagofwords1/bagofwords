@@ -1185,45 +1185,55 @@ onMounted(() => { fetchAvailable() })
    plain labelled fields in three sections (Connection, Optional settings,
    Sign-in), with help under each field. */
 .connection-form-minimal > div { padding: 0; background: transparent; }
-.connection-fields { display: flex; flex-direction: column; gap: 16px; }
+.connection-fields { display: flex; flex-direction: column; gap: 12px; }
 .connection-form-minimal .connection-section { padding: 0; margin: 0; border: 0; background: transparent; }
-.connection-form-minimal .connection-divided { margin-top: 8px; padding-top: 24px; border-top: 1px solid rgb(var(--bow-line-rgb)); border-radius: 0; }
-.connection-form-minimal label { display: block; font-size: 13px; line-height: 18px; font-weight: 500; margin: 0 0 6px; color: rgb(var(--bow-ink-rgb)); }
+.connection-form-minimal .connection-divided { margin-top: 4px; padding-top: 16px; border-top: 1px solid rgb(var(--bow-line-rgb)); border-radius: 0; }
+/* Label and value share one size; weight and colour tell them apart. */
+.connection-form-minimal label { display: block; font-size: 12px; line-height: 16px; font-weight: 500; margin: 0 0 4px; color: rgb(var(--bow-ink-2-rgb)); }
 .connection-form-minimal input:not([type='radio']):not([type='checkbox']):not([type='file']),
 .connection-form-minimal select,
-.connection-form-minimal textarea { min-height: 40px; border-radius: 8px; padding: 8px 12px; border-color: rgb(var(--bow-line-strong-rgb)); box-shadow: none; transition: border-color 120ms, outline-color 120ms; }
-.connection-form-minimal select { padding-inline-end: 32px; }
+.connection-form-minimal textarea { min-height: 30px; border-radius: 6px; padding: 5px 9px; font-size: 12px; line-height: 18px; color: rgb(var(--bow-ink-rgb)); border-color: rgb(var(--bow-line-strong-rgb)); box-shadow: none; transition: border-color 120ms, outline-color 120ms; }
+.connection-form-minimal select { padding-inline-end: 28px; }
 .connection-form-minimal input:not([type='radio']):not([type='checkbox']):focus,
 .connection-form-minimal select:focus,
 .connection-form-minimal textarea:focus { border-color: rgb(var(--bow-accent-500)); outline: 3px solid rgb(var(--bow-accent-500) / .18); outline-offset: 0; }
 .connection-form-minimal input:disabled { color: rgb(var(--bow-ink-muted-rgb)); background: transparent; }
-.connection-form-minimal .connection-config-grid { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 16px 12px; }
+.connection-form-minimal .connection-config-grid { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 12px 10px; }
 .connection-form-minimal .connection-config-grid > div { grid-column: 1 / -1; margin: 0; min-width: 0; }
 .connection-form-minimal .connection-config-grid > .connection-field-host { grid-column: 1; }
 .connection-form-minimal .connection-config-grid > .connection-field-port { grid-column: 2; }
 .connection-form-minimal .connection-config-grid > div > .mb-1 { margin: 0; }
-.connection-form-minimal .connection-hint { margin-top: 6px; }
+.connection-form-minimal .connection-hint { margin-top: 4px; }
 /* A switch sits beside its label, its help under the label. */
 .connection-form-minimal .connection-field-boolean { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; }
 .connection-form-minimal .connection-field-boolean > .mb-1 { grid-column: 2; grid-row: 1; }
 .connection-form-minimal .connection-field-boolean > .mb-1 label { margin: 0; cursor: pointer; }
 .connection-form-minimal .connection-field-boolean > button { grid-column: 1; grid-row: 1; }
 .connection-form-minimal .connection-field-boolean > .connection-hint { grid-column: 2; grid-row: 2; margin-top: 2px; }
-.connection-form-minimal .connection-credentials, .connection-form-minimal .connection-credential-grid { display: flex; flex-direction: column; gap: 16px; }
+.connection-form-minimal .connection-credentials { display: flex; flex-direction: column; gap: 12px; }
+/* Sign-in fields sit two abreast where there is room (user beside password);
+   anything that needs the width (a key, a certificate) takes the whole row. */
+.connection-form-minimal .connection-credential-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 10px; align-items: start; }
+@media (min-width: 640px) {
+  .connection-form-minimal .connection-credential-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .connection-form-minimal .connection-credential-grid > *:has(textarea),
+  .connection-form-minimal .connection-credential-grid > *:has(input[type='file']),
+  .connection-form-minimal .connection-credential-grid > *:only-child { grid-column: 1 / -1; }
+}
 .connection-form-minimal .connection-field, .connection-form-minimal .connection-auth-selector, .connection-form-minimal .connection-auth-toggle { margin: 0; }
-.connection-form-minimal .connection-auth-toggle span { font-size: 13px; line-height: 18px; color: rgb(var(--bow-ink-rgb)); }
+.connection-form-minimal .connection-auth-toggle span { font-size: 12px; line-height: 16px; color: rgb(var(--bow-ink-rgb)); }
 
 /* Optional settings: one row that says what is inside before it is opened. */
 .connection-disclosure { display: flex; width: 100%; align-items: center; gap: 8px; text-align: start; border-radius: 6px; }
-.connection-disclosure-count { flex: none; font-size: 13px; color: rgb(var(--bow-ink-muted-rgb)); }
-.connection-disclosure-names { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: rgb(var(--bow-ink-muted-rgb)); }
+.connection-disclosure-count { flex: none; font-size: 12px; color: rgb(var(--bow-ink-muted-rgb)); }
+.connection-disclosure-names { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: rgb(var(--bow-ink-muted-rgb)); }
 .connection-disclosure-icon { flex: none; margin-inline-start: auto; height: 16px; width: 16px; color: rgb(var(--bow-ink-muted-rgb)); }
 
 /* Sign-in methods as a list to pick from. */
-.connection-auth-radios { display: flex; flex-direction: column; gap: 8px; }
-.connection-form-minimal .connection-auth-radio { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; min-height: 44px; border: 1px solid rgb(var(--bow-line-strong-rgb)); border-radius: 8px; font-size: 14px; font-weight: 400; cursor: pointer; transition: border-color 120ms, background-color 120ms; }
+.connection-auth-radios { display: flex; flex-direction: column; gap: 6px; }
+.connection-form-minimal .connection-auth-radio { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px; min-height: 32px; border: 1px solid rgb(var(--bow-line-strong-rgb)); border-radius: 6px; font-size: 12px; color: rgb(var(--bow-ink-rgb)); font-weight: 400; cursor: pointer; transition: border-color 120ms, background-color 120ms; }
 .connection-form-minimal .connection-auth-radio:hover { border-color: rgb(var(--bow-accent-400)); }
 .connection-form-minimal .connection-auth-radio.is-selected { border-color: rgb(var(--bow-accent-600)); background: rgb(var(--bow-accent-500) / .06); font-weight: 500; }
-.connection-auth-radio input { flex: none; height: 16px; width: 16px; accent-color: rgb(var(--bow-accent-600)); }
+.connection-auth-radio input { flex: none; height: 14px; width: 14px; accent-color: rgb(var(--bow-accent-600)); }
 .connection-auth-radio:focus-within { outline: 3px solid rgb(var(--bow-accent-500) / .18); }
 </style>

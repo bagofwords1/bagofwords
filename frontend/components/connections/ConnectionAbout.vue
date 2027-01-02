@@ -3,11 +3,11 @@
     <div class="flex shrink-0 items-center justify-between gap-3 px-5 pt-4">
       <button
         type="button"
-        class="-ms-1 inline-flex min-h-8 items-center gap-1 rounded-md px-1 text-sm text-ink-muted hover:text-ink"
+        class="-ms-1 inline-flex min-h-8 items-center gap-1 rounded-md px-1 text-xs text-ink-muted hover:text-ink"
         data-testid="connection-about-back"
         @click="$emit('back')"
       >
-        <UIcon name="i-heroicons-chevron-left" class="h-4 w-4 rtl:rotate-180" />
+        <UIcon name="i-heroicons-chevron-left" class="h-3.5 w-3.5 rtl:rotate-180" />
         <span>{{ $t('data.aboutAllConnections') }}</span>
       </button>
       <button type="button" :aria-label="$t('common.close')" class="-me-1 flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink" @click="$emit('close')">
@@ -15,14 +15,14 @@
       </button>
     </div>
 
-    <div class="min-h-0 overflow-y-auto px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+    <div class="min-h-0 overflow-y-auto px-5 pb-4 pt-3">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-3">
-        <div class="flex h-10 w-10 flex-none items-center justify-center rounded-lg border border-line bg-surface">
-          <DataSourceIcon :type="entry.iconType" :connector-key="entry.connectorKey" class="h-6 max-w-6" />
+        <div class="flex h-8 w-8 flex-none items-center justify-center rounded-md border border-line bg-surface">
+          <DataSourceIcon :type="entry.iconType" :connector-key="entry.connectorKey" class="h-5 max-w-5" />
         </div>
         <div class="min-w-0 flex-1 basis-48">
-          <h3 class="break-words text-lg font-semibold leading-6 text-ink">{{ entry.title }}</h3>
-          <p class="text-xs leading-5 text-ink-muted">{{ tagline }}</p>
+          <h3 class="break-words text-sm font-semibold leading-5 text-ink">{{ entry.title }}</h3>
+          <p class="text-[11px] leading-4 text-ink-muted">{{ tagline }}</p>
         </div>
         <UButton
           class="w-full justify-center sm:w-auto"
@@ -31,13 +31,13 @@
         >{{ $t('data.connect') }}</UButton>
       </div>
 
-      <p v-if="entry.description" class="mt-4 text-sm leading-6 text-ink-2">{{ entry.description }}</p>
+      <p v-if="entry.description" class="mt-3 text-xs leading-[18px] text-ink-2">{{ entry.description }}</p>
 
-      <h4 class="mb-0.5 mt-5 text-sm font-semibold text-ink">{{ $t('data.aboutInformation') }}</h4>
+      <h4 class="mb-0.5 mt-4 text-xs font-semibold text-ink">{{ $t('data.aboutInformation') }}</h4>
       <dl class="divide-y divide-line">
-        <div v-for="row in rows" :key="row.key" class="about-row grid grid-cols-1 gap-x-4 gap-y-0.5 py-2.5 sm:grid-cols-[8.5rem_minmax(0,1fr)]" :data-testid="`about-row-${row.key}`">
-          <dt class="text-sm leading-5 text-ink-muted">{{ row.label }}</dt>
-          <dd class="min-w-0 text-sm leading-5 text-ink">
+        <div v-for="row in rows" :key="row.key" class="about-row grid grid-cols-1 gap-x-4 gap-y-0.5 py-[7px] sm:grid-cols-[7rem_minmax(0,1fr)]" :data-testid="`about-row-${row.key}`">
+          <dt class="text-xs leading-[18px] text-ink-muted">{{ row.label }}</dt>
+          <dd class="min-w-0 text-xs leading-[18px] text-ink">
             <span v-if="row.loading" class="bow-shimmer block h-4 w-40 max-w-full rounded" />
             <template v-else-if="row.key === 'tools' && toolNames.length">
               <ToolChips :names="toolNames" />

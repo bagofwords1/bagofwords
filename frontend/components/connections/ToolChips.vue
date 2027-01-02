@@ -3,14 +3,14 @@
     <span
       v-for="name in visible"
       :key="name"
-      class="tool-chip max-w-full truncate rounded-md border border-line bg-surface-subtle px-2 py-0.5 font-mono text-xs text-ink-2 rtl-no-flip"
+      class="tool-chip max-w-full truncate rounded-md border border-line bg-surface-subtle px-1.5 py-px font-mono text-[11px] text-ink-2 rtl-no-flip"
       dir="ltr"
       :title="name"
     >{{ name }}</span>
     <button
       v-if="hiddenCount > 0 || expanded"
       type="button"
-      class="rounded-md px-1.5 py-0.5 text-xs font-medium text-blue-600 hover:bg-blue-50 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-blue-950"
+      class="rounded-md px-1.5 py-px text-[11px] font-medium text-blue-600 hover:bg-blue-50 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-blue-950"
       :aria-expanded="expanded"
       data-testid="tool-chips-toggle"
       @click="expanded = !expanded"

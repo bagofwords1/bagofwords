@@ -1,7 +1,7 @@
 <template>
   <div v-if="guideSteps.length" class="rounded-lg border border-line bg-surface px-4 py-3" data-testid="setup-guide">
     <button type="button" class="flex w-full items-center justify-between gap-3 text-start" :aria-expanded="open" @click="open = !open">
-      <span class="text-sm font-semibold text-ink">{{ $t('data.setupGuideTitle') }}</span>
+      <span class="text-xs font-semibold text-ink">{{ $t('data.setupGuideTitle') }}</span>
       <span class="flex items-center gap-2 text-xs text-ink-muted">
         <span v-if="!open" class="nums">{{ guideSteps.length }}</span>
         <UIcon :name="open ? 'i-heroicons-chevron-up' : 'i-heroicons-chevron-down'" class="h-4 w-4" />
@@ -11,7 +11,7 @@
       <li v-for="(step, i) in guideSteps" :key="i" class="flex gap-2.5">
         <span class="nums w-4 flex-none pt-px text-xs leading-5 text-ink-muted">{{ i + 1 }}.</span>
         <div class="min-w-0 flex-1">
-          <div v-if="stepText(step, i, 'title')" class="text-sm font-medium leading-5 text-ink">{{ stepText(step, i, 'title') }}</div>
+          <div v-if="stepText(step, i, 'title')" class="text-xs font-medium leading-5 text-ink">{{ stepText(step, i, 'title') }}</div>
           <div v-if="stepText(step, i, 'body')" class="mt-0.5 whitespace-pre-line text-xs leading-5 text-ink-muted">{{ stepText(step, i, 'body') }}</div>
           <div v-if="step.code" class="mt-1.5 flex items-start gap-2 rounded-md border border-line bg-surface-subtle py-1.5 pe-1.5 ps-2.5">
             <pre class="max-h-56 min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-all py-0.5 text-xs leading-5 text-ink-2 rtl-no-flip" dir="ltr"><code>{{ step.code }}</code></pre>
