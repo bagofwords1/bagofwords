@@ -181,7 +181,7 @@
           </button>
         </div>
 
-        <div ref="formBody" class="add-connection-body min-h-0 flex-1 overflow-y-auto px-5 pt-5 sm:px-10 sm:pt-6" :class="isToolProviderForm ? 'pb-0' : 'pb-5 sm:pb-6'" data-test="tool-form-scroll">
+        <div ref="formBody" class="add-connection-body min-h-0 flex-1 overflow-y-auto px-5 pt-5 sm:px-6" :class="isToolProviderForm ? 'pb-0' : 'pb-5'" data-test="tool-form-scroll">
           <!-- What the check said. The message is the source's own text: there
                is no field or cause to point at, so it is shown as it came. -->
           <div
@@ -291,7 +291,7 @@
           </button>
         </div>
 
-        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8">
+        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
           <ConnectionSetupStatus
             :name="createdConnection?.name"
             :summary-parts="setupSummary"
@@ -429,7 +429,7 @@ const modalUi = {
 const cardWidth = computed(() => {
   if (step.value === 'select') return 'sm:max-w-4xl'
   if (step.value === 'form' && selectedDataSource.value?.type === 'custom_api') return 'sm:max-w-4xl'
-  return 'sm:max-w-[45rem]'
+  return 'sm:max-w-2xl'
 })
 const registryByType = computed<Record<string, any>>(() =>
   Object.fromEntries((dataSources.value || []).map((d: any) => [d.type, d])))
@@ -1156,7 +1156,7 @@ watch(isOpen, async (val) => {
    bar to the bottom edge and needs to reach past it (connection-forms.css). */
 .add-connection-body { --connection-body-pad-x: 1.25rem; --connection-body-pad-y: 1.25rem; --connection-footer-pad-x: 1rem; }
 @media (min-width: 640px) {
-  .add-connection-body { --connection-body-pad-x: 2.5rem; --connection-body-pad-y: 1.5rem; --connection-footer-pad-x: 1.25rem; }
+  .add-connection-body { --connection-body-pad-x: 1.5rem; --connection-body-pad-y: 1.25rem; --connection-footer-pad-x: 1.25rem; }
 }
 .add-connection-view { animation: add-connection-in 200ms cubic-bezier(.2, 0, 0, 1); }
 @keyframes add-connection-in {
