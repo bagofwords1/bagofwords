@@ -1,6 +1,6 @@
 <template>
   <div class="flex min-h-0 flex-col" data-testid="connection-about">
-    <div class="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 sm:px-6">
+    <div class="flex shrink-0 items-center justify-between gap-3 px-5 pt-4">
       <button
         type="button"
         class="-ms-1 inline-flex min-h-8 items-center gap-1 rounded-md px-1 text-sm text-ink-muted hover:text-ink"
@@ -15,30 +15,29 @@
       </button>
     </div>
 
-    <div class="min-h-0 overflow-y-auto px-5 pb-6 pt-5 sm:px-10 sm:pb-8">
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-4">
-        <div class="flex h-14 w-14 flex-none items-center justify-center rounded-xl border border-line bg-surface">
-          <DataSourceIcon :type="entry.iconType" :connector-key="entry.connectorKey" class="h-8 max-w-8" />
+    <div class="min-h-0 overflow-y-auto px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <div class="flex h-10 w-10 flex-none items-center justify-center rounded-lg border border-line bg-surface">
+          <DataSourceIcon :type="entry.iconType" :connector-key="entry.connectorKey" class="h-6 max-w-6" />
         </div>
         <div class="min-w-0 flex-1 basis-48">
-          <h3 class="break-words text-xl font-semibold leading-7 text-ink sm:text-2xl sm:leading-8">{{ entry.title }}</h3>
-          <p class="mt-0.5 text-sm text-ink-muted">{{ tagline }}</p>
+          <h3 class="break-words text-lg font-semibold leading-6 text-ink">{{ entry.title }}</h3>
+          <p class="text-xs leading-5 text-ink-muted">{{ tagline }}</p>
         </div>
         <UButton
-          size="md"
           class="w-full justify-center sm:w-auto"
           data-testid="connection-about-connect"
           @click="$emit('connect')"
         >{{ $t('data.connect') }}</UButton>
       </div>
 
-      <p v-if="entry.description" class="mt-6 text-sm leading-6 text-ink-2 sm:text-base sm:leading-7">{{ entry.description }}</p>
+      <p v-if="entry.description" class="mt-4 text-sm leading-6 text-ink-2">{{ entry.description }}</p>
 
-      <h4 class="mb-1 mt-7 text-base font-semibold text-ink">{{ $t('data.aboutInformation') }}</h4>
+      <h4 class="mb-0.5 mt-5 text-sm font-semibold text-ink">{{ $t('data.aboutInformation') }}</h4>
       <dl class="divide-y divide-line">
-        <div v-for="row in rows" :key="row.key" class="about-row grid grid-cols-1 gap-x-4 gap-y-1 py-3 sm:grid-cols-[9.5rem_minmax(0,1fr)]" :data-testid="`about-row-${row.key}`">
-          <dt class="text-sm text-ink-muted">{{ row.label }}</dt>
-          <dd class="min-w-0 text-sm leading-6 text-ink">
+        <div v-for="row in rows" :key="row.key" class="about-row grid grid-cols-1 gap-x-4 gap-y-0.5 py-2.5 sm:grid-cols-[8.5rem_minmax(0,1fr)]" :data-testid="`about-row-${row.key}`">
+          <dt class="text-sm leading-5 text-ink-muted">{{ row.label }}</dt>
+          <dd class="min-w-0 text-sm leading-5 text-ink">
             <span v-if="row.loading" class="bow-shimmer block h-4 w-40 max-w-full rounded" />
             <template v-else-if="row.key === 'tools' && toolNames.length">
               <ToolChips :names="toolNames" />
