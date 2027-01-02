@@ -35,6 +35,9 @@ logger = logging.getLogger(__name__)
 
 # Quiet stretch after which a waiting call sends a heartbeat progress line.
 HEARTBEAT_SECONDS = 10.0
+# Longest a waiting run_completion follows the turns sub-agents cause before
+# it hands back to get_completion polling.
+SUB_AGENT_WAIT_SECONDS = 45 * 60
 # Longest a get_completion call may block.
 MAX_WAIT_SECONDS = 50
 
@@ -266,12 +269,31 @@ class RunCompletionTool(MCPTool):
                 await stop_run(session, completion_id, user, organization)
             raise
 
-        row = await runs.wait_until_finished(async_session_maker, completion_id, user, organization, timeout=30)
-        async with async_session_maker() as session:
-            row = await runs.load_run(session, completion_id, user, organization)
-            if row is None:
-                return {"status": "error", "finished": True, "error": "The run is no longer available."}
-            return await runs.run_result(session, row, user, organization)
+        # The first turn may only have launched sub-agents: wait for the turns
+        # their results cause, so the caller gets the answer and not "started,
+        # I will report back". Progress lines keep the call alive meanwhile.
+        started = time.monotonic()
+        while True:
+            await runs.wait_until_finished(
+                async_session_maker, completion_id, user, organization, timeout=HEARTBEAT_SECONDS)
+            async with async_session_maker() as session:
+                row, pending = await runs.load_settled_run(session, completion_id, user, organization)
+                if row is None:
+                    return {"status": "error", "finished": True, "error": "The run is no longer available."}
+                if not pending or time.monotonic() - started > SUB_AGENT_WAIT_SECONDS:
+                    result = await runs.run_result(session, row, user, organization)
+                    if pending:
+                        result.update({
+                            "finished": False, "completion_id": completion_id,
+                            "message": "Sub-agents are still working. Poll get_completion with this completion_id.",
+                        })
+                    return result
+            try:
+                await report_progress(f"Sub-agents are working ({int(time.monotonic() - started)}s)")
+            except asyncio.CancelledError:
+                async with async_session_maker() as session:
+                    await stop_run(session, completion_id, user, organization)
+                raise
 
     async def _relay_progress(self, handle) -> None:
         """Turn the run's live events into progress lines until it ends."""
@@ -339,11 +361,11 @@ class GetCompletionTool(MCPTool):
             return {"found": False, "error": f"No run {data.completion_id} that you started. "
                     "Use the completion_id that run_completion returned."}
         async with async_session_maker() as session:
-            row = await runs.load_run(session, data.completion_id, user, organization)
-            if runs.is_finished(row):
+            row, pending = await runs.load_settled_run(session, data.completion_id, user, organization)
+            if runs.is_finished(row) and not pending:
                 return await runs.run_result(session, row, user, organization)
             return {
-                "completion_id": str(row.id),
+                "completion_id": str(data.completion_id),
                 "report_id": str(row.report_id),
                 "status": runs.effective_status(row),
                 "finished": False,

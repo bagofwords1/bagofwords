@@ -358,6 +358,52 @@ async def training_summary(db: AsyncSession, completion: Completion, organizatio
     }
 
 
+async def settled_run(db: AsyncSession, row: Completion) -> tuple:
+    """Follow a run through the turns its sub-agents cause: ``(row, pending)``.
+
+    A run that delegates ends its first turn with "started, I will report
+    back"; the answer comes in the turn that runs when the sub-agents return,
+    and that turn may delegate again (a workflow of steps). A caller with no
+    person in the loop needs the last of those turns, not the first. ``row``
+    is the latest turn reached; ``pending`` says more is still to come.
+    """
+    from app.models.sub_agent import SubAgentWave, WAVE_DONE, WAVE_STOPPED
+
+    current = row
+    for _ in range(100):
+        if not is_finished(current):
+            return current, True
+        wave = (await db.execute(
+            select(SubAgentWave).where(SubAgentWave.parent_completion_id == str(current.id))
+            .order_by(SubAgentWave.created_at.desc()).limit(1)
+        )).scalars().first()
+        if wave is None or wave.status == WAVE_STOPPED:
+            return current, False
+        if wave.status != WAVE_DONE or not wave.fan_in_completion_id:
+            return current, True
+        event = await db.get(Completion, str(wave.fan_in_completion_id))
+        if event is None:
+            return current, False
+        answer = (await db.execute(
+            select(Completion).where(
+                Completion.report_id == current.report_id, Completion.role == "system",
+                Completion.turn_index > event.turn_index,
+            ).order_by(Completion.turn_index.asc()).limit(1)
+        )).scalars().first()
+        if answer is None:
+            return current, True
+        current = answer
+    return current, False
+
+
+async def load_settled_run(db: AsyncSession, completion_id: str, user: User, organization: Organization) -> tuple:
+    """``(row, pending)`` for a run the caller owns; ``(None, False)`` when it is not theirs."""
+    row = await load_run(db, completion_id, user, organization)
+    if row is None:
+        return None, False
+    return await settled_run(db, row)
+
+
 async def wait_until_finished(
     session_factory, completion_id: str, user: User, organization: Organization,
     *, timeout: Optional[float], poll: float = 1.0,
@@ -371,8 +417,8 @@ async def wait_until_finished(
     deadline = None if timeout is None else loop.time() + timeout
     while True:
         async with session_factory() as session:
-            row = await load_run(session, completion_id, user, organization)
-            if row is None or is_finished(row):
+            row, pending = await load_settled_run(session, completion_id, user, organization)
+            if row is None or not pending:
                 return row
             if deadline is not None and loop.time() >= deadline:
                 return row

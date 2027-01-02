@@ -51,13 +51,24 @@ async def get_task(db: AsyncSession, params: Optional[dict], user: User, organiz
     if row is None:
         raise _not_found(task_id)
     status = runs.effective_status(row)
+    last, pending = await runs.settled_run(db, row)
+    if pending and runs.is_finished(row):
+        # Its first turn ended by launching sub-agents: the task is not done.
+        task = runs.task_object(row, status_message="Sub-agents are working")
+        task["status"] = "working"
+        return task
+    if runs.is_finished(row):
+        status = runs.effective_status(last)
     if not runs.is_finished(row):
         message = await runs.latest_step(db, task_id) or "Planning the next step"
     elif status == "error":
-        message = runs.error_text(row) or "The run failed"
+        message = runs.error_text(last) or "The run failed"
     else:
         message = {"success": "Finished", "stopped": "Stopped"}.get(status, status)
-    return runs.task_object(row, status_message=message)
+    task = runs.task_object(row, status_message=message)
+    if runs.is_finished(row):
+        task["status"] = runs.task_status(last)      # the task keeps its id; its state is the last turn's
+    return task
 
 
 def call_tool_result(result: Dict[str, Any], task_id: str) -> Dict[str, Any]:
@@ -81,7 +92,9 @@ async def task_result(session_factory, params: Optional[dict], user: User, organ
     if row is None:
         raise _not_found(task_id)
     async with session_factory() as session:
-        row = await runs.load_run(session, task_id, user, organization)
+        # The turn the run ended on: after sub-agents, that is a later turn
+        # than the one the task is named after.
+        row, _pending = await runs.load_settled_run(session, task_id, user, organization)
         if row is None:
             raise _not_found(task_id)
         result = await runs.run_result(session, row, user, organization)
