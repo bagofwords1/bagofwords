@@ -523,8 +523,14 @@ class EntityService:
         # So is a slice for values the reader chose once it is old: unlike the
         # stored rows, nobody else refreshes it.
         from app.services.entity_live import is_fresh, is_live, values_result_is_fresh
+        # Row rules are decided by the source when the query runs. A stored
+        # slice is the answer under the rights the reader had then: a grant
+        # taken away since would leave its rows readable, and one given since
+        # would keep showing none. So such a source is read on every run.
+        from app.services.viewer_data_policy import has_company_policy
+        row_rules = await has_company_policy(db, [str(ds.id) for ds in (entity.data_sources or [])])
         if (
-            not force_refresh and not reads_bow
+            not force_refresh and not reads_bow and not row_rules
             and row is not None and row.status == "success"
             and stored_fingerprint(row.data) == produced_by
             and (refreshed_at is None or row.last_run_at is None or row.last_run_at >= refreshed_at)
