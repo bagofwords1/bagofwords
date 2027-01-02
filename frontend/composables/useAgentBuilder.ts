@@ -547,6 +547,30 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     }
   }
 
+  /**
+   * Learn with AI, and put what it wrote to use at once: inside the builder
+   * nothing waits for approval, because the person can read, edit or undo it
+   * right there. Returns the ids of the instructions it added.
+   */
+  async function learnAndApply(): Promise<string[]> {
+    const before = new Set(instructions.value.map(i => i.id))
+    await learn()
+    const fresh = suggestions.value.filter(i => !before.has(i.id))
+    if (!fresh.length) return []
+    await Promise.all(fresh.map(i => useMyFetch(`/instructions/${i.id}`, { method: 'PUT', body: { status: 'published', is_seen: true } })))
+    await refreshInstructions()
+    learnMessage.value = null
+    editing.value = null
+    selectedInstructionId.value = fresh[0].id
+    return fresh.map(i => i.id)
+  }
+
+  async function removeInstructions(ids: string[]) {
+    await Promise.all(ids.map(id => useMyFetch(`/instructions/${id}`, { method: 'DELETE' })))
+    if (ids.includes(selectedInstructionId.value as any)) selectedInstructionId.value = null
+    await refreshInstructions()
+  }
+
   function reset() {
     dsId.value = ''
     agent.value = null
@@ -572,7 +596,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     active, loading, creating, publishing, busyConnections, learning, learnMessage, editing, selectedInstructionId, isDraft, isDirty, hasUnsavedInstruction, savingInstruction, wantUploads,
     lines, liveInstructions, suggestions, ownDrafts, indexingConnections,
     shapeOf, hasTables, hasTools, hasFiles,
-    load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, setConnections, saveName, publish, isFirstAgent, discard, learn, saveEditing, ensurePrimary,
+    load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, setConnections, saveName, publish, isFirstAgent, discard, learn, learnAndApply, removeInstructions, saveEditing, ensurePrimary,
     loadOrgConnections, refreshAgent, refreshLinked, refreshTableCount, refreshTools, refreshUploads, refreshInstructions, refreshCounts, refreshAll,
   }
 }

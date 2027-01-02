@@ -1,29 +1,29 @@
 <template>
-  <!-- A wizard in one column: pick what the agent works with, then one step
-       per thing picked, then instructions, then a summary to create from. -->
-  <div class="relative flex h-full min-h-0 w-full flex-col bg-surface text-ink" data-testid="agent-builder">
-    <!-- Where you are -->
-    <header v-show="!expanded" class="shrink-0">
-      <div class="flex items-center h-12 px-6">
-        <span class="flex-1 text-xs font-medium text-ink-muted">{{ mode === 'onboarding' ? $t('agentBuilder.eyebrowOnboarding') : $t('agentBuilder.eyebrow') }}</span>
-        <span v-if="folderName" class="me-3 hidden sm:flex items-center gap-1 text-xs text-ink-muted" data-testid="wizard-folder">
-          <UIcon name="i-heroicons-folder" class="size-3.5" />{{ $t('agentChart.creatingIn', { name: folderName }) }}
-        </span>
-        <span v-if="steps.length > 1" class="nums text-xs text-ink-muted" data-testid="agent-builder-progress">{{ $t('agentBuilder.progress', { n: stepIndex + 1, total: steps.length }) }}</span>
-        <button
-          v-if="mode === 'create'"
-          type="button"
-          class="ms-2 -me-1.5 w-7 h-7 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
-          :aria-label="$t('agentBuilder.close')"
-          data-testid="agent-builder-close"
-          @click="requestClose"
-        >
-          <UIcon name="i-heroicons-x-mark" class="w-4 h-4" />
-        </button>
+  <!-- A short wizard: name it and pick what it works with, one step for each
+       kind of thing picked (tables, tools, files), instructions, then a
+       review to share and create from. -->
+  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
+  <div class="relative flex h-full min-h-0 w-full flex-col bg-surface text-ink" data-testid="agent-builder" @keydown.meta.enter.prevent="onShortcut" @keydown.ctrl.enter.prevent="onShortcut">
+    <!-- What this is, and what this step is for -->
+    <header v-show="!expanded" class="shrink-0 flex items-start gap-2.5 px-5 pt-4 pb-3">
+      <div class="min-w-0 flex-1">
+        <h1 class="text-base font-semibold text-ink" data-testid="agent-builder-heading">{{ mode === 'onboarding' ? $t('agentBuilder.eyebrowOnboarding') : $t('agentBuilder.heading') }}</h1>
+        <p class="mt-0.5 text-sm text-ink-2" data-testid="agent-builder-title">{{ subHeader }}</p>
       </div>
-      <div v-if="steps.length > 1" class="flex gap-1 px-6" aria-hidden="true">
-        <span v-for="(_, i) in steps" :key="i" class="h-0.5 flex-1 rounded-full transition-colors duration-200" :class="i <= stepIndex ? 'bg-ink' : 'bg-line'"></span>
-      </div>
+      <span v-if="folderName" class="mt-0.5 hidden sm:flex items-center gap-1 text-xs text-ink-muted" data-testid="wizard-folder">
+        <UIcon name="i-heroicons-folder" class="size-3.5" />{{ $t('agentChart.creatingIn', { name: folderName }) }}
+      </span>
+      <span v-if="steps.length > 1" class="mt-0.5 nums text-xs text-ink-muted" data-testid="agent-builder-progress">{{ $t('agentBuilder.progress', { n: stepIndex + 1, total: steps.length }) }}</span>
+      <button
+        v-if="mode === 'create'"
+        type="button"
+        class="-me-1.5 -mt-0.5 w-7 h-7 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+        :aria-label="$t('agentBuilder.close')"
+        data-testid="agent-builder-close"
+        @click="requestClose"
+      >
+        <UIcon name="i-heroicons-x-mark" class="w-4 h-4" />
+      </button>
     </header>
 
     <div class="flex-1 min-h-0 flex flex-col" :class="expanded ? 'p-3' : ''">
@@ -32,26 +32,28 @@
           <Spinner class="w-5 h-5 text-ink-muted" />
         </div>
 
-        <!-- 1. Pick: several at once -->
-        <div v-else-if="screen === 'pick'" key="pick" class="flex-1 min-h-0 flex flex-col px-6 pt-5">
-          <label for="agent-builder-name" class="mb-1.5 block text-xs font-medium text-ink-2">{{ $t('agentBuilder.name') }}</label>
-          <UInput
-            id="agent-builder-name"
-            ref="nameInput"
-            v-model="store.name.value"
-            dir="auto"
-            maxlength="120"
-            autocomplete="off"
-            :placeholder="$t('agentBuilder.namePlaceholder')"
-            :color="store.nameError.value ? 'red' : 'white'"
-            :aria-invalid="!!store.nameError.value"
-            data-testid="agent-builder-name"
-            @input="store.nameError.value = ''"
-            @blur="store.saveName()"
-            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-          />
-          <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
-          <p class="mt-4 mb-0.5 text-xs font-medium text-ink-2">{{ $t('agentBuilder.ask.pick') }}</p>
+        <!-- 1. Name it, and pick what it works with -->
+        <div v-else-if="screen === 'pick'" key="pick" class="flex-1 min-h-0 flex flex-col">
+          <div class="shrink-0 px-5 pb-3">
+            <label for="agent-builder-name" class="mb-1 block text-xs font-medium text-ink-2">{{ $t('agentBuilder.nameLabel') }}</label>
+            <UInput
+              id="agent-builder-name"
+              ref="nameInput"
+              v-model="store.name.value"
+              dir="auto"
+              maxlength="120"
+              autocomplete="off"
+              :placeholder="$t('agentBuilder.namePlaceholder')"
+              :color="store.nameError.value ? 'red' : 'white'"
+              :aria-invalid="!!store.nameError.value"
+              data-testid="agent-builder-name"
+              @input="store.nameError.value = ''"
+              @blur="store.saveName()"
+              @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+            />
+            <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
+            <p class="mt-3 text-xs font-medium text-ink-2">{{ $t('agentBuilder.connections.title') }}</p>
+          </div>
           <AgentBuilderConnections
             :connections="store.orgConnections.value"
             :linked-ids="picked"
@@ -66,142 +68,114 @@
           />
         </div>
 
-        <!-- One connection's tables, tools or files: the product's own selectors -->
-        <div v-else-if="screen === 'line' && activeLine && store.dsId.value && !discarding" :key="activeLine.key" class="flex-1 min-h-0 flex flex-col" :class="expanded ? '' : 'px-6 pt-5'" :data-testid="`agent-builder-workspace-${activeLine.kind}`">
-          <div v-show="!expanded" class="shrink-0 mb-3">
-            <h1 class="flex items-center gap-2 text-base font-semibold text-ink" data-testid="agent-builder-title">
-              <DataSourceIcon v-if="activeLine.conn" :type="activeLine.conn.type" :connector-key="activeLine.conn.connector_key" class="h-4 shrink-0" />
-              <span class="truncate" dir="auto">{{ activeLine.conn ? activeLine.conn.name : $t('agentBuilder.uploads.title') }}</span>
-            </h1>
-            <p class="mt-0.5 text-sm text-ink-muted">{{ askText(activeLine) }}</p>
+        <!-- 2. Tables: the product's own selector, for every picked connection at once -->
+        <div v-else-if="screen === 'tables' && store.dsId.value && !discarding" key="tables" class="flex-1 min-h-0 flex flex-col" :class="expanded ? '' : 'px-5'" data-testid="agent-builder-workspace-tables">
+          <div v-if="activeIndexing" v-show="!expanded" class="shrink-0 mb-3" data-testid="agent-builder-indexing">
+            <p class="mb-2 text-xs text-ink-2">{{ $t('agentBuilder.tables.indexing') }}</p>
+            <ConnectionIndexingProgress :indexing="activeIndexing" :show-logs="false" />
           </div>
-          <template v-if="activeLine.kind === 'tables'">
-            <div v-if="activeIndexing" class="shrink-0 mb-3" data-testid="agent-builder-indexing">
-              <p class="mb-2 text-xs text-ink-2">{{ $t('agentBuilder.tables.indexing') }}</p>
-              <ConnectionIndexingProgress :indexing="activeIndexing" :show-logs="false" />
-            </div>
-            <div class="flex-1 min-h-0 flex flex-col">
-              <TablesSelector
-                ref="tablesRef"
-                :key="'tables-' + activeLine.conn.id + '-' + tablesKey"
-                :ds-id="store.dsId.value"
-                schema="full"
-                :connection-filter="String(activeLine.conn.id)"
-                fill
-                fullscreen-in-place
-                :can-update="true"
-                :show-refresh="true"
-                :show-save="false"
-                :show-header="false"
-                :show-stats="false"
-                :skip-refresh-on-save="true"
-                quiet-save
-                @selection-change="onSelectionChange(activeLine.conn.id, $event)"
-                @saved="store.refreshTableCount(String(activeLine.conn.id))"
-                @fullscreen-change="expanded = $event"
-              />
-            </div>
-          </template>
-          <div v-else-if="activeLine.kind === 'tools'" class="flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
-            <ToolsSelector
+          <div class="flex-1 min-h-0 flex flex-col">
+            <TablesSelector
+              ref="tablesRef"
+              :key="'tables-' + tablesKey"
               :ds-id="store.dsId.value"
-              :connections="[activeLine.conn]"
+              schema="full"
+              fill
+              fullscreen-in-place
               :can-update="true"
+              :show-refresh="true"
+              :show-save="false"
               :show-header="false"
-              @tools-changed="store.refreshTools()"
-              @connections-changed="store.refreshAll()"
+              :show-stats="false"
+              :skip-refresh-on-save="true"
+              quiet-save
+              @selection-change="onSelectionChange"
+              @saved="refreshTableCounts"
+              @fullscreen-change="expanded = $event"
             />
-          </div>
-          <div v-else class="flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
-            <AgentFilesPanel :ds-id="store.dsId.value" :can-update="true" @changed="store.refreshUploads()" @edit-connection="openConnectionDetail" />
           </div>
         </div>
 
-        <!-- Instructions -->
-        <div v-else-if="screen === 'instructions'" key="instructions" class="flex-1 min-h-0 overflow-y-auto px-6 pt-5" data-testid="agent-builder-instructions-list">
-          <h1 class="text-base font-semibold text-ink" data-testid="agent-builder-title">{{ $t('agentBuilder.ask.instructions') }}</h1>
-          <p class="mt-0.5 mb-3 text-sm text-ink-muted">{{ $t('agentBuilder.ask.instructionsHint') }}</p>
-          <div
-            v-if="store.learnMessage.value"
-            class="mb-2 flex items-start gap-2 text-xs"
-            :class="store.learnMessage.value.kind === 'error' ? 'text-amber-700 dark:text-amber-300' : 'text-ink-2'"
-            role="status"
-            data-testid="agent-builder-learn-message"
-          >
-            <span class="flex-1">{{ store.learnMessage.value.text }}</span>
-            <button type="button" class="shrink-0 text-ink-muted hover:text-ink" :aria-label="$t('agentBuilder.close')" @click="store.learnMessage.value = null">
-              <UIcon name="i-heroicons-x-mark" class="w-3.5 h-3.5" />
+        <!-- 3. Tools: on or off, and who may run them -->
+        <div v-else-if="screen === 'tools' && store.dsId.value && !discarding" key="tools" class="flex-1 min-h-0 overflow-y-auto px-5" data-testid="agent-builder-workspace-tools">
+          <ToolsSelector
+            :ds-id="store.dsId.value"
+            :connections="toolConns"
+            :can-update="true"
+            :show-header="false"
+            @tools-changed="store.refreshTools()"
+            @connections-changed="store.refreshAll()"
+          />
+        </div>
+
+        <!-- 4. Files -->
+        <div v-else-if="screen === 'files' && store.dsId.value && !discarding" key="files" class="flex-1 min-h-0 overflow-y-auto px-5" data-testid="agent-builder-workspace-files">
+          <AgentFilesPanel :ds-id="store.dsId.value" :can-update="true" @changed="store.refreshUploads()" @edit-connection="openConnectionDetail" />
+        </div>
+
+        <!-- 5. Instructions: write one here, or let AI write them. What AI
+             writes is in use straight away; it can be edited or undone. -->
+        <div v-else-if="screen === 'instructions'" key="instructions" class="flex-1 min-h-0 flex flex-col" data-testid="agent-builder-instructions-list">
+          <div v-if="instructionRows.length" class="shrink-0 flex items-center gap-1.5 overflow-x-auto px-5 pb-2" role="tablist">
+            <button
+              v-for="row in instructionRows"
+              :key="row.ins.id"
+              type="button"
+              role="tab"
+              :aria-selected="!composing && store.selectedInstructionId.value === row.ins.id"
+              class="ab-chip max-w-[14rem]"
+              :class="!composing && store.selectedInstructionId.value === row.ins.id ? 'ab-chip-on' : ''"
+              :data-testid="`agent-builder-instruction-${row.ins.id}`"
+              @click="openInstruction(row.ins)"
+            >
+              <UIcon :name="row.ins.ai_source ? 'i-heroicons-sparkles' : 'i-heroicons-cube'" class="w-3.5 h-3.5 shrink-0" />
+              <span class="truncate" dir="auto">{{ instructionLabel(row.ins, $t('agentsPage.untitledInstruction')) }}</span>
+            </button>
+            <button type="button" class="ab-chip" :class="composing ? 'ab-chip-on' : ''" data-testid="agent-builder-add-instruction" @click="newInstruction">
+              <UIcon name="i-heroicons-plus" class="w-3.5 h-3.5 shrink-0" />{{ $t('agentBuilder.instructions.addShort') }}
             </button>
           </div>
-          <ul>
-            <li v-for="row in instructionRows" :key="row.ins.id">
-              <button type="button" class="ab-row w-full text-start" :data-testid="row.suggested ? `agent-builder-suggestion-${row.ins.id}` : `agent-builder-instruction-${row.ins.id}`" @click="openInstruction(row.ins)">
-                <UIcon :name="row.suggested ? 'i-heroicons-sparkles' : 'i-heroicons-cube'" class="w-4 h-4 shrink-0 text-ink-muted" />
-                <span class="flex-1 min-w-0 truncate text-sm font-medium text-ink" dir="auto">{{ instructionLabel(row.ins, $t('agentsPage.untitledInstruction')) }}</span>
-                <span class="shrink-0 nums text-xs" :class="row.suggested ? 'font-medium text-blue-700 dark:text-blue-300' : 'text-ink-muted'">
-                  {{ row.suggested ? $t('agentBuilder.action.review') : $t('agentsPage.tokenCount', { count: formatTokens(estimateTokens(row.ins.text)) }) }}
-                </span>
-                <UIcon name="i-heroicons-chevron-right" class="w-3.5 h-3.5 shrink-0 text-ink-muted rtl:rotate-180" />
-              </button>
-            </li>
-            <li v-if="store.learning.value" class="ab-row" data-testid="agent-builder-learning">
-              <UIcon name="i-heroicons-sparkles" class="w-4 h-4 shrink-0 text-ink-muted" />
-              <span class="bow-shimmer block h-2.5 w-28 rounded"></span>
-              <span class="text-xs text-ink-muted">{{ $t('agentBuilder.sub.learning') }}</span>
-            </li>
-          </ul>
-          <!-- Nothing yet: type the first rule right here. Next (or Back) saves it. -->
-          <div v-if="!instructionRows.length && !store.learning.value" data-testid="agent-builder-instructions-empty">
+
+          <!-- Writing a new one: a plain page to type on. Continue saves it. -->
+          <div v-if="composing" class="flex-1 min-h-0 flex flex-col px-5" data-testid="agent-builder-instructions-empty">
             <label for="agent-builder-first-instruction" class="sr-only">{{ $t('agentBuilder.instructions.add') }}</label>
             <textarea
               id="agent-builder-first-instruction"
               v-model="firstInstruction"
               dir="auto"
-              rows="6"
-              class="ab-textarea"
+              class="ab-textarea flex-1 min-h-0"
               :placeholder="$t('agentBuilder.instructions.inlinePlaceholder')"
               data-testid="agent-builder-first-instruction"
             ></textarea>
-            <div class="mt-1 flex items-center justify-between text-xs text-ink-muted">
-              <span>{{ store.linked.value.length ? $t('agentBuilder.instructions.inlineHint') : $t('agentBuilder.instructions.emptyBodyNoData') }}</span>
-              <span v-if="firstInstruction.trim()" class="nums" data-testid="agent-builder-token-count">{{ $t('agentsPage.tokenCount', { count: formatTokens(estimateTokens(firstInstruction)) }) }}</span>
-            </div>
           </div>
-          <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
-            <button type="button" class="ab-link" data-testid="agent-builder-add-instruction" @click="newInstruction">{{ instructionRows.length ? $t('agentBuilder.instructions.add') : $t('agentBuilder.instructions.fullEditor') }}</button>
-            <UTooltip :text="store.linked.value.length ? '' : $t('agentBuilder.instructions.learnNeedsData')" :prevent="!!store.linked.value.length">
-              <button
-                type="button"
-                class="ab-link inline-flex items-center gap-1.5 disabled:opacity-50 disabled:no-underline"
-                :disabled="!store.linked.value.length || store.learning.value"
-                data-testid="agent-builder-learn"
-                @click="store.learn()"
-              >
-                <Spinner v-if="store.learning.value" class="w-3 h-3" />
-                <UIcon v-else name="i-heroicons-sparkles" class="w-3.5 h-3.5" />
-                {{ store.learning.value ? $t('agentBuilder.instructions.learning') : $t('agentBuilder.instructions.learn') }}
-              </button>
-            </UTooltip>
-            <button v-if="!store.agent.value?.git_repository" type="button" class="ab-link inline-flex items-center gap-1.5" data-testid="agent-builder-git" @click="openGit">
+          <!-- An existing one: read it, edit it, remove it. -->
+          <AgentBuilderInstructions v-else :store="store" :agent-name="displayName" detail @empty="newInstruction" />
+
+          <div class="shrink-0 flex flex-wrap items-center gap-1.5 px-5 py-3">
+            <span v-if="store.learning.value" class="ab-chip" role="status" data-testid="agent-builder-learning">
+              <Spinner class="w-3 h-3" />{{ $t('agentBuilder.instructions.learning') }}
+            </span>
+            <template v-else>
+              <span v-if="generatedIds.length" class="ab-chip" role="status" data-testid="agent-builder-generated">
+                <UIcon name="i-heroicons-check-16-solid" class="w-3.5 h-3.5 text-green-600 dark:text-green-400" />{{ $t('agentBuilder.instructions.generated') }}
+              </span>
+              <button v-if="generatedIds.length" type="button" class="ab-chip" :disabled="undoing" data-testid="agent-builder-undo" @click="undoGenerated">{{ $t('agentBuilder.instructions.undo') }}</button>
+              <UTooltip :text="store.linked.value.length ? '' : $t('agentBuilder.instructions.learnNeedsData')" :prevent="!!store.linked.value.length">
+                <button type="button" class="ab-chip disabled:opacity-50" :disabled="!store.linked.value.length" data-testid="agent-builder-learn" @click="generate">
+                  <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />{{ generatedIds.length ? $t('agentBuilder.instructions.generateMore') : $t('agentBuilder.instructions.generate') }}
+                </button>
+              </UTooltip>
+            </template>
+            <button v-if="!store.agent.value?.git_repository" type="button" class="ab-chip" data-testid="agent-builder-git" @click="openGit">
               <GitBranchIcon class="w-3.5 h-3.5" />{{ $t('onboarding.context.integrateGit') }}
             </button>
+            <span v-if="store.learnMessage.value?.kind === 'error'" class="text-xs text-amber-700 dark:text-amber-300" role="alert" data-testid="agent-builder-learn-message">{{ store.learnMessage.value.text }}</span>
           </div>
         </div>
 
-        <!-- One instruction, opened from the list -->
-        <div v-else-if="screen === 'instruction'" key="instruction" class="flex-1 min-h-0 flex flex-col">
-          <div class="shrink-0 flex items-center gap-1 px-4 pt-3">
-            <button type="button" class="w-7 h-7 inline-flex items-center justify-center rounded-md text-ink-2 hover:bg-surface-muted transition-colors" :aria-label="$t('agentBuilder.back')" data-testid="agent-builder-back" @click="go('instructions')">
-              <UIcon name="i-heroicons-chevron-left" class="w-4 h-4 rtl:rotate-180" />
-            </button>
-            <span class="text-xs text-ink-muted">{{ $t('agentBuilder.instructions.title') }}</span>
-          </div>
-          <AgentBuilderInstructions :store="store" :agent-name="displayName" detail @empty="go('instructions')" />
-        </div>
-
-        <!-- Summary: what was built, and who gets it -->
-        <div v-else-if="screen === 'summary'" key="summary" class="flex-1 min-h-0 overflow-y-auto px-6 pt-5" data-testid="agent-builder-summary">
-          <label for="agent-builder-name" class="mb-1.5 block text-xs font-medium text-ink-2">{{ $t('agentBuilder.name') }}</label>
+        <!-- 6. Review: what was built, and who gets it -->
+        <div v-else-if="screen === 'summary'" key="summary" class="flex-1 min-h-0 overflow-y-auto px-5" data-testid="agent-builder-summary">
+          <label for="agent-builder-name" class="mb-1 block text-xs font-medium text-ink-2">{{ $t('agentBuilder.nameLabel') }}</label>
           <UInput
             id="agent-builder-name"
             ref="nameInput"
@@ -219,104 +193,78 @@
           />
           <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
 
-          <!-- What it is made of: one grid, so every row lines up. -->
-          <div class="mt-5 grid grid-cols-[1.25rem_minmax(0,1fr)_auto_auto] items-center gap-x-3">
-            <h2 v-if="store.lines.value.length" class="col-span-full mb-0.5 text-xs font-medium text-ink-muted">{{ $t('agentBuilder.section.worksWith') }}</h2>
-            <div v-for="line in store.lines.value" :key="line.key" class="contents" :data-testid="`agent-builder-line-${line.kind}`">
-              <span class="ab-cell">
-                <DataSourceIcon v-if="line.conn" :type="line.conn.type" :connector-key="line.conn.connector_key" class="h-4" />
-                <UIcon v-else name="i-heroicons-arrow-up-tray" class="w-4 h-4 text-ink-muted" />
-              </span>
-              <span class="ab-cell min-w-0"><span class="truncate text-sm font-medium text-ink" dir="auto">{{ line.conn ? line.conn.name : $t('agentBuilder.uploads.title') }}</span></span>
-              <span class="ab-cell justify-end gap-1.5 nums text-xs" :class="line.todo ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-ink-muted'" :data-testid="`agent-builder-detail-${line.key}`">
-                <span v-if="line.todo" class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>{{ detailText(line) }}
-              </span>
-              <span class="ab-cell justify-end">
-                <button type="button" class="ab-link" :data-testid="`agent-builder-token-${line.key}`" @click="editFromSummary(line.key)">{{ line.todo ? $t('agentBuilder.action.tables') : $t('agentBuilder.action.edit') }}</button>
-              </span>
+          <!-- One property per row; each opens the step it belongs to. -->
+          <dl class="mt-4">
+            <div v-for="prop in properties" :key="prop.key" class="flex min-h-[2.125rem] items-center" :data-testid="`agent-builder-line-${prop.key}`">
+              <dt class="w-28 shrink-0 text-sm text-ink-muted">{{ prop.label }}</dt>
+              <dd class="min-w-0">
+                <button type="button" class="ab-chip max-w-full" :class="prop.todo ? 'ab-chip-warn' : ''" :data-testid="`agent-builder-token-${prop.key}`" @click="editFromSummary(prop.key)">
+                  <span v-if="prop.conns.length" class="flex shrink-0 items-center gap-1">
+                    <DataSourceIcon v-for="conn in prop.conns.slice(0, 3)" :key="conn.id" :type="conn.type" :connector-key="conn.connector_key" class="h-3.5" />
+                  </span>
+                  <UIcon v-else-if="prop.icon" :name="prop.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate nums" :data-testid="`agent-builder-detail-${prop.key}`">{{ prop.text }}</span>
+                </button>
+              </dd>
             </div>
-            <h2 class="col-span-full mb-0.5 text-xs font-medium text-ink-muted" :class="store.lines.value.length ? 'mt-4' : ''">{{ $t('agentBuilder.section.knows') }}</h2>
-            <div class="contents" data-testid="agent-builder-line-instructions">
-              <span class="ab-cell"><UIcon name="i-heroicons-cube" class="w-4 h-4 text-ink-muted" /></span>
-              <span class="ab-cell min-w-0"><span class="truncate text-sm font-medium text-ink">{{ $t('agentBuilder.instructions.title') }}</span></span>
-              <span class="ab-cell justify-end nums text-xs text-ink-muted" data-testid="agent-builder-detail-instructions">{{ instructionsDetail }}</span>
-              <span class="ab-cell justify-end">
-                <button type="button" class="ab-link" data-testid="agent-builder-token-instructions" @click="editFromSummary('instructions')">{{ $t('agentBuilder.action.edit') }}</button>
-              </span>
-            </div>
-          </div>
 
-          <!-- Who can use it: one field. People, groups (where the plan has
-               them) and "everyone" are all picked from the same list. -->
-          <h2 class="mt-5 mb-1.5 text-xs font-medium text-ink-muted">{{ $t('agentBuilder.share.title') }}</h2>
-          <div class="pb-3" data-testid="agent-builder-invite" @focusout="onShareFocusOut">
-            <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-            <div
-              class="flex min-h-9 cursor-text flex-wrap items-center gap-1.5 rounded-md border bg-surface px-2 py-1 transition-colors"
-              :class="shareOpen ? 'border-blue-500 ring-1 ring-blue-500' : 'border-line-strong'"
-              @click="shareInput?.focus()"
-            >
-              <span v-for="person in shareChips" :key="person.key" class="inline-flex h-6 items-center gap-1 rounded-full bg-surface-muted ps-2 pe-1 text-xs text-ink" :data-testid="`agent-builder-invited-${person.id}`">
-                {{ person.name }}
-                <button type="button" class="inline-flex h-4 w-4 items-center justify-center rounded-full text-ink-muted hover:text-ink" :aria-label="$t('agentBuilder.share.remove', { name: person.name })" @click.stop="toggleInvite(person)">
-                  <UIcon name="i-heroicons-x-mark" class="w-3 h-3" />
+            <!-- Who can use it: one chip, opening a list to pick from. -->
+            <div class="flex min-h-[2.125rem] items-start pt-1" data-testid="agent-builder-invite" @focusout="onShareFocusOut">
+              <dt class="w-28 shrink-0 pt-1 text-sm text-ink-muted">{{ $t('agentBuilder.share.access') }}</dt>
+              <dd class="min-w-0 flex-1">
+                <button type="button" class="ab-chip max-w-full" :class="shareOpen ? 'ab-chip-focus' : ''" :aria-expanded="shareOpen" aria-controls="agent-builder-share-options" data-testid="agent-builder-access" @click="toggleShare">
+                  <UIcon :name="shareEveryone ? 'i-heroicons-globe-alt' : invited.length ? 'i-heroicons-user-group' : 'i-heroicons-lock-closed'" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate" dir="auto">{{ accessText }}</span>
                 </button>
-              </span>
-              <input
-                ref="shareInput"
-                v-model="inviteQuery"
-                type="text"
-                role="combobox"
-                autocomplete="off"
-                :aria-expanded="shareOpen"
-                aria-controls="agent-builder-share-options"
-                class="ab-share-input h-6 min-w-[8rem] flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-subtle"
-                :placeholder="shareChips.length ? '' : sharePlaceholder"
-                :aria-label="sharePlaceholder"
-                data-testid="agent-builder-invite-search"
-                @focus="openShare"
-                @input="shareOpen = true"
-                @keydown.esc="onShareEscape"
-                @keydown.backspace="onShareBackspace"
-              />
+                <div v-if="shareOpen" id="agent-builder-share-options" ref="shareList" class="mt-1.5 mb-2 w-full max-w-xs overflow-hidden rounded-lg border border-line bg-surface-elevated shadow-lg" data-testid="agent-builder-share-options">
+                  <input
+                    ref="shareInput"
+                    v-model="inviteQuery"
+                    type="text"
+                    autocomplete="off"
+                    class="ab-share-input block h-9 w-full border-b border-line bg-transparent px-3 text-sm text-ink outline-none placeholder:text-ink-subtle"
+                    :placeholder="sharePlaceholder"
+                    :aria-label="sharePlaceholder"
+                    data-testid="agent-builder-invite-search"
+                    @keydown.esc="onShareEscape"
+                  />
+                  <ul class="max-h-48 overflow-y-auto py-1">
+                    <li v-for="person in inviteMatches" :key="person.key">
+                      <button type="button" role="option" :aria-selected="isInvited(person)" class="mx-1 flex h-8 w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-2 text-start hover:bg-surface-subtle" :data-testid="`agent-builder-person-${person.id}`" @click="toggleInvite(person)">
+                        <UIcon :name="person.type === 'me' ? 'i-heroicons-lock-closed' : person.type === 'everyone' ? 'i-heroicons-globe-alt' : person.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user'" class="w-3.5 h-3.5 shrink-0 text-ink-muted" />
+                        <span class="min-w-0 flex-1 truncate text-sm text-ink" dir="auto">{{ person.name }}</span>
+                        <span class="shrink-0 truncate text-xs text-ink-muted">{{ person.sub }}</span>
+                        <UIcon v-if="isInvited(person)" name="i-heroicons-check-16-solid" class="w-3.5 h-3.5 shrink-0 text-ink" />
+                      </button>
+                    </li>
+                    <li v-if="!inviteMatches.length" class="px-3 py-2 text-xs text-ink-muted">{{ $t('accessShare.noMatches') }}</li>
+                  </ul>
+                </div>
+              </dd>
             </div>
-            <ul v-if="shareOpen && inviteMatches.length" id="agent-builder-share-options" ref="shareList" class="mt-1 max-h-52 overflow-y-auto rounded-md border border-line bg-surface-elevated py-1 shadow-md" data-testid="agent-builder-share-options">
-              <li v-for="person in inviteMatches" :key="person.key">
-                <button type="button" role="option" :aria-selected="isInvited(person)" class="flex h-8 w-full items-center gap-2.5 px-2.5 text-start hover:bg-surface-subtle" :data-testid="`agent-builder-person-${person.id}`" @click="toggleInvite(person)">
-                  <UIcon :name="person.type === 'everyone' ? 'i-heroicons-globe-alt' : person.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user'" class="w-4 h-4 shrink-0 text-ink-muted" />
-                  <span class="min-w-0 flex-1 truncate text-sm text-ink" dir="auto">{{ person.name }}</span>
-                  <span class="shrink-0 truncate text-xs text-ink-muted">{{ person.sub }}</span>
-                  <UIcon v-if="isInvited(person)" name="i-heroicons-check-16-solid" class="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
-                </button>
-              </li>
-            </ul>
-            <p v-else-if="shareOpen && inviteQuery.trim()" class="mt-1.5 text-xs text-ink-muted">{{ $t('accessShare.noMatches') }}</p>
-            <p v-else-if="!shareOpen" class="mt-1.5 text-xs text-ink-muted" data-testid="agent-builder-share-hint">{{ shareHint }}</p>
-          </div>
+          </dl>
         </div>
 
         <div v-else key="__none" class="flex-1"></div>
       </Transition>
     </div>
 
-    <!-- While an instruction is being written its own Save / Cancel bar is the footer. -->
-    <footer v-show="!expanded && !(screen === 'instruction' && store.editing.value)" class="shrink-0 flex items-center gap-3 h-[3.75rem] px-6">
-      <!-- The summary's footer says what is missing (and takes you to it), or sums the agent up. -->
+    <!-- While an existing instruction is being edited its own Save / Cancel bar is the footer. -->
+    <footer v-show="!expanded && !(screen === 'instructions' && store.editing.value?.id)" class="shrink-0 flex items-center gap-2 h-[3.25rem] px-5 border-t border-line">
+      <!-- The review's footer says what is missing (and takes you to it). -->
       <p v-if="screen === 'summary' && emptyTableLines.length" class="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300" role="status" data-testid="agent-builder-not-ready">
         <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
-        <button type="button" class="truncate hover:underline underline-offset-2" data-testid="agent-builder-choose-tables" @click="editFromSummary(emptyTableLines[0].key)">{{ $t('agentBuilder.status.noTablesYet', emptyTableLines.length) }}</button>
+        <button type="button" class="truncate hover:underline underline-offset-2" data-testid="agent-builder-choose-tables" @click="editFromSummary('tables')">{{ $t('agentBuilder.status.noTablesYet', emptyTableLines.length) }}</button>
       </p>
       <p v-else class="min-h-4 flex-1 min-w-0 truncate text-xs text-ink-muted" :data-testid="screen === 'summary' ? 'agent-builder-ready' : 'agent-builder-status'">{{ footerText }}</p>
-      <template v-if="screen === 'instruction'">
-        <UButton color="blue" size="sm" data-testid="agent-builder-done" @click="go('instructions')">{{ $t('agentBuilder.done') }}</UButton>
-      </template>
+      <!-- Opened from the review: one button, straight back to it. -->
+      <UButton v-if="fromSummary" color="blue" size="sm" :loading="advancing" data-testid="agent-builder-return" @click="returnToSummary">{{ $t('agentBuilder.done') }}</UButton>
       <template v-else>
-        <!-- Opened from the summary's "Edit": one button, straight back to the summary. -->
-        <UButton v-if="fromSummary" color="blue" size="sm" :loading="advancing" data-testid="agent-builder-return" @click="returnToSummary">{{ $t('agentBuilder.done') }}</UButton>
-        <template v-else>
-          <button v-if="stepIndex > 0" type="button" class="h-8 px-1 text-sm font-medium text-ink-2 hover:text-ink" data-testid="agent-builder-prev" @click="goPrev">{{ $t('agentBuilder.back') }}</button>
-          <UButton color="blue" size="sm" :loading="primaryBusy" :disabled="primaryDisabled" :data-testid="isLast ? 'agent-builder-primary' : 'agent-builder-next'" @click="onNext">{{ primaryLabel }}</UButton>
-        </template>
+        <UButton v-if="stepIndex > 0" color="white" size="sm" data-testid="agent-builder-prev" @click="goPrev">{{ $t('agentBuilder.back') }}</UButton>
+        <UButton color="blue" size="sm" :loading="primaryBusy" :disabled="primaryDisabled" :data-testid="isLast ? 'agent-builder-primary' : 'agent-builder-next'" @click="onNext">
+          {{ primaryLabel }}
+          <kbd class="hidden sm:inline-flex h-4 items-center rounded-sm bg-white/20 px-1 text-2xs font-medium" aria-hidden="true">{{ shortcutLabel }}</kbd>
+        </UButton>
       </template>
     </footer>
 
@@ -382,9 +330,7 @@ import GitRepoModalComponent from '~/components/GitRepoModalComponent.vue'
 import GitBranchIcon from '~/components/icons/GitBranchIcon.vue'
 import AgentBuilderConnections from '~/components/agentBuilder/AgentBuilderConnections.vue'
 import AgentBuilderInstructions from '~/components/agentBuilder/AgentBuilderInstructions.vue'
-import { useAgentBuilder, instructionLabel, type BuilderLine, type BuilderMode } from '~/composables/useAgentBuilder'
-import { isIndexingActive } from '~/composables/useConnectionStatus'
-import { estimateTokens, formatTokens } from '~/utils/tokens'
+import { useAgentBuilder, instructionLabel, type BuilderMode } from '~/composables/useAgentBuilder'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
 
 type Destination = 'ask' | 'open' | 'stay'
@@ -480,81 +426,98 @@ const linkedIds = computed(() => store.linked.value.map(c => String(c.id)))
 // A connection can be several things at once (tables and tools, files and tools).
 const facetsOf = (conn: any) => ({ tables: store.hasTables(conn), tools: store.hasTools(conn), files: store.hasFiles(conn) })
 const displayName = computed(() => store.name.value.trim() || t('agentBuilder.untitled'))
-const activeLine = computed(() => store.lines.value.find(l => l.key === store.active.value) || null)
+const ofKind = (kind: string) => store.lines.value.filter(l => l.kind === kind)
+const tableConns = computed(() => ofKind('tables').map(l => l.conn))
+const toolConns = computed(() => ofKind('tools').map(l => l.conn))
+// A connection still being read: its tables are on their way.
 const activeIndexing = computed(() => {
-  const conn = activeLine.value?.conn
-  if (!conn) return null
-  const live = (store.agent.value?.connections || []).find((c: any) => String(c.id) === String(conn.id))
-  return isIndexingActive(live?.indexing) ? live.indexing : null
+  const ids = new Set(tableConns.value.map((c: any) => String(c.id)))
+  return store.indexingConnections.value.find((c: any) => ids.has(String(c.id)))?.indexing || null
 })
 
 // ── The steps ────────────────────────────────────────────────────────────
-// Create: pick, then one step per thing picked, then instructions, then the
-// summary. Onboarding keeps its two routes: the data route walks the agent's
-// connections, the instructions route is the instructions step.
-const steps = computed<string[]>(() => {
-  const lines = store.lines.value.map(l => l.key)
-  if (props.mode === 'onboarding') return props.section === 'data' && lines.length ? lines : ['instructions']
-  return ['pick', ...lines, 'instructions', 'summary']
+// One step per kind of thing, however many connections were picked: tables,
+// tools, files. A kind nothing was picked for has no step.
+const kinds = computed(() => {
+  const out: string[] = []
+  if (ofKind('tables').length) out.push('tables')
+  if (ofKind('tools').length) out.push('tools')
+  if (ofKind('files').length || ofKind('uploads').length) out.push('files')
+  return out
 })
-// An open instruction is a side trip from the instructions step, not a step.
-const stepKey = computed(() => (store.active.value === 'instruction' ? 'instructions' : store.active.value))
-const stepIndex = computed(() => Math.max(0, steps.value.indexOf(stepKey.value)))
+// Create: pick, the kinds, instructions, review. Onboarding keeps its two
+// routes: the data route walks the kinds, the other is the instructions step.
+const steps = computed<string[]>(() => {
+  if (props.mode === 'onboarding') return props.section === 'data' && kinds.value.length ? kinds.value : ['instructions']
+  return ['pick', ...kinds.value, 'instructions', 'summary']
+})
+const screen = computed(() => store.active.value)
+const stepIndex = computed(() => Math.max(0, steps.value.indexOf(screen.value)))
 const isLast = computed(() => stepIndex.value === steps.value.length - 1)
-const screen = computed<'pick' | 'line' | 'instructions' | 'instruction' | 'summary'>(() => {
-  const a = store.active.value
-  return a === 'pick' || a === 'instructions' || a === 'instruction' || a === 'summary' ? a : 'line'
+
+// The line under the heading: what this step is for, with the agent's name
+// once it has one.
+const subHeader = computed(() => {
+  const name = store.name.value.trim()
+  const key = ({ pick: 'pick', tables: 'tables', tools: 'tools', files: 'files', instructions: 'instructions', summary: 'summary' } as Record<string, string>)[screen.value] || 'pick'
+  return name && key !== 'pick' ? t(`agentBuilder.step.${key}Named`, { name }) : t(`agentBuilder.step.${key}`)
 })
 
-function askText(line: BuilderLine) {
-  return line.kind === 'tables' ? t('agentBuilder.ask.tables') : line.kind === 'tools' ? t('agentBuilder.ask.tools') : t('agentBuilder.ask.files')
-}
-function detailText(line: BuilderLine) {
-  if (line.kind === 'tables') {
-    if (line.count === null) return ''
-    return line.count ? t('agentBuilder.detail.tables', { n: line.count, total: line.total ?? line.count }) : t('agentBuilder.detail.noTables')
-  }
-  if (line.kind === 'tools') return t('agentBuilder.detail.tools', { n: line.count || 0, total: line.total ?? (line.count || 0) })
-  if (line.kind === 'uploads') return t('agentBuilder.status.uploads', line.count || 0)
-  return t('agentBuilder.token.files')
-}
-// Published first, then the user's own drafts, then what AI suggested.
+const sumOf = (kind: string, field: 'count' | 'total') => ofKind(kind).reduce((n, l) => n + (Number(l[field]) || 0), 0)
+// Published first, then the user's own drafts, then anything AI left waiting.
 const instructionRows = computed(() => [
   ...[...store.liveInstructions.value, ...store.ownDrafts.value].map(ins => ({ ins, suggested: false })),
   ...store.suggestions.value.map(ins => ({ ins, suggested: true })),
 ])
 // Connections that are attached but give the agent nothing to read yet.
-const emptyTableLines = computed(() => store.lines.value.filter(l => l.kind === 'tables' && l.count === 0 && l.conn))
+const emptyTableLines = computed(() => ofKind('tables').filter(l => l.count === 0 && l.conn))
 const instructionsDetail = computed(() => {
   const n = store.liveInstructions.value.length
   return n ? t('agentBuilder.status.instructions', n) : t('agentBuilder.status.noInstructions')
 })
-// The summary in one line: what it has, and who gets it.
-const summaryText = computed(() => {
-  const sum = (kind: string) => store.lines.value.filter(l => l.kind === kind).reduce((n, l) => n + (l.count || 0), 0)
+// Table picks are local to the selector until saved: what it shows right now.
+const tablesNow = ref<{ selected: number; total: number } | null>(null)
+const tablesText = computed(() => {
+  const known = ofKind('tables').every(l => l.count !== null)
+  if (screen.value === 'tables' && tablesNow.value) return t('agentBuilder.detail.tables', { n: tablesNow.value.selected, total: tablesNow.value.total })
+  return known ? t('agentBuilder.detail.tables', { n: sumOf('tables', 'count'), total: sumOf('tables', 'total') }) : ''
+})
+const toolsText = computed(() => t('agentBuilder.detail.tools', { n: sumOf('tools', 'count'), total: sumOf('tools', 'total') }))
+const filesText = computed(() => {
   const parts: string[] = []
-  if (sum('tables')) parts.push(t('agentBuilder.token.tables', sum('tables')))
-  if (sum('tools')) parts.push(t('agentBuilder.token.tools', sum('tools')))
-  if (store.liveInstructions.value.length) parts.push(t('agentBuilder.status.instructions', store.liveInstructions.value.length))
-  if (shareEveryone.value) parts.push(t('agentBuilder.status.everyone'))
-  else if (invited.value.length) parts.push(t('agentBuilder.status.sharedWith', { n: invited.value.length }))
-  return parts.join(' · ')
+  if (ofKind('files').length) parts.push(ofKind('files').map(l => l.conn.name).join(', '))
+  const uploads = store.uploads.value.length
+  if (uploads) parts.push(t('agentBuilder.status.uploads', uploads))
+  return parts.join(' · ') || t('agentBuilder.status.noFiles')
+})
+// The review: one row per thing the agent has, each leading back to its step.
+const properties = computed(() => {
+  const rows: { key: string; label: string; text: string; conns: any[]; icon?: string; todo?: boolean }[] = []
+  if (kinds.value.includes('tables')) {
+    const todo = emptyTableLines.value.length > 0
+    rows.push({ key: 'tables', label: t('agentBuilder.prop.tables'), text: todo ? t('agentBuilder.action.tables') : tablesText.value, conns: todo ? emptyTableLines.value.map(l => l.conn) : tableConns.value, todo })
+  }
+  if (kinds.value.includes('tools')) rows.push({ key: 'tools', label: t('agentBuilder.prop.tools'), text: toolsText.value, conns: toolConns.value })
+  if (kinds.value.includes('files')) rows.push({ key: 'files', label: t('agentBuilder.prop.files'), text: filesText.value, conns: ofKind('files').map(l => l.conn), icon: 'i-heroicons-paper-clip' })
+  rows.push({ key: 'instructions', label: t('agentBuilder.instructions.title'), text: instructionsDetail.value, conns: [], icon: 'i-heroicons-cube' })
+  return rows
 })
 const footerText = computed(() => {
   if (screen.value === 'pick') return t('agentBuilder.selected', picked.value.length + (pickedUploads.value ? 1 : 0))
-  if (screen.value === 'line' && activeLine.value) return activeLine.value.kind === 'files' ? '' : detailText(activeLine.value)
-  if (screen.value === 'instructions' || screen.value === 'instruction') return store.learning.value ? t('agentBuilder.sub.learning') : instructionsDetail.value
-  if (screen.value === 'summary') return summaryText.value
+  if (screen.value === 'tables') return tablesText.value
+  if (screen.value === 'tools') return toolsText.value
+  if (screen.value === 'instructions') return store.learning.value ? t('agentBuilder.sub.learning') : instructionsDetail.value
   return ''
 })
 
 // ── Moving between steps ─────────────────────────────────────────────────
+const refreshTableCounts = () => Promise.all(tableConns.value.map((c: any) => store.refreshTableCount(String(c.id))))
 /** Save whatever the tables step holds unsaved. False = stay put. */
 async function saveTables(): Promise<boolean> {
-  if (activeLine.value?.kind !== 'tables' || !tablesRef.value?.save) return true
+  if (screen.value !== 'tables' || !tablesRef.value?.save) return true
   const ok = await tablesRef.value.save()
   if (ok === false) return false
-  await store.refreshTableCount(String(activeLine.value.conn.id))
+  await refreshTableCounts()
   return true
 }
 
@@ -566,17 +529,15 @@ function go(key: string): Promise<void> {
   return moving
 }
 
-const depth = (key: string) => (key === 'instruction' ? steps.value.indexOf('instructions') + 0.5 : steps.value.indexOf(key))
-
 async function move(key: string) {
   if (key === store.active.value) return
   // Leaving a step keeps what was done on it.
   if (!(await saveTables())) return
-  if (store.active.value === 'instruction' && !(await store.saveEditing())) return
-  if (store.active.value === 'instructions' && key !== 'instruction' && !(await store.saveEditing())) return
+  if (store.active.value === 'instructions' && !(await store.saveEditing())) return
   if (key === 'pick') { picked.value = [...linkedIds.value]; pickedUploads.value = store.wantUploads.value || store.uploads.value.length > 0 }
-  swapName.value = depth(key) >= depth(store.active.value) ? 'ab-swap-forward' : 'ab-swap-back'
+  swapName.value = steps.value.indexOf(key) >= steps.value.indexOf(store.active.value) ? 'ab-swap-forward' : 'ab-swap-back'
   expanded.value = false
+  tablesNow.value = null
   store.active.value = key
 }
 
@@ -596,22 +557,30 @@ async function returnToSummary() {
 
 // Table picks are local to the selector until saved; `dirty` says some are pending.
 const tablesDirty = ref(false)
-function onSelectionChange(connectionId: string, counts: { selected: number; total: number; dirty?: boolean }) {
-  store.tableCounts[String(connectionId)] = { selected: counts.selected, total: counts.total }
+// A new agent starts with every table ticked when there are few enough to
+// read through, so Continue is enough; a large catalog starts empty and is
+// searched. Done once: after that the selection is the person's own.
+const SELECT_ALL_UP_TO = 200
+let preselected = false
+function onSelectionChange(counts: { selected: number; total: number; dirty?: boolean }) {
+  tablesNow.value = { selected: counts.selected, total: counts.total }
   tablesDirty.value = !!counts.dirty
+  if (preselected || props.mode !== 'create' || fromSummary.value) return
+  if (!counts.total || activeIndexing.value) return
+  preselected = true
+  if (counts.selected === 0 && counts.total <= SELECT_ALL_UP_TO) tablesRef.value?.selectAll?.()
 }
 watch(() => store.active.value, (now, before) => {
   tablesDirty.value = false
   // Tool toggles save themselves: re-read the counts when the tools step is left.
-  if (String(before).startsWith('tools:') && store.dsId.value) store.refreshTools()
-  if (now === 'summary') { fromSummary.value = false; loadPeople() }
+  if (before === 'tools' && store.dsId.value) store.refreshTools()
+  if (now === 'summary') { fromSummary.value = false; shareOpen.value = false; loadPeople() }
+  if (now === 'instructions') enterInstructions()
 })
 
 // A connection that is still being read: poll until its catalog is there.
-// When one finishes, only that connection is refreshed. The selector on screen
-// is remounted (to load the new catalog) only if it shows that connection, and
-// its pending picks are saved first; another connection's selector, and
-// whatever is unsaved in it, is left alone.
+// When one finishes, the selector on screen is remounted to load the new
+// catalog, and its pending picks are saved first.
 let indexingTimer: ReturnType<typeof setInterval> | null = null
 const indexingIds = computed(() => store.indexingConnections.value.map((c: any) => String(c.id)).sort().join(','))
 watch(indexingIds, async (now, before) => {
@@ -619,14 +588,12 @@ watch(indexingIds, async (now, before) => {
   if (now) indexingTimer = setInterval(() => store.refreshAgent(), 2000)
   const still = new Set(now ? now.split(',') : [])
   const finished = (before ? before.split(',') : []).filter(id => !still.has(id))
-  for (const id of finished) {
-    const onScreen = activeLine.value?.kind === 'tables' && String(activeLine.value.conn.id) === id
-    if (onScreen) {
-      if (tablesDirty.value && !(await saveTables())) continue
-      tablesKey.value++
-    }
-    await store.refreshTableCount(id)
+  if (!finished.length) return
+  if (screen.value === 'tables') {
+    if (tablesDirty.value && !(await saveTables())) return
+    tablesKey.value++
   }
+  for (const id of finished) await store.refreshTableCount(id)
 })
 
 // ── Picking ──────────────────────────────────────────────────────────────
@@ -671,19 +638,28 @@ function openConnectionDetail(conn: any) {
 }
 
 // ── Instructions ─────────────────────────────────────────────────────────
-function openInstruction(ins: any) {
+// Writing a new instruction: the page to type on. Shown when there is none
+// yet, or after "Add".
+const composing = computed(() => !instructionRows.value.length || (!!store.editing.value && !store.editing.value.id) || !store.selectedInstructionId.value)
+// On arriving: show the first instruction there is, or the empty page.
+function enterInstructions() {
+  if (store.editing.value) return
+  const known = instructionRows.value.some(r => r.ins.id === store.selectedInstructionId.value)
+  if (!known) store.selectedInstructionId.value = instructionRows.value[0]?.ins.id || null
+}
+async function openInstruction(ins: any) {
+  // Anything being typed is kept before another one is shown.
+  if (store.editing.value && !(await store.saveEditing())) return
   store.editing.value = null
   store.selectedInstructionId.value = ins.id
-  go('instruction')
 }
-// The full editor picks up whatever was typed inline.
-function newInstruction() {
+async function newInstruction() {
+  if (store.editing.value?.id && !(await store.saveEditing())) return
   store.selectedInstructionId.value = null
   if (!store.editing.value || store.editing.value.id) store.editing.value = { id: null, title: '', text: '', references: [] }
-  go('instruction')
 }
-// The inline first instruction is the store's "instruction being written",
-// so it is guarded on close and saved like any other.
+// The page being typed on is the store's "instruction being written", so it
+// is guarded on close and saved like any other.
 const firstInstruction = computed({
   get: () => (store.editing.value && !store.editing.value.id ? store.editing.value.text : ''),
   set: (text: string) => {
@@ -691,8 +667,25 @@ const firstInstruction = computed({
     else if (text) store.editing.value = { id: null, title: '', text, references: [] }
   },
 })
-// Saving or cancelling an instruction returns to the list of them.
-watch(() => !!store.editing.value, (now, was) => { if (was && !now && store.active.value === 'instruction') go('instructions') })
+// What AI wrote this session. It is in use straight away; "Undo" takes it back.
+const generatedIds = ref<string[]>([])
+const undoing = ref(false)
+async function generate() {
+  // What was being typed is kept as its own instruction first.
+  if (store.editing.value && !(await store.saveEditing())) return
+  const ids = await store.learnAndApply()
+  if (ids.length) generatedIds.value = [...generatedIds.value, ...ids]
+}
+async function undoGenerated() {
+  undoing.value = true
+  try {
+    await store.removeInstructions(generatedIds.value)
+    generatedIds.value = []
+    enterInstructions()
+  } finally {
+    undoing.value = false
+  }
+}
 
 async function openGit() {
   if (!(await store.ensureAgent())) return
@@ -703,7 +696,8 @@ async function onGitChanged() {
 }
 
 // ── Sharing (the summary step) ───────────────────────────────────────────
-type Person = { key: string; type: 'user' | 'group' | 'everyone'; id: string; name: string; sub: string }
+type Person = { key: string; type: 'user' | 'group' | 'everyone' | 'me'; id: string; name: string; sub: string }
+const onlyMe = computed<Person>(() => ({ key: 'me', type: 'me', id: 'only-me', name: t('agentBuilder.share.onlyMe'), sub: '' }))
 const everyone = computed<Person>(() => ({ key: 'everyone', type: 'everyone', id: 'everyone', name: t('agentAccess.everyone'), sub: '' }))
 const shareEveryone = ref(false)
 const people = ref<Person[]>([])
@@ -733,30 +727,39 @@ async function loadPeople() {
   people.value = list
 }
 const sharePlaceholder = computed(() => (groupsAvailable.value ? t('agentBuilder.share.search') : t('agentBuilder.share.searchPeople')))
-const shareChips = computed(() => (shareEveryone.value ? [everyone.value, ...invited.value] : invited.value))
-const isInvited = (person: Person) => (person.type === 'everyone' ? shareEveryone.value : invited.value.some(p => p.key === person.key))
+const isInvited = (person: Person) => {
+  if (person.type === 'me') return !shareEveryone.value && !invited.value.length
+  if (person.type === 'everyone') return shareEveryone.value
+  return invited.value.some(p => p.key === person.key)
+}
 function toggleInvite(person: Person) {
-  if (person.type === 'everyone') shareEveryone.value = !shareEveryone.value
+  if (person.type === 'me') { shareEveryone.value = false; invited.value = [] }
+  else if (person.type === 'everyone') shareEveryone.value = !shareEveryone.value
   else invited.value = isInvited(person) ? invited.value.filter(p => p.key !== person.key) : [...invited.value, person]
   inviteQuery.value = ''
   shareInput.value?.focus()
 }
-// "Everyone" first, then groups, then people: what matches, or the first few.
+// "Only me" and "Everyone" first, then groups, then people: what matches.
 const inviteMatches = computed(() => {
   const q = inviteQuery.value.trim().toLowerCase()
-  const all = [everyone.value, ...people.value]
-  return all.filter(p => !q || p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)).slice(0, q ? 8 : 6)
+  const all = [onlyMe.value, everyone.value, ...people.value]
+  return all.filter(p => !q || p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)).slice(0, q ? 10 : 8)
 })
-const shareHint = computed(() => {
-  if (shareEveryone.value) return t('agentBuilder.share.everyoneHint')
-  return invited.value.length ? t('agentBuilder.share.hint') : t('agentBuilder.share.onlyYou')
+// The chip says who gets it, in a few words.
+const accessText = computed(() => {
+  const names = invited.value.map(p => p.name)
+  const shown = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '')
+  if (shareEveryone.value) return shown ? `${everyone.value.name}, ${shown}` : everyone.value.name
+  return shown || onlyMe.value.name
 })
-async function openShare() {
-  shareOpen.value = true
+async function toggleShare() {
+  shareOpen.value = !shareOpen.value
+  if (!shareOpen.value) return
   await nextTick()
+  shareInput.value?.focus()
   shareList.value?.scrollIntoView?.({ block: 'nearest' })
 }
-// The list closes when focus leaves the field and its options.
+// The list closes when focus leaves the chip and its options.
 function onShareFocusOut(e: FocusEvent) {
   const next = e.relatedTarget as Node | null
   if (!next || !(e.currentTarget as HTMLElement).contains(next)) shareOpen.value = false
@@ -769,11 +772,6 @@ function onShareEscape(e: KeyboardEvent) {
   e.preventDefault()
   shareOpen.value = false
 }
-function onShareBackspace() {
-  if (inviteQuery.value) return
-  if (invited.value.length) invited.value = invited.value.slice(0, -1)
-  else shareEveryone.value = false
-}
 
 // ── The one forward button ───────────────────────────────────────────────
 const primaryBusy = computed(() => store.publishing.value || advancing.value || (screen.value === 'pick' && store.creating.value))
@@ -782,6 +780,13 @@ const primaryLabel = computed(() => {
   if (props.mode === 'onboarding') return isLast.value ? (props.section === 'instructions' ? t('onboarding.context.save') : t('onboarding.schema.save')) : t('agentBuilder.next')
   return isLast.value ? t('agentBuilder.create') : t('agentBuilder.next')
 })
+// Cmd/Ctrl + Enter presses the forward button, wherever the focus is.
+const shortcutLabel = computed(() => (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘↵' : 'Ctrl ↵'))
+function onShortcut() {
+  if (celebrating.value || confirmingDiscard.value || expanded.value) return
+  if (fromSummary.value) returnToSummary()
+  else if (!(screen.value === 'instructions' && store.editing.value?.id)) onNext()
+}
 
 async function onNext() {
   if (primaryDisabled.value) return
@@ -862,6 +867,7 @@ async function begin() {
   if (props.dsId) {
     await store.load(props.dsId)
     store.active.value = steps.value[0]
+    if (store.active.value === 'instructions') enterInstructions()
   } else {
     // start() resets to the pick step itself. Nothing is set after it: a Next
     // pressed while the connection list was still loading must not be undone.
@@ -880,28 +886,42 @@ defineExpose({ requestClose, saveTables, store })
 .ab-textarea {
   display: block;
   width: 100%;
-  resize: vertical;
-  padding: 0.5rem 0;
+  resize: none;
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid rgb(var(--bow-line-rgb));
   background: transparent;
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  box-shadow: none;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
   color: rgb(var(--bow-ink-rgb));
   outline: none;
 }
-.ab-textarea:focus { border-bottom-color: rgb(var(--bow-accent-500)); }
 .ab-textarea::placeholder { color: rgb(var(--bow-ink-muted-rgb)); }
 
-/* Summary cells: every row the same height, whatever it holds. */
-.ab-cell {
-  display: flex;
+/* The chip field's input must not grow a border or a ring of its own. */
+.ab-share-input { border-top: 0; border-inline: 0; box-shadow: none; }
+
+/* A small bordered chip: a property's value, a tab, a quiet action. */
+.ab-chip {
+  display: inline-flex;
   align-items: center;
-  min-height: 2.375rem;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid rgb(var(--bow-line-strong-rgb));
+  border-radius: 0.375rem;
+  background: rgb(var(--bow-bg-rgb));
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: rgb(var(--bow-ink-2-rgb));
+  white-space: nowrap;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
 }
-/* The phone rule pins inputs to 16px; inside the chip field that is fine, but
-   the field must not grow a border or a ring of its own. */
-.ab-share-input { border: 0; box-shadow: none; padding: 0; }
+button.ab-chip:hover { background: rgb(var(--bow-bg-subtle-rgb)); color: rgb(var(--bow-ink-rgb)); }
+.ab-chip-on { background: rgb(var(--bow-bg-muted-rgb)); color: rgb(var(--bow-ink-rgb)); }
+.ab-chip-focus { border-color: rgb(var(--bow-accent-500)); box-shadow: 0 0 0 2px rgb(var(--bow-accent-500) / 0.2); }
+.ab-chip-warn { border-color: rgb(245 158 11 / 0.5); background: rgb(245 158 11 / 0.08); color: rgb(180 83 9); }
+.dark .ab-chip-warn { color: rgb(252 211 77); }
 
 /* Rows are separated by space, not by boxes. */
 .ab-row {
