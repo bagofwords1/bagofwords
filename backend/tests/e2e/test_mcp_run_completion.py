@@ -431,3 +431,47 @@ def test_a_run_that_delegated_is_not_finished_until_the_turn_after_its_sub_agent
     asyncio.run(wave(id=wave_id, status=WAVE_STOPPED, fan_in_completion_id=None))
     _, stopped = me.data("get_completion", {"completion_id": first["completion_id"], "wait_seconds": 1})
     assert stopped["finished"] is True and stopped["completion_id"] == first["completion_id"]
+
+
+def test_the_blocking_completions_call_can_wait_for_sub_agent_turns(mcp_env):
+    """POST /reports/{id}/completions answers when the turn ends, which for a
+    turn that delegates is "started, I will report back". ?wait=sub_agents
+    holds the answer until the turns the sub-agents cause are over, and says
+    whether that happened within the time given."""
+    import asyncio
+    from sqlalchemy import update
+    from app.dependencies import async_session_maker
+    from app.models.sub_agent import SubAgentWave, WAVE_RUNNING, WAVE_STOPPED
+
+    me = mcp_env()
+    headers = {"Authorization": f"Bearer {me.token}", "X-Organization-Id": me.org_id}
+    _, first = me.data("run_completion", {"prompt": "Run the workflow", "title": "Flow"})
+    url = f"/api/reports/{first['report_id']}/completions"
+    ask = {"prompt": {"content": "and then?", "mode": "chat"}}
+
+    plain = me.client.post(url, json=ask, headers=headers)
+    assert plain.status_code == 200 and "settled" not in plain.json()
+    nothing_pending = me.client.post(url + "?wait=sub_agents", json=ask, headers=headers)
+    assert nothing_pending.status_code == 200 and nothing_pending.json()["settled"] is True
+
+    # A wave still running (written directly: the scripted model cannot delegate).
+    async def wave(status):
+        async with async_session_maker() as db:
+            row = SubAgentWave(organization_id=me.org_id, report_id=first["report_id"],
+                               parent_completion_id=first["completion_id"], status=status, total=1, remaining=1)
+            db.add(row)
+            await db.commit()
+            return str(row.id)
+
+    async def stop(wave_id):
+        async with async_session_maker() as db:
+            await db.execute(update(SubAgentWave).where(SubAgentWave.id == wave_id).values(status=WAVE_STOPPED))
+            await db.commit()
+
+    wave_id = asyncio.run(wave(WAVE_RUNNING))
+    waiting = me.client.post(url + "?wait=sub_agents&wait_seconds=1", json=ask, headers=headers)
+    assert waiting.status_code == 200 and waiting.json()["settled"] is False
+    assert waiting.json()["completions"], "what has been said so far still comes back"
+    asyncio.run(stop(wave_id))
+    done = me.client.post(url + "?wait=sub_agents&wait_seconds=5", json=ask, headers=headers)
+    assert done.json()["settled"] is True

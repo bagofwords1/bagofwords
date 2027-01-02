@@ -212,6 +212,12 @@ async def create_completion(
 
     - Streams if: body `stream: true`, or `Accept: text/event-stream`, or `?stream=true`
     - Otherwise returns JSON response
+    - `?wait=sub_agents` (JSON, not background): a turn that delegates ends at
+      once with "started, I will report back"; the answer comes in the turn
+      that runs when the sub-agents return, which may delegate again. With
+      this option the call returns after the last of those turns, or after
+      `wait_seconds` (default 900, at most 2700), with `settled` saying which.
+      For a caller with nobody watching: an automation that posts a ticket.
     """
     # Best-effort delegated recovery uses the existing completion contract.
     from app.services.obo_recovery_service import recover_report_connections
@@ -247,7 +253,7 @@ async def create_completion(
 
     # Default to no background execution unless explicitly overridden via `?background=true`
     background = request.query_params.get("background", "false").lower() == "true"
-    return await completion_service.create_completion(
+    result = await completion_service.create_completion(
         db,
         report_id,
         completion,
@@ -256,6 +262,53 @@ async def create_completion(
         background=background,
         return_on_answer=True,
     )
+    if background or request.query_params.get("wait", "").lower() != "sub_agents":
+        return result
+    try:
+        budget = float(request.query_params.get("wait_seconds", 900))
+    except ValueError:
+        budget = 900.0
+    settled = await _wait_for_sub_agent_turns(report_id, min(max(budget, 0.0), 2700.0))
+    page = await completion_service.get_completions_v2(db, report_id, organization, current_user, limit=50)
+    body = page.model_dump(mode="json") if hasattr(page, "model_dump") else dict(page)
+    body["settled"] = settled
+    return body
+
+
+async def _wait_for_sub_agent_turns(report_id: str, budget: float) -> bool:
+    """Wait until the report's newest turn is not waiting on sub-agents.
+
+    True when it settled, False when ``budget`` seconds passed first. Each
+    look uses its own short session, so the wait holds no connection.
+    """
+    import asyncio
+
+    from sqlalchemy import select
+
+    from app.ai.tools.mcp.completion_runs import settled_run
+    from app.dependencies import async_session_maker
+    from app.models.completion import Completion
+    from app.models.sub_agent import SubAgentWave
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + budget
+    while True:
+        async with async_session_maker() as session:
+            # The newest wave and the turn that launched it: from there the
+            # chain is followed to its end (a later step's wave included).
+            wave = (await session.execute(
+                select(SubAgentWave).where(SubAgentWave.report_id == str(report_id))
+                .order_by(SubAgentWave.created_at.desc()).limit(1)
+            )).scalars().first()
+            parent = await session.get(Completion, str(wave.parent_completion_id)) if wave is not None else None
+            if parent is None:
+                return True
+            _last, pending = await settled_run(session, parent)
+            if not pending:
+                return True
+        if loop.time() >= deadline:
+            return False
+        await asyncio.sleep(1.0)
 
 @router.get("/api/reports/{report_id}/completions/{completion_id}/stream", dependencies=[Depends(require_stored_company_content)])
 @requires_permission('view_reports', model=Report, owner_only=True)
