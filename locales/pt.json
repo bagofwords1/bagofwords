@@ -14330,7 +14330,9 @@
     "done": "Concluir",
     "selected": "Nada selecionado | {n} selecionada | {n} selecionadas",
     "action": {
-      "tables": "Escolher tabelas"
+      "tables": "Escolher tabelas",
+      "add": "Adicionar",
+      "change": "Alterar"
     },
     "detail": {
       "tables": "{n} de {total} tabelas",
@@ -14355,13 +14357,9 @@
     "step": {
       "pick": "Dê um nome e escolha com o que ele trabalha.",
       "tables": "O que ele pode ler.",
-      "tablesNamed": "O que {name} pode ler.",
       "tools": "O que ele pode fazer e quando pergunta antes.",
-      "toolsNamed": "O que {name} pode fazer e quando pergunta antes.",
       "files": "Os arquivos que ele pode ler.",
-      "filesNamed": "Os arquivos que {name} pode ler.",
       "instructions": "Como ele deve entender seus dados.",
-      "instructionsNamed": "Como {name} deve entender seus dados.",
       "summary": "Pronto para criar.",
       "summaryTodo": "Uma coisa precisa de atenção."
     },

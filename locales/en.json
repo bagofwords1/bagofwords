@@ -14334,7 +14334,9 @@
     "done": "Done",
     "selected": "Nothing selected | {n} selected | {n} selected",
     "action": {
-      "tables": "Choose tables"
+      "tables": "Choose tables",
+      "add": "Add",
+      "change": "Change"
     },
     "detail": {
       "tables": "{n} of {total} tables",
@@ -14359,13 +14361,9 @@
     "step": {
       "pick": "Name it and choose what it works with.",
       "tables": "What it can read.",
-      "tablesNamed": "What {name} can read.",
       "tools": "What it can do, and when it asks first.",
-      "toolsNamed": "What {name} can do, and when it asks first.",
       "files": "The files it can read.",
-      "filesNamed": "The files {name} can read.",
       "instructions": "How it should think about your data.",
-      "instructionsNamed": "How {name} should think about your data.",
       "summary": "Ready to create.",
       "summaryTodo": "One thing needs a look."
     },

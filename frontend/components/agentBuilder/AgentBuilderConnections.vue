@@ -7,20 +7,21 @@
         {{ canConnect ? $t('agentBuilder.connections.noneBody') : $t('agentBuilder.connections.noneNoPermission') }}
       </p>
       <div class="mt-3 flex items-center justify-center gap-2">
-        <UButton v-if="canConnect" icon="i-heroicons-plus" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
+        <UButton v-if="canConnect" size="xs" icon="i-heroicons-plus" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
           {{ $t('agentBuilder.connections.connectNew') }}
         </UButton>
-        <UButton color="white" :icon="uploadsOn ? 'i-heroicons-check' : 'i-heroicons-arrow-up-tray'" :aria-pressed="uploadsOn" data-testid="agent-builder-upload" @click="$emit('upload')">
-          {{ $t('agentBuilder.connections.upload') }}
+        <UButton color="white" size="xs" icon="i-heroicons-arrow-up-tray" data-testid="agent-builder-upload" @click="$emit('upload')">
+          {{ uploadLabel }}
         </UButton>
       </div>
     </div>
 
     <!-- A field holding what was chosen; its list opens under it. -->
-    <div v-else ref="root" class="relative" @focusout="onFocusOut">
+    <template v-else>
+    <div ref="root" class="relative" @focusout="onFocusOut">
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <div
-        class="ab-field flex min-h-[30px] cursor-text flex-wrap items-center gap-1 rounded-md border bg-surface px-1.5 py-[3px]"
+        class="ab-field flex min-h-[30px] cursor-text flex-wrap items-center gap-1 rounded-md border bg-surface px-1 py-[3px]"
         :class="open ? 'ab-field-open' : 'border-line-strong'"
         @click="focus"
       >
@@ -28,12 +29,6 @@
           <DataSourceIcon :type="conn.type" :connector-key="conn.connector_key" class="h-3.5 shrink-0" />
           <span class="truncate" dir="auto">{{ conn.name }}</span>
           <button type="button" class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink" :aria-label="$t('agentBuilder.connections.remove', { name: conn.name })" @click.stop="$emit('toggle', conn)">
-            <UIcon name="i-heroicons-x-mark" class="h-3 w-3" />
-          </button>
-        </span>
-        <span v-if="uploadsOn" class="inline-flex h-[22px] items-center gap-1 rounded bg-surface-muted ps-1.5 pe-0.5 text-xs text-ink" data-testid="agent-builder-picked-uploads">
-          <UIcon name="i-heroicons-arrow-up-tray" class="h-3.5 w-3.5 shrink-0 text-ink-muted" />{{ $t('agentBuilder.connections.upload') }}
-          <button type="button" class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink" :aria-label="$t('agentBuilder.connections.remove', { name: $t('agentBuilder.connections.upload') })" @click.stop="$emit('upload')">
             <UIcon name="i-heroicons-x-mark" class="h-3 w-3" />
           </button>
         </span>
@@ -46,7 +41,7 @@
           :aria-expanded="open"
           aria-controls="agent-builder-connection-list"
           class="ab-bare h-[22px] min-w-[7rem] flex-1 bg-transparent px-1 text-xs text-ink outline-none placeholder:text-ink-subtle"
-          :placeholder="chosen.length || uploadsOn ? $t('agentBuilder.connections.addAnother') : $t('agentBuilder.connections.choose')"
+          :placeholder="chosen.length ? $t('agentBuilder.connections.addAnother') : $t('agentBuilder.connections.choose')"
           :aria-label="$t('agentBuilder.connections.title')"
           data-testid="agent-builder-connection-search"
           @focus="open = true"
@@ -58,14 +53,14 @@
 
       <div v-if="open" id="agent-builder-connection-list" class="absolute inset-x-0 top-full z-dropdown mt-1 overflow-hidden rounded-md border border-line bg-surface-elevated shadow-lg" data-testid="agent-builder-connection-list">
         <p v-if="!query.trim() && matches.length" class="px-3 pb-0.5 pt-2 text-2xs font-medium text-ink-muted">{{ $t('agentBuilder.connections.mostUsed') }}</p>
-        <ul class="max-h-32 overflow-y-auto py-1">
+        <ul class="max-h-44 overflow-y-auto py-1">
           <li v-for="conn in shown" :key="conn.id">
             <button
               type="button"
               role="checkbox"
               :aria-checked="isLinked(conn)"
               :disabled="!!busy[conn.id]"
-              class="mx-1 flex h-8 w-[calc(100%-0.5rem)] items-center gap-2.5 rounded px-2 text-start hover:bg-surface-subtle disabled:opacity-60"
+              class="mx-1 flex h-7 w-[calc(100%-0.5rem)] items-center gap-2.5 rounded px-2 text-start hover:bg-surface-subtle disabled:opacity-60"
               :data-testid="`agent-builder-connection-${conn.id}`"
               @click="$emit('toggle', conn)"
             >
@@ -86,18 +81,18 @@
             </button>
           </li>
         </ul>
-        <div class="border-t border-line py-1">
-          <button v-if="canConnect" type="button" class="mx-1 flex h-8 w-[calc(100%-0.5rem)] items-center gap-2.5 rounded px-2 text-start text-xs text-ink-2 hover:bg-surface-subtle hover:text-ink" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
-            <UIcon name="i-heroicons-plus" class="h-4 w-4 shrink-0 text-ink-muted" />{{ $t('agentBuilder.connections.connectNew') }}
-          </button>
-          <button type="button" role="checkbox" :aria-checked="uploadsOn" class="mx-1 flex h-8 w-[calc(100%-0.5rem)] items-center gap-2.5 rounded px-2 text-start text-xs text-ink-2 hover:bg-surface-subtle hover:text-ink" data-testid="agent-builder-upload" @click="$emit('upload')">
-            <UIcon name="i-heroicons-arrow-up-tray" class="h-4 w-4 shrink-0 text-ink-muted" />
-            <span class="flex-1">{{ $t('agentBuilder.connections.upload') }}</span>
-            <UIcon v-if="uploadsOn" name="i-heroicons-check-16-solid" class="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-          </button>
-        </div>
       </div>
     </div>
+    <!-- Other ways to give it something: outside the field, always in view. -->
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      <UButton v-if="canConnect" color="white" size="xs" icon="i-heroicons-plus" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
+        {{ $t('agentBuilder.connections.connectNew') }}
+      </UButton>
+      <UButton color="white" size="xs" icon="i-heroicons-arrow-up-tray" data-testid="agent-builder-upload" @click="$emit('upload')">
+        {{ uploadLabel }}
+      </UButton>
+    </div>
+    </template>
   </div>
 </template>
 
@@ -114,8 +109,8 @@ const props = defineProps<{
   busy: Record<string, boolean>
   registry: Record<string, any>
   canConnect: boolean
-  // "Upload files" is picked like a connection: it becomes part of the Files step.
-  uploadsOn?: boolean
+  // Files already uploaded to the agent being built.
+  uploads?: number
   // What the connection gives an agent. More than one can be true.
   facetsOf: (conn: any) => { tables: boolean; tools: boolean; files: boolean }
 }>()
@@ -142,6 +137,7 @@ const offers = (conn: any) => {
   return parts.join(' · ') || main
 }
 const typeTitle = (conn: any) => props.registry[conn.type]?.title || conn.type
+const uploadLabel = computed(() => (props.uploads ? `${t('agentBuilder.connections.upload')} · ${props.uploads}` : t('agentBuilder.connections.upload')))
 const isLinked = (conn: any) => props.linkedIds.includes(String(conn.id))
 // The chips, in the order they were picked.
 const chosen = computed(() => props.linkedIds.map(id => props.connections.find(c => String(c.id) === id)).filter(Boolean) as any[])
