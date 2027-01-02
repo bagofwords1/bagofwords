@@ -1176,6 +1176,8 @@ class TestRunService:
         )
         latest_result = (await db.execute(latest_result_stmt)).scalar_one_or_none()
         last_status = getattr(latest_result, "status", None) if latest_result else None
+        if latest_result is not None and nothing_judged(last_status, (latest_result.result_json or {}).get("totals")):
+            last_status = "no_checks"     # a pass with nothing judged is no pass
         last_at = getattr(latest_result, "created_at", None) if latest_result else None
 
         return TestMetricsSchema(
@@ -1223,6 +1225,9 @@ class TestRunService:
             run = res_run.scalar_one_or_none()
             last_run_at = getattr(run, 'created_at', None)
             last_status = getattr(run, 'status', None) if run else None
+            counts = (getattr(run, "summary_json", None) or {}) if run else {}
+            if last_status == "success" and counts.get("total") and counts.get("unchecked") == counts.get("total"):
+                last_status = "no_checks"     # every case ended without a check: nothing was verified
             # pass_rate not computed here (requires aggregating latest run results); leave None
             pass_rate = None
             summaries.append(TestSuiteSummarySchema(

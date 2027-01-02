@@ -410,6 +410,9 @@ async def create_global_entity(
 ):
     """Create a new global entity (admin only) - Global Draft/Published: null, approved, draft/published"""
     await require_run_custom_code(db, current_user, organization)
+    # The same check as the ordinary create: two parameters of one name were
+    # stored here, and a run could not tell which value was meant.
+    _validate_declared_params(payload)
     if payload.data_source_ids:
         await check_resource_permissions(
             db, str(current_user.id), str(organization.id),

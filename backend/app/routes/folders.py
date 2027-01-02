@@ -1100,6 +1100,10 @@ async def edit_folder_case(
         or case.data_source_ids_json
     ):
         raise HTTPException(404, "Routing case unavailable")
+    if getattr(body, "suite_id", None) and str(body.suite_id) != str(suite.id):
+        # The rest of the edit used to be saved and answered 200, as if the
+        # case had moved. A folder's cases stay in its suite: say so.
+        raise HTTPException(409, "Folder routing cases retain their owning suite")
     result = await case_service.update_case(
         db, org.id, user, case_id, body.name, body.prompt_json, body.expectations_json, None
     )

@@ -36,7 +36,7 @@ Fail example (with evidence on failing rules):
 """
 
 from typing import Any, Dict, List, Optional, Literal
-from pydantic import BaseModel, Field
+from pydantic import computed_field, BaseModel, Field
 from datetime import datetime
 
 
@@ -109,6 +109,19 @@ class TestResultSchema(BaseModel):
 
     class Config:
         from_attributes = True
+
+    @computed_field
+    @property
+    def unchecked(self) -> bool:
+        """The case ended with status ``pass`` and no rule was judged (it has
+        none, or all were skipped): nothing was verified. A reader of the API
+        must not count it as passed; the app shows it as "No checks"."""
+        from app.core.eval_results import nothing_judged
+
+        totals = self.result_json.totals if self.result_json is not None else None
+        if totals is not None and not isinstance(totals, dict):
+            totals = totals.model_dump() if hasattr(totals, "model_dump") else dict(totals)
+        return nothing_judged(self.status, totals)
 
 
 class TestRunResultWithCompletions(BaseModel):

@@ -80,3 +80,22 @@ def test_prompt_text_truncates():
     out = prompt_text({"content": long})
     assert out is not None and len(out) <= 400 and out.endswith("…")
     assert prompt_text(None) is None
+
+
+def test_the_api_result_says_when_nothing_was_checked():
+    """A case with no rules ends as ``pass``. The result a client reads must
+    say that nothing was verified, so the pass is not counted."""
+    from datetime import datetime
+    from app.schemas.test_results_schema import TestResultSchema
+
+    def result(status, totals):
+        return TestResultSchema(
+            id="r", run_id="run", case_id="c", head_completion_id="h", status=status,
+            result_json={"spec": {"spec_version": 1, "rules": []}, "totals": totals, "rule_results": []},
+            created_at=datetime(2027, 1, 1), updated_at=datetime(2027, 1, 1),
+        ).model_dump()
+
+    assert result("pass", {"total": 0, "passed": 0, "failed": 0})["unchecked"] is True
+    assert result("pass", {"total": 2, "passed": 2, "failed": 0})["unchecked"] is False
+    assert result("fail", {"total": 1, "passed": 0, "failed": 1})["unchecked"] is False
+    assert result("error", {"total": 0, "passed": 0, "failed": 0})["unchecked"] is False
