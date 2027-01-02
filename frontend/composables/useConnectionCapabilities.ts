@@ -29,3 +29,26 @@ export function connectionHasTools(conn: any, registry: Registry = {}): boolean 
 export function connectionHasFiles(conn: any, registry: Registry = {}): boolean {
   return connectionShape(conn, registry) === 'files'
 }
+
+/**
+ * Where a connection's catalog lives: 'shared' (one, built when it is saved),
+ * 'per_user' (each member's, built when they sign in) or 'none'.
+ *
+ * The connector's own word, unless the sign-in method the connection was
+ * saved with says otherwise: a drive on a service account has one shared
+ * catalog although the connector's catalogs are normally each member's own.
+ * Mirrors `catalog_ownership_for` on the backend.
+ */
+export function connectionCatalogOwnership(
+  conn: any,
+  registry: Record<string, { catalog_ownership?: string; catalog_ownership_by_auth?: Record<string, string>; default_auth?: string } | undefined> = {},
+): string {
+  // The server's own answer for a saved connection, when it gave one.
+  if (conn?.catalog_ownership) return String(conn.catalog_ownership)
+  const entry = registry[conn?.type]
+  if (!entry) return 'shared'
+  let config = conn?.config
+  if (typeof config === 'string') { try { config = JSON.parse(config) } catch { config = null } }
+  const auth = (config && typeof config === 'object' ? config.auth_type : null) || entry.default_auth
+  return entry.catalog_ownership_by_auth?.[auth as string] || entry.catalog_ownership || 'shared'
+}

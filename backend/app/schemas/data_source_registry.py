@@ -4341,6 +4341,14 @@ def list_available_data_sources(include_tool_providers: bool = True) -> list[dic
             "data_shape": e.data_shape,
             "catalog_nouns": list(e.catalog_nouns) if e.catalog_nouns else None,
             "catalog_ownership": e.catalog_ownership,
+            # Sign-in methods that change it (a service account makes a
+            # per-user catalog shared), and the method a bare config means.
+            "catalog_ownership_by_auth": {
+                name: variant.catalog_ownership
+                for name, variant in (e.credentials_auth.by_auth or {}).items()
+                if variant.catalog_ownership
+            },
+            "default_auth": e.credentials_auth.default,
             "ui_form": e.ui_form,
             "personal_connector": e.personal_connector,
             "category": e.category,

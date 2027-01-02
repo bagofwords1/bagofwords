@@ -213,25 +213,25 @@
             <MCPConnectionForm
               v-if="selectedDataSource?.type === 'mcp'"
               :prefill="mcpPrefill"
-              @saved="handleToolProviderSaved"
+              @saved="handleFormSaved"
               @cancel="backFromForm"
             />
             <CustomAPIConnectionForm
               v-else-if="selectedDataSource?.type === 'custom_api'"
               :prefill="customApiPrefill"
-              @saved="handleToolProviderSaved"
+              @saved="handleFormSaved"
               @cancel="backFromForm"
             />
             <BrowserConnectionForm
               v-else-if="selectedDataSource?.type === 'browser'"
-              @saved="handleToolProviderSaved"
+              @saved="handleFormSaved"
               @cancel="backFromForm"
             />
             <IntegrationConnectionForm
               v-else-if="isGenericIntegration(selectedDataSource?.type)"
               :integration-type="selectedDataSource?.type"
               :integration-title="selectedDataSource?.title"
-              @saved="handleToolProviderSaved"
+              @saved="handleFormSaved"
               @cancel="backFromForm"
             />
           </div>
@@ -285,7 +285,7 @@
             <DataSourceIcon :type="selectedDataSource?.type" :connector-key="selectedDataSource?.connector_key" class="h-4 max-w-4" />
           </div>
           <h3 class="min-w-0 truncate text-base font-semibold text-ink">{{ selectedDataSource?.title }}</h3>
-          <span class="flex-none text-sm text-ink-muted" data-testid="add-connection-setup-state">{{ setupActive ? $t('data.setupSettingUp') : $t('data.setupComplete') }}</span>
+          <span class="flex-none text-sm text-ink-muted" :data-outcome="setupOutcome" data-testid="add-connection-setup-state">{{ setupHeadline }}</span>
           <button type="button" :aria-label="$t('common.close')" class="-me-1 ms-auto flex h-8 w-8 flex-none items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink" @click="isOpen = false">
             <UIcon name="heroicons-x-mark" class="h-5 w-5" />
           </button>
@@ -303,11 +303,13 @@
             :noun-plural="catalogNounPlural"
             :stopping="stoppingIndexing"
             :retrying="retrying"
-            :can-edit="setupShowsCatalog && indexingState?.status === 'failed'"
+            :retry-error="retryError"
+            :can-edit="setupShowsCatalog && indexingState?.status === 'failed' && !isToolProviderForm"
             :show-tools="setupShowsTools"
             :tools="setupTools"
             @stop="stopIndexing"
             @retry="retryIndexing"
+            @retry-tools="loadTools"
             @edit="step = 'form'"
           >
             <div v-if="setupShowsCatalog && createdConnection" data-testid="add-connection-settings">
@@ -320,8 +322,10 @@
         <div class="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line px-4 py-3 sm:px-5">
           <span class="me-auto min-w-0 basis-full text-xs text-ink-muted sm:basis-0 sm:flex-1">{{ setupActive ? $t('data.setupKeepsGoing') : '' }}</span>
           <UButton v-if="setupShowsCatalog && indexingState?.status === 'completed'" color="white" :loading="retesting" data-testid="add-connection-test-again" @click="testAgain">{{ retesting ? $t('data.testing') : $t('data.testAgain') }}</UButton>
-          <UButton :color="offerCreateAgent && !setupActive ? 'white' : 'primary'" data-testid="add-connection-done" @click="finishConnect">{{ $t('data.setupDone') }}</UButton>
-          <UButton v-if="offerCreateAgent && !setupActive" data-testid="add-connection-create-agent" @click="createAgentFromConnection">{{ $t('data.setupCreateAgent') }}</UButton>
+          <UButton :color="canCreateAgent ? 'white' : 'primary'" data-testid="add-connection-done" @click="finishConnect">{{ $t('data.setupDone') }}</UButton>
+          <!-- Only once setup finished well: an agent built on a connection
+               whose discovery failed or was stopped would have nothing to use. -->
+          <UButton v-if="canCreateAgent" data-testid="add-connection-create-agent" @click="createAgentFromConnection">{{ $t('data.setupCreateAgent') }}</UButton>
         </div>
       </div>
     </div>
@@ -359,7 +363,7 @@ import IntegrationConnectionForm from '~/components/IntegrationConnectionForm.vu
 import BrowserConnectionForm from '~/components/BrowserConnectionForm.vue'
 import ConnectionAbout, { type AboutEntry } from '~/components/connections/ConnectionAbout.vue'
 import ConnectionSetupStatus, { type SetupTools } from '~/components/connections/ConnectionSetupStatus.vue'
-import { connectionHasTools } from '~/composables/useConnectionCapabilities'
+import { connectionCatalogOwnership, connectionHasTools } from '~/composables/useConnectionCapabilities'
 import { tryCopyText } from '~/utils/clipboard'
 import { useEnterprise } from '~/ee/composables/useEnterprise'
 import { isIndexingActive, stopConnectionIndexing, type ConnectionIndexing } from '~/composables/useConnectionStatus'
@@ -450,6 +454,9 @@ function notifyCreated() {
   if (createdConnection.value && !createdEmitted.value) {
     createdEmitted.value = true
     emit('created', createdConnection.value)
+    // Also as a window event, like `artifact:created`: other parts of the
+    // page (and tests) can follow it without being this dialog's parent.
+    if (import.meta.client) window.dispatchEvent(new CustomEvent('connection:created', { detail: { id: createdConnection.value?.id } }))
   }
 }
 const indexingState = ref<ConnectionIndexing | null>(null)
@@ -469,6 +476,9 @@ async function stopIndexing() {
   }
 }
 const retrying = ref(false)
+// Why the last Retry could not start a run. Shown beside the button: the
+// form's own alert is hidden while the setup screen is up.
+const retryError = ref('')
 const retesting = ref(false)
 const retestResult = ref<{ success: boolean; message: string } | null>(null)
 let retestSession = 0
@@ -736,21 +746,32 @@ const isToolProviderForm = computed(() => {
   return t === 'mcp' || t === 'custom_api' || t === 'browser' || isGenericIntegration(t)
 })
 
-// Connections that should skip the schema-indexing step on save. Anything
-// without an admin-side catalog (tool providers + per-user catalogs).
-const SKIP_INDEXING_TYPES = computed(() =>
-  dataSources.value.filter((d: any) =>
-    d.catalog_ownership === 'none' || d.catalog_ownership === 'per_user'
-  )
-)
+// Whether a saved connection builds a catalog now, on the admin's side: a
+// database does, a tool provider does not, and a drive does only on a shared
+// sign-in method. A run the save itself returned is also one to follow.
+function buildsSharedCatalog(connection: any): boolean {
+  if (!connection?.type) return false
+  return !!connection?.indexing || connectionCatalogOwnership(connection, registryByType.value) === 'shared'
+}
+
+// A check belongs to the connector it was run for. Leaving that connector
+// (back to the catalog, another tile) takes its result along.
+function clearCheck() {
+  formState.value = { busy: false, error: '', warning: '' }
+  connectedDetail.value = ''
+  connectedWarning.value = ''
+  retestResult.value = null
+}
 
 function selectType(ds: any, opts: { skipAbout?: boolean } = {}) {
+  clearCheck()
   selectedDataSource.value = ds
   mcpPrefill.value = null
   customApiPrefill.value = null
   formDirty.value = false
   aboutEntry.value = {
     kind: 'ds',
+    uiForm: ds.ui_form || 'data_source',
     type: ds.type,
     iconType: ds.type,
     connectorKey: ds.connector_key,
@@ -777,6 +798,7 @@ function selectCatalogEntry(entry: any) {
   // per-user OAuth via Dynamic Client Registration (no admin setup) — the form
   // calls that "dcr". oauth_app needs an admin-registered client; bearer is a
   // token; basic is an email/username + API token (e.g. Bitbucket).
+  clearCheck()
   const isDcr = entry.auth === 'oauth'
   const authType = isDcr ? 'dcr' : (['oauth_app', 'basic', 'none'].includes(entry.auth) ? entry.auth : 'bearer')
   selectedDataSource.value = {
@@ -818,6 +840,7 @@ function selectCatalogEntry(entry: any) {
 // A Custom API preset (X Write, …) opens the Custom API form prefilled with the
 // base URL, endpoints, and OAuth constants — the admin only adds client id/secret.
 function selectCustomApiPreset(entry: any) {
+  clearCheck()
   selectedDataSource.value = {
     type: 'custom_api',
     title: entry.title,
@@ -848,22 +871,35 @@ function selectCustomApiPreset(entry: any) {
   step.value = 'about'
 }
 
-// A connection with nothing to index (a tool provider, a per-user catalog) is
-// ready the moment it is saved: go straight to what it has — its tools.
-function handleToolProviderSaved(connection: any) {
+// Every save lands here, whichever form made it. The setup screen follows
+// what this connection builds: a shared catalog is polled until its run ends,
+// tools are listed, and a connection with neither is simply connected.
+// `check`: the result of the check this form ran before saving. Forms that
+// save without going through `formState` have none to carry.
+function enterSetup(connection: any, check: { message?: string; warning?: string } = {}) {
   createdConnection.value = connection
   formDirty.value = false
-  indexingState.value = null
-  connectedDetail.value = formState.value.message || ''
-  connectedWarning.value = formState.value.warning || ''
-  // `created` is emitted when the dialog closes (Done, X, Escape), as for an
-  // indexed connection: a caller that closes the dialog on `created` would
-  // otherwise skip this screen.
+  retryError.value = ''
+  connectedDetail.value = check.message || ''
+  connectedWarning.value = check.warning || ''
+  // Some saves return their first run; otherwise the first poll fetches it.
+  indexingState.value = (connection?.indexing as ConnectionIndexing) || null
+  // `created` is emitted when the dialog closes (Done, X, Escape): a caller
+  // that closes the dialog on `created` would otherwise skip this screen.
   step.value = 'setup'
+  if (buildsSharedCatalog(connection)) startPolling()
+  else stopPolling()
   loadTools()
 }
 
+// MCP, custom API, browser and sign-in integration forms: they save on their
+// own and never write `formState`.
+function handleFormSaved(connection: any) {
+  enterSetup(connection)
+}
+
 function backToSelect() {
+  clearCheck()
   selectedDataSource.value = null
   aboutEntry.value = null
   mcpPrefill.value = null
@@ -884,10 +920,8 @@ function backFromForm() {
 }
 
 // ── Setup screen ────────────────────────────────────────────────────────────
-const setupShowsCatalog = computed(() => {
-  const type = createdConnection.value?.type || selectedDataSource.value?.type
-  return !!type && !SKIP_INDEXING_TYPES.value.some((t: any) => t.type === type)
-})
+const setupShowsCatalog = computed(() =>
+  !!createdConnection.value && (!!indexingState.value || buildsSharedCatalog(createdConnection.value)))
 const setupShowsTools = computed(() => {
   const type = createdConnection.value?.type || selectedDataSource.value?.type
   if (!type) return false
@@ -897,6 +931,19 @@ const setupTools = ref<SetupTools>({ state: 'idle', names: [] })
 const setupActive = computed(() =>
   (setupShowsCatalog.value && (!indexingState.value || isIndexingActive(indexingState.value)))
   || (setupShowsTools.value && setupTools.value.state === 'loading'))
+// How setup ended, once nothing is running. A failed or stopped discovery,
+// or tools that could not be read, is not "complete".
+const setupOutcome = computed<'running' | 'complete' | 'incomplete'>(() => {
+  if (setupActive.value) return 'running'
+  const status = indexingState.value?.status
+  if (setupShowsCatalog.value && (status === 'failed' || status === 'cancelled')) return 'incomplete'
+  if (setupShowsTools.value && setupTools.value.state === 'error') return 'incomplete'
+  return 'complete'
+})
+const setupHeadline = computed(() => t({
+  running: 'data.setupSettingUp', complete: 'data.setupComplete', incomplete: 'data.setupIncomplete',
+}[setupOutcome.value]))
+const canCreateAgent = computed(() => !!props.offerCreateAgent && setupOutcome.value === 'complete')
 const catalogNounPlural = computed(() => {
   const entry = registryByType.value[createdConnection.value?.type || selectedDataSource.value?.type || '']
   if (entry?.catalog_nouns?.[1]) return String(entry.catalog_nouns[1])
@@ -917,21 +964,37 @@ async function loadTools() {
   const id = createdConnection.value?.id
   if (!id || !setupShowsTools.value) return
   const generation = ++toolsGeneration
+  const stale = () => generation !== toolsGeneration || !isOpen.value
   setupTools.value = { state: 'loading', names: [] }
-  const awaitingSignIn = (createdConnection.value?.auth_policy === 'user_required')
+  // Each member signs in for themselves: until one has, an empty list is
+  // expected and asking again will not change it.
+  const awaitingSignIn = createdConnection.value?.auth_policy === 'user_required'
   for (let attempt = 0; attempt < 5; attempt++) {
     let names: string[] = []
+    let failure = ''
     try {
-      const { data } = await useMyFetch(`/connections/${id}/tools`, { method: 'GET' })
-      names = ((data.value as any[]) || []).map((tool: any) => tool?.name).filter(Boolean)
-    } catch { /* a failed read is an empty list: the row says so */ }
-    if (generation !== toolsGeneration || !isOpen.value) return
+      // useMyFetch resolves on an HTTP error and reports it in `error`.
+      const { data, error } = await useMyFetch(`/connections/${id}/tools`, { method: 'GET' })
+      if (error.value) {
+        const err: any = error.value
+        failure = String(err?.data?.detail || err?.data?.message || err?.message || t('data.requestFailed'))
+      } else {
+        names = ((data.value as any[]) || []).map((tool: any) => tool?.name).filter(Boolean)
+      }
+    } catch (e: any) {
+      failure = String(e?.data?.detail || e?.message || t('data.requestFailed'))
+    }
+    if (stale()) return
+    if (failure) {
+      setupTools.value = { state: 'error', names: [], error: failure }
+      return
+    }
     if (names.length || attempt === 4 || awaitingSignIn) {
       setupTools.value = { state: 'done', names, awaitingSignIn: awaitingSignIn && !names.length }
       return
     }
     await new Promise(resolve => setTimeout(resolve, 1200))
-    if (generation !== toolsGeneration || !isOpen.value) return
+    if (stale()) return
   }
 }
 
@@ -950,33 +1013,20 @@ function handleConnectionSuccess(connection: any) {
       && (connection?.auth_policy ?? 'user_required') === 'user_required') {
     createPersonalConnector(connection)
   }
-  // Tool-provider connections (OneDrive, Google Drive, etc.) have no schema
-  // to index — close the modal as soon as the save succeeds, same as MCP.
-  if (SKIP_INDEXING_TYPES.value.some((t: any) => t.type === connection?.type)) {
-    handleToolProviderSaved(connection)
-    return
-  }
-  if (createdConnection.value) {
+  const check = { message: formState.value.message, warning: formState.value.warning }
+  // The form was reopened to correct a saved connection whose discovery
+  // failed: keep the earlier check's words if this one gave none, and run
+  // discovery again.
+  if (createdConnection.value && buildsSharedCatalog(connection)) {
     formDirty.value = false
     createdConnection.value = connection
-    connectedDetail.value = formState.value.message || connectedDetail.value
-    connectedWarning.value = formState.value.warning || ''
+    connectedDetail.value = check.message || connectedDetail.value
+    connectedWarning.value = check.warning || ''
     step.value = 'setup'
     retryIndexing()
     return
   }
-  formDirty.value = false
-  // Stash the created connection and switch to the setup step. We do NOT
-  // close the modal — the form stays mounted while discovery runs.
-  createdConnection.value = connection
-  connectedDetail.value = formState.value.message || ''
-  connectedWarning.value = formState.value.warning || ''
-  // Some create endpoints inline a starter `indexing` payload; otherwise
-  // we fetch on first poll.
-  indexingState.value = (connection?.indexing as ConnectionIndexing) || null
-  step.value = 'setup'
-  startPolling()
-  loadTools()
+  enterSetup(connection, check)
 }
 
 let pollGeneration = 0
@@ -1008,8 +1058,8 @@ async function retryIndexing() {
   const id = createdConnection.value?.id
   if (!id || retrying.value) return
   retrying.value = true
+  retryError.value = ''
   stopPolling()
-  formState.value.error = ''
   try {
     const { data, error } = await useMyFetch(`/connections/${id}/reindex`, { method: 'POST' })
     if (error.value) throw error.value
@@ -1019,7 +1069,7 @@ async function retryIndexing() {
     }
     startPolling()
   } catch (error: any) {
-    formState.value.error = error?.data?.detail || t('data.requestFailed')
+    retryError.value = String(error?.data?.detail || error?.message || t('data.requestFailed'))
   } finally {
     retrying.value = false
   }
@@ -1048,6 +1098,7 @@ function reset() {
   retesting.value = false
   retestResult.value = null
   formState.value = { busy: false, error: '', warning: '' }
+  retryError.value = ''
   step.value = 'select'
   aboutEntry.value = null
   cameFromAbout.value = false
@@ -1114,12 +1165,6 @@ watch(isOpen, async (val) => {
 }
 @media (prefers-reduced-motion: reduce) {
   .add-connection-card { transition: none; }
-  /* The scroll area's padding, as variables: a tool form pins its own action
-   bar to the bottom edge and needs to reach past it (connection-forms.css). */
-.add-connection-body { --connection-body-pad-x: 1.25rem; --connection-body-pad-y: 1.25rem; --connection-footer-pad-x: 1rem; }
-@media (min-width: 640px) {
-  .add-connection-body { --connection-body-pad-x: 2.5rem; --connection-body-pad-y: 1.5rem; --connection-footer-pad-x: 1.25rem; }
-}
-.add-connection-view { animation: none; }
+  .add-connection-view { animation: none; }
 }
 </style>

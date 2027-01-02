@@ -94,6 +94,8 @@ from app.services.member_identity import (
 )
 
 
+from app.schemas.data_source_registry import connection_catalog_ownership
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/connections", tags=["connections"])
@@ -429,6 +431,7 @@ async def list_connections(
             connector_key=_conn_connector_key(conn),
             icon=_conn_icon(conn),
             data_shape=data_shape_for(conn.type),
+        catalog_ownership=connection_catalog_ownership(conn),
             catalog_nouns=catalog_nouns_override(conn.type),
         ))
     await release_request_db(db)  # free the pooled connection before serialization (Cause A, Phase 1)
@@ -500,6 +503,7 @@ async def create_connection(
         connector_key=_conn_connector_key(connection),
         icon=_conn_icon(connection),
         data_shape=data_shape_for(connection.type),
+        catalog_ownership=connection_catalog_ownership(connection),
         catalog_nouns=catalog_nouns_override(connection.type),
     )
 
@@ -630,6 +634,7 @@ async def get_connection(
         ),
         **query_limits,
         data_shape=data_shape_for(connection.type),
+        catalog_ownership=connection_catalog_ownership(connection),
         catalog_nouns=catalog_nouns_override(connection.type),
     )
 
@@ -731,6 +736,7 @@ async def update_connection(
         tool_count=len(connection.connection_tools) if connection.type in _TOOL_PROVIDER_TYPES and connection.connection_tools else 0,
         agent_count=len(connection.data_sources) if connection.data_sources else 0,
         data_shape=data_shape_for(connection.type),
+        catalog_ownership=connection_catalog_ownership(connection),
         catalog_nouns=catalog_nouns_override(connection.type),
     )
 

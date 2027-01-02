@@ -41,23 +41,29 @@
             :cancelling="stopping"
             @cancel="$emit('stop')"
           />
-          <div v-if="catalogState === 'failed' || catalogState === 'cancelled'" class="mt-2">
+          <div v-if="catalogState === 'failed' || catalogState === 'cancelled'" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <UButton color="white" size="xs" :loading="retrying" data-testid="setup-retry" @click="$emit('retry')">{{ $t('data.retry') }}</UButton>
+            <!-- Why the retry itself did not start: not the run's failure above. -->
+            <p v-if="retryError" role="alert" class="min-w-0 whitespace-pre-wrap break-words text-xs leading-5 text-red-600 dark:text-red-400" data-testid="setup-retry-error">{{ retryError }}</p>
           </div>
         </div>
       </li>
 
       <!-- 3. Its tools, by name. -->
       <li v-if="showTools" class="setup-row" :data-state="tools.state" data-testid="setup-row-tools">
-        <span class="setup-mark" :class="tools.state === 'done' ? 'text-green-600' : 'text-ink-muted'">
+        <span class="setup-mark" :class="tools.state === 'error' ? 'text-red-600' : tools.state === 'done' ? 'text-green-600' : 'text-ink-muted'">
           <Spinner v-if="tools.state === 'loading'" class="h-4 w-4" />
+          <UIcon v-else-if="tools.state === 'error'" name="i-heroicons-exclamation-triangle" class="h-4 w-4" />
           <UIcon v-else-if="tools.state === 'done' && tools.names.length" name="i-heroicons-check" class="h-4 w-4" />
           <UIcon v-else name="i-heroicons-minus" class="h-4 w-4" />
         </span>
         <div class="min-w-0 flex-1">
-          <div class="text-sm font-medium text-ink">{{ toolsTitle }}</div>
-          <p v-if="toolsDetail" class="mt-0.5 text-xs leading-5 text-ink-muted">{{ toolsDetail }}</p>
+          <div class="text-sm font-medium" :class="tools.state === 'error' ? 'text-red-700 dark:text-red-400' : 'text-ink'">{{ toolsTitle }}</div>
+          <p v-if="toolsDetail" class="mt-0.5 whitespace-pre-wrap break-words text-xs leading-5 text-ink-muted" data-testid="setup-tools-detail">{{ toolsDetail }}</p>
           <ToolChips v-if="tools.names.length" class="mt-2" :names="tools.names" />
+          <div v-if="tools.state === 'error'" class="mt-2">
+            <UButton color="white" size="xs" data-testid="setup-tools-retry" @click="$emit('retry-tools')">{{ $t('data.retry') }}</UButton>
+          </div>
         </div>
       </li>
     </ul>
@@ -78,7 +84,9 @@ import { isIndexingActive, type ConnectionIndexing } from '~/composables/useConn
  * state, so a connector with tables and tools shows both and either can still
  * be running, or have failed, while the other is done.
  */
-export interface SetupTools { state: 'idle' | 'loading' | 'done'; names: string[]; awaitingSignIn?: boolean }
+// `error`: the list could not be read (its reason in `error`). That is not
+// the same as a list that was read and is empty.
+export interface SetupTools { state: 'idle' | 'loading' | 'done' | 'error'; names: string[]; awaitingSignIn?: boolean; error?: string }
 
 const props = withDefaults(defineProps<{
   name?: string
@@ -95,15 +103,17 @@ const props = withDefaults(defineProps<{
   nounPlural?: string
   stopping?: boolean
   retrying?: boolean
+  // The last Retry could not start a run: the server's reason.
+  retryError?: string
   canEdit?: boolean
   showTools?: boolean
   tools?: SetupTools
 }>(), {
   name: '', summaryParts: () => [], connectedDetail: '', connectedWarning: '', retestResult: null,
-  showCatalog: false, indexing: null, nounPlural: '', stopping: false, retrying: false, canEdit: false,
+  showCatalog: false, indexing: null, nounPlural: '', stopping: false, retrying: false, retryError: '', canEdit: false,
   showTools: false, tools: () => ({ state: 'idle', names: [] }),
 })
-defineEmits<{ (e: 'stop'): void; (e: 'retry'): void; (e: 'edit'): void }>()
+defineEmits<{ (e: 'stop'): void; (e: 'retry'): void; (e: 'retry-tools'): void; (e: 'edit'): void }>()
 
 const { t } = useI18n()
 
@@ -139,11 +149,13 @@ const catalogTitle = computed(() => {
 })
 
 const toolsTitle = computed(() => {
+  if (props.tools.state === 'error') return t('data.setupToolsFailed')
   if (props.tools.state !== 'done') return t('data.setupLoadingTools')
   if (props.tools.names.length) return t('data.setupLoadedTools', { n: props.tools.names.length }, props.tools.names.length)
   return t('data.aboutCapTools')
 })
 const toolsDetail = computed(() => {
+  if (props.tools.state === 'error') return props.tools.error || t('data.requestFailed')
   if (props.tools.state !== 'done') return ''
   if (props.tools.names.length) return t('data.setupToolsHint')
   return props.tools.awaitingSignIn ? t('data.setupToolsAfterSignIn') : t('data.setupNoTools')
