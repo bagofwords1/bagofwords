@@ -192,8 +192,10 @@ test('agent wizard: one step per kind, however many connections are picked', asy
   // Two databases, one tables step: the product's own selector, listing both.
   await expect(workspace).toBeVisible({ timeout: 20_000 })
   await expect(progress(builder)).toHaveText('2 of 4')
-  await expect(builder.getByTestId('agent-builder-heading')).toHaveText('Tables')
-  await expect(sub).toHaveText(`What ${name} can read.`)
+  // From here on the header is the agent: its icon, its name, and where you are.
+  await expect(builder.getByTestId('agent-builder-heading')).toHaveText(name)
+  await expect(builder.getByTestId('agent-builder-icon')).toBeVisible()
+  await expect(sub).toHaveText('Tables · What it can read.')
   await expect(workspace).toContainText(first.name)
   await expect(workspace).toContainText(second.name)
   await expect(builder.getByTestId('agent-builder-status')).toContainText(`of ${first.table_count + second.table_count} tables`)
@@ -425,8 +427,7 @@ test('agent wizard: installing a sample keeps the agent being built', async ({ p
   const before = (await agents()).map(a => a.id)
   const builder = await openBuilder(page)
   await builder.getByTestId('agent-builder-name').fill(name)
-  // "Connect something new" is at the foot of the connections list.
-  await builder.getByTestId('agent-builder-connection-search').click()
+  // "Connect something new" sits under the Connections field.
   await builder.getByTestId('agent-builder-connect-new').click()
   await page.getByTestId(`add-connection-demo-${demo.id}`).click()
 
@@ -642,7 +643,7 @@ test('agent wizard: the summary says when a connection has no tables chosen', as
   await expect(builder.getByTestId('agent-builder-ready')).toHaveCount(0)
   await expect(warning).toContainText('1 connection has no tables yet')
   await expect(builder.getByTestId('agent-builder-detail-tables')).toHaveText('Choose tables')
-  await expect(builder.getByTestId('agent-builder-token-tables')).toHaveText('Choose tables')
+  await expect(builder.getByTestId('agent-builder-token-tables')).toHaveText('Add')
   await builder.getByTestId('agent-builder-choose-tables').click()
   await expect(workspace).toBeVisible()
   await workspace.locator('input[type=checkbox]:not(:checked)').first().check()
@@ -764,10 +765,10 @@ test('agent wizard: every step says what it is for, and the summary lists what t
   await builder.getByTestId('agent-builder-name').fill('Helper')
   // Cmd/Ctrl + Enter is the forward button.
   await page.keyboard.press('Control+Enter')
-  await expect(heading).toHaveText('Instructions')
-  await expect(sub).toHaveText('How Helper should think about your data.')
+  // After step 1 the header is the agent; the line under it says where you are.
+  await expect(heading).toHaveText('Helper')
+  await expect(sub).toHaveText('Instructions · How it should think about your data.')
   await advance(builder)
-  // The summary is headed by the agent itself.
   await expect(heading).toHaveText('Helper')
   await expect(sub).toHaveText('Ready to create.')
   // Nothing picked: no Tables, Tools or Files rows, only Instructions and who can use it.
@@ -861,4 +862,53 @@ test('agent wizard: a first agent is celebrated and waits for a choice; later on
   } finally {
     for (const id of made) if (id) await remove(id)
   }
+})
+
+test('agent wizard: files are not a step; "Upload files" opens them and Done comes back', async ({ page }) => {
+  const { agents } = await api(page)
+  const name = `With files ${Date.now()}`
+  const builder = await openBuilder(page)
+  const files = builder.getByTestId('agent-builder-workspace-files')
+  await builder.getByTestId('agent-builder-name').fill(name)
+  // Both ways to add something sit under the Connections field, not inside its list.
+  await expect(builder.getByTestId('agent-builder-connect-new')).toBeVisible()
+  await expect(builder.getByTestId('agent-builder-connection-list')).toHaveCount(0)
+  await builder.getByTestId('agent-builder-upload').click()
+  // Files need an agent to attach to: the draft exists now, and this is a visit with Done.
+  await expect(files).toBeVisible({ timeout: 20_000 })
+  await expect(builder.getByTestId('agent-builder-heading')).toHaveText(name)
+  await expect(next(builder)).toHaveCount(0)
+  expect((await agents()).find(a => a.name === name)?.publish_status).toBe('draft')
+  await builder.getByTestId('agent-builder-return').click()
+  await expect(builder.getByTestId('agent-builder-heading')).toHaveText('Create agent')
+  // Still three steps: files did not add one.
+  await expect(progress(builder)).toHaveText('1 of 3')
+  await advance(builder)
+  await expect(builder.getByTestId('agent-builder-instructions-list')).toBeVisible()
+  await discard(builder)
+  await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
+})
+
+test('agent wizard: the agent\'s icon can be changed from the header, and Escape there only closes the picker', async ({ page }) => {
+  const { headers, agents } = await api(page)
+  const connections = await (await page.request.get('/api/connections', { headers })).json()
+  test.skip(!connections.length, 'needs a connection')
+  const name = `Iconic ${Date.now()}`
+  const builder = await openBuilder(page)
+  await builder.getByTestId('agent-builder-name').fill(name)
+  await pick(builder, connections[0])
+  await advance(builder)
+  const icon = builder.getByTestId('agent-builder-icon')
+  await icon.getByRole('button').first().click()
+  await expect(page.getByText('Pick an emoji')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Pick an emoji')).toHaveCount(0)
+  await expect(builder.getByTestId('agent-builder-discard')).toHaveCount(0)
+  await expect(builder).toBeVisible()
+  await icon.getByRole('button').first().click()
+  await page.getByRole('button', { name: '🎯' }).click()
+  const draft = (await agents()).find(a => a.name === name)
+  await expect.poll(async () => (await (await page.request.get(`/api/data_sources/${draft.id}`, { headers })).json()).icon).toBe('emoji:🎯')
+  await discard(builder)
+  await expect.poll(async () => (await agents()).some(a => a.name === name)).toBe(false)
 })

@@ -14498,7 +14498,9 @@
     "done": "Klar",
     "selected": "Inget valt | {n} vald | {n} valda",
     "action": {
-      "tables": "Välj tabeller"
+      "tables": "Välj tabeller",
+      "add": "Lägg till",
+      "change": "Ändra"
     },
     "detail": {
       "tables": "{n} av {total} tabeller",
@@ -14523,13 +14525,9 @@
     "step": {
       "pick": "Ge den ett namn och välj vad den arbetar med.",
       "tables": "Vad den kan läsa.",
-      "tablesNamed": "Vad {name} kan läsa.",
       "tools": "Vad den kan göra och när den frågar först.",
-      "toolsNamed": "Vad {name} kan göra och när den frågar först.",
       "files": "Filerna den kan läsa.",
-      "filesNamed": "Filerna {name} kan läsa.",
       "instructions": "Hur den ska förstå dina data.",
-      "instructionsNamed": "Hur {name} ska förstå dina data.",
       "summary": "Klar att skapas.",
       "summaryTodo": "En sak behöver ses över."
     },

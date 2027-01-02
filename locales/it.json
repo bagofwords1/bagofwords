@@ -14498,7 +14498,9 @@
     "done": "Fatto",
     "selected": "Nessuna selezione | {n} selezionata | {n} selezionate",
     "action": {
-      "tables": "Scegli le tabelle"
+      "tables": "Scegli le tabelle",
+      "add": "Aggiungi",
+      "change": "Modifica"
     },
     "detail": {
       "tables": "{n} di {total} tabelle",
@@ -14523,13 +14525,9 @@
     "step": {
       "pick": "Dagli un nome e scegli con cosa lavora.",
       "tables": "Cosa può leggere.",
-      "tablesNamed": "Cosa può leggere {name}.",
       "tools": "Cosa può fare e quando chiede prima.",
-      "toolsNamed": "Cosa può fare {name} e quando chiede prima.",
       "files": "I file che può leggere.",
-      "filesNamed": "I file che {name} può leggere.",
       "instructions": "Come deve interpretare i tuoi dati.",
-      "instructionsNamed": "Come {name} deve interpretare i tuoi dati.",
       "summary": "Pronto per essere creato.",
       "summaryTodo": "C'è una cosa da controllare."
     },
