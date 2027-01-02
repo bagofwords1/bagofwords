@@ -198,6 +198,10 @@ class PaginatedTablesResponse(BaseModel):
     connections: List[ConnectionInfo]  # Connections for filter dropdown
     selected_count: int  # Count of is_active=True across ALL tables
     total_tables: int  # Total count of ALL tables for this datasource (no filters)
+    # With a connection filter: the same two counts for those connections only
+    # (search, schema and selection filters do not change them). None otherwise.
+    scoped_selected_count: Optional[int] = None
+    scoped_total: Optional[int] = None
     has_more: bool
 
     class Config:

@@ -29,6 +29,7 @@
           <span v-else-if="activeRun" class="inline-flex items-center gap-1">
             <span class="text-green-600 dark:text-green-400 font-medium" dir="ltr">✓ {{ summary.passed }}/{{ summary.total }}</span>
             <span v-if="summary.failed" class="text-red-600 dark:text-red-400 font-medium">✗ {{ summary.failed }}</span>
+            <span v-if="summary.unchecked" class="text-ink-muted">{{ $t('evals.run.noChecksCount', { n: summary.unchecked }) }}</span>
             <span v-if="summary.errors" class="text-amber-700 dark:text-amber-400 font-medium" :title="$t('evals.run.error', { n: summary.errors })">! {{ summary.errors }}</span>
           </span>
           <span v-else class="text-gray-700 dark:text-gray-300">{{ $t('agentsPage.runEval') }}</span>
@@ -67,13 +68,13 @@
                 <span class="ms-auto text-2xs text-ink-muted">{{ data.case_count }}</span>
               </button>
 
-              <div v-for="g in data.groups" :key="g.scope" class="mt-1.5">
+              <div v-for="g in data.groups" :key="g.scope + g.label" class="mt-1.5">
                 <div class="flex items-center gap-1 px-0.5 text-2xs uppercase tracking-wide text-ink-muted">
-                  <UIcon :name="g.scope === 'global' ? 'i-heroicons-globe-alt' : 'i-heroicons-cpu-chip'" class="w-3 h-3 shrink-0" />
+                  <UIcon :name="g.scope === 'global' ? 'i-heroicons-globe-alt' : g.scope === 'folder' ? 'i-heroicons-folder' : 'i-heroicons-cpu-chip'" class="w-3 h-3 shrink-0" />
                   <span class="truncate">{{ g.scope === 'global' ? $t('evals.strip.orgWide') : g.label }}</span>
                   <!-- A global instruction has no agents of its own; say so
                        rather than let the chat's agents read as the truth. -->
-                  <span v-if="data.scope_source === 'report' && g.scope !== 'global'" class="normal-case shrink-0">· {{ $t('evals.strip.fromChat') }}</span>
+                  <span v-if="data.scope_source === 'report' && g.scope !== 'global' && g.scope !== 'folder'" class="normal-case shrink-0">· {{ $t('evals.strip.fromChat') }}</span>
                 </div>
 
                 <div v-if="!g.suites.length" class="px-2 py-1 text-2xs text-ink-muted">
@@ -119,8 +120,8 @@
               <div v-if="activeRun" class="mt-2 pt-2 border-t border-gray-100 dark:border-gray-800 space-y-1.5">
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-1.5">
-                    <UIcon :name="isRunning ? 'i-heroicons-arrow-path' : (activeRun.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle')"
-                      :class="['w-3.5 h-3.5', isRunning ? 'text-blue-500 animate-spin' : (activeRun.status === 'success' ? 'text-green-500' : 'text-red-500')]" />
+                    <UIcon :name="isRunning ? 'i-heroicons-arrow-path' : nothingChecked ? 'i-heroicons-minus-circle' : (activeRun.status === 'success' ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle')"
+                      :class="['w-3.5 h-3.5', isRunning ? 'text-blue-500 animate-spin' : nothingChecked ? 'text-ink-muted' : (activeRun.status === 'success' ? 'text-green-500' : 'text-red-500')]" />
                     <span class="text-2xs font-medium text-gray-700 dark:text-gray-300">{{ prettyStatus }}</span>
                   </div>
                   <NuxtLink :to="`/evals/runs/${activeRun.id}`" class="text-2xs text-blue-500 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5">
@@ -132,6 +133,7 @@
                   <span class="px-1.5 py-0.5 rounded border bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/30">{{ $t('agentsPage.passLabel') }}: {{ summary.passed }}</span>
                   <span class="px-1.5 py-0.5 rounded border bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/30">{{ $t('agentsPage.failLabel') }}: {{ summary.failed }}</span>
                   <span v-if="summary.errors" class="px-1.5 py-0.5 rounded border bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30">{{ $t('evals.run.error', { n: summary.errors }) }}</span>
+                  <span v-if="summary.unchecked" class="px-1.5 py-0.5 rounded border bg-gray-50 dark:bg-gray-800 text-ink-muted border-gray-200 dark:border-gray-700">{{ $t('evals.run.noChecksCount', { n: summary.unchecked }) }}</span>
                   <span v-if="summary.inProgress" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30">
                     <UIcon name="i-heroicons-arrow-path" class="w-2.5 h-2.5 animate-spin" />{{ $t('agentsPage.runningLabel') }}: {{ summary.inProgress }}
                   </span>
@@ -161,11 +163,8 @@
 //
 // Two details that are easy to get wrong and were wrong here before:
 //
-//   * The run goes to POST /tests/runs/batch, NOT /tests/runs. The latter only
-//     creates `init` placeholder results and leaves execution to whoever opens
-//     the run page's SSE stream (see TestRunService.create_run) — from here
-//     nobody ever does, so the strip sat at "Running 0/1" until the 15-minute
-//     watchdog errored it out. /runs/batch executes in the background itself.
+//   * The run goes to POST /tests/runs/batch, which can report back into the
+//     conversation (origin_report_id) when the run finishes.
 //   * It runs explicit case_ids rather than a suite_id. A suite is a home, not
 //     a scope: a suite-level run takes every case filed there, including ones
 //     targeting a different agent. The ids shown in a row are the ids that run.
@@ -175,6 +174,7 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import Spinner from '~/components/Spinner.vue'
 import { useI18n } from 'vue-i18n'
+import { countEvalResults, evalOutcome } from '~/utils/evalResults'
 
 const props = defineProps<{
   instructionId: string
@@ -189,8 +189,10 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
+const { toastSkipped } = useEvalRunStart()
 
-const TERMINAL = ['pass', 'fail', 'error', 'stopped']
 
 const data = ref<any>(null)
 const loaded = ref(false)
@@ -200,38 +202,40 @@ const launchedCaseIds = ref<string[]>([])
 const isStopping = ref(false)
 let poll: any = null
 
-const isRunning = computed(() => activeRun.value?.status === 'in_progress')
+const isStarting = ref(false)
+const isRunning = computed(() => isStarting.value || activeRun.value?.status === 'in_progress')
 const allCaseIds = computed<string[]>(() => (data.value?.cases || []).map((c: any) => String(c.id)))
 const hasShelf = computed(() => (data.value?.groups || []).some((g: any) => (g.suites || []).length))
 
 const statusByCase = computed<Record<string, string>>(() => {
   const m: Record<string, string> = {}
-  for (const r of results.value) m[String(r.case_id)] = r.status
+  for (const r of results.value) m[String(r.case_id)] = evalOutcome(r)
   return m
 })
 
 const summary = computed(() => {
-  const rs = results.value
-  const passed = rs.filter((r: any) => r.status === 'pass').length
-  const failed = rs.filter((r: any) => r.status === 'fail').length
-  const errors = rs.filter((r: any) => r.status === 'error').length
-  const done = rs.filter((r: any) => TERMINAL.includes(r.status)).length
+  const { passed, failed, errors, unchecked, finished: done, total: known } = countEvalResults(results.value)
   // Total comes from what was launched, not from how many results exist yet —
   // results appear as the run creates them, so the denominator would otherwise
   // climb while the numerator does.
-  const total = launchedCaseIds.value.length || rs.length
+  const total = launchedCaseIds.value.length || known
   return {
-    total, passed, failed, errors, done,
+    total, passed, failed, errors, unchecked, done,
     inProgress: Math.max(0, total - done),
     progressPercent: total > 0 ? Math.round((done / total) * 100) : 0,
   }
 })
 
+// Ended well, but without a single verdict: not a green run.
+const nothingChecked = computed(() => activeRun.value?.status === 'success' && !summary.value.passed && summary.value.unchecked > 0)
+
 const prettyStatus = computed(() => {
   const s = activeRun.value?.status
   if (s === 'in_progress') return t('agentsPage.evalStatusRunning')
+  if (nothingChecked.value) return t('evals.run.noChecks')
   if (s === 'success') return t('agentsPage.evalStatusPassed')
   if (s === 'fail' || s === 'error') return t('agentsPage.evalStatusFailed')
+  if (s === 'stopped') return t('evals.run.statusStopped')
   return s || '—'
 })
 
@@ -241,7 +245,7 @@ function suiteRollup(s: any) {
     const st = statusByCase.value[String(c.id)]
     if (st === 'pass') { passed++; done++ }
     else if (st === 'fail' || st === 'error') { failed++; done++ }
-    else if (st === 'stopped') done++
+    else if (st === 'stopped' || st === 'no_checks') done++
   }
   return { passed, failed, done }
 }
@@ -251,6 +255,7 @@ function caseIcon(id: string) {
   if (s === 'pass') return 'i-heroicons-check-circle'
   if (s === 'fail' || s === 'error') return 'i-heroicons-x-circle'
   if (s === 'stopped') return 'i-heroicons-stop-circle'
+  if (s === 'no_checks') return 'i-heroicons-minus-circle'
   if (s === 'in_progress') return 'i-heroicons-arrow-path'
   return 'i-heroicons-clock'
 }
@@ -277,10 +282,12 @@ async function load() {
 async function runCases(caseIds: string[]) {
   const ids = (caseIds || []).filter(Boolean)
   if (!ids.length || isRunning.value) return
+  isStarting.value = true
+  activeRun.value = null
   results.value = []
   launchedCaseIds.value = ids
   try {
-    const body: any = { case_ids: ids, trigger_reason: 'resolved_eval' }
+    const body: any = { case_ids: ids, trigger_reason: 'resolved_eval', skip_unrunnable: true }
     if (props.buildId) body.build_id = props.buildId
     // Name this conversation as the run's origin so it reports back here when
     // it finishes. Without it the result lives only in this component, and a
@@ -291,13 +298,19 @@ async function runCases(caseIds: string[]) {
       body.wake_on_finish = true
     }
     const res: any = await useMyFetch('/api/tests/runs/batch', { method: 'POST', body })
+    if (res?.error?.value) throw res.error.value
     const run = res?.data?.value
-    if (!run?.id) { launchedCaseIds.value = []; return }
+    const skipped = new Set((run.skipped_cases || []).map((c: any) => String(c.case_id)))
+    launchedCaseIds.value = ids.filter(id => !skipped.has(id))
+    toastSkipped(run)
     activeRun.value = run
     await refreshRun()
     startPoll()
   } catch (e) {
     launchedCaseIds.value = []
+    toast.add({ title: t('agentsPage.toastEvalStartFailed'), description: getErrorMessage(e), color: 'red' })
+  } finally {
+    isStarting.value = false
   }
 }
 
@@ -310,7 +323,7 @@ async function refreshRun() {
       useMyFetch<any[]>(`/api/tests/runs/${id}/results`),
     ])
     if (runRes?.data?.value) activeRun.value = runRes.data.value
-    results.value = resRes?.data?.value || []
+    if (resRes?.data?.value) results.value = resRes.data.value
   } catch (e) { /* keep the last good view; the poll will retry */ }
 }
 
@@ -322,10 +335,11 @@ async function stopRun() {
     // Stop the TestRun directly. There is no parent completion to sigkill the
     // way RunEvalTool does for an attached agent run — this run has no tool
     // call behind it, only the REST create.
-    await useMyFetch(`/api/tests/runs/${id}/stop`, { method: 'POST' })
+    const res: any = await useMyFetch(`/api/tests/runs/${id}/stop`, { method: 'POST' })
+    if (res?.error?.value) throw res.error.value
     await refreshRun()
   } catch (e) {
-    /* the run page remains the fallback */
+    toast.add({ title: t('evals.run.stopFailed'), description: getErrorMessage(e), color: 'red' })
   } finally {
     isStopping.value = false
   }

@@ -15,6 +15,7 @@ from app.models.entity import Entity
 from app.schemas.entity_schema import (
     EntityCreate,
     EntityUpdate,
+    EntityUpdateBody,
     EntitySchema,
     EntityListSchema,
     EntityFromStepCreate,
@@ -24,6 +25,7 @@ from app.schemas.entity_schema import (
     EntityPreviewPayload,
     EntityCodePreviewPayload,
 )
+from app.schemas.base import checked_update
 from app.schemas.query_params import PageOffset
 from app.services.entity_service import EntityService, run_edits_definition as _run_edits_definition
 
@@ -35,7 +37,14 @@ async def _entity_schema(db, entity, user, *, viewer_data=None):
     from app.services.protected_entity_read import display_code, public_parameter_specs
     from app.services.viewer_data_policy import entity_has_company_policy
 
+    from app.services.entity_live import rows_outdated
+
     schema = EntitySchema.model_validate(entity)
+    if getattr(entity, "run_scope", None) is None and rows_outdated(entity):
+        # The stored rows answer the query as it was before its last edit: show
+        # it like one that has not run yet. (With a run_scope the rows are the
+        # answer of a run just made, maybe of code that is not saved.)
+        schema.data, schema.last_refreshed_at = {}, None
     if entity.protected_read or await entity_has_company_policy(db, entity):
         schema.code = await display_code(db, entity, user)
         schema.data = viewer_data if viewer_data is not None else {}
@@ -323,6 +332,14 @@ def _validate_declared_params(payload) -> None:
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def _same_params(checked: list, stored: list) -> bool:
+    from app.ai.code_execution.query_params import ParamError
+    try:
+        return checked == service.validate_param_specs(stored)
+    except ParamError:
+        return False
+
+
 @router.post("", response_model=EntitySchema)
 @requires_permission('create_reports')
 async def create_private_entity(
@@ -393,6 +410,9 @@ async def create_global_entity(
 ):
     """Create a new global entity (admin only) - Global Draft/Published: null, approved, draft/published"""
     await require_run_custom_code(db, current_user, organization)
+    # The same check as the ordinary create: two parameters of one name were
+    # stored here, and a run could not tell which value was meant.
+    _validate_declared_params(payload)
     if payload.data_source_ids:
         await check_resource_permissions(
             db, str(current_user.id), str(organization.id),
@@ -482,7 +502,7 @@ async def restore_entity(
     if not allowed:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
     restored = await service.restore_entity(db, entity, organization, current_user)
-    return await _entity_schema(db, restored, current_user)
+    return await _stored_entity_schema(db, restored, current_user)
 
 
 # Declared BEFORE /{entity_id} so "counts" is not swallowed as an entity id.
@@ -532,14 +552,23 @@ async def get_entity_dashboards(
     return await visible_to(db, await dashboards_reading(db, str(organization.id), entity_id), current_user)
 
 
-async def _readable_entity_schema(db, entity, organization, current_user):
-    """The entity as GET /entities/{id} serves it to `current_user`: the
-    stored rows, or none where the viewer-data policy withholds them."""
-    schema = await _entity_schema(db, entity, current_user)
-    # Withhold the materialized snapshot from non-owners when the entity reads
-    # a credential-differentiated source (user_required / RLS): its `data` is
-    # one identity's row slice and must not be served to other readers.
+async def _stored_entity_schema(db, entity, current_user):
+    """The entity with its stored rows, or none where the viewer-data policy
+    withholds them from `current_user`. Runs nothing."""
     from app.services.viewer_data_policy import entity_data_withheld
+    schema = await _entity_schema(db, entity, current_user)
+    # The materialized snapshot of an entity that reads a
+    # credential-differentiated source (user_required / RLS) is one identity's
+    # row slice and must not be served to other readers.
+    if not entity.protected_read and await entity_data_withheld(db, entity, current_user):
+        schema.data = {}
+        schema.snapshot_withheld = True
+    return schema
+
+
+async def _readable_entity_schema(db, entity, organization, current_user):
+    """The entity as GET /entities/{id} serves it to `current_user`."""
+    schema = await _stored_entity_schema(db, entity, current_user)
     if entity.protected_read:
         from app.ai.code_execution.query_params import missing_required_inputs
         from app.schemas.param_schema import parse_param_specs
@@ -548,9 +577,6 @@ async def _readable_entity_schema(db, entity, organization, current_user):
         schema.data = (needs_input_frame(None, missing) if missing else
                        await service.resolve_entity_data_for_user(db, entity, organization, current_user) or {})
         schema.snapshot_withheld = False
-    elif await entity_data_withheld(db, entity, current_user):
-        schema.data = {}
-        schema.snapshot_withheld = True
     return schema
 
 
@@ -558,7 +584,7 @@ async def _readable_entity_schema(db, entity, organization, current_user):
 @requires_permission(['manage_entities', 'create_entities'], model=Entity, resource_scoped=True)
 async def update_entity(
     entity_id: str,
-    payload: EntityUpdate,
+    body: EntityUpdateBody,
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(current_user),
     organization: Organization = Depends(get_current_organization),
@@ -571,11 +597,16 @@ async def update_entity(
     existing = await service.get_entity(db, entity_id, organization, current_user)
     if not existing:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
+    payload = checked_update(EntityUpdate, body.model_dump(exclude_unset=True), existing)
     if _sends_new_code(payload.code, existing.code):
         await require_run_custom_code(db, current_user, organization)
     resource_authorized = await _authorize_entity_edit(
         db, existing, payload.data_source_ids, current_user, organization)
     _validate_declared_params(payload)
+    if payload.parameters and existing.parameters and _same_params(payload.parameters, existing.parameters):
+        # Written another way, but the same: keep what is stored, or its rows
+        # would count as those of another definition.
+        payload.parameters = existing.parameters
     # Leaving "published": the dashboards that read it stop finding it. Found
     # before the change (once unpublished, refs no longer resolve to it).
     from app.services.entity_dependencies import UNAVAILABLE, dashboards_reading, tell_owners
@@ -590,7 +621,7 @@ async def update_entity(
     if readers and entity.status != "published":
         await tell_owners(db, str(organization.id), entity, readers, kind=UNAVAILABLE, reason="unpublished",
                           actor_id=str(current_user.id))
-    return await _entity_schema(db, entity, current_user)
+    return await _stored_entity_schema(db, entity, current_user)
 
 
 @router.delete("/{entity_id}")
@@ -835,10 +866,10 @@ async def run_entity(
         # query runs, and only when the rows the caller would see are past
         # its max age. A personal run reuses the caller's own fresh result
         # (run_entity_for_user honours the max age).
-        from app.services.entity_live import is_fresh, is_live
+        from app.services.entity_live import is_fresh, is_live, rows_outdated
         if not is_live(existing) or (
             not personal and not protected_viewer_run
-            and is_fresh(existing, existing.last_refreshed_at)
+            and not rows_outdated(existing) and is_fresh(existing, existing.last_refreshed_at)
         ):
             return await _readable_entity_schema(db, existing, organization, current_user)
     from app.ai.code_execution.query_params import ParamError
@@ -930,7 +961,7 @@ async def suggest_entity(
     if readers and entity is not None and entity.status != "published":
         await tell_owners(db, str(organization.id), entity, readers, kind=UNAVAILABLE, reason="suggested",
                           actor_id=str(current_user.id))
-    return await _entity_schema(db, entity, current_user)
+    return await _stored_entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/withdraw", response_model=EntitySchema)
@@ -943,7 +974,7 @@ async def withdraw_suggestion(
 ):
     """User withdraws their suggestion back to private - Suggested -> Private Published"""
     entity = await service.withdraw_suggestion(db, entity_id, current_user, organization)
-    return await _entity_schema(db, entity, current_user)
+    return await _stored_entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/approve", response_model=EntitySchema)
@@ -965,7 +996,7 @@ async def approve_suggestion(
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
-    return await _entity_schema(db, entity, current_user)
+    return await _stored_entity_schema(db, entity, current_user)
 
 
 @router.post("/{entity_id}/reject", response_model=EntitySchema)
@@ -987,6 +1018,6 @@ async def reject_suggestion(
     )
     if not entity:
         raise AppError.not_found(ErrorCode.ENTITY_NOT_FOUND, "Entity not found")
-    return await _entity_schema(db, entity, current_user)
+    return await _stored_entity_schema(db, entity, current_user)
 
 

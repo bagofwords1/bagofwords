@@ -93,7 +93,7 @@ def test_last_folder_detach_refused_and_unassigned_reachable_by_managers(
     shown = request(admin, "GET", f"instructions/{rule}")
     assert shown.is_success, shown.text
     assert (shown.json()["scope_mode"], shown.json()["data_sources"], shown.json()["folders"]) == ("targeted", [], [])
-    assert request(admin, "GET", "instructions/counts").json()["total"] == total_before + 1
+    assert request(admin, "GET", "instructions/counts").json()["total"] == total_before
 
     # Everyone else still cannot see it.
     assert rule not in listed(member)
@@ -150,3 +150,43 @@ def test_deleting_last_agent_of_folder_rule_outside_folders_deletes_it(
     # Its agent was all that targeted it: it goes with the agent, like an agent-only rule.
     assert request("DELETE", f"data_sources/{agent}").is_success
     assert request("GET", f"instructions/{rule}").status_code == 404
+
+
+def test_the_total_counts_the_folder_rules_the_list_shows(
+    test_client, bootstrap_admin, invite_user_to_org, sqlite_data_source
+):
+    """The badge on "All instructions" and the list behind it agree, for the
+    admin and for a member who sees one folder's rules and not the other's."""
+    admin = bootstrap_admin("counts")
+    org = admin["org_id"]
+    member = invite_user_to_org(org_id=org, admin_token=admin["token"])
+
+    def request(actor, method, path, params=None, **data):
+        r = test_client.request(method, "/api/" + path, params=params, json=data or None,
+                                headers={"Authorization": "Bearer " + actor["token"], "X-Organization-Id": org})
+        assert r.is_success, r.text
+        return r.json()
+
+    def numbers(actor):
+        listed = request(actor, "GET", "instructions", params={
+            "include_own": True, "include_drafts": True, "include_archived": True, "limit": 200})["items"]
+        return request(actor, "GET", "instructions/counts")["total"], len({i["id"] for i in listed})
+
+    start = {"admin": numbers(admin), "member": numbers(member)}
+    for name in ("Shared", "Closed"):
+        folder = request(admin, "POST", "folders", name=name)["id"]
+        agent = sqlite_data_source(name=f"{name} agent", user_token=admin["token"], org_id=org)["id"]
+        request(admin, "PUT", f"folders/items/agent/{agent}/placement", parent_id=folder)
+        request(admin, "POST", f"folders/{folder}/knowledge/instructions", title=f"{name} rule", text=f"{name} only.")
+        request(admin, "POST", "instructions", text=f"{name}: both.", status="published",
+                folder_ids=[folder], data_source_ids=[agent])
+        if name == "Shared":
+            role = request(admin, "POST", f"organizations/{org}/roles", name="Shared reader", resource_grants=[
+                {"resource_type": "folder", "resource_id": folder, "permissions": ["view"]}])["id"]
+            request(admin, "POST", f"organizations/{org}/role-assignments", role_id=role,
+                    principal_type="user", principal_id=member["user_id"])
+            # Neither the member's number nor their list has someone else's draft.
+            request(admin, "POST", "instructions", text="Not ready.", status="draft", folder_ids=[folder])
+    for who, actor, added in (("admin", admin, 5), ("member", member, 2)):
+        total, listed = numbers(actor)
+        assert total == listed == start[who][0] + added, who

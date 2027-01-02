@@ -447,6 +447,9 @@ def repair_mangled_arguments(
 # and an abbreviated choice names exactly one allowed value. Anything else is
 # left for validation to report.
 _BULLET_RE = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)])\s+")
+# The start of a list of quoted strings. Text like this that did not parse is
+# a broken list, not one plain string ("[0-9]+" still is one: a regex term).
+_BROKEN_LIST_RE = re.compile(r"""^\s*\[\s*["']""")
 
 
 def _types(schema: Dict[str, Any]) -> set:
@@ -493,6 +496,9 @@ def _parse_container(text: str, kind: type) -> Any:
 
 
 def _string_list(text: str) -> Optional[list]:
+    """Plain text as a list of strings; None when it is another shape's text."""
+    if _BROKEN_LIST_RE.match(text) or _parse_container(text, dict) is not None:
+        return None
     lines = [line for line in text.splitlines() if line.strip()]
     if not lines:
         return None

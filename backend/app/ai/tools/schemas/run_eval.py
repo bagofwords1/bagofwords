@@ -55,7 +55,15 @@ class RunEvalCaseResult(BaseModel):
     case_id: str
     case_name: Optional[str] = None
     status: str
+    unchecked: bool = False  # ended, but no rule was judged: not a pass
     failure_reason: Optional[str] = None
+
+
+class RunEvalSkipped(BaseModel):
+    """A case left out of the run because it can't start, and why."""
+    case_id: str
+    name: str
+    reason: str
 
 
 class RunEvalOutput(BaseModel):
@@ -66,8 +74,11 @@ class RunEvalOutput(BaseModel):
     passed: int = 0
     failed: int = 0
     errors: int = 0  # no verdict: provider failure, crash, timeout
+    stopped: int = 0
+    unchecked: int = 0  # ended without any rule judged: not a pass
     finished: int = 0
     results: List[RunEvalCaseResult] = Field(default_factory=list)
+    skipped: List[RunEvalSkipped] = Field(default_factory=list)
     # True when the tool returned before the run reached a terminal status —
     # the run keeps executing server-side; a wake-up completion will arrive
     # when it finishes, or read it on demand with get_eval_run.

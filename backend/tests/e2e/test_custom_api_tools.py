@@ -584,3 +584,34 @@ def test_a_policy_edit_on_a_tool_saved_before_it_was_recorded_applies(
     assert r.status_code == 200, r.text
     [tool] = get_connection_tools(connection_id=conn["id"], user_token=token, org_id=org_id)
     assert tool["policy"] == "ask"
+
+
+@pytest.mark.e2e
+def test_refreshing_tools_of_a_server_that_does_not_answer_says_so_and_keeps_them(
+    test_client, create_custom_api_connection, refresh_connection_tools, create_user, login_user, whoami,
+):
+    """An unreachable server is its own state, not a server error of ours:
+    the caller gets the reason, and the tools found earlier stay."""
+    token, org_id = _setup_user(create_user, login_user, whoami)
+    headers = {"Authorization": f"Bearer {token}", "X-Organization-Id": str(org_id)}
+    conn = create_custom_api_connection(user_token=token, org_id=org_id)
+    patcher, _ = _patch_construct_client()
+    with patcher:
+        before = refresh_connection_tools(connection_id=conn["id"], user_token=token, org_id=org_id)
+
+    class _Down:
+        async def alist_tools(self, *a, **k):
+            raise ConnectionError("All connection attempts failed")
+
+        def list_tools(self, *a, **k):
+            raise ConnectionError("All connection attempts failed")
+
+    async def _construct(self, db, connection, current_user=None, **kwargs):
+        return _Down()
+
+    with patch("app.services.connection_service.ConnectionService.construct_client", _construct):
+        r = test_client.post(f"/api/connections/{conn['id']}/refresh-tools", headers=headers)
+    assert r.status_code == 502, r.text
+    assert "All connection attempts failed" in r.json()["detail"]
+    after = test_client.get(f"/api/connections/{conn['id']}/tools", headers=headers).json()
+    assert {t["name"] for t in after} == {t["name"] for t in before}

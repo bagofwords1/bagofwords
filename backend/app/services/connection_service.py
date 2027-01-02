@@ -4667,6 +4667,7 @@ class ConnectionService:
             return []
         self.last_tools_awaiting_sign_in = False
 
+        refreshed_id = str(connection.id)
         try:
             logger.info(f"refresh_tools: Starting for connection {connection.id} (type={connection.type})")
             client = await self.construct_client(db, connection, current_user)
@@ -4836,8 +4837,14 @@ class ConnectionService:
             raise
         except Exception as e:
             await db.rollback()
-            logger.error(f"Error refreshing tools for connection {connection.id}: {e}", exc_info=True)
-            raise HTTPException(status_code=500, detail=f"Failed to refresh tools: {redact_error(e)}")
+            # `connection` expired with the rollback: reading connection.id here
+            # loads it outside a greenlet, and that error replaced the real one
+            # (a bare 500 for a server that simply did not answer).
+            logger.error(f"Error refreshing tools for connection {refreshed_id}: {e}", exc_info=True)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Could not get the tools from the server: {redact_error(e)}. The tools saved earlier were kept.",
+            )
 
     async def get_connection_tools(
         self,

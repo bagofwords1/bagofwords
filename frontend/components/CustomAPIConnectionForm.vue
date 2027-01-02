@@ -34,6 +34,7 @@
         <div class="md:grid md:grid-cols-5 md:gap-6 space-y-4 md:space-y-0">
           <!-- ═══ Left pane: connection details ═══ -->
           <div class="md:col-span-2 space-y-4">
+            <h4 class="connection-heading">{{ $t('data.formSectionConnection') }}</h4>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.connectionName') }}</label>
               <div class="flex items-center gap-2">
@@ -64,9 +65,10 @@
               <input v-model="form.base_url" type="text" placeholder="https://api.example.com/v1" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
             </div>
 
+            <h4 class="connection-heading connection-divided">{{ $t('data.formSectionSignIn') }}</h4>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('data.authentication') }}</label>
-              <select v-model="form.auth_type" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+              <select v-model="form.auth_type" class="bg-white w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
                 <option value="none">{{ $t('settings.mcpModal.authNone') }}</option>
                 <option value="bearer">{{ $t('settings.mcpModal.authBearer') }}</option>
                 <option value="basic">{{ $t('data.capiAuthBasic') }}</option>
@@ -165,7 +167,7 @@
                 <div v-for="(r, i) in userHeaderRules" :key="'u'+i" class="flex items-center gap-1.5" :data-test="'user-header-row-'+i">
                   <input v-model="r.header" type="text" :placeholder="$t('data.headerName')" data-test="user-header-name" class="w-2/5 shrink-0 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                   <span class="text-ink-muted text-xs inline-block rtl-flip">←</span>
-                  <select v-model="r.kind" data-test="user-header-source" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                  <select v-model="r.kind" data-test="user-header-source" class="bg-white flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                     <option v-for="s in USER_HEADER_SOURCES" :key="s.value" :value="s.value">{{ s.label }}</option>
                   </select>
                   <input v-if="userHeaderNeedsKey(r.kind)" v-model="r.key" type="text" :list="r.kind === 'membership.attr' ? 'api-attr-suggestions' : undefined" :placeholder="r.kind === 'static' ? $t('data.srcValuePh') : $t('data.srcAttributePh')" data-test="user-header-key" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
@@ -221,7 +223,7 @@
           <!-- ═══ Right pane: tools ═══ -->
           <div class="md:col-span-3 md:border-s md:ps-6 border-gray-100 dark:border-gray-800">
             <div class="flex items-center justify-between mb-2">
-              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+              <label class="connection-heading block text-xs font-medium text-gray-700 dark:text-gray-300">
                 {{ $t('data.toolsTitle') }}
                 <span v-if="endpoints.length" class="text-ink-muted font-normal">({{ endpoints.length }})</span>
               </label>
@@ -269,7 +271,7 @@
                 <div class="w-full flex items-center gap-2 px-2.5 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 select-none" :data-testid="`tool-row-${epIdx}`" @click="toggleExpand(epIdx)">
                   <UIcon name="heroicons-chevron-right" :class="['w-3.5 h-3.5 text-ink-muted transition-transform flex-shrink-0', expanded === epIdx ? 'rtl-own-transform rotate-90' : '']" />
                   <span :class="['text-2xs font-semibold px-1.5 py-0.5 rounded flex-shrink-0', methodChipClass(ep.method)]">{{ ep.method }}</span>
-                  <span class="text-xs font-mono text-gray-800 dark:text-gray-200 truncate">{{ ep.name || $t('data.untitledTool') }}</span>
+                  <span class="text-xs font-mono text-gray-800 dark:text-gray-200 truncate min-w-0">{{ ep.name || $t('data.untitledTool') }}</span>
                   <span class="text-2xs text-ink-muted font-mono truncate hidden sm:inline">{{ ep.path }}</span>
                   <span class="ms-auto flex items-center gap-1.5 flex-shrink-0">
                     <span :class="['text-2xs px-1.5 py-0.5 rounded', resolvedPolicy(ep) === 'ask' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400']">
@@ -284,10 +286,10 @@
                 <!-- Expanded editor -->
                 <div v-if="expanded === epIdx" class="border-t border-gray-100 dark:border-gray-800 px-3 py-3 space-y-2.5">
                   <div class="flex items-center gap-2">
-                    <select v-model="ep.method" class="border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    <select v-model="ep.method" class="bg-white border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                       <option v-for="m in methodOptions" :key="m" :value="m">{{ m }}</option>
                     </select>
-                    <input v-model="ep.name" type="text" placeholder="tool_name" class="flex-1 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                    <input v-model="ep.name" type="text" placeholder="tool_name" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500" />
                   </div>
                   <input v-model="ep.path" type="text" placeholder="/customers/{id}" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500" />
                   <input v-model="ep.description" type="text" :placeholder="$t('data.endpointDescriptionPh')" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
@@ -297,12 +299,14 @@
                     <div class="text-2xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ $t('data.parameters') }}</div>
                     <div v-if="ep.parameters.length" class="space-y-1.5">
                       <div v-for="(p, pIdx) in ep.parameters" :key="pIdx" class="space-y-1">
-                        <div class="flex items-center gap-1.5">
-                          <input v-model="p.name" type="text" placeholder="name" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
-                          <select v-model="p.in" class="border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <!-- On a phone the name takes its own row: beside two selects and
+                             three controls it shrank to about 20px and could not be read. -->
+                        <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                          <input v-model="p.name" type="text" placeholder="name" :data-testid="`param-name-${epIdx}-${pIdx}`" class="w-full sm:w-auto sm:flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                          <select v-model="p.in" class="bg-white border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                             <option v-for="loc in inOptions" :key="loc" :value="loc">{{ loc }}</option>
                           </select>
-                          <select v-model="p.type" class="border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                          <select v-model="p.type" class="bg-white border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                             <option v-for="ty in typeOptions" :key="ty" :value="ty">{{ ty }}</option>
                           </select>
                           <label v-if="!p.pinned" class="flex items-center gap-1 text-2xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
@@ -333,7 +337,7 @@
                   <div class="flex items-center justify-between pt-1 border-t border-gray-100 dark:border-gray-800">
                     <label class="flex items-center gap-1.5 text-2xs text-gray-500 dark:text-gray-400">
                       {{ $t('data.policyLabel') }}
-                      <select v-model="ep.confirmMode" :data-testid="`policy-${epIdx}`" class="border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-1.5 py-1 text-2xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                      <select v-model="ep.confirmMode" :data-testid="`policy-${epIdx}`" class="bg-white border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-1.5 py-1 text-2xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                         <option value="auto">{{ $t('data.policyAuto') }} ({{ autoPolicyLabel(ep) }})</option>
                         <option value="allow">{{ $t('data.policyAllow') }}</option>
                         <option value="ask">{{ $t('data.policyAsk') }}</option>
@@ -367,7 +371,7 @@
                   </div>
                 </div>
               </div>
-              <p v-if="endpointsError" class="text-xs text-red-500 mt-1">{{ endpointsError }}</p>
+              <p v-if="endpointsError" class="text-xs mt-1" :class="endpointsIncomplete ? 'text-ink-muted' : 'text-red-500'" :role="endpointsIncomplete ? undefined : 'alert'" data-testid="endpoints-error">{{ endpointsError }}</p>
             </div>
 
             <!-- Raw JSON (advanced) -->
@@ -388,7 +392,7 @@
 ]'
                 class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
-              <p v-if="endpointsError" class="text-xs text-red-500 mt-1">{{ endpointsError }}</p>
+              <p v-if="endpointsError" class="text-xs mt-1" :class="endpointsIncomplete ? 'text-ink-muted' : 'text-red-500'" :role="endpointsIncomplete ? undefined : 'alert'" data-testid="endpoints-error">{{ endpointsError }}</p>
             </div>
           </div>
         </div>
@@ -398,7 +402,7 @@
         </div>
       </template>
 
-      <div class="flex items-center justify-end gap-2 pt-4">
+      <div class="connection-form-actions flex items-center justify-end gap-2 pt-4">
         <UButton color="gray" variant="ghost" size="sm" @click="emit('cancel')">{{ $t('data.cancel') }}</UButton>
         <UButton type="submit" color="blue" size="sm" :loading="submitting" :disabled="selectedExistingId ? false : (!canCreate || !form.base_url || !form.name)">
           {{ isEditMode ? $t('data.save') : $t('data.connect') }}
@@ -879,6 +883,10 @@ function errorMessage(err: any, fallback: string): string {
 // changed reads as a contradiction when the save then fails.
 watch(() => ({ ...form }), () => { submitError.value = null; testResult.value = null })
 
+// A tool that was just added has no name or path yet. That is something
+// still to fill in, not a mistake: it is said quietly, and only a real
+// problem (a duplicate name, broken JSON) is shown as an error.
+const endpointsIncomplete = computed(() => !rawMode.value && endpoints.some(ep => !ep.name.trim() || !ep.path.trim()))
 const endpointsError = computed(() => {
   if (rawMode.value) {
     try {

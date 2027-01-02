@@ -47,12 +47,14 @@
 
           <!-- Removed 'Setup paused' state; users can always continue onboarding -->
 
-          <div v-else :key="'step-' + currentStepKey" class="max-w-xl">
+          <div v-else :key="'step-' + currentStepKey" :class="props.wide ? '' : 'max-w-xl'">
             <div class="flex items-start space-x-4">
               <div class="flex-1 min-w-0">
                 <img src="/assets/logo-128.png" alt="Logo" class="w-10 h-10 mb-5" v-if="props.hideSidebar" />
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">{{ getCurrentStepTitle() }}</h2>
-                <p class="text-gray-600 dark:text-gray-400 mb-6">{{ getCurrentStepDescription() }}</p>
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-2" data-testid="onboarding-step-title">{{ props.title || getCurrentStepTitle() }}</h2>
+                <!-- A step can say more than a sentence here (which agent it is about). -->
+                <div v-if="$slots.description" class="text-sm text-gray-600 dark:text-gray-400 mb-5" data-testid="onboarding-step-description"><slot name="description"></slot></div>
+                <p v-else class="text-gray-600 dark:text-gray-400 mb-6">{{ getCurrentStepDescription() }}</p>
 
                 <div class="space-y-3">
                   <slot name="onboarding" v-if="currentStepKey === 'onboarding'"></slot>
@@ -82,6 +84,15 @@ const props = defineProps<{
   forceCompleted?: boolean,
   hideNextButton?: boolean,
   hideSidebar?: boolean,
+  // A title for this step other than the step's stock one.
+  title?: string,
+  // Every step is finished: all are checked and none is current.
+  allDone?: boolean,
+  // The step's content takes the column's full width, and the step decides
+  // which sidebar steps are behind and ahead of it.
+  wide?: boolean,
+  // Stay on this page once onboarding is complete (the step says goodbye itself).
+  stay?: boolean,
   // Awaited before navigating on "Next" (e.g. to save a choice made on this step).
   beforeNext?: () => Promise<void> | void
 }>()
@@ -116,6 +127,14 @@ const stepsList = computed(() => {
   const order = ['llm_configured','data_source_created','instructions_added']
   return order.map((key) => {
     let statusValue = (onboarding.value!.steps as any)[key]?.status || 'pending'
+    if (props.allDone) statusValue = 'done'
+    else if (props.wide && props.forcedStepKey) {
+      // A step shown by force decides the order itself: what comes before it
+      // is behind us, what comes after is still ahead, whatever was stored.
+      const at = order.indexOf(props.forcedStepKey === 'schema_selected' ? 'data_source_created' : props.forcedStepKey)
+      const mine = order.indexOf(key)
+      if (at >= 0) statusValue = mine < at ? 'done' : mine > at ? 'pending' : 'in_progress'
+    }
 
     // While on schema step, treat Connect data as the current/in-progress step
     if (key === 'data_source_created' && currentStepKey.value === 'schema_selected') {
@@ -139,7 +158,7 @@ if (!props.forceCompleted) {
 
 // Redirect immediately when onboarding is completed
 watch(() => onboarding.value?.completed, (isCompleted) => {
-  if (isCompleted && route.path.startsWith('/onboarding')) {
+  if (isCompleted && !props.stay && route.path.startsWith('/onboarding')) {
     router.replace('/?setup=done')
   }
 })
@@ -242,6 +261,7 @@ function syncUrlWithStep() {
 }
 
 function isCurrentStep(stepKey: string) {
+  if (props.allDone) return false
   // Treat schema as part of Connect data for highlighting
   if (stepKey === 'data_source_created' && currentStepKey.value === 'schema_selected') return true
   return currentStepKey.value === stepKey

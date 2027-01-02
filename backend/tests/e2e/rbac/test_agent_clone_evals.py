@@ -177,7 +177,8 @@ def test_narrowed_self_learning_follows_the_copies(test_client, world, evals):
 @pytest.mark.parametrize("instructions", ["copy", "link"])
 def test_cloning_does_not_check_the_clone(test_client, world, create_instruction, monkeypatch, instructions):
     """The clone's instructions go live with it; that alone must not run its
-    copied evals. The next change does, and other agents are as before."""
+    copied evals. The next change does, and only for the agents it concerns:
+    a linked instruction is the source's too, a global one is everyone's."""
     from app.services.agent_reliability_service import AgentReliabilityService as Service
     from tests.fixtures.aio import run
 
@@ -195,8 +196,8 @@ def test_cloning_does_not_check_the_clone(test_client, world, create_instruction
         run(Service()._run_build_fanout(kw.pop("organization_id"), kw.pop("build_id"), **kw))
         return set(checked)
 
-    def instruction(text, agent):
-        create_instruction(text=text, data_source_ids=[agent], status="published",
+    def instruction(text, *agents):
+        create_instruction(text=text, data_source_ids=list(agents), status="published",
                            user_token=world["admin"]["token"], org_id=world["org_id"])
 
     src = world["agent"]["id"]
@@ -205,11 +206,13 @@ def test_cloning_does_not_check_the_clone(test_client, world, create_instruction
     before = len(scheduled)
     clone = _clone(test_client, world, {"instructions": instructions}).json()["data_source"]["id"]
     assert len(scheduled) == before + 1
-    after_clone = checked_by_last_build()
-    assert src in after_clone and clone not in after_clone
+    assert checked_by_last_build() == ({src} if instructions == "link" else set())
 
     instruction("Weeks start on Sunday.", clone)
     assert len(scheduled) == before + 2
+    assert checked_by_last_build() == {clone}
+
+    instruction("Answer in short sentences.")
     assert {src, clone} <= checked_by_last_build()
 
 

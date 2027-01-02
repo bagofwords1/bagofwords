@@ -407,6 +407,8 @@ class DataSourceListItemSchema(AgentIconTokenMixin):
     # Manager-set publishing lifecycle: "published" | "draft" | "disabled".
     publish_status: str = "published"
     reliability_status: str = "training"
+    # Who owns the agent; lets a client tell a person's own agents apart.
+    owner_user_id: Optional[str] = None
     # Optional per-agent custom icon override ("emoji:<grapheme>" | "preset:<key>").
     icon: Optional[str] = None
 
@@ -471,6 +473,10 @@ class DataSourceCreate(DataSourceBase):
     # "agent" (New agent flow) or "connector" (the connector forms' "make
     # available to everyone" checkbox). Omitted → derived from the connections.
     kind: Optional[Literal["agent", "connector"]] = None
+    # "draft" creates the agent hidden from everyone but its managers, so a
+    # builder can attach tables, tools and instructions before it goes live
+    # (then PUT publish_status="published"). Omitted → "published".
+    publish_status: Optional[Literal["published", "draft"]] = None
     # Option 1: Connection-related fields (will be used to create Connection)
     type: Optional[str] = None  # Connection type: e.g., "postgresql", "bigquery", "netsuite"
     config: Optional[dict] = None  # Connection config, will be validated based on the type
@@ -485,6 +491,8 @@ class DataSourceCreate(DataSourceBase):
     connection_ids: Optional[List[str]] = None  # Multiple connections
     
     # Domain-specific fields
+    # What the agent is for: the line the model reads in its agent list.
+    description: Optional[str] = None
     generate_summary: bool = False
     generate_conversation_starters: bool = False
     generate_ai_rules: bool = False

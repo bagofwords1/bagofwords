@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File as Upload, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,10 +11,11 @@ from app.core.auth import current_user, forbid_service_account_principal
 from app.core.permission_resolver import resolve_permissions
 from app.dependencies import get_async_db, get_current_organization
 from app.ee.audit.service import audit_service
+from app.errors import AppError, ErrorCode
 from app.models.eval import TestSuite, TestCase
 from app.models.file import File
 from app.models.instruction import Instruction
-from app.schemas.test_suite_schema import TestCaseCreate
+from app.schemas.test_suite_schema import TestCaseCreate, TestCaseUpdate
 from app.services.folder_service import can_create_root, lock_tree
 from app.services.folder_knowledge import RESOURCES, require_capability, require_knowledge_authority
 from app.models.folder import Folder
@@ -687,18 +688,25 @@ async def delete_folder(
     from app.services.folder_service import require_folder_manager
 
     folder = await require_folder_manager(db, org.id, user.id, folder_id)
-    for model, links, key, _ in RESOURCES.values():
-        if await db.scalar(select(key).join(model, model.id == key).where(
-                links.c.folder_id == folder_id, model.deleted_at.is_(None)).limit(1)):
-            raise HTTPException(409, "Folder is in use")
-    for model in (Instruction, File, TestSuite):
-        if await db.scalar(select(model.id).where(model.owner_folder_id == folder_id, model.deleted_at.is_(None)).limit(1)):
-            raise HTTPException(409, "Folder owns knowledge")
-    if (
-        await db.scalar(select(Folder.id).where(Folder.parent_id == folder_id).limit(1))
-        or await db.scalar(select(DataSource.id).where(DataSource.folder_id == folder_id).limit(1))
-    ):
-        raise HTTPException(409, "Folder is in use")
+    async def count(stmt):
+        return await db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+
+    holds = {
+        "folders": await count(select(Folder.id).where(Folder.parent_id == folder_id)),
+        "agents": await count(select(DataSource.id).where(DataSource.folder_id == folder_id)),
+        # Shared with the folder, or owned by it.
+        **{kind: await count(select(model.id).where(model.deleted_at.is_(None), or_(
+            model.owner_folder_id == folder_id, model.id.in_(select(key).where(links.c.folder_id == folder_id)))))
+           for kind, (model, links, key, _) in RESOURCES.items()},
+    }
+    if any(holds.values()):
+        raise AppError.conflict(
+            ErrorCode.AGENT_FOLDER_NOT_EMPTY,
+            "This folder is not empty. It holds: {folders} subfolders, {agents} agents, {instructions} instructions, "
+            "{files} files, {evals} test suites. Move them out, or delete the folder with mode=keep (moves them to "
+            "the folder in destination_id) or mode=contents (deletes them too).".format(**holds),
+            **holds,
+        )
     await db.execute(
         delete(ResourceGrant).where(
             ResourceGrant.resource_type == "folder",
@@ -717,7 +725,7 @@ async def delete_folder(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(409, "Folder is in use")
+        raise HTTPException(409, "Something was added to the folder while it was being deleted. Try again.")
 
 
 KnowledgeKind = Literal["instructions", "files", "evals"]
@@ -878,7 +886,6 @@ async def change_knowledge_link(
                 # Its last folder, no agent, and it was never global: removing it
                 # would leave a rule that applies to nobody and that no view lists
                 # (and that once failed every Push to Git). Ask for delete instead.
-                from app.errors import AppError, ErrorCode
                 await db.rollback()
                 raise AppError.conflict(
                     ErrorCode.INSTRUCTION_WOULD_HAVE_NO_TARGET,
@@ -1031,8 +1038,17 @@ async def run_folder_suite(
             )
         )
     )
-    run = await run_service.create_run(db, org, user, case_ids=cases, folder_id=folder_id)
-    return {"id": run.id, "status": run.status}
+    if not cases:
+        from app.errors import AppError, ErrorCode
+
+        drafts = await db.scalar(select(func.count(TestCase.id)).where(
+            TestCase.suite_id == suite_id, TestCase.status == "draft", TestCase.deleted_at.is_(None)))
+        raise AppError.bad_request(
+            ErrorCode.TEST_SUITE_NO_ACTIVE_CASES,
+            f"No active test cases in this suite ({drafts} drafts). Activate them to run the suite.", drafts=drafts)
+    run = await run_service.create_run(db, org, user, case_ids=cases, folder_id=folder_id, skip_unrunnable=True)
+    run_service.start_run(run, org, user)
+    return {"id": run.id, "status": run.status, "skipped_count": run.skipped_count, "skipped_cases": run.skipped_cases}
 
 
 @router.get("/{folder_id}/knowledge/evals/{suite_id}/cases")
@@ -1047,7 +1063,7 @@ async def folder_cases(
     cases = await db.scalars(
         select(TestCase)
         .where(TestCase.suite_id == suite_id, TestCase.deleted_at.is_(None))
-        .order_by(TestCase.name, TestCase.id)
+        .order_by(TestCase.created_at.desc(), TestCase.id)
     )
     return [
         {
@@ -1056,6 +1072,7 @@ async def folder_cases(
             "status": c.status,
             "prompt_json": c.prompt_json,
             "expectations_json": c.expectations_json,
+            "auto_generated": c.auto_generated,
         }
         for c in cases
     ]
@@ -1066,7 +1083,7 @@ async def edit_folder_case(
     folder_id: str,
     suite_id: str,
     case_id: str,
-    body: TestCaseCreate,
+    body: TestCaseUpdate,
     db: AsyncSession = Depends(get_async_db),
     user: User = Depends(current_user),
     org: Organization = Depends(get_current_organization),
@@ -1083,6 +1100,10 @@ async def edit_folder_case(
         or case.data_source_ids_json
     ):
         raise HTTPException(404, "Routing case unavailable")
+    if getattr(body, "suite_id", None) and str(body.suite_id) != str(suite.id):
+        # The rest of the edit used to be saved and answered 200, as if the
+        # case had moved. A folder's cases stay in its suite: say so.
+        raise HTTPException(409, "Folder routing cases retain their owning suite")
     result = await case_service.update_case(
         db, org.id, user, case_id, body.name, body.prompt_json, body.expectations_json, None
     )

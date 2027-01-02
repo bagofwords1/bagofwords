@@ -1288,13 +1288,10 @@ class ReportService:
             data_sources = await ds_service.filter_user_visible_data_sources(
                 db, list(data_sources), current_user, organization
             )
-            # Don't attach user_required sources the creator can't actually use
-            # (no personal creds, no system fallback) — they'd only break
-            # create/inspect-data tools at run time. Mirrors the per-execution
-            # filtering in build_rich_context / get_context.
-            data_sources, _skipped_unconnected = await ds_service.filter_user_usable_data_sources(
-                db, list(data_sources), current_user
-            )
+            # An agent the creator has not signed in to yet stays picked, as on
+            # an update: each run tells the planner it needs a sign-in and
+            # offers Connect (<agents_needing_signin>). Dropping it here
+            # answered a question about it from whatever else was reachable.
             report.data_sources.extend(data_sources)
 
             # Snapshot data-source-attached files into the report so they

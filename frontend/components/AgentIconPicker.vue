@@ -5,7 +5,7 @@
             <DataSourceIcon :type="props.type" :connector-key="props.connectorKey" :icon-token="displayToken" class="w-5 h-5" />
         </div>
 
-        <UPopover v-if="!props.disabled" :popper="{ placement: 'bottom-start' }">
+        <UPopover v-if="!props.disabled" :popper="{ placement: 'bottom-start' }" v-model:open="isOpen">
             <!-- Compact trigger: the icon itself is clickable (used in the agent header) -->
             <button
                 v-if="props.iconOnly"
@@ -119,7 +119,16 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'update:modelValue', value: string | null): void
     (e: 'change', value: string | null): void
+    // The picker opened or closed (a host that handles Escape itself needs to know).
+    (e: 'open-change', open: boolean): void
 }>()
+
+// Open state is held here so a host can close the picker (a dialog that
+// handles Escape itself) and be told when it opens or closes.
+const isOpen = ref(false)
+watch(isOpen, (open) => emit('open-change', open))
+defineExpose({ close: () => { isOpen.value = false } })
+
 
 // A small, task-oriented starter set — the free-input covers everything else.
 const PRESET_EMOJIS = [

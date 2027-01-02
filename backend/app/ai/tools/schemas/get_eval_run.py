@@ -25,6 +25,8 @@ class EvalRunSummary(BaseModel):
     passed: int = 0
     failed: int = 0
     errors: int = 0  # no verdict: provider failure, crash, timeout
+    stopped: int = 0
+    unchecked: int = 0  # ended without any rule judged: not a pass
 
 
 class GetEvalRunsOutput(BaseModel):
@@ -78,6 +80,7 @@ class EvalCaseDetail(BaseModel):
     case_id: str
     case_name: Optional[str] = None
     status: str
+    unchecked: bool = False  # ended, but no rule was judged: not a pass
     failure_reason: Optional[str] = None
     prompt: Optional[str] = None
     rules: List[EvalRuleView] = Field(default_factory=list)
@@ -100,6 +103,8 @@ class GetEvalRunOutput(BaseModel):
     passed: int = 0
     failed: int = 0
     errors: int = 0  # no verdict: provider failure, crash, timeout
+    stopped: int = 0
+    unchecked: int = 0  # ended without any rule judged: not a pass
     results: List[EvalCaseDetail] = Field(default_factory=list)
     # Present only when compare_to_previous=true and a baseline run exists:
     # {against_run: {...}, summary: {fixed, regressed, same, added, removed},

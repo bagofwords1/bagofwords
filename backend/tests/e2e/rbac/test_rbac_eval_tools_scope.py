@@ -208,3 +208,41 @@ def test_search_evals_unpinned_session_falls_back_to_authority(test_client, tool
     ))
     ids = {i["id"] for i in _payload(events)["output"]["items"]}
     assert {w["case_a"], w["case_b"], w["case_ab"], w["case_global"]} <= ids
+
+
+@pytest.mark.e2e
+def test_edit_eval_changes_only_what_it_was_given(test_client, tool_world):
+    """Rewriting the question used to drop the case's mode, mentions and files."""
+    from app.ai.tools.implementations.edit_eval import EditEvalTool
+
+    w = tool_world
+    hdr = _hdr(w["admin"]["token"], w["org_id"])
+    url = f"/api/tests/cases/{w['case_a']}"
+    before = {"content": "How many orders?", "mode": "training",
+              "mentions": [{"name": "DATA SOURCES", "items": [{"id": w["ds_a"]["id"], "type": "data_source", "name": "a"}]}]}
+    assert test_client.patch(url, json={"prompt_json": before}, headers=hdr).status_code == 200
+
+    out = _payload(_run(_run_tool(EditEvalTool(), {"case_id": w["case_a"], "prompt": {"content": "How many paid orders?"}},
+                                  w["admin"]["user_id"], w["org_id"])))["output"]
+
+    assert out["success"], out
+    after = test_client.get(url, headers=hdr).json()["prompt_json"]
+    assert after == {**after, **before, "content": "How many paid orders?"}
+
+
+@pytest.mark.e2e
+def test_list_eval_suites_includes_the_suites_of_folders(test_client, tool_world):
+    from app.ai.tools.implementations.list_eval_suites import ListEvalSuitesTool
+
+    w = tool_world
+    hdr = _hdr(w["admin"]["token"], w["org_id"])
+    folder = test_client.post("/api/folders", json={"name": "Commercial"}, headers=hdr).json()["id"]
+    suite = test_client.post(f"/api/folders/{folder}/knowledge/evals", json={"name": "Folder checks"}, headers=hdr)
+    assert suite.status_code == 200, suite.text
+
+    def listed(user):
+        out = _payload(_run(_run_tool(ListEvalSuitesTool(), {}, user["user_id"], w["org_id"])))["output"]
+        return {s["name"]: s.get("folder_name") for s in out["items"]}
+
+    assert listed(w["admin"])["Folder checks"] == "Commercial"
+    assert "Folder checks" not in listed(w["mgr_a"])

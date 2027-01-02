@@ -111,6 +111,7 @@ export default defineNuxtConfig({
     '~/assets/css/instruction-prose.css',
     '~/assets/css/chat-prose.css',
     '~/assets/css/rtl.css',
+    '~/assets/css/connection-forms.css',
     '~/assets/css/transitions.css',
     '~/assets/css/data-table.css',
     '~/assets/css/mobile.css',

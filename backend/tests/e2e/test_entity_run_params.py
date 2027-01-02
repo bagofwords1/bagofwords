@@ -190,3 +190,18 @@ def test_a_definition_edit_run_on_a_protected_entity_is_refused_as_a_client_erro
     assert got.status_code == 200, got.text
     assert got.json()["title"] == ent["title"]
     assert got.json()["code"] == ent["code"]
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize("path", ["/api/entities", "/api/entities/global"])
+def test_two_parameters_of_one_name_are_refused_on_every_create(test_client, admin, path):
+    """The global create skipped the check the ordinary one makes, and stored
+    two declarations a run could not tell apart."""
+    token, org_id = admin["token"], admin["org_id"]
+    twice = [{"name": "customer_id", "type": "string", "source": "input", "required": True}] * 2
+    body = {"type": "model", "title": f"Dup {uuid.uuid4().hex[:6]}", "code": PARAM_CODE, "data": {},
+            "status": "published", "data_source_ids": [], "parameters": twice}
+    r = test_client.post(path, json=body, headers=_hdr(token, org_id))
+    assert r.status_code == 400, r.text
+    once = test_client.post(path, json={**body, "parameters": twice[:1]}, headers=_hdr(token, org_id))
+    assert once.status_code == 200, once.text

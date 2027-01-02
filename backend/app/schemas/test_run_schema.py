@@ -18,6 +18,8 @@ class TestRunBatchCreate(BaseModel):
     # access to the report is verified server-side.
     origin_report_id: Optional[str] = None
     wake_on_finish: bool = False
+    # See TestRunCreate.skip_unrunnable.
+    skip_unrunnable: bool = False
 
 
 class TestRunResponse(BaseModel):

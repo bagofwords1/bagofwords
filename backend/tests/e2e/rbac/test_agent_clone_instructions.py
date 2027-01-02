@@ -123,6 +123,32 @@ def _main_base_version(instruction_id):
     return asyncio.run(_read())
 
 
+@pytest.mark.per_request_loop
+def test_link_does_not_number_a_version_that_is_being_written(test_client, with_instructions):
+    """A git sync writes its versions in one long transaction."""
+    from app.models.instruction_version import InstructionVersion
+    from app.services.instruction_version_service import InstructionVersionService
+    from app.settings.database import create_async_session_factory
+    w = with_instructions
+    iid = w["ref_instr"]["id"]
+
+    async def scenario():
+        async with create_async_session_factory()() as sync:
+            if sync.bind.dialect.name != "postgresql":
+                pytest.skip("SQLite has one writer at a time")
+            number = await InstructionVersionService().get_next_version_number(sync, iid)
+            sync.add(InstructionVersion(instruction_id=iid, version_number=number, text="Synced.", content_hash="synced"))
+            await sync.flush()
+            during = await asyncio.wait_for(asyncio.to_thread(_clone, test_client, w, {"instructions": "link"}), 20)
+            await sync.commit()
+        return during
+
+    during = asyncio.run(scenario())
+    assert (during.status_code, during.json()["detail"]["code"]) == (409, "instructions_changed"), during.text
+    after = _clone(test_client, w, {"instructions": "link"})
+    assert after.status_code == 201, after.text
+
+
 def test_link_shares_the_same_instructions_with_the_clone(test_client, with_instructions):
     w = with_instructions
     h = _h(w["admin"]["token"], w["org_id"])
@@ -802,3 +828,23 @@ def test_a_decision_about_the_mention_itself_stays_decided_on_the_clone(test_cli
     [copy_id] = _pending(test_client, w, clone["id"]).values()
     [on_clone] = _review(test_client, w, copy_id)["suggestions"]
     assert [(h["before"], h["after"]) for h in on_clone["hunks"]] == [("every", "each")]
+
+
+def test_editing_an_agents_primary_instruction_answers_with_the_instruction(test_client, world):
+    """The edit answers with the saved instruction when the instruction is its agent's primary one.
+
+    Reading the agent back reads its primary instruction, which is the row
+    being answered with; that second read must not leave it half loaded.
+    """
+    h = _h(world["admin"]["token"], world["org_id"])
+    made = _instr(test_client, world, "Round money to whole dollars.", [world["agent"]["id"]])
+    r = test_client.put(f"/api/data_sources/{world['agent']['id']}", json={"primary_instruction_id": made["id"]}, headers=h)
+    assert r.status_code == 200, r.text
+
+    r = test_client.put(f"/api/instructions/{made['id']}", json={
+        "title": "Written then edited", "text": "Round money to whole dollars.", "references": [],
+    }, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["title"] == "Written then edited"
+    assert [d["id"] for d in r.json()["data_sources"]] == [world["agent"]["id"]]
+    assert _get(test_client, world, made["id"])["title"] == "Written then edited"

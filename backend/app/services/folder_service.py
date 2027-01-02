@@ -85,6 +85,11 @@ async def require_folder_manager(db, org_id, user_id, folder_id):
 
 
 async def visible_branch(db, org_id, user_id, folder_id):
+    """The folder and every folder below it this user can view.
+
+    A folder they cannot view in between (limited access) is left out without
+    ending the walk: one below it that was shared with them belongs to the
+    branch, as in the Explorer and the agents' folder paths, which clip it."""
     from app.core.permission_resolver import resolve_permissions
 
     rights = await resolve_permissions(db, str(user_id), str(org_id))
@@ -94,21 +99,18 @@ async def visible_branch(db, org_id, user_id, folder_id):
         )
     ).all()
     children = {}
-    visible = set()
     for fid, parent in rows:
-        if rights.has_resource_permission("folder", fid, "view"):
-            children.setdefault(parent, []).append(fid)
-            visible.add(fid)
-    if folder_id not in visible:
+        children.setdefault(parent, []).append(fid)
+    if folder_id not in {fid for fid, _ in rows} or not rights.has_resource_permission("folder", folder_id, "view"):
         raise HTTPException(403, "Folder unavailable")
-    branch = set()
+    walked = set()
     pending = [folder_id]
     while pending:
         node = pending.pop()
-        if node not in branch:
-            branch.add(node)
+        if node not in walked:
+            walked.add(node)
             pending.extend(children.get(node, ()))
-    return branch
+    return {fid for fid in walked if rights.has_resource_permission("folder", fid, "view")}
 
 
 async def training_curator_only(db, org_id, user_id, folder_id, mode):
@@ -190,6 +192,17 @@ async def load_report_folders(db, report):
     if getattr(report, "agent_folder_id", None) and state is not None and "additional_folders" in state.unloaded:
         await db.refresh(report, ["additional_folders"])
     return report_folder_ids(report)
+
+
+async def with_subfolders(db, folder_ids):
+    """These folders and every folder inside them."""
+    found = list(dict.fromkeys(folder_ids))
+    level = found
+    while level:
+        inside = await db.scalars(select(Folder.id).where(Folder.parent_id.in_(level), Folder.deleted_at.is_(None)))
+        level = [f for f in inside if f not in found]
+        found += level
+    return found
 
 
 async def can_read_folder_output(db, report, user, *, author_reads=False):

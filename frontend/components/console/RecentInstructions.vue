@@ -80,7 +80,7 @@
 import DataSourceIcon from '../DataSourceIcon.vue'
 
 // Agent filtering
-const { selectedAgents } = useAgent()
+const { consoleSelectedAgents, consoleSelectionKey } = useAgent()
 
 // Types
 interface DataSource {
@@ -176,8 +176,8 @@ const fetchRecentInstructions = async () => {
         }
 
         // Add data source filter
-        if (selectedAgents.value.length > 0) {
-            query.data_source_ids = selectedAgents.value.join(',')
+        if (consoleSelectedAgents.value.length > 0) {
+            query.data_source_ids = consoleSelectedAgents.value.join(',')
         }
 
         const response = await useMyFetch<{ items: Instruction[], total: number, page: number, per_page: number, pages: number }>('/api/instructions', {
@@ -269,9 +269,9 @@ watch(() => props.dateRange, () => {
 }, { deep: true })
 
 // Watch for agent selection changes
-watch(selectedAgents, () => {
+watch(consoleSelectionKey, () => {
     fetchRecentInstructions()
-}, { deep: true })
+})
 
 // Initialize
 onMounted(async () => {

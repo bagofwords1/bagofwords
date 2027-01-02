@@ -44,6 +44,7 @@ class DescribeEntityOutput(BaseModel):
     entity_id: Optional[str] = Field(default=None, description="Entity UUID")
     entity_type: Optional[str] = Field(default=None, description="Entity type: model or metric")
     title: Optional[str] = Field(default=None, description="Entity title")
+    agent_ids: List[str] = Field(default_factory=list, description="Agents the entity reads its data from")
     description: Optional[str] = Field(default=None, description="Entity description")
     code: Optional[str] = Field(default=None, description="Entity SQL/code")
     

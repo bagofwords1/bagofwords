@@ -9,7 +9,9 @@ Contract (folder-scoped report, so nothing is pre-loaded):
   * an agent that was never loaded never has its schema in any request;
   * a search whose only match is by name/description loads that agent;
   * set_report_agents mode=add keeps the agents already loaded, mode=replace
-    keeps only the given ones.
+    keeps only the given ones;
+  * both tools also run when the model sends their list as JSON text or as one
+    plain string, and still refuse a value of the wrong type.
 
 The LLM is the stubbed boundary (a scripted planner); routes, services, the
 agent loop, the tools and the SQLite data sources run real.
@@ -200,3 +202,41 @@ def test_set_report_agents_add_keeps_loaded_agents_and_replace_drops_them(test_c
     rid = _ask(test_client, folder_org)
     focus = test_client.get(f"/api/reports/{rid}", headers=folder_org["h"]).json()["focused_data_source_ids"]
     assert set(focus) == ({first, second} if mode == "add" else {second})
+
+
+# "functions." is a wrapped tool name the loop repairs after the planner step.
+@pytest.mark.parametrize("prefix", ["", "functions."], ids=["exact-name", "repaired-name"])
+@pytest.mark.parametrize("encode", [lambda v: json.dumps([v]), lambda v: v], ids=["json-text", "plain-string"])
+def test_a_list_sent_as_a_string_searches_and_loads(test_client, folder_org, planner, encode, prefix):
+    target = f"Attribution {folder_org['tag']}"
+    target_id = folder_org["ids"][target]
+    planner.queue = [
+        (prefix + "search_agents", {"query": encode("acquisition_cost")}),
+        (prefix + "set_report_agents", {"agent_ids": encode(target_id)}),
+    ]
+    rid = _ask(test_client, folder_org)
+
+    assert len(planner.requests) >= 3, "search, load and a following step"
+    found = planner.requests[1][-1]
+    assert target_id in found and "acquisition_cost" in found
+    # The term filtered the search: the other agents are not in the result.
+    assert not any(i in found for i in folder_org["ids"].values() if i != target_id)
+    focus = test_client.get(f"/api/reports/{rid}", headers=folder_org["h"]).json()["focused_data_source_ids"]
+    assert focus == [target_id]
+    assert "\n".join(planner.requests[2]).count(_fingerprints(folder_org["tag"])[target]) == 1
+
+
+def test_a_list_argument_of_the_wrong_type_is_refused(test_client, folder_org, planner):
+    target_id = next(iter(folder_org["ids"].values()))
+    planner.queue = [
+        ("search_agents", {"query": 7}),
+        ("set_report_agents", {"agent_ids": json.dumps({"id": target_id})}),
+    ]
+    rid = _ask(test_client, folder_org)
+
+    assert len(planner.requests) >= 3
+    for request, field in ((planner.requests[1], "query"), (planner.requests[2], "agent_ids")):
+        # The request's last message also carries the per-step context.
+        result = request[-1][:2000]
+        assert "validation_error" in result and field in result, result
+    assert not test_client.get(f"/api/reports/{rid}", headers=folder_org["h"]).json()["focused_data_source_ids"]

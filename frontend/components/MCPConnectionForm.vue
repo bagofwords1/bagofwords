@@ -32,8 +32,7 @@
           </div>
         </div>
 
-        <SetupGuide v-if="presetSpec?.key" :type="presetSpec.key" :steps="presetSpec.setup_guide" :default-open="!isEditMode" />
-
+        <h4 class="connection-heading">{{ $t('data.formSectionConnection') }}</h4>
         <div>
           <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('settings.mcpModal.nameLabel') }}</label>
           <input v-model="form.name" type="text" data-test="mcp-name" :placeholder="$t('settings.mcpModal.namePlaceholder')" class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500" />
@@ -48,16 +47,18 @@
           </div>
           <div>
             <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('settings.mcpModal.transportLabel') }}</label>
-            <select v-model="form.transport" data-test="mcp-transport" class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <select v-model="form.transport" data-test="mcp-transport" class="bg-white dark:bg-gray-900 w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
               <option value="sse">{{ $t('settings.mcpModal.transportSse') }}</option>
               <option value="streamable_http">{{ $t('settings.mcpModal.transportHttp') }}</option>
             </select>
           </div>
         </template>
 
+        <h4 class="connection-heading connection-divided">{{ $t('data.formSectionSignIn') }}</h4>
+        <SetupGuide v-if="presetSpec?.key" :type="presetSpec.key" :steps="presetSpec.setup_guide" :default-open="!isEditMode" />
         <div>
           <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('settings.mcpModal.authLabel') }}</label>
-          <select v-model="form.auth_type" class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+          <select v-model="form.auth_type" class="bg-white dark:bg-gray-900 w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
             <option v-if="authAllowed('none')" value="none">{{ $t('settings.mcpModal.authNone') }}</option>
             <option v-if="authAllowed('bearer')" value="bearer">{{ $t('settings.mcpModal.authBearer') }}</option>
             <option v-if="authAllowed('api_key')" value="api_key">{{ $t('settings.mcpModal.authApiKey') }}</option>
@@ -168,7 +169,7 @@
               </div>
               <div>
                 <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ $t('settings.mcpModal.transportLabel') }}</label>
-                <select v-model="form.transport" class="w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+                <select v-model="form.transport" class="bg-white dark:bg-gray-900 w-full border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
                   <option value="sse">{{ $t('settings.mcpModal.transportSse') }}</option>
                   <option value="streamable_http">{{ $t('settings.mcpModal.transportHttp') }}</option>
                 </select>
@@ -215,10 +216,12 @@
               <div>
                 <div class="text-2xs uppercase tracking-wide text-ink-muted mb-1.5">{{ $t('data.mcpHttpHeaders') }} <span class="normal-case tracking-normal">· {{ $t('data.mcpHttpHeadersHint') }}</span></div>
                 <div class="space-y-2">
-                  <div v-for="(r, i) in headerRules" :key="'h'+i" class="flex items-center gap-1.5" :data-test="'header-row-'+i">
-                    <input v-model="r.header" type="text" placeholder="Header-Name" data-test="header-name" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                  <!-- On a phone the name takes its own row; beside the source and its
+                       key it shrank to 18px and the row ran past the panel. -->
+                  <div v-for="(r, i) in headerRules" :key="'h'+i" class="flex flex-wrap sm:flex-nowrap items-center gap-1.5" :data-test="'header-row-'+i">
+                    <input v-model="r.header" type="text" placeholder="Header-Name" data-test="header-name" class="w-full sm:w-auto sm:flex-1 min-w-0 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                     <span class="text-ink-muted text-xs inline-block rtl-flip">←</span>
-                    <select v-model="r.kind" data-test="header-source" class="border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    <select v-model="r.kind" data-test="header-source" class="bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                       <option v-for="s in SOURCE_KINDS" :key="s.value" :value="s.value">{{ s.label }}</option>
                     </select>
                     <input v-if="needsKey(r.kind)" v-model="r.key" :list="r.kind === 'membership.attr' ? 'mcp-attr-suggestions' : undefined" :placeholder="keyPlaceholder(r.kind)" data-test="header-key" class="w-28 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
@@ -232,10 +235,10 @@
               <div>
                 <div class="text-2xs uppercase tracking-wide text-ink-muted mb-1.5">{{ $t('data.mcpToolMetadata') }} <span class="normal-case tracking-normal">· {{ $t('data.mcpToolMetadataHint', { key: metaArgKey }) }}</span></div>
                 <div class="space-y-2">
-                  <div v-for="(f, i) in metaFields" :key="'m'+i" class="flex items-center gap-1.5" :data-test="'meta-row-'+i">
-                    <input v-model="f.name" type="text" placeholder="field name" data-test="meta-name" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                  <div v-for="(f, i) in metaFields" :key="'m'+i" class="flex flex-wrap sm:flex-nowrap items-center gap-1.5" :data-test="'meta-row-'+i">
+                    <input v-model="f.name" type="text" placeholder="field name" data-test="meta-name" class="w-full sm:w-auto sm:flex-1 min-w-0 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                     <span class="text-ink-muted text-xs inline-block rtl-flip">←</span>
-                    <select v-model="f.kind" data-test="meta-source" class="border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    <select v-model="f.kind" data-test="meta-source" class="bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                       <option v-for="s in SOURCE_KINDS" :key="s.value" :value="s.value">{{ s.label }}</option>
                     </select>
                     <input v-if="needsKey(f.kind)" v-model="f.key" :list="f.kind === 'membership.attr' ? 'mcp-attr-suggestions' : undefined" :placeholder="keyPlaceholder(f.kind)" data-test="meta-key" class="w-24 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
@@ -299,7 +302,7 @@
         </div>
       </template>
 
-      <div class="flex items-center justify-between pt-2">
+      <div class="connection-form-actions flex items-center justify-between pt-2">
         <button v-if="!selectedExistingId && canCreate" type="button" @click="testConnection" :disabled="testing || !form.server_url" class="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50">
           <Spinner v-if="testing" class="w-3 h-3 inline me-1" />
           {{ testLabel }}

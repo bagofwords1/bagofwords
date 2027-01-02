@@ -62,6 +62,7 @@
     </ScopedInstructionsPanel>
     <AgentEvalsPanel v-else-if="section === 'evals' && canEdit('evals') && loaded.has('evals')" :key="suiteId"
       :folder-id="folder.id" :folder-name="folder.name" :folder-can-query="folder.can_query" :folder-suites="items.evals" :initial-suite-id="suiteId"
+      :run-id="runId" @update:run-id="emit('update:runId', $event)"
       @create-suite="start('evals', 'create')">
       <template #actions>
         <UDropdown :items="suiteActions" :popper="{placement:'bottom-end'}">
@@ -91,7 +92,7 @@ import AgentFilesPanel from "~/components/datasources/AgentFilesPanel.vue"
 type Kind = 'instructions' | 'files' | 'evals'
 type Section = Kind | 'settings'
 type Item = { id: string, name: string, owned?: boolean, text?: string }
-const props = defineProps<{suiteId?: string, section?: Section,
+const props = defineProps<{suiteId?: string, runId?: string, section?: Section,
   agents: { id: string, name: string, description?: string, type?: string, connector_key?: string, icon?: string, icon_token?: string }[],
   /** The host already names the folder and its sections. */
   bare?: boolean,
@@ -99,7 +100,7 @@ const props = defineProps<{suiteId?: string, section?: Section,
   subfolders?: {id: string, name: string}[],
   accessRevision:number, folders:{id:string,name:string,parent_id?:string | null,can_manage:boolean}[],
   folder: {can_manage:boolean, parent_id?:string | null, id: string, name: string, capabilities: string[], can_query: boolean}}>()
-const emit = defineEmits<{counts:[counts:Record<string, number>], share:[name?:string], deleted:[], agent: [id: string], folder: [id: string], section: [kind?: Section], changed: [], accessChanged: [], createInstruction: [folderId: string], importInstruction: [folderId: string, titles: string[], file?: File], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
+const emit = defineEmits<{'update:runId': [id: string], counts:[counts:Record<string, number>], share:[name?:string], deleted:[], agent: [id: string], folder: [id: string], section: [kind?: Section], changed: [], accessChanged: [], createInstruction: [folderId: string], importInstruction: [folderId: string, titles: string[], file?: File], instruction: [id: string], file:[item:{id:string, filename:string}]}>()
 const { t } = useI18n()
 const { getErrorMessage } = useErrorMessage()
 const toast = useToast()

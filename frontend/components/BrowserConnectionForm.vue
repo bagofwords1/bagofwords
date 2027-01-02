@@ -124,7 +124,7 @@
       {{ submitError }}
     </div>
 
-    <div class="flex items-center justify-between pt-2">
+    <div class="connection-form-actions flex items-center justify-between pt-2">
       <button type="button" @click="testConnection" :disabled="testing || !patterns.length" class="text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50">
         <Spinner v-if="testing" class="w-3 h-3 inline me-1" />
         {{ $t('data.browserForm.test') }}

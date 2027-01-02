@@ -12,6 +12,10 @@ A saved query that never ran is run on read too (``never_ran``): the copy a
 cloned agent got has no rows until its first run, and "no rows" must not read
 as an empty result. A run that fails is then an error for the reader.
 
+So is one whose definition changed after its stored rows were produced
+(``rows_outdated``: edited, and the run after the edit failed or never came):
+its old rows answer a different query.
+
 There is no timer: a live query that nobody reads costs nothing.
 """
 from __future__ import annotations
@@ -35,9 +39,19 @@ def never_ran(entity) -> bool:
             and getattr(entity, "last_refreshed_at", None) is None)
 
 
+def rows_outdated(entity) -> bool:
+    """True when the stored rows came from another definition (code,
+    parameters, agents) than the one saved now. Rows stored without a record
+    of their definition are taken as current."""
+    from app.services.entity_dependencies import definition_fingerprint, stored_fingerprint
+    produced_by = stored_fingerprint(getattr(entity, "data", None))
+    return (produced_by is not None and bool((getattr(entity, "code", None) or "").strip())
+            and produced_by != definition_fingerprint(entity))
+
+
 def runs_on_read(entity) -> bool:
     """True when a reader's rows come from a run, not from stored rows."""
-    return is_live(entity) or never_ran(entity)
+    return is_live(entity) or never_ran(entity) or rows_outdated(entity)
 
 
 def max_age(entity) -> Optional[timedelta]:
@@ -54,6 +68,16 @@ def max_age(entity) -> Optional[timedelta]:
     return timedelta(seconds=int(interval) * UNIT_SECONDS[unit])
 
 
+# How long a reader's result for values they chose is reused. Unlike the stored
+# rows, whose owner refreshes them, nobody ever refreshes it.
+VALUES_MAX_AGE = timedelta(hours=1)
+
+
+def values_result_is_fresh(ran_at: Optional[datetime], now: Optional[datetime] = None) -> bool:
+    """Whether a result of a run with chosen values may still be reused."""
+    return _within(ran_at, VALUES_MAX_AGE, now)
+
+
 def is_fresh(entity, ran_at: Optional[datetime], now: Optional[datetime] = None) -> bool:
     """Whether a result produced at ``ran_at`` may be served for ``entity``.
 
@@ -62,6 +86,10 @@ def is_fresh(entity, ran_at: Optional[datetime], now: Optional[datetime] = None)
     limit = max_age(entity)
     if limit is None:
         return True
+    return _within(ran_at, limit, now)
+
+
+def _within(ran_at: Optional[datetime], limit: timedelta, now: Optional[datetime] = None) -> bool:
     if ran_at is None or limit <= timedelta(0):
         return False
     if ran_at.tzinfo is not None:  # stored times are naive UTC

@@ -214,11 +214,24 @@ def pick_owner(owners, in_run) -> list:
     return list(attached) if len(attached) == 1 else []
 
 
+def saved_query_agent_ids(result: Any) -> list:
+    """The agents behind the saved queries a call read: ``describe_entity``
+    reports its own, code that called ``load_entity`` lists each one it read.
+    The call names no table of theirs, so nothing else tells."""
+    if not isinstance(result, dict):
+        return []
+    ids = list(result.get("agent_ids") or []) if result.get("entity_id") else []
+    for query in result.get("saved_queries") or []:
+        if isinstance(query, dict):
+            ids += query.get("agent_ids") or []
+    return [str(i) for i in dict.fromkeys(ids) if i]
+
+
 def step_agent_ids(row: Any, connection=None) -> list:
     """The agents (data source ids) one call worked on, failed calls included.
 
     From the call's own input and result: the tables it named
-    (``tables_by_source``), the agent an MCP call went through (``via_agent``,
+    (``tables_by_source``), the agents of a saved query it read, the agent an MCP call went through (``via_agent``,
     present on success), and for an MCP call without it the agent its
     connection belongs to (see ``pick_owner``).
     ``connection`` is a sync DB connection (the ORM event's); without it the
@@ -233,6 +246,7 @@ def step_agent_ids(row: Any, connection=None) -> list:
     try:
         ids += agent_ids_from_tool_input(tool, args)
         ids += agent_ids_from_tool_output(tool, result)
+        ids += saved_query_agent_ids(result)
     except Exception:
         pass
     via = result.get("via_agent") if isinstance(result, dict) else None

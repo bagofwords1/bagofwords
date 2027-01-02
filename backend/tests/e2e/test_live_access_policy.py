@@ -598,3 +598,70 @@ def test_default_rule_protects_every_matching_table_through_the_grant_table(
     live = test_client.post(root + "/coverage", headers=headers, json={"policy": policy}).json()
     assert {row["table"]: row["status"] for row in live["tables"]}["refunds"] == "default"
     assert live["counts"]["protected"] == 4 and live["counts"]["excluded"] == 1
+
+
+def test_a_saved_query_result_follows_the_readers_row_grant(test_client, actors, tmp_path, monkeypatch):
+    """Row rules are decided when the query runs. A reader's stored result used
+    to be served again after their grant was removed (the rows stayed
+    readable), and after it came back (still none), until a forced refresh."""
+    import sqlite3
+    from app.services import custom_query_service
+
+    monkeypatch.setattr(custom_query_service, "has_feature", lambda key: True)
+    file = tmp_path / "warehouse.db"
+    member = actors.member.email
+
+    def grants(companies):
+        with sqlite3.connect(file) as wh:
+            wh.execute("DELETE FROM grants WHERE employee = ?", (member,))
+            wh.executemany("INSERT INTO grants VALUES (?,?)", [(member, c) for c in companies])
+
+    with sqlite3.connect(file) as wh:
+        wh.executescript("CREATE TABLE sales(company TEXT, amount INTEGER);"
+                         "CREATE TABLE grants(employee TEXT, company TEXT);"
+                         "INSERT INTO sales VALUES ('101',10),('101',20),('101',30),('202',90);")
+        wh.execute("INSERT INTO grants VALUES (?, '101'), (?, '202')", (actors.admin.email, actors.admin.email))
+    grants(["101"])
+    engine = app_test_engine()
+    with engine.begin() as db:
+        db.execute(update(User).where(User.id.in_([actors.admin.user_id, actors.member.user_id])).values(is_verified=True))
+    engine.dispose()
+    admin_h, member_h = actors.headers(actors.admin), actors.headers(actors.member)
+    ds = test_client.post("/api/data_sources", headers=admin_h, json={
+        "name": "Rules agent", "type": "sqlite", "config": {"database": str(file)}, "credentials": {},
+        "auth_policy": "system_only", "is_public": True, "generate_summary": False,
+        "generate_conversation_starters": False, "generate_ai_rules": False})
+    assert ds.status_code == 200, ds.text
+    ds_id = ds.json()["id"]
+    conn_id = test_client.get(f"/api/data_sources/{ds_id}", headers=admin_h).json()["connections"][0]["id"]
+    root = f"/api/connections/{conn_id}/company-policy"
+    policy = {"reader_source": "verified_email", "grants_table": "grants", "employee_column": "employee",
+              "company_column": "company", "tables": [{"table": "sales", "company_column": "company"}]}
+    revision = test_client.get(root, headers=admin_h).json()["revision"]
+    published = test_client.put(root, headers=admin_h, params={"revision": revision}, json=policy)
+    assert published.status_code == 200, published.text
+
+    test_client.get(f"/api/data_sources/{ds_id}/refresh_schema", headers=admin_h)
+    enabled = test_client.post(f"/api/data_sources/{ds_id}/bulk_update_tables", headers=admin_h, json={"action": "activate"})
+    assert enabled.status_code == 200, enabled.text
+
+    code = ("def generate_df(ds_clients, excel_files, params):\n"
+            "    return ds_clients[sorted(ds_clients)[0]].execute_query("
+            "'SELECT company, amount FROM sales WHERE amount >= ' + str(int(params.get('min_amount') or 0)))\n")
+    made = test_client.post("/api/entities", headers=admin_h, json={
+        "type": "model", "title": "Sales by company", "code": code, "data": {}, "status": "published",
+        "parameters": [{"name": "min_amount", "type": "number", "source": "input", "default": 0}],
+        "data_source_ids": [ds_id]})
+    assert made.status_code == 200, made.text
+
+    def rows():
+        r = test_client.post(f"/api/entities/{made.json()['id']}/run", headers=member_h, json={"params": {"min_amount": 5}})
+        assert r.status_code == 200, r.text
+        return len(r.json()["data"]["rows"])
+
+    with_grant = rows()
+    assert with_grant > 0 and rows() == with_grant
+    grants([])
+    assert rows() == 0, "an ordinary re-run after the grant is removed"
+    grants(["101"])
+    assert rows() == with_grant, "and after it is given back"

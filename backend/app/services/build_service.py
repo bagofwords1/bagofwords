@@ -1,10 +1,10 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
-from sqlalchemy import and_, or_, func, update as sql_update, insert as sql_insert
+from sqlalchemy import and_, or_, func, text, update as sql_update, insert as sql_insert
 from sqlalchemy.exc import IntegrityError
 from typing import List, Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import HTTPException
 
 from app.models.instruction_build import InstructionBuild
@@ -13,11 +13,16 @@ from app.models.build_content import BuildContent
 from app.models.instruction import Instruction
 from app.models.organization import Organization  # noqa: F401 - kept: without it this module, imported on its own, no longer loads models (connection, dashboard_layout_version, external_platform, external_user_mapping …)
 from app.models.eval import TestRun
+from app.core.eval_results import build_test_status
 from app.core.main_build import main_build_select, resolve_main_build
 
 import logging
 from app.ee.audit.service import audit_service
 logger = logging.getLogger(__name__)
+
+
+# A user draft touched more recently than this belongs to a save still running.
+USER_DRAFT_IN_USE_SECONDS = 60
 
 
 class MainBuildChangedError(RuntimeError):
@@ -90,7 +95,6 @@ class BuildService:
             branch: Git branch name (for git source)
             copy_from_main: If True, copy all contents from current main build
         """
-        # Get next build number for this organization
         build_number = await self._get_next_build_number(db, org_id)
         
         build = InstructionBuild(
@@ -111,7 +115,18 @@ class BuildService:
         )
         
         db.add(build)
-        await db.commit()
+        # The copy of main is written with the build, in one commit. A draft
+        # committed without it could be picked up by another save and promoted,
+        # taking every other instruction out of the live set; and a copy that
+        # fails must fail the build, for the same reason.
+        await db.flush()
+        if copy_from_main:
+            main_build = await self.get_main_build(db, org_id)
+            if main_build:
+                build.base_build_id = main_build.id  # base for the merge on promote
+                await db.flush()
+                copied = await self._copy_build_contents(db, main_build.id, build.id)
+                logger.info(f"Copied {copied} instructions from main build to build {build.id}")
         # NB: do NOT db.refresh(build, ['id', 'build_number']) here. `id` is a
         # client-side UUID default and `build_number` is assigned above, so both
         # are already populated after the flush; with expire_on_commit=False the
@@ -119,28 +134,9 @@ class BuildService:
         # called mid-request on a session whose transaction had already been
         # poisoned upstream, it raised "Could not refresh instance" (the 500 seen
         # when publishing a stale build via the auto-merge path).
-
+        await db.commit()
         logger.info(f"Created build {build.id} (#{build.build_number}) for org {org_id}, source={source}")
-        
-        # Copy contents from current main build (if exists and requested)
-        # This is non-fatal - if it fails, we just start with an empty build
-        if copy_from_main:
-            try:
-                main_build = await self.get_main_build(db, org_id)
-                if main_build:
-                    # Track base for auto-merge on deploy
-                    build.base_build_id = main_build.id
-                    logger.debug(f"Copying contents from main build {main_build.id} to {build.id}")
-                    copied = await self._copy_build_contents(db, main_build.id, build.id)
-                    logger.info(f"Copied {copied} instructions from main build to build {build.id}")
-                    # Commit base_build_id and copied contents
-                    await db.commit()
-                else:
-                    logger.debug(f"No main build found for org {org_id}, starting with empty build")
-            except Exception as e:
-                # Log but don't fail - just start with empty build
-                logger.warning(f"Failed to copy from main build for build {build.id}: {e}")
-        
+
         return build
     
     async def _copy_build_contents(
@@ -570,16 +566,10 @@ class BuildService:
             if run:
                 build_dict["test_run_id"] = str(run.id)
                 summary = run.summary_json or {}
-                passed = summary.get('passed', 0)
-                failed = summary.get('failed', 0)
-                build_dict["test_passed"] = passed
-                build_dict["test_failed"] = failed
-                errors = summary.get('errors', 0)
-                build_dict["test_errors"] = errors
-                if run.status in ('success', 'error', 'stopped'):
-                    build_dict["test_status"] = 'failed' if failed + errors > 0 else ('passed' if passed > 0 else None)
-                elif run.status == 'in_progress':
-                    build_dict["test_status"] = 'pending'
+                build_dict["test_passed"] = summary.get('passed', 0)
+                build_dict["test_failed"] = summary.get('failed', 0)
+                build_dict["test_errors"] = summary.get('errors', 0)
+                build_dict["test_status"] = build_test_status(run.status, summary)
             
             enriched_items.append(build_dict)
         
@@ -663,10 +653,31 @@ class BuildService:
         )
         existing = result.scalar_one_or_none()
 
-        if existing:
+        if existing and (source != 'user' or await self._take_over_draft(db, existing)):
             return existing
 
         return await self.create_build(db, org_id, source=source, user_id=user_id)
+
+    async def _take_over_draft(self, db: AsyncSession, build: InstructionBuild) -> bool:
+        """Whether this save may continue a user draft it found.
+
+        A save creates, fills and promotes its draft within one request, so a
+        draft touched moments ago belongs to another save that is still running:
+        adding to it would race with its promotion. Only a draft left behind is
+        taken over, and by one save: the update below matches for one of them.
+        """
+        seen = build.updated_at
+        now = datetime.utcnow()
+        if seen is not None and now - seen < timedelta(seconds=USER_DRAFT_IN_USE_SECONDS):
+            return False
+        taken = await db.execute(
+            sql_update(InstructionBuild)
+            .where(InstructionBuild.id == build.id, InstructionBuild.status == 'draft',
+                   InstructionBuild.updated_at == seen)
+            .values(updated_at=now).execution_options(synchronize_session=False)
+        )
+        await db.commit()
+        return taken.rowcount == 1
     
     async def update_build_description(
         self,
@@ -1189,6 +1200,74 @@ class BuildService:
 
         return build
     
+    async def _lock_main(self, db: AsyncSession, org_id: str, build_id: str) -> Optional[str]:
+        """Lock the org's current main build, so promotions queue up behind each
+        other, and return its id (None: the org has no main yet)."""
+        # SQLite ignores FOR UPDATE. A write first takes its single-writer lock,
+        # so the main read next is still the main when this promotion commits.
+        await db.execute(
+            sql_update(InstructionBuild).where(InstructionBuild.id == build_id)
+            .values(updated_at=InstructionBuild.updated_at).execution_options(synchronize_session=False)
+        )
+        return await self.lock_main(db, org_id)
+
+    @staticmethod
+    async def lock_main(db: AsyncSession, org_id: str) -> Optional[str]:
+        """Hold the org's main build until the transaction ends; its id."""
+        while True:
+            # key_share: a build that names this main as its base, in a
+            # transaction still open, is not in the way (two saves that each
+            # forked from it would otherwise wait for each other).
+            main_id = (await db.execute(main_build_select(org_id).with_for_update(key_share=True).limit(1))).scalar_one_or_none()
+            # PostgreSQL returns no row when the one it waited for stopped being
+            # main meanwhile. Look again: there is a new one.
+            if main_id or not (await db.execute(main_build_select(org_id).limit(1))).scalar_one_or_none():
+                return str(main_id) if main_id else None
+
+    async def _catch_up_with_main(self, db: AsyncSession, build_id: str, main_id: Optional[str]) -> None:
+        """Bring a build up to date with a main that moved on since it was forked.
+
+        A build is a full snapshot. Two saves at the same moment fork from the
+        same main, and promoting the second one as it is would undo the first.
+        Everything this build did not touch is taken from the current main; what
+        it changed, added or removed stays. A build forked from the current main
+        (the usual case) is left alone, and so is a rollback or a git branch,
+        which replaces main on purpose. Any other build without a base was made
+        before the organization had a main build: all of it is its own change.
+        """
+        base_id, source = (await db.execute(select(InstructionBuild.base_build_id, InstructionBuild.source)
+                                            .where(InstructionBuild.id == str(build_id)))).one()
+        if not main_id or base_id == main_id or str(build_id) == main_id:
+            return
+        if not base_id and source in ('rollback', 'git'):
+            return
+        base, live = await self._base_version_map(db, base_id) if base_id else {}, await self._base_version_map(db, main_id)
+        mine = {str(c.instruction_id): c for c in (await db.execute(
+            select(BuildContent).where(BuildContent.build_id == str(build_id))
+        )).scalars().all()}
+        added = []
+        for instruction_id, version_id in live.items():
+            content = mine.get(instruction_id)
+            if content is None:
+                if instruction_id not in base:  # new since; one that base had was removed by this build
+                    added.append({"build_id": str(build_id), "instruction_id": instruction_id,
+                                  "instruction_version_id": version_id, "is_change": False})
+            elif str(content.instruction_version_id) == base.get(instruction_id):
+                content.instruction_version_id = version_id
+        for instruction_id, content in mine.items():
+            if instruction_id not in live and str(content.instruction_version_id) == base.get(instruction_id):
+                await db.delete(content)  # removed from main since
+        await db.flush()
+        if added:
+            await db.execute(sql_insert(BuildContent), added)
+        await db.execute(
+            sql_update(InstructionBuild).where(InstructionBuild.id == str(build_id))
+            .values(base_build_id=main_id, total_instructions=select(func.count()).select_from(BuildContent)
+                    .where(BuildContent.build_id == str(build_id)).scalar_subquery())
+            .execution_options(synchronize_session=False)
+        )
+        logger.info("Build %s: caught up with main %s (forked from %s)", build_id, main_id, base_id)
+
     async def _claim_main(
         self,
         db: AsyncSession,
@@ -1207,7 +1286,7 @@ class BuildService:
         produce that: each cleared the mains it could see, then set its own,
         and neither saw the other's not-yet-committed claim.
 
-        Two things stop that here. `with_for_update()` serializes promotions
+        Two things stop that here. `_lock_main` serializes promotions
         behind the current main row, so the second promotion only proceeds once
         the first has committed and can therefore see (and clear) it. And when
         there is no current main to lock — a first promotion, or two builds
@@ -1225,15 +1304,7 @@ class BuildService:
                 # undoable without discarding the caller's work or expiring the
                 # ORM objects promote_build still reads afterwards.
                 async with db.begin_nested():
-                    # Lock the current main row (if any) so concurrent
-                    # promotions in this org queue up behind each other. SQLite
-                    # ignores FOR UPDATE — its single-writer lock already
-                    # provides this.
-                    current_main_id = (
-                        await db.execute(
-                            main_build_select(org_id).with_for_update().limit(1)
-                        )
-                    ).scalar_one_or_none()
+                    current_main_id = await self._lock_main(db, org_id, build_id)
                     if enforce_expected_main and (
                         (str(current_main_id) if current_main_id else None)
                         != (str(expected_main_build_id) if expected_main_build_id else None)
@@ -1241,6 +1312,7 @@ class BuildService:
                         raise MainBuildChangedError(
                             "Main build changed while the review action was being applied"
                         )
+                    await self._catch_up_with_main(db, build_id, current_main_id)
 
                     await db.execute(
                         sql_update(InstructionBuild)
@@ -1351,6 +1423,7 @@ class BuildService:
                 InstructionVersion.text,
                 InstructionVersion.title,
                 InstructionVersion.description,
+                InstructionVersion.kind,
                 InstructionVersion.load_mode,
                 InstructionVersion.applicable_modes,
                 InstructionVersion.applicable_channels,
@@ -1380,7 +1453,7 @@ class BuildService:
                 )
             )
         )
-        for instruction_id, version_id, v_text, v_title, v_description, v_load_mode, v_applicable_modes, v_applicable_channels, v_category_ids, v_status, v_folders, v_scope, v_agents, owner_folder, is_change in rows.all():
+        for instruction_id, version_id, v_text, v_title, v_description, v_kind, v_load_mode, v_applicable_modes, v_applicable_channels, v_category_ids, v_status, v_folders, v_scope, v_agents, owner_folder, is_change in rows.all():
             category = None
             if v_category_ids:
                 category = v_category_ids[0] if isinstance(v_category_ids, list) else v_category_ids
@@ -1440,6 +1513,8 @@ class BuildService:
                 values["title"] = v_title
             # description is nullable and clearable — always sync it to the version's value
             values["description"] = v_description
+            if v_kind is not None:
+                values["kind"] = v_kind
             if v_load_mode is not None:
                 values["load_mode"] = v_load_mode
             # modes/channels are nullable and clearable — always sync to the version's value
@@ -1794,6 +1869,8 @@ class BuildService:
                         changed_fields.append('title')
                     if version_a.status != version_b.status:
                         changed_fields.append('status')
+                    if None not in (version_a.kind, version_b.kind) and version_a.kind != version_b.kind:
+                        changed_fields.append('kind')
                     if version_a.load_mode != version_b.load_mode:
                         changed_fields.append('load_mode')
                     if (version_a.applicable_modes or []) != (version_b.applicable_modes or []):
@@ -1964,13 +2041,28 @@ class BuildService:
     # ==================== Helpers ====================
     
     async def _get_next_build_number(self, db: AsyncSession, org_id: str) -> int:
-        """Get the next build number for an organization."""
-        result = await db.execute(
-            select(func.max(InstructionBuild.build_number))
-            .where(InstructionBuild.organization_id == org_id)
-        )
-        max_number = result.scalar() or 0
-        return max_number + 1
+        """Reserve the next build number for this transaction, without waiting.
+
+        A build written by a transaction that is still open (a git sync stays in
+        one for minutes) is invisible here, so the highest number alone would be
+        handed out twice. On PostgreSQL each number is claimed with a lock its
+        transaction holds to the end; a claimed one is skipped.
+        """
+        highest = select(func.max(InstructionBuild.build_number)).where(InstructionBuild.organization_id == org_id)
+        if db.bind.dialect.name != "postgresql":
+            # Any write takes SQLite's single-writer lock.
+            await db.execute(sql_update(InstructionBuild).where(InstructionBuild.id == "").values(is_main=False))
+            return (await db.scalar(highest) or 0) + 1
+        number = (await db.scalar(highest) or 0) + 1
+        while True:
+            claimed = await db.scalar(text("SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))"),
+                                      {"k": f"build:{org_id}:{number}"})
+            # Read again once claimed: the claim may have been free because the
+            # build that held it has been committed since.
+            used = await db.scalar(highest) or 0 if claimed else 0
+            if claimed and used < number:
+                return number
+            number = max(number, used) + 1
     
     async def update_build_stats(
         self,

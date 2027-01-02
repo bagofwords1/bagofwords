@@ -7,11 +7,13 @@ append-only by design (the harness must never mutate or promote cases).
 
 Authorization mirrors ``create_eval``: org-level ``manage_evals``, or a
 per-data-source ``manage_evals`` grant on EVERY agent the case is scoped
-to. A global (unscoped) case requires the org-level permission.
+to. A global (unscoped) case requires the org-level permission, and a
+folder's own case ``manage_evals`` on the folder.
 """
 from typing import Any, AsyncIterator, Dict, Type
 import logging
 
+from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -24,9 +26,9 @@ from app.ai.tools.schemas.events import (
     ToolErrorEvent,
 )
 from app.ai.tools.schemas.edit_eval import EditEvalInput, EditEvalOutput
-from app.core.permission_resolver import resolve_permissions
 from app.models.eval import TEST_CASE_STATUSES, TestCase, TestSuite
 from app.services.eval_suite_moves import move_case, resolve_target_suite
+from app.services.test_case_service import TestCaseService
 
 logger = logging.getLogger(__name__)
 
@@ -132,25 +134,28 @@ class EditEvalTool(Tool):
                 )
                 return
 
-            # Authorization: org manage_evals, or per-DS manage_evals on every
-            # agent the case is scoped to (unscoped/global → org-level only).
-            resolved = await resolve_permissions(db, str(user.id), str(organization.id))
-            ds_ids = [str(x) for x in (case.data_source_ids_json or [])]
-            if resolved.has_org_permission("manage_evals"):
-                authorized = True
-            elif ds_ids:
-                authorized = all(
-                    resolved.has_resource_permission("data_source", ds, "manage_evals")
-                    for ds in ds_ids
-                )
-            else:
-                authorized = False
-            if not authorized:
+            # The route's rule: every agent the case targets, or its folder.
+            from app.routes.test import _require_case_edit_authority
+            try:
+                await _require_case_edit_authority(db, user, organization, str(case.id))
+            except HTTPException:
                 yield ToolErrorEvent(
                     type="tool.error",
                     payload={"error": "Missing manage_evals permission", "code": "PERMISSION_DENIED"},
                 )
                 return
+
+            # Only what the caller passed changes: files, mentions, mode and
+            # model stay unless the edit names them.
+            prompt_json = None
+            if data.prompt is not None:
+                prompt_json = {
+                    **(case.prompt_json or {}),
+                    **{k: v for k, v in data.prompt.model_dump(exclude_unset=True).items() if v is not None},
+                }
+            expectations = data.expectations.model_dump() if data.expectations is not None else None
+            case_service = TestCaseService()
+            await case_service.check_changes(db, str(organization.id), user, case, prompt_json, expectations)
 
             changed: list[str] = []
 
@@ -193,16 +198,14 @@ class EditEvalTool(Tool):
                 case.status = data.status
                 changed.append("status")
 
-            if data.prompt is not None:
-                case.prompt_json = {
-                    "content": data.prompt.content,
-                    "mode": data.prompt.mode,
-                    "model_id": data.prompt.model_id,
-                }
-                changed.append("prompt")
+            if prompt_json is not None and prompt_json != (case.prompt_json or {}):
+                was = case.prompt_json or {}
+                labels = {"content": "prompt", "model_id": "model", "reasoning_effort": "effort"}
+                changed.extend(labels.get(k, k) for k, v in prompt_json.items() if v != was.get(k))
+                case.prompt_json = prompt_json
 
-            if data.expectations is not None:
-                case.expectations_json = data.expectations.model_dump()
+            if expectations is not None and expectations != case.expectations_json:
+                case.expectations_json = expectations
                 changed.append("expectations")
 
             if data.tags is not None:

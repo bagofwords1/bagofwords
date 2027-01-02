@@ -82,18 +82,29 @@ def repeated_call_nudge(tool_name: str) -> str:
 # (English, Hebrew, Spanish). A how-to question about building is not one.
 _BASE_VERBS = r"build|create|make|design|generate|set up|put together|prepare|write|draft"
 _HEBREW_VERBS = r"בנה|תבנה|תבני|צור|תיצור|הכן|תכין|כתוב|תכתוב"
+# Whole Hebrew words: one that only contains a verb or a noun is another word
+# ("הבנה", understanding; "עמודות", columns, not "עמוד", a page). Hebrew joins
+# short words to the next one, so "והדשבורד" (and the dashboard) still counts.
+_HEBREW_VERB = r"(?<!\w)[ושכ]{0,2}(?:" + _HEBREW_VERBS + r"|צר[יו]|הכינ[יו]|תכינ[יו]|תכתב[יו]|תבנו)(?!\w)"
+
+
+def _hebrew_nouns(*nouns: str) -> str:
+    return r"(?<!\w)[והבלמשכ]{0,3}(?:" + "|".join(nouns) + r")(?!\w)"
+
+
 _SPANISH_VERBS = r"crea|haz|construye|diseña|prepara|escribe|redacta"
 _BUILD_VERB_SRC = (
     r"(\b(" + _BASE_VERBS + r")\b|\bturn\b.*\binto\b"
-    r"|" + _HEBREW_VERBS + r"|\b(" + _SPANISH_VERBS + r")\b)"
+    r"|" + _HEBREW_VERB + r"|\b(" + _SPANISH_VERBS + r")\b)"
 )
 _PAGE_NOUN = _re_mod.compile(
     r"(?i)(\b(dashboards?|scorecards?|pages?|apps?|artifacts?|portals?|screens?|forms?|trackers?|explorers?|calculators?|tableros?|panel|página|pantalla|aplicación)\b"
-    r"|דשבורד|לוח מחוונים|לוח בקרה|דף|עמוד|אפליקציה|פורטל|מסך)"
+    r"|" + _hebrew_nouns("דשבורד(?:ים)?", "לוחו?ת? (?:ה?מחוונים|ה?בקרה)", "דף", "דפים", "דפי", "עמוד", "עמודים", "עמודי",
+                         "אפליקצי(?:ה|ות|ית)", "פורטל(?:ים)?", "מסך", "מסכים", "מסכי") + r")"
 )
 _DOC_NOUN = _re_mod.compile(
     r"(?i)(\b(reports?|documents?|docs?|summary|summaries|reviews?|memos?|briefs?|write-?ups?|informes?|reportes?|resumen|documento)\b"
-    r"|דוח|דו\"ח|מסמך|סיכום|תקציר)"
+    r"|" + _hebrew_nouns("דו[\"״]?ח(?:ות)?", "מסמך", "מסמכים", "סיכום", "סיכומים", "תקציר(?:ים)?") + r")"
 )
 _HOW_TO = _re_mod.compile(r"(?i)^\s*(how (do|can|should) i|how to|can you (explain|tell)|what is|why|איך|מה זה|למה|cómo|qué es|por qué)\b")
 
@@ -180,7 +191,7 @@ _SOFT_CHAT_ONLY_OR_VERB = _re_mod.compile(
     r"|(?:answer|reply|respond)\s+(?:it\s+)?here\b"
     r"|solo\s+(?:responde|contesta|dime)\b|responde\s+(?:solo\s+)?aquí\b))"
     r"|(?:" + _BASE_VERBS + r"|" + _SPANISH_VERBS + r")\b|turn\b.*\binto\b)"
-    r"|(?P<soft_he>רק\s+(?:(?:ת)?ענה|תשובה))|" + _HEBREW_VERBS
+    r"|(?P<soft_he>רק\s+(?:(?:ת)?ענה|תשובה))|" + _HEBREW_VERB
 )
 _NEGATED_TAIL = _re_mod.compile(
     r"(?i)(?:" + _NEGATION + r"|\bno\b)\s+" + _NEGATION_FILLER + r"(?:(?:a|an|the|un|una)\s+)?$"
@@ -926,6 +937,8 @@ from app.ai.viz_refinement import (
 # How long a settle waits for the background tool_executions INSERT
 # (Postgres) before treating the write as not ready yet and retrying.
 VIZ_PERSIST_WAIT_S = 30.0
+# Agents listed by name in one context snapshot (several are saved per run).
+MAX_SNAPSHOT_AGENTS = 200
 from app.streaming.completion_event_bus import websocket_manager
 from app.ai.runner.tool_runner import ToolRunner
 from app.ai.runner.policies import RetryPolicy, TimeoutPolicy
@@ -2050,6 +2063,30 @@ class AgentV2:
         except Exception:
             logger.debug("memory trace stamp failed", exc_info=True)
 
+    def _focused_agent_ids(self) -> Optional[list]:
+        """The report's focus as this run sees it: only agents it was given.
+        None when it cannot be read without a query (after a rollback)."""
+        from sqlalchemy import inspect as sa_inspect
+        report = self.report
+        if report is None:
+            return []
+        if {"focused_data_source_ids", "data_sources"} & set(sa_inspect(report).unloaded):
+            return None
+        own = {str(ds.id) for ds in [*(self.data_sources or []), *(report.data_sources or [])]}
+        return [str(i) for i in (report.focused_data_source_ids or []) if str(i) in own]
+
+    def _stamp_focus_end(self) -> None:
+        """Put the focus the run ended on next to the one it started on; the
+        report's own is overwritten by the next question. Committed by
+        finish_agent_execution, like the memory trace."""
+        execution = getattr(self, "current_execution", None)
+        if execution is None:
+            return
+        try:
+            execution.focus_end_ids = self._focused_agent_ids()
+        except Exception:
+            logger.debug("focus at run end not recorded", exc_info=True)
+
     def _current_focus_key(self) -> tuple:
         """Stable key of (persisted focus, run working set, report attachments)
         for change detection between planner iterations — set_report_agents
@@ -2294,6 +2331,14 @@ class AgentV2:
         valid = {str(d.id) for d in (self.data_sources or [])}
         merged = [u for u in dict.fromkeys(explicit + used) if u in valid]
         if not merged or merged == explicit:
+            return
+        if getattr(self, "_is_sub_agent", False):
+            # A sub-agent shares the conversation's report row. What it used is
+            # its own focus: saved, the last child to finish would decide what
+            # the chat looks at next.
+            from sqlalchemy.orm.attributes import set_committed_value
+            set_committed_value(self.report, "focused_data_source_ids", merged)
+            self._focus_set_by_use = True
             return
         try:
             self.report.focused_data_source_ids = merged
@@ -3789,7 +3834,8 @@ class AgentV2:
 
             # === Submit AI build for review (don't auto-publish) ===
             # Only fires if a tool actually lazy-created a draft this harness run.
-            if self.training_build_id and len(drafts) > 0:
+            # An eval's drafts are discarded with its run, never reviewed.
+            if self.training_build_id and len(drafts) > 0 and not self.is_eval_run:
                 try:
                     from app.services.build_service import BuildService
                     build_service = BuildService()
@@ -4615,6 +4661,21 @@ class AgentV2:
         if instructions_usage is not None:
             drop.add("instructions")
         data = view.model_dump(exclude={"static": drop} if drop else None)
+
+        # Which agents the model could choose from, and which were expanded
+        # (focused, or loaded by a search). Names only: folder paths are the
+        # asker's view of the tree.
+        try:
+            opened = {str(i) for i in [*(self._focused_agent_ids() or []), *(getattr(self, "loaded_agent_ids", ()) or ())]}
+            offered = {str(ds.id): ds.name for ds in self.data_sources or []}
+            data["agents_available"] = {
+                "total": len(offered),
+                "agents": sorted(
+                    ({"id": i, "name": name, "loaded": i in opened} for i, name in offered.items()),
+                    key=lambda a: (not a["loaded"], (a["name"] or "").lower()))[:MAX_SNAPSHOT_AGENTS],
+            }
+        except Exception:
+            logger.debug("agent list not added to the context snapshot", exc_info=True)
 
         if schemas_usage is not None:
             data["schemas_usage"] = schemas_usage
@@ -8812,7 +8873,8 @@ class AgentV2:
             if getattr(self.report, "agent_folder_id", None):
                 self.current_execution.starting_folder_ids = report_folder_ids(self.report)
                 self.current_execution.starting_folder_id = self.report.agent_folder_id
-                await self.db.commit()
+            self.current_execution.focus_start_ids = self._focused_agent_ids()
+            await self.db.commit()
             await self._record_exposure()
             # Sub-agent child: bind the execution to its row, narrow the catalog to
             # the profile, and load the budget. Must precede the first planner call.
@@ -12154,6 +12216,7 @@ class AgentV2:
                 status = 'success'
             await self._flush_instruction_usage()
             await self._stamp_memory_trace()
+            self._stamp_focus_end()
             await self.project_manager.finish_agent_execution(
                 self.db,
                 agent_execution=self.current_execution,
@@ -12291,6 +12354,7 @@ class AgentV2:
                 except Exception:
                     logger.debug("instruction usage not recorded for a failed turn", exc_info=True)
                 await self._stamp_memory_trace()
+                self._stamp_focus_end()
                 await self.project_manager.finish_agent_execution(
                     self.db,
                     agent_execution=self.current_execution,
@@ -12355,6 +12419,11 @@ class AgentV2:
         finally:
             self._presence(False)
             await self._record_exposure()
+            if self.is_eval_run:
+                # The run may have been judged or stopped before this turn's
+                # last work (the knowledge harness) staged its drafts.
+                from app.services.test_run_service import discard_late_eval_output
+                await discard_late_eval_output(str(self.report_id))
             # Sub-agent child: close the sub_agents row exactly once (record +
             # envelope, write-back to the parent's delegate tool execution,
             # wave decrement, fan-in when last). Runs on every exit path.

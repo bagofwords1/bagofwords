@@ -9,7 +9,7 @@
     <div v-show="toolHeaderExpanded" class="tool-call-details w-full min-w-0 mt-2">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-chat-3 text-ink-muted">
       <template v-if="status === 'running'"></template>
-      <template v-else-if="success"><span v-if="total" class="ms-1.5 text-chat-3 text-gray-500 dark:text-gray-400">{{ passed }}/{{ total }} {{ t('tools.stopEvalRun.passedAtStop') }}</span></template>
+      <template v-else-if="success"><span v-if="total" class="ms-1.5 text-chat-3 text-gray-500 dark:text-gray-400">{{ passed }}/{{ total }} {{ t('tools.stopEvalRun.passedAtStop') }}<template v-if="result.unchecked"> · {{ t('evals.run.noChecksCount', { n: result.unchecked }) }}</template></span></template>
       <template v-else></template></div>
       <p v-if="message" class="mb-2 text-chat-3 text-ink-muted break-words">{{ message }}</p>
       

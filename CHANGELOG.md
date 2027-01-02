@@ -1,5 +1,49 @@
 # Release Notes
 
+## Version 0.0.672 (January 1, 2027)
+- Added a step-by-step wizard for creating an agent, with a step each for tables, tools and files (#2416)
+- Added sharing an agent with people, groups or everyone while creating it (#2416)
+- Added an About screen before a connection's form: what it provides, its tools, how people sign in and what to have ready (#2425)
+- Added a setup screen after connecting that lists what was found, with "Create an agent" as the next step (#2425)
+- Added running a folder's evals as a suite from the page, the tree and chat (#2421)
+- Added the name, files and mode to the eval editor (#2421)
+- Added a run's folder, focus and used agents to the trace (#2422)
+- Added "Trust Server Certificate" for SQL Server (#2422) — off by default
+- Added a confirmation before giving a role to several members (#2422)
+- Added a choice when someone else changed the instruction you are editing (#2422)
+- Changed a new agent to stay a draft until "Create agent" (#2416) — closing the wizard asks, then discards it
+- Changed AI instructions in the new-agent wizard to run only from "Generate from data" (#2416) — with Undo
+- Added waiting for sub-agent turns to the completions API — `?wait=sub_agents` on `POST /reports/{id}/completions`
+- Changed the connection form to one column, with short help under each field and optional settings folded (#2425)
+- Changed eval runs to run on the server and finish when the page is reloaded or closed (#2421)
+- Changed an eval without checks to show "No checks" and not count as passed (#2421)
+- Fixed a saved query showing a reader's earlier rows after their row access changed
+- Fixed runs started through the API or MCP ending before their sub-agents had answered
+- Fixed an eval without checks counted as passed by API clients — results carry `unchecked`
+- Fixed moving a folder's eval through the API answering as if it had moved
+- Fixed two parameters of one name accepted on a global saved query
+- Fixed creating an agent in training losing its result when a connection's tools could not be read
+- Fixed refreshing the tools of a server that is down answering with a server error
+- Fixed a Custom API tool path without a leading slash
+- Fixed the Custom API tool editor and MCP identity mappings on phone screens
+- Fixed correct answers sometimes judged as failed in evals (#2421)
+- Fixed editing an eval dropping its files and mode (#2421)
+- Fixed eval results changing after Stop (#2421)
+- Fixed one eval that cannot run blocking the rest of its suite (#2421)
+- Fixed the "Add instructions" step being skipped in onboarding (#2416)
+- Fixed tool calls rejected when a smaller model sent a list as text or a prefixed tool name (#2423)
+- Fixed instructions saved at the same moment undoing each other (#2422)
+- Fixed an edited saved query returning its old rows (#2422)
+- Fixed mentions so they follow each person's own access (#2422)
+- Fixed a picked agent being dropped when it needs sign-in first (#2422)
+- Fixed sub-agents missing the rules of their folder (#2422)
+- Fixed the Monitoring agent filter changing the agents of the next chat (#2422)
+- Fixed a description being lost when creating an agent (#2422)
+- Fixed straight quotes turning curly in answers (#2422)
+- Fixed "Tables reloaded" shown when the reload failed (#2422)
+- Fixed the count in "All instructions" (#2422)
+- Fixed deleting a folder over the API without saying what it holds (#2422) — send `mode=keep` or `mode=contents`
+
 ## Version 0.0.671 (January 1, 2027)
 - Fixed the tool approval card disappearing after a page refresh (#2417)
 - Fixed agents disappearing from the list when only tool connections were left on them (#2418)

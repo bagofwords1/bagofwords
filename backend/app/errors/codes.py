@@ -16,6 +16,8 @@ class ErrorCode(str, Enum):
     APPLICATION_MANAGEMENT_FORBIDDEN = "APPLICATION_MANAGEMENT_FORBIDDEN"
     INSTRUCTION_APPLICATIONS_INVALID = "INSTRUCTION_APPLICATIONS_INVALID"
     INSTRUCTION_CHANNELS_INVALID = "INSTRUCTION_CHANNELS_INVALID"
+    INSTRUCTION_CHANGED = "instruction.changed"
+    INSTRUCTION_STORE_BUSY = "instruction.store_busy"
     SAML_UNAVAILABLE = "saml_unavailable"
     SAML_LOGIN_FAILED = "saml_login_failed"
     ARTIFACT_RESOURCE_VALIDATION = "ARTIFACT_RESOURCE_VALIDATION"
@@ -141,6 +143,9 @@ class ErrorCode(str, Enum):
     REVIEW_ITEM_NOT_FOUND = "review_item.not_found"
     ENTITY_NOT_FOUND = "entity.not_found"
     ENTITY_RUN_FAILED = "entity.run_failed"
+    # The same, when a date or number the reader typed was not accepted.
+    ENTITY_VALUE_FORMAT = "entity.value_format"
+    ENTITY_VALUE_FORMAT_NAMED = "entity.value_format_named"
     ENTITY_MONITORING_RUN_REFUSED = "entity.monitoring_run_refused"
     ENTITY_ACCESS_RULE_REFUSED = "entity.access_rule_refused"
     ARTIFACT_NOT_FOUND = "artifact.not_found"
@@ -173,6 +178,9 @@ class ErrorCode(str, Enum):
     DASHBOARD_RELEASE_NOT_KEPT = "dashboard.release_not_kept"
     DASHBOARD_TRANSFER_NOT_EDITOR = "dashboard.transfer_not_editor"
     DASHBOARD_PUBLIC_OWNER_ONLY = "dashboard.public_owner_only"
+    # An agent folder that still holds something, deleted without saying what
+    # should happen to it.
+    AGENT_FOLDER_NOT_EMPTY = "folder.not_empty"
     # Dashboard folders (dashfold01)
     FOLDER_NOT_FOUND = "dashboard_folder.not_found"
     FOLDER_NAME_TAKEN = "dashboard_folder.name_taken"
@@ -323,6 +331,18 @@ class ErrorCode(str, Enum):
     # cases by design; ``drafts`` says how many drafts are waiting to be
     # activated so the user isn't told an obviously non-empty suite is empty.
     TEST_SUITE_NO_ACTIVE_CASES = "test_suite.no_active_cases"
+    # Every case of the suite belongs to an agent the caller can't run evals for.
+    TEST_SUITE_NO_RUNNABLE_CASES = "test_suite.no_runnable_cases"
+    # The person starting the run has no credentials for an agent it queries.
+    TEST_RUN_SIGN_IN_REQUIRED = "test_run.sign_in_required"
+    TEST_CASE_FILE_MISSING = "test_case.file_missing"
+    TEST_CASE_ARCHIVED = "test_case.archived"
+    TEST_CASE_PROMPT_REQUIRED = "test_case.prompt_required"
+    # A rule, model, agent or file that can't be used; ``reason`` says which.
+    TEST_CASE_INVALID = "test_case.invalid"
+    TEST_SUITE_NAME_REQUIRED = "test_suite.name_required"
+    # The suite belongs to an agent the caller can't manage evals for.
+    TEST_SUITE_NOT_YOURS = "test_suite.not_yours"
 
     # Conflicts
     RESOURCE_CONFLICT = "resource.conflict"

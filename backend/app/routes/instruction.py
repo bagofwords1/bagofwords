@@ -12,6 +12,7 @@ from app.models.user import User
 from app.models.organization import Organization
 from app.core.auth import current_user
 from app.core.permissions_decorator import requires_permission, check_resource_permissions, require_org_permission
+from app.schemas.base import checked_update
 from app.schemas.query_params import PageOffset
 from app.services.instruction_service import InstructionService
 from app.services.instruction_markdown_service import MAX_MARKDOWN_BYTES, parse_instruction_markdown
@@ -113,6 +114,11 @@ class ScopedInstructionCreate(InstructionCreate):
 
 class ScopedInstructionUpdate(InstructionUpdate):
     folder_ids: list[str] | None = None
+    # Checked against the stored row (checked_update).
+    text: str | None = None
+    status: str | None = None
+    kind: str | None = None
+    load_mode: str | None = None
 
 
 # CREATE INSTRUCTIONS
@@ -980,6 +986,7 @@ async def update_instruction(
         db, current_user, organization, existing,
         allow_owner=instruction.folder_ids is None and instruction.data_source_ids is None,
     )
+    update = checked_update(InstructionUpdate, instruction.model_dump(exclude_unset=True, exclude={"folder_ids"}), existing)
     folder_ids = instruction.folder_ids
     if folder_ids is not None:
         folder_ids = list(dict.fromkeys(folder_ids))
@@ -993,10 +1000,10 @@ async def update_instruction(
         if agents or not remaining_folders:
             await require_scope_authority(db, current_user, organization, agents)
     if instruction.applicable_channels:
-        instruction.applicable_channels = await validate_instruction_channels(
+        update.applicable_channels = await validate_instruction_channels(
             db, organization.id, instruction.applicable_channels, instruction_id)
     updated_instruction = await instruction_service.update_instruction(
-        db, instruction_id, InstructionUpdate(**instruction.model_dump(exclude_unset=True, exclude={"folder_ids"})),
+        db, instruction_id, update,
         organization, current_user, target_folder_ids=folder_ids
     )
     if updated_instruction is None:
@@ -1594,6 +1601,53 @@ async def _resolved_eval_agent_scope(
     return [r for r in requested if r in allowed]
 
 
+async def _instruction_eval_folder(db, user, organization, instruction_id: str) -> Optional[str]:
+    """The folder whose evals check a folder's instruction: the first one it
+    applies in where the caller may run evals."""
+    from app.core.permission_resolver import resolve_permissions
+    from app.services.folder_knowledge import instruction_folder_ids
+
+    rights = await resolve_permissions(db, str(user.id), str(organization.id))
+    return next((f for f in await instruction_folder_ids(db, instruction_id)
+                 if rights.has_resource_permission("folder", f, "manage_evals")), None)
+
+
+async def _folder_eval_group(db, org_id: str, folder_id: str, authority) -> dict:
+    """A folder's suites and their active cases, shaped like an agent's group."""
+    from app.core.eval_scope import can_edit_case
+    from app.models.eval import DEFAULT_DRAFTS_SUITE_NAME, TEST_CASE_STATUS_ACTIVE, TestCase, TestSuite
+    from app.models.folder import Folder, folder_eval_suites
+
+    suites = (await db.scalars(
+        select(TestSuite)
+        .join(folder_eval_suites, folder_eval_suites.c.suite_id == TestSuite.id)
+        .where(folder_eval_suites.c.folder_id == folder_id, TestSuite.organization_id == org_id,
+               TestSuite.deleted_at.is_(None))
+        .order_by(TestSuite.name)
+    )).all()
+    cases: dict = {s.id: [] for s in suites}
+    own = {s.id for s in suites if s.owner_folder_id}
+    for case in await db.scalars(
+        select(TestCase)
+        .where(TestCase.suite_id.in_(list(cases)), TestCase.status == TEST_CASE_STATUS_ACTIVE,
+               TestCase.deleted_at.is_(None))
+        .order_by(TestCase.created_at)
+    ):
+        if case.fixtures_json:  # not in SQL: imported cases hold a JSON null
+            continue
+        if (case.suite_id in own and not case.data_source_ids_json) or can_edit_case(case, *authority):
+            cases[case.suite_id].append({"id": case.id, "name": case.name})
+    return {
+        "scope": "folder",
+        "label": await db.scalar(select(Folder.name).where(Folder.id == folder_id)),
+        "case_count": sum(len(c) for c in cases.values()),
+        "suites": [{
+            "id": s.id, "name": s.name, "is_home": s.id in own, "is_drafts": s.name == DEFAULT_DRAFTS_SUITE_NAME,
+            "case_count": len(cases[s.id]), "cases": cases[s.id],
+        } for s in suites],
+    }
+
+
 @router.get("/instructions/{instruction_id}/resolved-evals")
 async def get_instruction_resolved_evals(
     instruction_id: str,
@@ -1633,7 +1687,11 @@ async def get_instruction_resolved_evals(
     in the org, so they get the org-wide 'global' group (agent-less cases, which
     run against everything) plus — via ``agent_ids`` — the agents of the
     conversation the edit was made in, which is the part the author can act on.
+
+    An instruction that applies to a folder resolves to that folder's evals.
+    Only evals the caller may run are listed: the panel's Run executes them all.
     """
+    from app.core.eval_scope import eval_agent_scope, filter_cases, hidden_suite_ids
     from app.models.eval import (
         TestCase, TestSuite, TEST_CASE_STATUS_ACTIVE, DEFAULT_DRAFTS_SUITE_NAME,
     )
@@ -1648,11 +1706,18 @@ async def get_instruction_resolved_evals(
 
     org_id = str(organization.id)
     own_ds_ids = [str(ds.id) for ds in (existing.data_sources or [])]
-    is_global = len(own_ds_ids) == 0
+    eval_folder_id = None
+    if not own_ds_ids and existing.scope_mode != "global":
+        eval_folder_id = await _instruction_eval_folder(db, current_user, organization, instruction_id)
+    is_global = len(own_ds_ids) == 0 and eval_folder_id is None
+    authority = await eval_agent_scope(db, str(current_user.id), org_id)
+    hidden = await hidden_suite_ids(db, org_id, *authority)
     rel = AgentReliabilityService()
 
     # --- which agents does this panel speak for? -----------------------------
-    if is_global:
+    if eval_folder_id:
+        agent_scope, scope_source = [], "folder"
+    elif is_global:
         agent_scope = await _resolved_eval_agent_scope(db, current_user, organization, agent_ids)
         scope_source = "report" if agent_scope else "none"
     else:
@@ -1670,12 +1735,12 @@ async def get_instruction_resolved_evals(
     # --- suite shelf, read once ----------------------------------------------
     suite_rows = (await db.execute(
         select(TestSuite.id, TestSuite.name, TestSuite.data_source_id).where(
-            TestSuite.organization_id == org_id, TestSuite.deleted_at.is_(None)
+            TestSuite.organization_id == org_id, TestSuite.deleted_at.is_(None), TestSuite.owner_folder_id.is_(None),
         )
     )).all()
     suites_by_id = {
         str(i): {"id": str(i), "name": n, "data_source_id": (str(d) if d else None)}
-        for i, n, d in suite_rows
+        for i, n, d in suite_rows if i not in hidden
     }
 
     async def _global_case_ids() -> list:
@@ -1686,6 +1751,7 @@ async def get_instruction_resolved_evals(
             .join(TestSuite, TestSuite.id == TestCase.suite_id)
             .where(
                 TestSuite.organization_id == org_id,
+                TestSuite.owner_folder_id.is_(None),
                 TestCase.status == TEST_CASE_STATUS_ACTIVE,
                 TestCase.deleted_at.is_(None),
             )
@@ -1705,11 +1771,12 @@ async def get_instruction_resolved_evals(
         cases = []
         if case_ids:
             rows = (await db.execute(
-                select(TestCase.id, TestCase.name, TestCase.suite_id)
+                select(TestCase.id, TestCase.name, TestCase.suite_id, TestCase.data_source_ids_json)
                 .where(TestCase.id.in_(case_ids))
                 .order_by(TestCase.created_at.asc())
             )).all()
-            cases = [{"id": str(i), "name": n, "suite_id": str(s)} for i, n, s in rows]
+            cases = [{"id": str(r.id), "name": r.name, "suite_id": str(r.suite_id)}
+                     for r in filter_cases(rows, *authority)]
 
         by_suite = {}
         for c in cases:
@@ -1748,6 +1815,8 @@ async def get_instruction_resolved_evals(
 
     groups = []
     claimed: set = set()
+    if eval_folder_id:
+        groups.append(await _folder_eval_group(db, org_id, eval_folder_id, authority))
     if is_global:
         g = await _group("global", "Org-wide", claimed)
         claimed.update(c["id"] for s in g["suites"] for c in s["cases"])

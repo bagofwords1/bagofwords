@@ -1037,4 +1037,5 @@ class MCPDescribeEntityOutput(BaseModel):
     total_rows: int = 0
     truncated: bool = False
     data_source: Optional[str] = Field(default=None, description="Where the rows came from: 'snapshot', 'executed', 'cache', or 'withheld'.")
+    as_of: Optional[str] = Field(default=None, description="When the rows were produced (UTC). Set run=true for current data.")
     error_message: Optional[str] = None

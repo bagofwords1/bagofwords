@@ -270,7 +270,13 @@ const search = ref('')
 const agentFilter = ref<string[]>([])
 const stateFilter = ref(props.initialState || 'all')
 
-const totalCount = computed(() => rows.value.length + notLiveRows.value.length)
+// Each instruction once: one that waits for review and was never published is
+// in both lists.
+const allRows = computed(() => {
+  const seen = new Set(rows.value.map(r => r.id))
+  return [...rows.value, ...notLiveRows.value.filter(r => !seen.has(r.id))]
+})
+const totalCount = computed(() => allRows.value.length)
 const notLiveCount = computed(() => notLiveRows.value.length)
 
 const countBy = (pred: (r: any) => boolean) => rows.value.filter(pred).length
@@ -298,7 +304,7 @@ const rowState = (r: any) => {
 const visibleRows = computed(() => {
   let list: any[]
   if (stateFilter.value === 'not_live') list = notLiveRows.value
-  else if (stateFilter.value === 'all') list = [...rows.value, ...notLiveRows.value]
+  else if (stateFilter.value === 'all') list = allRows.value
   else if (stateFilter.value === 'active') list = rows.value.filter(r => r.status === 'published' && !isPending(r))
   else if (stateFilter.value === 'pending') list = rows.value.filter(isPending)
   else list = rows.value.filter(r => r.status === stateFilter.value)

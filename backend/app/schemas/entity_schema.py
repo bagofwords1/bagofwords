@@ -1,11 +1,11 @@
 from pydantic import BaseModel, Field, model_validator
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from enum import Enum
 
 from app.schemas.view_schema import ViewSchema
 from app.schemas.data_source_schema import DataSourceMinimalSchema
 from app.schemas.user_schema import UserSchema
-from app.schemas.base import OptionalUTCDatetime, UTCDatetime
+from app.schemas.base import NonBlankStr, OptionalUTCDatetime, UTCDatetime
 
 
 class EntityPrivateStatus(str, Enum):
@@ -74,7 +74,19 @@ class EntityBase(BaseModel):
     ai_source: Optional[str] = None  # If created by AI, the provenance source label
 
 
+# What a write may send. EntityBase keeps plain strings: it also reads rows
+# stored before these were checked.
+EntityType = Literal["model", "metric"]
+EntityStatus = Literal["draft", "published", "archived"]
+
+
 class EntityCreate(LiveSettingsInput, EntityBase):
+    type: EntityType
+    title: NonBlankStr
+    code: NonBlankStr
+    status: EntityStatus = "draft"
+    private_status: Optional[Literal["draft", "published", "archived"]] = None
+    global_status: Optional[Literal["suggested", "approved", "rejected"]] = None
     # Optional on create: the service derives one from the title (unique per
     # org) when the caller — the manual "New query" form — doesn't send one.
     slug: Optional[str] = None
@@ -84,28 +96,39 @@ class EntityCreate(LiveSettingsInput, EntityBase):
 class EntityUpdate(LiveSettingsInput):
     # None = unchanged; the max age is cleared by sending both as null.
     auto_refresh_enabled: Optional[bool] = None
-    type: Optional[str] = None
-    title: Optional[str] = None
+    type: Optional[EntityType] = None
+    title: Optional[NonBlankStr] = None
     slug: Optional[str] = None
     description: Optional[str] = None
     tags: Optional[List[str]] = None
-    code: Optional[str] = None
+    code: Optional[NonBlankStr] = None
     data: Optional[Dict[str, Any]] = None
     # Declared ParamSpec dicts — they travel with the code (None = unchanged)
     parameters: Optional[list] = None
     view: Optional[ViewSchema] = None
-    status: Optional[str] = None
+    status: Optional[EntityStatus] = None
     published_at: OptionalUTCDatetime = None
     last_refreshed_at: OptionalUTCDatetime = None
     data_source_ids: Optional[List[str]] = None
+    private_status: Optional[Literal["draft", "published", "archived"]] = None
+    global_status: Optional[Literal["suggested", "approved", "rejected"]] = None
+    is_admin_approval: Optional[bool] = False
+
+
+class EntityUpdateBody(EntityUpdate):
+    """EntityUpdate as PUT receives it: these are checked against the stored
+    row (app.schemas.base.checked_update)."""
+    type: Optional[str] = None
+    title: Optional[str] = None
+    code: Optional[str] = None
+    status: Optional[str] = None
     private_status: Optional[str] = None
     global_status: Optional[str] = None
-    is_admin_approval: Optional[bool] = False
 
 
 class EntityFromStepCreate(LiveSettingsInput):
     auto_refresh_enabled: bool = False
-    type: Optional[str] = None
+    type: Optional[EntityType] = None
     title: Optional[str] = None
     slug: Optional[str] = None
     description: Optional[str] = None
@@ -116,7 +139,7 @@ class EntityFromStepCreate(LiveSettingsInput):
 class EntityFromStepOverwrite(BaseModel):
     """Overwrite an existing saved query from a step. A field left out keeps
     the query's own value; `data_source_ids` None keeps its agents."""
-    type: Optional[str] = None
+    type: Optional[EntityType] = None
     title: Optional[str] = None
     description: Optional[str] = None
     data_source_ids: Optional[List[str]] = None

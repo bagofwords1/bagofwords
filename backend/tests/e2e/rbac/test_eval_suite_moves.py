@@ -212,6 +212,30 @@ def test_chat_moves_refuse_folder_suites_like_the_api(test_client, world, tool):
 
 
 @pytest.mark.e2e
+def test_the_folder_route_refuses_a_move_instead_of_answering_as_if_it_moved(test_client, world):
+    """PATCH on a folder's case with another suite_id answered 200 and left the
+    case where it was. A refusal has to look like one."""
+    w = world
+    folder = test_client.post("/api/folders", headers=w["headers"], json={"name": f"F {uuid.uuid4().hex[:4]}"}).json()["id"]
+    suites = [test_client.post(f"/api/folders/{folder}/knowledge/evals", headers=w["headers"], json={"name": n}).json()["id"]
+              for n in ("Routing", "Move Test")]
+    case = test_client.post(
+        f"/api/folders/{folder}/knowledge/evals/{suites[0]}/cases", headers=w["headers"],
+        json={"name": "route", "prompt_json": {"content": "q"}, "expectations_json": {"rules": []}},
+    ).json()["id"]
+    url = f"/api/folders/{folder}/knowledge/evals/{suites[0]}/cases/{case}"
+
+    moved = test_client.patch(url, headers=w["headers"], json={"suite_id": suites[1], "name": "renamed"})
+    assert moved.status_code == 409, moved.text
+    assert w["suite_of"](case) == suites[0]
+    stored = test_client.get(f"/api/tests/cases/{case}", headers=w["headers"]).json()
+    assert stored["name"] == "route", "a refused move must not apply the other edits"
+    # Naming its own suite, or none, is an ordinary edit.
+    same = test_client.patch(url, headers=w["headers"], json={"suite_id": suites[0], "name": "renamed"})
+    assert same.status_code == 200, same.text
+
+
+@pytest.mark.e2e
 def test_edit_eval_still_moves_a_case_between_ordinary_suites(world):
     w = world
     target = w["suite"](f"ok_{uuid.uuid4().hex[:6]}")

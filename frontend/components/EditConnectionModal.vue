@@ -39,9 +39,9 @@
       </div>
       <div v-else-if="activeTab !== 'company'" class="md:grid min-h-0 overflow-y-auto md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] -mx-5 border-t border-gray-100 dark:border-gray-800">
         <div class="min-w-0 px-6 py-6 md:px-8 md:max-h-[70vh] md:overflow-y-auto">
-          <div class="flex items-center justify-between gap-3 mb-6"><h4 class="text-sm font-medium">{{ $t('data.connectionSettings') }}</h4><button v-if="!editing" :disabled="loading || state.busy" class="text-xs text-blue-600" @click="editing = true">{{ $t('data.editSettings') }}</button></div>
+          <div class="flex items-center justify-between gap-3 mb-6"><h4 class="text-sm font-medium">{{ $t('data.connectionSettings') }}</h4><UButton v-if="!editing" color="white" size="xs" :disabled="loading || state.busy" @click="editing = true">{{ $t('data.editSettings') }}</UButton></div>
           <Spinner v-if="loading" class="w-5 h-5 mx-auto" />
-          <fieldset v-else :disabled="state.busy">
+          <fieldset v-else :disabled="state.busy" class="min-w-0">
             <ConnectForm v-if="open && localValues" :key="formRevision" ref="form" :read-only="!editing" unified-edit embedded mode="edit" :initial-type="connection.type" :connection-id="connection.id" :initial-values="localValues" :force-show-system-credentials="true" :show-require-user-auth-toggle="true" :show-l-l-m-toggle="false" :allow-name-edit="true" :hide-header="true" @state="updateState" @success="saved" />
           </fieldset>
         </div>
@@ -73,8 +73,8 @@
             <p v-if="operationError" role="alert" class="status-body text-red-600 whitespace-pre-wrap break-words">{{ operationError }}</p>
           </section>
           <div class="flex flex-wrap items-center gap-2 my-4" data-testid="connection-actions">
-            <button :disabled="loading || state.busy || needsPersonalSignIn" class="status-body border border-gray-200 dark:border-gray-700 rounded px-3 py-1.5 disabled:opacity-50" @click="form?.test()">{{ $t('data.testConnection') }}</button>
-            <button :disabled="refreshing || active || needsPersonalSignIn" class="status-body border border-gray-200 dark:border-gray-700 rounded px-3 py-1.5 disabled:opacity-50" data-testid="connection-reindex" @click="refreshSchema">{{ active || refreshing ? $t('data.indexingNow') : $t(personalManagement ? 'data.reindexMine' : 'data.reindex') }}</button>
+            <UButton color="white" size="xs" :disabled="loading || state.busy || needsPersonalSignIn" @click="form?.test()">{{ $t('data.testConnection') }}</UButton>
+            <UButton color="white" size="xs" :disabled="refreshing || active || needsPersonalSignIn" data-testid="connection-reindex" @click="refreshSchema">{{ active || refreshing ? $t('data.indexingNow') : $t(personalManagement ? 'data.reindexMine' : 'data.reindex') }}</UButton>
           </div>
           <ConnectionScheduleSettings v-if="!personalManagement" :connection="connection" :displayed-error="indexing?.error" />
           <ConnectionMonitoringSettings v-if="connection" :connection="connection" />
@@ -82,8 +82,8 @@
         </aside>
       </div>
       <div v-if="activeTab !== 'company'" class="flex shrink-0 justify-end gap-3 border-t border-gray-100 dark:border-gray-800 pt-4">
-        <template v-if="editing"><button :disabled="state.busy" class="text-xs px-3 py-1.5 text-gray-600 dark:text-gray-300" @click="cancelEdit">{{ $t('data.cancel') }}</button><button :disabled="loading || state.busy" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium py-1.5 px-3 rounded disabled:opacity-50" @click="form?.connect()">{{ state.busy ? $t('data.saving') : $t('common.saveChanges') }}</button></template>
-        <button v-else class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium py-1.5 px-3 rounded" @click="open = false">{{ $t('data.setupDone') }}</button>
+        <template v-if="editing"><UButton color="white" :disabled="state.busy" @click="cancelEdit">{{ $t('data.cancel') }}</UButton><UButton :loading="state.busy" :disabled="loading || state.busy" @click="form?.connect()">{{ state.busy ? $t('data.saving') : $t('common.saveChanges') }}</UButton></template>
+        <UButton v-else @click="open = false">{{ $t('data.setupDone') }}</UButton>
       </div>
     </div>
     <UModal v-if="discardOpen" v-model="discardOpen" :ui="{ width: 'sm:max-w-md' }">
