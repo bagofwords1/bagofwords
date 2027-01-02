@@ -14282,7 +14282,7 @@
       "subtitle": "Vad {name} bör veta om din data.",
       "add": "Lägg till instruktion",
       "learn": "Lär med AI",
-      "learning": "Lär sig…",
+      "learning": "Genererar…",
       "suggested": "Föreslagna",
       "emptyTitle": "Inga instruktioner ännu",
       "emptyBody": "Skriv egna eller låt AI lära sig av det du lagt till. Den körs när du trycker på knappen och föreslår instruktioner som du kan godkänna eller ta bort.",

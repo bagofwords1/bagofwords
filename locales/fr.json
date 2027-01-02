@@ -14282,7 +14282,7 @@
       "subtitle": "Ce que {name} doit savoir sur vos données.",
       "add": "Ajouter une instruction",
       "learn": "Apprendre avec l'IA",
-      "learning": "Apprentissage…",
+      "learning": "Génération…",
       "suggested": "Suggérées",
       "emptyTitle": "Pas encore d'instructions",
       "emptyBody": "Écrivez les vôtres ou laissez l'IA apprendre de ce que vous avez ajouté. Elle s'exécute quand vous appuyez sur le bouton et propose des instructions à approuver ou à retirer.",

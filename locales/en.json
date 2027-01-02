@@ -14286,7 +14286,7 @@
       "subtitle": "What {name} should know about your data.",
       "add": "Add instruction",
       "learn": "Learn with AI",
-      "learning": "Learning…",
+      "learning": "Generating…",
       "suggested": "Suggested",
       "emptyTitle": "No instructions yet",
       "emptyBody": "Write your own, or let AI learn from what you added. It runs when you press the button and suggests instructions for you to approve or remove.",
