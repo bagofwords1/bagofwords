@@ -203,6 +203,7 @@ const { updateOnboarding } = useOnboarding()
 const router = useRouter()
 const { t } = useI18n()
 const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
 async function skipForNow() { await updateOnboarding({ dismissed: true }); router.push('/') }
 
 const { isLicensed } = useEnterprise()
@@ -296,8 +297,7 @@ async function createAgentFor(connection: any) {
     })
     const created = data.value as any
     if (error.value || !created?.id) {
-      const err: any = error.value
-      throw new Error(String(err?.data?.detail || err?.message || t('data.requestFailed')))
+      throw new Error(getErrorMessage(error.value, t('data.requestFailed')))
     }
     onCreateSuccess(created)
   } catch (e: any) {
