@@ -9516,7 +9516,8 @@
       "instructionsTitle": "Add instructions",
       "instructionsDescription": "Help the AI understand your terminology, business rules, and preferences",
       "instructionsButton": "Context",
-      "continue": "Continue"
+      "continue": "Continue",
+      "doneTitle": "You're all set"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14446,7 +14447,7 @@
       "connectNew": "Connect something new",
       "upload": "Upload files",
       "title": "Connections",
-      "choose": "Choose connections…",
+      "choose": "Search or choose connections…",
       "addAnother": "Add another…",
       "mostUsed": "Most used",
       "remove": "Remove {name}"
@@ -14519,7 +14520,7 @@
     },
     "celebrate": {
       "first": "Your first agent is ready.",
-      "onboarding": "You're all set. Your first agent is ready.",
+      "onboarding": "Your first agent is ready.",
       "ready": "Ready. Opening it…",
       "ask": "Ask a question",
       "open": "Open agent"

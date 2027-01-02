@@ -373,7 +373,9 @@ test('agent wizard: it stays open when the draft cannot be deleted', async ({ pa
   await builder.getByTestId('agent-builder-name').fill(name)
   await pickFirst(builder)
   await advance(builder)
-  await expect(builder.locator('[data-testid^=agent-builder-workspace-]')).toBeVisible({ timeout: 20_000 })
+  // Whatever the connection offers, the draft exists once the next step is up:
+  // tables or tools have a step of their own, a file source goes on to instructions.
+  await expect(builder.locator('[data-testid^=agent-builder-workspace-], [data-testid=agent-builder-instructions-list]')).toBeVisible({ timeout: 20_000 })
   await page.route('**/api/data_sources/*', route => route.request().method() === 'DELETE'
     ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"Temporarily unavailable"}' })
     : route.continue())
@@ -643,7 +645,6 @@ test('agent wizard: the summary says when a connection has no tables chosen', as
   await expect(builder.getByTestId('agent-builder-ready')).toHaveCount(0)
   await expect(warning).toContainText('1 connection has no tables yet')
   await expect(builder.getByTestId('agent-builder-detail-tables')).toHaveText('Choose tables')
-  await expect(builder.getByTestId('agent-builder-token-tables')).toHaveText('Add')
   await builder.getByTestId('agent-builder-choose-tables').click()
   await expect(workspace).toBeVisible()
   await workspace.locator('input[type=checkbox]:not(:checked)').first().check()

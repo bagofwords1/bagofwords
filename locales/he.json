@@ -9434,7 +9434,8 @@
       "instructionsTitle": "הוספת הנחיות",
       "instructionsDescription": "עזרו ל־AI להבין את הטרמינולוגיה, כללי העסק וההעדפות שלכם",
       "instructionsButton": "קונטקסט",
-      "continue": "המשך"
+      "continue": "המשך",
+      "doneTitle": "הכול מוכן"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14448,7 +14449,7 @@
       "connectNew": "חיבור חדש",
       "upload": "העלאת קבצים",
       "title": "חיבורים",
-      "choose": "בחרו חיבורים…",
+      "choose": "חפשו או בחרו חיבורים…",
       "addAnother": "הוספת חיבור…",
       "mostUsed": "הנפוצים ביותר",
       "remove": "הסרת {name}"
@@ -14521,7 +14522,7 @@
     },
     "celebrate": {
       "first": "הסוכן הראשון שלכם מוכן.",
-      "onboarding": "הכול מוכן. הסוכן הראשון שלכם מוכן.",
+      "onboarding": "הסוכן הראשון שלכם מוכן.",
       "ready": "מוכן. פותחים אותו…",
       "ask": "לשאול שאלה",
       "open": "פתיחת הסוכן"

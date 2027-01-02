@@ -9293,7 +9293,8 @@
       "instructionsTitle": "Anweisungen hinzufügen",
       "instructionsDescription": "Helfen Sie der KI, Ihre Terminologie, Geschäftsregeln und Vorlieben zu verstehen",
       "instructionsButton": "Kontext",
-      "continue": "Weiter"
+      "continue": "Weiter",
+      "doneTitle": "Alles bereit"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14442,7 +14443,7 @@
       "connectNew": "Etwas Neues verbinden",
       "upload": "Dateien hochladen",
       "title": "Verbindungen",
-      "choose": "Verbindungen wählen…",
+      "choose": "Verbindungen suchen oder wählen…",
       "addAnother": "Weitere hinzufügen…",
       "mostUsed": "Am häufigsten genutzt",
       "remove": "{name} entfernen"
@@ -14515,7 +14516,7 @@
     },
     "celebrate": {
       "first": "Ihr erster Agent ist bereit.",
-      "onboarding": "Alles erledigt. Ihr erster Agent ist bereit.",
+      "onboarding": "Ihr erster Agent ist bereit.",
       "ready": "Bereit. Wird geöffnet…",
       "ask": "Eine Frage stellen",
       "open": "Agent öffnen"

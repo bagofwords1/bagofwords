@@ -9432,7 +9432,8 @@
       "instructionsTitle": "Añadir instrucciones",
       "instructionsDescription": "Ayuda a la IA a entender tu terminología, reglas de negocio y preferencias",
       "instructionsButton": "Contexto",
-      "continue": "Continuar"
+      "continue": "Continuar",
+      "doneTitle": "Todo listo"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14446,7 +14447,7 @@
       "connectNew": "Conectar algo nuevo",
       "upload": "Subir archivos",
       "title": "Conexiones",
-      "choose": "Elige conexiones…",
+      "choose": "Busca o elige conexiones…",
       "addAnother": "Añadir otra…",
       "mostUsed": "Más usadas",
       "remove": "Quitar {name}"
@@ -14519,7 +14520,7 @@
     },
     "celebrate": {
       "first": "Tu primer agente está listo.",
-      "onboarding": "Todo listo. Tu primer agente está preparado.",
+      "onboarding": "Tu primer agente está listo.",
       "ready": "Listo. Abriéndolo…",
       "ask": "Hacer una pregunta",
       "open": "Abrir agente"
