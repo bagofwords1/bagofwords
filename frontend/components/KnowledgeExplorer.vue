@@ -37,7 +37,7 @@
           <span class="font-mono tabular-nums text-gray-500 dark:text-gray-400">{{ totalInstructionCount }}</span>
         </button>
         <UPopover v-if="canCreateInstruction || canCreateAgent" :popper="{ placement: 'bottom-end' }" :ui="{ ring: '', shadow: 'shadow-lg' }">
-          <button class="inline-flex items-center gap-1.5 h-8 ps-2.5 pe-2 rounded-lg bg-blue-600 text-white text-xs font-medium whitespace-nowrap hover:bg-blue-700 transition-colors">
+          <button data-testid="agents-new" class="inline-flex items-center gap-1.5 h-8 ps-2.5 pe-2 rounded-lg bg-blue-600 text-white text-xs font-medium whitespace-nowrap hover:bg-blue-700 transition-colors">
             <UIcon name="i-heroicons-plus" class="w-3.5 h-3.5" /> {{ $t('agentsPage.new') }}
             <UIcon name="i-heroicons-chevron-down" class="w-3 h-3 opacity-70" />
           </button>
@@ -47,7 +47,7 @@
                 <UIcon name="i-heroicons-document-text" class="w-4 h-4 text-ink-muted mt-0.5 shrink-0" />
                 <span><span class="block text-xs font-medium text-gray-800 dark:text-gray-200">{{ $t('agentsPage.newInstruction') }}</span><span class="block text-2xs text-ink-muted">{{ $t('agentsPage.newInstructionDesc') }}</span></span>
               </button>
-              <button v-if="canCreateAgent" class="w-full flex items-start gap-2.5 px-2 py-1.5 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800/50 text-start" @click="showNewAgent = true; close()">
+              <button v-if="canCreateAgent" class="w-full flex items-start gap-2.5 px-2 py-1.5 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800/50 text-start" data-testid="menu-new-agent" @click="showNewAgent = true; close()">
                 <UIcon name="i-heroicons-cube" class="w-4 h-4 text-ink-muted mt-0.5 shrink-0" />
                 <span><span class="block text-xs font-medium text-gray-800 dark:text-gray-200">{{ $t('agentsPage.newAgent') }}</span><span class="block text-2xs text-ink-muted">{{ $t('agentsPage.newAgentDesc') }}</span></span>
               </button>
@@ -3196,11 +3196,15 @@ const connectAgent = (agentId: string) => {
   if (agent && pendingSignInConnections(agent).length) openAgentCard(agentId)
 }
 // New agent wizard finished: refresh the agent list and open the new agent's page.
-const onNewAgentFinished = async (id: string) => {
+// `then` comes from a first agent's celebration: ask it a question, or stay
+// on the list. Anything else opens the new agent.
+const onNewAgentFinished = async (id: string, then?: 'ask' | 'open' | 'stay') => {
   showNewAgent.value = false
   if (!id) return
+  if (then === 'ask') { createReportForAgent(id); return }
   await fetchAgents()
   expand('agent:' + id, true)
+  if (then === 'stay') return
   selectedFolder.value = null
   openAgent(id)
 }

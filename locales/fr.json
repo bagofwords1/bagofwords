@@ -9199,7 +9199,8 @@
       "instructionsTitle": "Ajouter des instructions",
       "instructionsDescription": "Aidez l'IA à comprendre votre terminologie, vos règles métier et vos préférences",
       "instructionsButton": "Contexte",
-      "continue": "Continuer"
+      "continue": "Continuer",
+      "doneTitle": "Tout est prêt"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14232,5 +14233,141 @@
     "stepConnection": "Connexion",
     "stepKnowledge": "Données et outils",
     "stepContext": "Instructions"
+  },
+  "agentBuilder": {
+    "eyebrowOnboarding": "Votre premier agent",
+    "close": "Fermer",
+    "namePlaceholder": "p. ex. Ventes, Finance, Support",
+    "untitled": "Agent sans titre",
+    "nameTaken": "Un agent porte déjà ce nom.",
+    "nameRequired": "Donnez-lui un nom pour le créer.",
+    "create": "Créer l'agent",
+    "token": {
+      "tools": "{n} outil | {n} outils"
+    },
+    "sub": {
+      "learning": "L'IA apprend de vos données. Vous pouvez continuer à travailler."
+    },
+    "status": {
+      "uploads": "{n} fichier importé | {n} fichiers importés",
+      "instructions": "{n} instruction | {n} instructions",
+      "noInstructions": "aucune instruction pour l'instant",
+      "noTablesYet": "{n} connexion n'a pas encore de tables | {n} connexions n'ont pas encore de tables",
+      "noFiles": "Pas encore de fichiers"
+    },
+    "next": "Continuer",
+    "tables": {
+      "indexing": "Lecture du catalogue. Les tables apparaissent ici au fur et à mesure."
+    },
+    "discard": {
+      "title": "Abandonner cet agent ?",
+      "body": "Il n'a pas encore été créé. Les tables, outils, fichiers et instructions ajoutés ici seront supprimés.",
+      "keep": "Continuer la modification",
+      "confirm": "Abandonner"
+    },
+    "connections": {
+      "tools": "Outils",
+      "empty": "Aucune connexion ne correspond.",
+      "showMore": "Afficher {n} de plus",
+      "noneTitle": "Rien n'est encore connecté",
+      "noneBody": "Connectez une base de données, un serveur MCP, une API ou une source de fichiers pour donner de la matière à cet agent. Ou créez-le avec des instructions seulement.",
+      "noneNoPermission": "Demandez à un administrateur de connecter des données ou de vous autoriser à créer des agents sur une connexion. Vous pouvez tout de même créer un agent à partir d'instructions et de fichiers.",
+      "connectNew": "Connecter autre chose",
+      "upload": "Importer des fichiers",
+      "title": "Connexions",
+      "choose": "Rechercher ou choisir des connexions…",
+      "addAnother": "En ajouter une autre…",
+      "mostUsed": "Les plus utilisées",
+      "remove": "Retirer {name}"
+    },
+    "instructions": {
+      "title": "Instructions",
+      "subtitle": "Ce que {name} doit savoir sur vos données.",
+      "add": "Ajouter une instruction",
+      "learn": "Apprendre avec l'IA",
+      "learning": "Apprentissage…",
+      "suggested": "Suggérées",
+      "emptyTitle": "Pas encore d'instructions",
+      "emptyBody": "Écrivez les vôtres ou laissez l'IA apprendre de ce que vous avez ajouté. Elle s'exécute quand vous appuyez sur le bouton et propose des instructions à approuver ou à retirer.",
+      "emptyBodyNoData": "Écrivez ce que cet agent doit savoir : définitions, règles, ce qu'il faut éviter.",
+      "learnNeedsData": "Ajoutez d'abord des données ou des outils, pour qu'il y ait de quoi apprendre.",
+      "learnFailed": "L'IA n'a pas pu rédiger d'instructions cette fois. Vérifiez les paramètres du modèle et réessayez.",
+      "learnDone": "L'IA a proposé des instructions. Examinez-les avant qu'elles ne soient utilisées.",
+      "learningTitle": "L'IA apprend de vos données",
+      "learningBody": "Elle lit ce que vous avez sélectionné et rédige des instructions. Elles apparaissent ici comme suggestions à approuver ou à retirer.",
+      "learningNoWait": "Rien n'attend cela. Continuez à travailler ou créez l'agent maintenant.",
+      "suggestedBanner": "Suggérée par l'IA. Approuvez-la pour que {name} la suive.",
+      "approve": "Approuver",
+      "remove": "Retirer",
+      "edit": "Modifier",
+      "delete": "Supprimer",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "deleteConfirm": "Supprimer cette instruction ?",
+      "saveFailed": "Impossible d'enregistrer l'instruction.",
+      "git": "Connectez un dépôt Git pour charger des modèles dbt, des documents markdown et d'autres ressources.",
+      "statusDraft": "Brouillon",
+      "statusPublished": "Publiée",
+      "aiBadge": "IA",
+      "selectHint": "Sélectionnez une instruction pour la lire.",
+      "inlinePlaceholder": "Écrivez une règle, une définition ou ce qu'il faut éviter…",
+      "addShort": "Ajouter",
+      "generate": "Le laisser apprendre de vos données",
+      "generateMore": "Apprendre davantage",
+      "generated": "Appris de vos données",
+      "undo": "Annuler",
+      "or": "ou"
+    },
+    "errors": {
+      "create": "Impossible de créer l'agent.",
+      "link": "Impossible d'ajouter {name}.",
+      "unlink": "Impossible de retirer {name}.",
+      "publish": "Impossible de créer l'agent. Votre travail est toujours là.",
+      "discard": "Impossible d'abandonner l'agent.",
+      "rename": "Impossible de renommer l'agent.",
+      "invite": "L'agent a été créé, mais certaines personnes n'ont pas pu être ajoutées. Ajoutez-les depuis ses Paramètres."
+    },
+    "back": "Retour",
+    "done": "Terminé",
+    "selected": "Rien de sélectionné | {n} sélectionnée | {n} sélectionnées",
+    "action": {
+      "tables": "Choisir les tables",
+      "add": "Ajouter",
+      "change": "Modifier"
+    },
+    "detail": {
+      "tables": "{n} tables sur {total}",
+      "tools": "{n} outils sur {total}"
+    },
+    "progress": "{n} sur {total}",
+    "share": {
+      "search": "Ajouter des personnes ou des groupes",
+      "searchPeople": "Ajouter des personnes",
+      "access": "Qui peut l'utiliser",
+      "onlyMe": "Moi uniquement"
+    },
+    "celebrate": {
+      "first": "Votre premier agent est prêt.",
+      "onboarding": "Votre premier agent est prêt.",
+      "ready": "Prêt. Ouverture…",
+      "ask": "Poser une question",
+      "open": "Ouvrir l'agent"
+    },
+    "heading": "Créer un agent",
+    "nameLabel": "Nom",
+    "step": {
+      "pick": "Nommez-le et choisissez avec quoi il travaille.",
+      "tables": "Ce qu'il peut lire.",
+      "tools": "Ce qu'il peut faire, et quand il demande d'abord.",
+      "files": "Les fichiers qu'il peut lire.",
+      "instructions": "Comment il doit comprendre vos données.",
+      "summary": "Prêt à être créé.",
+      "summaryTodo": "Un point est à vérifier."
+    },
+    "prop": {
+      "tables": "Tables",
+      "tools": "Outils",
+      "files": "Fichiers"
+    }
   }
 }

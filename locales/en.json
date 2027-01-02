@@ -9422,7 +9422,8 @@
       "instructionsTitle": "Add instructions",
       "instructionsDescription": "Help the AI understand your terminology, business rules, and preferences",
       "instructionsButton": "Context",
-      "continue": "Continue"
+      "continue": "Continue",
+      "doneTitle": "You're all set"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14236,5 +14237,141 @@
     "stepConnection": "Connection",
     "stepKnowledge": "Data and tools",
     "stepContext": "Instructions"
+  },
+  "agentBuilder": {
+    "eyebrowOnboarding": "Your first agent",
+    "close": "Close",
+    "namePlaceholder": "e.g. Sales, Finance, Support",
+    "untitled": "Untitled agent",
+    "nameTaken": "An agent with this name already exists.",
+    "nameRequired": "Give it a name to create it.",
+    "create": "Create agent",
+    "token": {
+      "tools": "{n} tool | {n} tools"
+    },
+    "sub": {
+      "learning": "AI is learning your data. You can keep working."
+    },
+    "status": {
+      "uploads": "{n} uploaded file | {n} uploaded files",
+      "instructions": "{n} instruction | {n} instructions",
+      "noInstructions": "no instructions yet",
+      "noTablesYet": "{n} connection has no tables yet | {n} connections have no tables yet",
+      "noFiles": "No files yet"
+    },
+    "next": "Continue",
+    "tables": {
+      "indexing": "Reading the catalog. Tables appear here as they are found."
+    },
+    "discard": {
+      "title": "Discard this agent?",
+      "body": "It hasn't been created yet. The tables, tools, files and instructions you added here will be removed.",
+      "keep": "Keep editing",
+      "confirm": "Discard"
+    },
+    "connections": {
+      "tools": "Tools",
+      "empty": "No connection matches.",
+      "showMore": "Show {n} more",
+      "noneTitle": "Nothing connected yet",
+      "noneBody": "Connect a database, an MCP server, an API or a file source to give this agent something to work with. Or create it with instructions alone.",
+      "noneNoPermission": "Ask an admin to connect data, or to let you build agents on a connection. You can still create an agent from instructions and files.",
+      "connectNew": "Connect something new",
+      "upload": "Upload files",
+      "title": "Connections",
+      "choose": "Search or choose connections…",
+      "addAnother": "Add another…",
+      "mostUsed": "Most used",
+      "remove": "Remove {name}"
+    },
+    "instructions": {
+      "title": "Instructions",
+      "subtitle": "What {name} should know about your data.",
+      "add": "Add instruction",
+      "learn": "Learn with AI",
+      "learning": "Learning…",
+      "suggested": "Suggested",
+      "emptyTitle": "No instructions yet",
+      "emptyBody": "Write your own, or let AI learn from what you added. It runs when you press the button and suggests instructions for you to approve or remove.",
+      "emptyBodyNoData": "Write what this agent should know: definitions, rules, what to avoid.",
+      "learnNeedsData": "Add data or tools first, so there is something to learn from.",
+      "learnFailed": "AI couldn't write instructions this time. Check your model settings and try again.",
+      "learnDone": "AI suggested instructions. Review them before they are used.",
+      "learningTitle": "AI is learning your data",
+      "learningBody": "It reads what you selected and writes instructions. They show up here as suggestions for you to approve or remove.",
+      "learningNoWait": "Nothing waits on this. Keep working, or create the agent now.",
+      "suggestedBanner": "Suggested by AI. Approve it to make {name} follow it.",
+      "approve": "Approve",
+      "remove": "Remove",
+      "edit": "Edit",
+      "delete": "Delete",
+      "save": "Save",
+      "cancel": "Cancel",
+      "deleteConfirm": "Delete this instruction?",
+      "saveFailed": "Couldn't save the instruction.",
+      "git": "Connect a Git repo to load dbt models, markdown docs and other resources.",
+      "statusDraft": "Draft",
+      "statusPublished": "Published",
+      "aiBadge": "AI",
+      "selectHint": "Select an instruction to read it.",
+      "inlinePlaceholder": "Write a rule, a definition, or what to avoid…",
+      "addShort": "Add",
+      "generate": "Let it learn from your data",
+      "generateMore": "Learn more",
+      "generated": "Learned from your data",
+      "undo": "Undo",
+      "or": "or"
+    },
+    "errors": {
+      "create": "Couldn't create the agent.",
+      "link": "Couldn't add {name}.",
+      "unlink": "Couldn't remove {name}.",
+      "publish": "Couldn't create the agent. Your work is still here.",
+      "discard": "Couldn't discard the agent.",
+      "rename": "Couldn't rename the agent.",
+      "invite": "The agent was created, but some people could not be added. Add them from its Settings."
+    },
+    "back": "Back",
+    "done": "Done",
+    "selected": "Nothing selected | {n} selected | {n} selected",
+    "action": {
+      "tables": "Choose tables",
+      "add": "Add",
+      "change": "Change"
+    },
+    "detail": {
+      "tables": "{n} of {total} tables",
+      "tools": "{n} of {total} tools"
+    },
+    "progress": "{n} of {total}",
+    "share": {
+      "search": "Add people or groups",
+      "searchPeople": "Add people",
+      "access": "Who can use it",
+      "onlyMe": "Only me"
+    },
+    "celebrate": {
+      "first": "Your first agent is ready.",
+      "onboarding": "Your first agent is ready.",
+      "ready": "Ready. Opening it…",
+      "ask": "Ask a question",
+      "open": "Open agent"
+    },
+    "heading": "Create agent",
+    "nameLabel": "Name",
+    "step": {
+      "pick": "Name it and choose what it works with.",
+      "tables": "What it can read.",
+      "tools": "What it can do, and when it asks first.",
+      "files": "The files it can read.",
+      "instructions": "How it should think about your data.",
+      "summary": "Ready to create.",
+      "summaryTodo": "One thing needs a look."
+    },
+    "prop": {
+      "tables": "Tables",
+      "tools": "Tools",
+      "files": "Files"
+    }
   }
 }
