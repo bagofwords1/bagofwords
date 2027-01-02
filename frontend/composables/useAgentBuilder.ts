@@ -401,6 +401,21 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     return id
   }
 
+  /** Whether this is the first agent this person has made: they own no other
+   *  one. Installed samples and unfinished drafts are not counted. */
+  async function isFirstAgent(id: string): Promise<boolean> {
+    const me = String((useAuth().data.value as any)?.id || '')
+    if (!me) return false
+    const [list, demos] = await Promise.all([
+      useMyFetch('/data_sources', { method: 'GET' }),
+      useMyFetch('/data_sources/demos', { method: 'GET' }),
+    ])
+    if (list.error.value) return false
+    const samples = new Set(((demos.data.value as any[]) || []).map(d => String(d.installed_data_source_id || '')))
+    return !((list.data.value as any[]) || []).some(d =>
+      String(d.id) !== String(id) && String(d.owner_user_id || '') === me && d.publish_status !== 'draft' && d.kind !== 'connector' && !samples.has(String(d.id)))
+  }
+
   async function publishAgent(isPublic: boolean): Promise<string | null> {
     const finalName = name.value.trim()
     if (!finalName) { nameError.value = t('agentBuilder.nameRequired'); return null }
@@ -557,7 +572,7 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
     active, loading, creating, publishing, busyConnections, learning, learnMessage, editing, selectedInstructionId, isDraft, isDirty, hasUnsavedInstruction, savingInstruction, wantUploads,
     lines, liveInstructions, suggestions, ownDrafts, indexingConnections,
     shapeOf, hasTables, hasTools, hasFiles,
-    load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, setConnections, saveName, publish, discard, learn, saveEditing, ensurePrimary,
+    load, start, reset, firstDataLine, ensureAgent, addConnection, removeConnection, setConnections, saveName, publish, isFirstAgent, discard, learn, saveEditing, ensurePrimary,
     loadOrgConnections, refreshAgent, refreshLinked, refreshTableCount, refreshTools, refreshUploads, refreshInstructions, refreshCounts, refreshAll,
   }
 }

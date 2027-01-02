@@ -1846,6 +1846,7 @@ class DataSourceService:
 
             s = DataSourceListItemSchema(
                 id=str(d.id),
+                owner_user_id=str(d.owner_user_id) if getattr(d, "owner_user_id", None) else None,
                 can_move_from_folder=bool(resolved and resolved.has_resource_permission("data_source", d.id, "manage")
                                           and (not d.folder_id or resolved.has_resource_permission("folder", d.folder_id, "manage"))),
                 limited_access=not d.inherits_folder_access,
@@ -2112,6 +2113,7 @@ class DataSourceService:
 
             s = DataSourceListItemSchema(
                 id=str(d.id),
+                owner_user_id=str(d.owner_user_id) if getattr(d, "owner_user_id", None) else None,
                 can_move_from_folder=bool(resolved and resolved.has_resource_permission("data_source", d.id, "manage")
                                           and (not d.folder_id or resolved.has_resource_permission("folder", d.folder_id, "manage"))),
                 limited_access=not d.inherits_folder_access,
@@ -2242,6 +2244,7 @@ class DataSourceService:
 
             s = DataSourceListItemSchema(
                 id=str(d.id),
+                owner_user_id=str(d.owner_user_id) if getattr(d, "owner_user_id", None) else None,
                 name=d.name,
                 conversation_starters=getattr(d, "conversation_starters", None),
                 description=getattr(d, "description", None),

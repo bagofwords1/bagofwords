@@ -14358,15 +14358,15 @@
     "eyebrow": "Nouvel agent",
     "eyebrowOnboarding": "Votre premier agent",
     "close": "Fermer",
-    "namePlaceholder": "Nommez votre agent",
+    "namePlaceholder": "p. ex. Ventes, Finance, Support",
     "untitled": "Agent sans titre",
     "nameTaken": "Un agent porte déjà ce nom.",
     "nameRequired": "Donnez-lui un nom pour le créer.",
     "create": "Créer l'agent",
-    "created": "{name} est prêt",
     "token": {
       "tools": "{n} outil | {n} outils",
-      "files": "des fichiers"
+      "files": "des fichiers",
+      "tables": "{n} table | {n} tables"
     },
     "sub": {
       "learning": "L'IA apprend de vos données. Vous pouvez continuer à travailler."
@@ -14374,7 +14374,10 @@
     "status": {
       "uploads": "{n} fichier importé | {n} fichiers importés",
       "instructions": "{n} instruction | {n} instructions",
-      "noInstructions": "aucune instruction pour l'instant"
+      "noInstructions": "aucune instruction pour l'instant",
+      "noTablesYet": "{n} connexion n'a pas encore de tables | {n} connexions n'ont pas encore de tables",
+      "sharedWith": "partagé avec {n}",
+      "everyone": "tout le monde"
     },
     "next": "Suivant",
     "tables": {
@@ -14457,7 +14460,7 @@
     "detail": {
       "tables": "{n} tables sur {total}",
       "tools": "{n} outils sur {total}",
-      "noTables": "Aucune table choisie"
+      "noTables": "Pas encore de tables"
     },
     "progress": "{n} sur {total}",
     "ask": {
@@ -14466,15 +14469,27 @@
       "tools": "Quels outils ?",
       "files": "Quels fichiers ?",
       "instructions": "Que doit-il savoir ?",
-      "instructionsHint": "Les définitions et règles que l'agent suit.",
-      "summary": "Prêt à être créé.",
-      "noTables": "Il ne pourra encore lire aucune table de {names}."
+      "instructionsHint": "Les définitions et règles que l'agent suit."
     },
     "share": {
       "title": "Qui peut l'utiliser",
       "search": "Ajouter des personnes ou des groupes",
       "remove": "Retirer {name}",
-      "searchPeople": "Ajouter des personnes"
+      "searchPeople": "Ajouter des personnes",
+      "onlyYou": "Vous uniquement, tant que vous n'ajoutez personne.",
+      "hint": "Ils pourront poser des questions à cet agent. Vous pourrez modifier cela plus tard dans ses paramètres.",
+      "everyoneHint": "Tous les membres de l'organisation peuvent poser des questions à cet agent."
+    },
+    "section": {
+      "worksWith": "Travaille avec",
+      "knows": "Connaît"
+    },
+    "celebrate": {
+      "first": "Votre premier agent est prêt.",
+      "onboarding": "Tout est prêt. Votre premier agent est prêt.",
+      "ready": "Prêt. Ouverture…",
+      "ask": "Poser une question",
+      "open": "Ouvrir l'agent"
     }
   }
 }

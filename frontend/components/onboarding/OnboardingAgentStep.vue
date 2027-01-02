@@ -24,7 +24,7 @@
             <span v-if="index < steps.length - 1" class="w-6 h-px bg-line-strong" aria-hidden="true"></span>
           </li>
         </ol>
-        <button type="button" class="text-sm text-ink-muted hover:text-ink transition-colors" :disabled="leaving" @click="skipForNow">
+        <button v-if="!finished" type="button" class="text-sm text-ink-muted hover:text-ink transition-colors" :disabled="leaving" @click="skipForNow">
           {{ $t('onboarding.skip') }}
         </button>
       </header>
@@ -38,6 +38,7 @@
           :section="current"
           @expanded="wide = $event"
           @next="onDataDone"
+          @complete="completeOnboarding"
           @finish="onFinish"
         />
       </div>
@@ -66,7 +67,7 @@ watch(() => props.section, () => { inPlace.value = null })
 const steps = computed(() => [
   { key: 'llm', title: t('onboarding.steps.llmTitle'), state: 'done' },
   { key: 'data', title: t('onboarding.steps.dataTitle'), state: current.value === 'data' ? 'current' : 'done' },
-  { key: 'instructions', title: t('onboarding.steps.instructionsTitle'), state: current.value === 'instructions' ? 'current' : 'pending' },
+  { key: 'instructions', title: t('onboarding.steps.instructionsTitle'), state: finished.value ? 'done' : current.value === 'instructions' ? 'current' : 'pending' },
 ])
 
 // Reading the state "from inside onboarding" keeps the backend from closing
@@ -85,14 +86,29 @@ function onDataDone() {
   router.replace(pathFor('instructions'))
 }
 
-async function onFinish() {
+// Sent as soon as the last step is done, before a first agent's celebration
+// asks where to go: closing the tab there must not reopen onboarding.
+let completed = false
+// Every step is done: the header shows it, and there is nothing left to skip.
+const finished = ref(false)
+async function completeOnboarding() {
+  finished.value = true
+  if (completed) return
+  completed = true
   try {
     await updateOnboarding({ current_step: 'instructions_added' as any, completed: true as any, dismissed: false as any })
   } catch (e) {
+    completed = false
     console.warn('Failed to update onboarding:', e)
   }
+}
+
+async function onFinish(then?: 'ask' | 'open' | 'stay') {
+  await completeOnboarding()
   // Not awaited: route middleware can wait on the network and hang the click.
-  navigateTo({ path: '/', query: { setup: 'done' } })
+  if (then === 'ask') navigateTo({ path: '/reports/new', query: { agents: props.dsId } })
+  else if (then === 'open') navigateTo(`/agents/${props.dsId}`)
+  else navigateTo({ path: '/', query: { setup: 'done' } })
 }
 
 async function skipForNow() {

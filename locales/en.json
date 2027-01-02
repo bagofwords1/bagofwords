@@ -14362,15 +14362,15 @@
     "eyebrow": "New agent",
     "eyebrowOnboarding": "Your first agent",
     "close": "Close",
-    "namePlaceholder": "Name your agent",
+    "namePlaceholder": "e.g. Sales, Finance, Support",
     "untitled": "Untitled agent",
     "nameTaken": "An agent with this name already exists.",
     "nameRequired": "Give it a name to create it.",
     "create": "Create agent",
-    "created": "{name} is ready",
     "token": {
       "tools": "{n} tool | {n} tools",
-      "files": "files"
+      "files": "files",
+      "tables": "{n} table | {n} tables"
     },
     "sub": {
       "learning": "AI is learning your data. You can keep working."
@@ -14378,7 +14378,10 @@
     "status": {
       "uploads": "{n} uploaded file | {n} uploaded files",
       "instructions": "{n} instruction | {n} instructions",
-      "noInstructions": "no instructions yet"
+      "noInstructions": "no instructions yet",
+      "noTablesYet": "{n} connection has no tables yet | {n} connections have no tables yet",
+      "sharedWith": "shared with {n}",
+      "everyone": "everyone"
     },
     "next": "Next",
     "tables": {
@@ -14461,7 +14464,7 @@
     "detail": {
       "tables": "{n} of {total} tables",
       "tools": "{n} of {total} tools",
-      "noTables": "No tables chosen yet"
+      "noTables": "No tables yet"
     },
     "progress": "{n} of {total}",
     "ask": {
@@ -14470,15 +14473,27 @@
       "tools": "Which tools?",
       "files": "Which files?",
       "instructions": "What should it know?",
-      "instructionsHint": "Definitions and rules the agent follows.",
-      "summary": "Ready to create.",
-      "noTables": "It won't be able to read any tables from {names} yet."
+      "instructionsHint": "Definitions and rules the agent follows."
     },
     "share": {
       "title": "Who can use it",
       "search": "Add people or groups",
       "remove": "Remove {name}",
-      "searchPeople": "Add people"
+      "searchPeople": "Add people",
+      "onlyYou": "Only you, until you add someone.",
+      "hint": "They can ask this agent questions. You can change this later in its settings.",
+      "everyoneHint": "Everyone in the organization can ask this agent questions."
+    },
+    "section": {
+      "worksWith": "Works with",
+      "knows": "Knows"
+    },
+    "celebrate": {
+      "first": "Your first agent is ready.",
+      "onboarding": "You're all set. Your first agent is ready.",
+      "ready": "Ready. Opening it…",
+      "ask": "Ask a question",
+      "open": "Open agent"
     }
   }
 }
