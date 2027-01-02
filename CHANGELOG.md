@@ -3,6 +3,8 @@
 ## Version 0.0.672 (January 1, 2027)
 - Added a step-by-step wizard for creating an agent, with a step for each connection, tool set and file upload picked (#2416)
 - Added sharing an agent with people, groups or everyone while creating it (#2416)
+- Added an About screen before a connection's form: what it provides, its tools, how people sign in and what to have ready (#2425)
+- Added a setup screen after connecting that lists what was found, with "Create an agent" as the next step (#2425)
 - Added running a folder's evals as a suite from the page, the tree and chat (#2421)
 - Added the name, files and mode to the eval editor (#2421)
 - Added a run's folder, focus and used agents to the trace (#2422)
@@ -11,6 +13,7 @@
 - Added a choice when someone else changed the instruction you are editing (#2422)
 - Changed a new agent to stay a draft until "Create agent" (#2416) — closing the wizard asks, then discards it
 - Changed AI instructions in the new-agent wizard to run only from "Learn with AI" (#2416)
+- Changed the connection form to one column, with short help under each field and optional settings folded (#2425)
 - Changed eval runs to run on the server and finish when the page is reloaded or closed (#2421)
 - Changed an eval without checks to show "No checks" and not count as passed (#2421)
 - Fixed correct answers sometimes judged as failed in evals (#2421)
