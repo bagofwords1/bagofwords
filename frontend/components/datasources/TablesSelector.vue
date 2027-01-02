@@ -944,7 +944,7 @@ const emit = defineEmits<{ (e: 'saved', tables: Table[]): void; (e: 'catalog-cha
 // per-connection grids with one button. onSave is a hoisted declaration below.
 // exitFullscreen: a host that keeps the selector in place (fullscreenInPlace)
 // owns Escape and uses this to leave the expanded view first.
-defineExpose({ save: () => onSave(), exitFullscreen: () => { if (fullscreen.value) toggleFullscreen() } })
+defineExpose({ save: () => onSave(), selectAll: () => selectAllMatching(), exitFullscreen: () => { if (fullscreen.value) toggleFullscreen() } })
 
 const { t, te } = useI18n()
 const fullscreen = ref(false)

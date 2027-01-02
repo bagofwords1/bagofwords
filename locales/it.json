@@ -14402,8 +14402,6 @@
     "stepContext": "Istruzioni"
   },
   "agentBuilder": {
-    "name": "Nome dell'agente",
-    "eyebrow": "Nuovo agente",
     "eyebrowOnboarding": "Il tuo primo agente",
     "close": "Chiudi",
     "namePlaceholder": "es. Vendite, Finanza, Supporto",
@@ -14412,9 +14410,7 @@
     "nameRequired": "Dagli un nome per crearlo.",
     "create": "Crea agente",
     "token": {
-      "tools": "{n} strumento | {n} strumenti",
-      "files": "file",
-      "tables": "{n} tabella | {n} tabelle"
+      "tools": "{n} strumento | {n} strumenti"
     },
     "sub": {
       "learning": "L'IA sta imparando dai tuoi dati. Puoi continuare a lavorare."
@@ -14424,15 +14420,11 @@
       "instructions": "{n} istruzione | {n} istruzioni",
       "noInstructions": "ancora nessuna istruzione",
       "noTablesYet": "{n} connessione non ha ancora tabelle | {n} connessioni non hanno ancora tabelle",
-      "sharedWith": "condiviso con {n}",
-      "everyone": "tutti"
+      "noFiles": "Ancora nessun file"
     },
-    "next": "Avanti",
+    "next": "Continua",
     "tables": {
       "indexing": "Lettura del catalogo in corso. Le tabelle compaiono qui man mano che vengono trovate."
-    },
-    "uploads": {
-      "title": "File caricati"
     },
     "discard": {
       "title": "Scartare questo agente?",
@@ -14441,18 +14433,17 @@
       "confirm": "Scarta"
     },
     "connections": {
-      "search": "Cerca tra {n} connessioni",
-      "all": "Tutte",
-      "databases": "Database",
       "tools": "Strumenti",
-      "files": "File",
       "empty": "Nessuna connessione corrisponde.",
       "showMore": "Mostra altre {n}",
       "noneTitle": "Ancora niente di connesso",
       "noneBody": "Collega un database, un server MCP, un'API o una sorgente di file per dare a questo agente qualcosa su cui lavorare. Oppure crealo solo con le istruzioni.",
       "noneNoPermission": "Chiedi a un amministratore di collegare dei dati o di permetterti di creare agenti su una connessione. Puoi comunque creare un agente da istruzioni e file.",
       "connectNew": "Collega qualcosa di nuovo",
-      "upload": "Carica file"
+      "upload": "Carica file",
+      "title": "Connessioni",
+      "searchAll": "Cerca connessioni…",
+      "connect": "Connetti"
     },
     "instructions": {
       "title": "Istruzioni",
@@ -14484,9 +14475,12 @@
       "statusPublished": "Pubblicata",
       "aiBadge": "IA",
       "selectHint": "Seleziona un'istruzione per leggerla.",
-      "inlinePlaceholder": "Scrivi una regola, una definizione o cosa evitare…",
-      "inlineHint": "Avanti la salva. Oppure lascia che l'IA impari da ciò che hai aggiunto.",
-      "fullEditor": "Apri l'editor completo"
+      "inlinePlaceholder": "Aggiungi istruzioni… definizioni, regole, cosa evitare",
+      "addShort": "Aggiungi",
+      "generate": "Genera dai dati",
+      "generateMore": "Genera altro",
+      "generated": "Generato",
+      "undo": "Annulla"
     },
     "errors": {
       "create": "Impossibile creare l'agente.",
@@ -14501,36 +14495,18 @@
     "done": "Fatto",
     "selected": "Nessuna selezione | {n} selezionata | {n} selezionate",
     "action": {
-      "review": "Rivedi",
-      "edit": "Modifica",
       "tables": "Scegli le tabelle"
     },
     "detail": {
       "tables": "{n} di {total} tabelle",
-      "tools": "{n} di {total} strumenti",
-      "noTables": "Ancora nessuna tabella"
+      "tools": "{n} di {total} strumenti"
     },
     "progress": "{n} di {total}",
-    "ask": {
-      "pick": "Con cosa deve lavorare?",
-      "tables": "Quali tabelle?",
-      "tools": "Quali strumenti?",
-      "files": "Quali file?",
-      "instructions": "Cosa deve sapere?",
-      "instructionsHint": "Definizioni e regole che l'agente segue."
-    },
     "share": {
-      "title": "Chi può usarlo",
       "search": "Aggiungi persone o gruppi",
-      "remove": "Rimuovi {name}",
       "searchPeople": "Aggiungi persone",
-      "onlyYou": "Solo tu, finché non aggiungi qualcuno.",
-      "hint": "Potranno fare domande a questo agente. Puoi cambiarlo più tardi nelle sue impostazioni.",
-      "everyoneHint": "Tutti nell'organizzazione possono fare domande a questo agente."
-    },
-    "section": {
-      "worksWith": "Lavora con",
-      "knows": "Conosce"
+      "access": "Accesso",
+      "onlyMe": "Solo io"
     },
     "celebrate": {
       "first": "Il tuo primo agente è pronto.",
@@ -14538,6 +14514,26 @@
       "ready": "Pronto. Apertura…",
       "ask": "Fai una domanda",
       "open": "Apri agente"
+    },
+    "heading": "Crea agente",
+    "nameLabel": "Nome",
+    "step": {
+      "pick": "Dagli un nome e scegli con cosa lavora.",
+      "tables": "Scegli le tabelle che può leggere.",
+      "tablesNamed": "Scegli le tabelle che {name} può leggere.",
+      "tools": "Scegli cosa può fare e quando deve chiedere prima.",
+      "toolsNamed": "Scegli cosa può fare {name} e quando deve chiedere prima.",
+      "files": "Scegli i file che può leggere.",
+      "filesNamed": "Scegli i file che {name} può leggere.",
+      "instructions": "Spiegagli come lavori. Scrivilo, o lascia che l'IA lo scriva dai tuoi dati.",
+      "instructionsNamed": "Spiega a {name} come lavori. Scrivilo, o lascia che l'IA lo scriva dai tuoi dati.",
+      "summary": "Controlla, condividi e crea.",
+      "summaryNamed": "Controlla {name}, condividi e crea."
+    },
+    "prop": {
+      "tables": "Tabelle",
+      "tools": "Strumenti",
+      "files": "File"
     }
   }
 }

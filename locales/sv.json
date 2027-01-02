@@ -14402,8 +14402,6 @@
     "stepContext": "Instruktioner"
   },
   "agentBuilder": {
-    "name": "Agentens namn",
-    "eyebrow": "Ny agent",
     "eyebrowOnboarding": "Din första agent",
     "close": "Stäng",
     "namePlaceholder": "t.ex. Försäljning, Ekonomi, Support",
@@ -14412,9 +14410,7 @@
     "nameRequired": "Ge den ett namn för att skapa den.",
     "create": "Skapa agent",
     "token": {
-      "tools": "{n} verktyg | {n} verktyg",
-      "files": "filer",
-      "tables": "{n} tabell | {n} tabeller"
+      "tools": "{n} verktyg | {n} verktyg"
     },
     "sub": {
       "learning": "AI lär sig av din data. Du kan fortsätta arbeta."
@@ -14424,15 +14420,11 @@
       "instructions": "{n} instruktion | {n} instruktioner",
       "noInstructions": "inga instruktioner ännu",
       "noTablesYet": "{n} anslutning har inga tabeller än | {n} anslutningar har inga tabeller än",
-      "sharedWith": "delas med {n}",
-      "everyone": "alla"
+      "noFiles": "Inga filer än"
     },
-    "next": "Nästa",
+    "next": "Fortsätt",
     "tables": {
       "indexing": "Läser katalogen. Tabeller visas här allt eftersom de hittas."
-    },
-    "uploads": {
-      "title": "Uppladdade filer"
     },
     "discard": {
       "title": "Kasta den här agenten?",
@@ -14441,18 +14433,17 @@
       "confirm": "Kasta"
     },
     "connections": {
-      "search": "Sök bland {n} anslutningar",
-      "all": "Alla",
-      "databases": "Databaser",
       "tools": "Verktyg",
-      "files": "Filer",
       "empty": "Ingen anslutning matchar.",
       "showMore": "Visa {n} till",
       "noneTitle": "Inget anslutet ännu",
       "noneBody": "Anslut en databas, en MCP-server, ett API eller en filkälla för att ge agenten något att arbeta med. Eller skapa den med enbart instruktioner.",
       "noneNoPermission": "Be en administratör att ansluta data eller låta dig bygga agenter på en anslutning. Du kan ändå skapa en agent från instruktioner och filer.",
       "connectNew": "Anslut något nytt",
-      "upload": "Ladda upp filer"
+      "upload": "Ladda upp filer",
+      "title": "Anslutningar",
+      "searchAll": "Sök anslutningar…",
+      "connect": "Anslut"
     },
     "instructions": {
       "title": "Instruktioner",
@@ -14484,9 +14475,12 @@
       "statusPublished": "Publicerad",
       "aiBadge": "AI",
       "selectHint": "Välj en instruktion för att läsa den.",
-      "inlinePlaceholder": "Skriv en regel, en definition eller vad som ska undvikas…",
-      "inlineHint": "Nästa sparar den. Eller låt AI lära sig av det du lagt till.",
-      "fullEditor": "Öppna den fullständiga redigeraren"
+      "inlinePlaceholder": "Lägg till instruktioner… definitioner, regler, vad som ska undvikas",
+      "addShort": "Lägg till",
+      "generate": "Generera från data",
+      "generateMore": "Generera fler",
+      "generated": "Genererat",
+      "undo": "Ångra"
     },
     "errors": {
       "create": "Det gick inte att skapa agenten.",
@@ -14501,36 +14495,18 @@
     "done": "Klar",
     "selected": "Inget valt | {n} vald | {n} valda",
     "action": {
-      "review": "Granska",
-      "edit": "Redigera",
       "tables": "Välj tabeller"
     },
     "detail": {
       "tables": "{n} av {total} tabeller",
-      "tools": "{n} av {total} verktyg",
-      "noTables": "Inga tabeller än"
+      "tools": "{n} av {total} verktyg"
     },
     "progress": "{n} av {total}",
-    "ask": {
-      "pick": "Vad ska den arbeta med?",
-      "tables": "Vilka tabeller?",
-      "tools": "Vilka verktyg?",
-      "files": "Vilka filer?",
-      "instructions": "Vad ska den veta?",
-      "instructionsHint": "Definitioner och regler som agenten följer."
-    },
     "share": {
-      "title": "Vem som kan använda den",
       "search": "Lägg till personer eller grupper",
-      "remove": "Ta bort {name}",
       "searchPeople": "Lägg till personer",
-      "onlyYou": "Bara du, tills du lägger till någon.",
-      "hint": "De kan ställa frågor till den här agenten. Du kan ändra det senare i dess inställningar.",
-      "everyoneHint": "Alla i organisationen kan ställa frågor till den här agenten."
-    },
-    "section": {
-      "worksWith": "Arbetar med",
-      "knows": "Kan"
+      "access": "Åtkomst",
+      "onlyMe": "Bara jag"
     },
     "celebrate": {
       "first": "Din första agent är klar.",
@@ -14538,6 +14514,26 @@
       "ready": "Klar. Öppnar den…",
       "ask": "Ställ en fråga",
       "open": "Öppna agenten"
+    },
+    "heading": "Skapa agent",
+    "nameLabel": "Namn",
+    "step": {
+      "pick": "Ge den ett namn och välj vad den arbetar med.",
+      "tables": "Välj vilka tabeller den kan läsa.",
+      "tablesNamed": "Välj vilka tabeller {name} kan läsa.",
+      "tools": "Välj vad den kan göra och när den ska fråga först.",
+      "toolsNamed": "Välj vad {name} kan göra och när den ska fråga först.",
+      "files": "Välj vilka filer den kan läsa.",
+      "filesNamed": "Välj vilka filer {name} kan läsa.",
+      "instructions": "Berätta hur du arbetar. Skriv själv, eller låt AI skriva utifrån dina data.",
+      "instructionsNamed": "Berätta för {name} hur du arbetar. Skriv själv, eller låt AI skriva utifrån dina data.",
+      "summary": "Kontrollera, dela och skapa.",
+      "summaryNamed": "Kontrollera {name}, dela och skapa."
+    },
+    "prop": {
+      "tables": "Tabeller",
+      "tools": "Verktyg",
+      "files": "Filer"
     }
   }
 }

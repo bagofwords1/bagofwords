@@ -14406,8 +14406,6 @@
     "stepContext": "Instructions"
   },
   "agentBuilder": {
-    "name": "Agent name",
-    "eyebrow": "New agent",
     "eyebrowOnboarding": "Your first agent",
     "close": "Close",
     "namePlaceholder": "e.g. Sales, Finance, Support",
@@ -14416,9 +14414,7 @@
     "nameRequired": "Give it a name to create it.",
     "create": "Create agent",
     "token": {
-      "tools": "{n} tool | {n} tools",
-      "files": "files",
-      "tables": "{n} table | {n} tables"
+      "tools": "{n} tool | {n} tools"
     },
     "sub": {
       "learning": "AI is learning your data. You can keep working."
@@ -14428,15 +14424,11 @@
       "instructions": "{n} instruction | {n} instructions",
       "noInstructions": "no instructions yet",
       "noTablesYet": "{n} connection has no tables yet | {n} connections have no tables yet",
-      "sharedWith": "shared with {n}",
-      "everyone": "everyone"
+      "noFiles": "No files yet"
     },
-    "next": "Next",
+    "next": "Continue",
     "tables": {
       "indexing": "Reading the catalog. Tables appear here as they are found."
-    },
-    "uploads": {
-      "title": "Uploaded files"
     },
     "discard": {
       "title": "Discard this agent?",
@@ -14445,18 +14437,17 @@
       "confirm": "Discard"
     },
     "connections": {
-      "search": "Search {n} connections",
-      "all": "All",
-      "databases": "Databases",
       "tools": "Tools",
-      "files": "Files",
       "empty": "No connection matches.",
       "showMore": "Show {n} more",
       "noneTitle": "Nothing connected yet",
       "noneBody": "Connect a database, an MCP server, an API or a file source to give this agent something to work with. Or create it with instructions alone.",
       "noneNoPermission": "Ask an admin to connect data, or to let you build agents on a connection. You can still create an agent from instructions and files.",
       "connectNew": "Connect something new",
-      "upload": "Upload files"
+      "upload": "Upload files",
+      "title": "Connections",
+      "searchAll": "Search connections…",
+      "connect": "Connect"
     },
     "instructions": {
       "title": "Instructions",
@@ -14488,9 +14479,12 @@
       "statusPublished": "Published",
       "aiBadge": "AI",
       "selectHint": "Select an instruction to read it.",
-      "inlinePlaceholder": "Write a rule, a definition, or what to avoid…",
-      "inlineHint": "Next saves it. Or let AI learn from what you added.",
-      "fullEditor": "Open the full editor"
+      "inlinePlaceholder": "Add instructions… definitions, rules, what to avoid",
+      "addShort": "Add",
+      "generate": "Generate from data",
+      "generateMore": "Generate more",
+      "generated": "Generated",
+      "undo": "Undo"
     },
     "errors": {
       "create": "Couldn't create the agent.",
@@ -14505,36 +14499,18 @@
     "done": "Done",
     "selected": "Nothing selected | {n} selected | {n} selected",
     "action": {
-      "review": "Review",
-      "edit": "Edit",
       "tables": "Choose tables"
     },
     "detail": {
       "tables": "{n} of {total} tables",
-      "tools": "{n} of {total} tools",
-      "noTables": "No tables yet"
+      "tools": "{n} of {total} tools"
     },
     "progress": "{n} of {total}",
-    "ask": {
-      "pick": "What should it work with?",
-      "tables": "Which tables?",
-      "tools": "Which tools?",
-      "files": "Which files?",
-      "instructions": "What should it know?",
-      "instructionsHint": "Definitions and rules the agent follows."
-    },
     "share": {
-      "title": "Who can use it",
       "search": "Add people or groups",
-      "remove": "Remove {name}",
       "searchPeople": "Add people",
-      "onlyYou": "Only you, until you add someone.",
-      "hint": "They can ask this agent questions. You can change this later in its settings.",
-      "everyoneHint": "Everyone in the organization can ask this agent questions."
-    },
-    "section": {
-      "worksWith": "Works with",
-      "knows": "Knows"
+      "access": "Access",
+      "onlyMe": "Only me"
     },
     "celebrate": {
       "first": "Your first agent is ready.",
@@ -14542,6 +14518,26 @@
       "ready": "Ready. Opening it…",
       "ask": "Ask a question",
       "open": "Open agent"
+    },
+    "heading": "Create agent",
+    "nameLabel": "Name",
+    "step": {
+      "pick": "Name it and choose what it works with.",
+      "tables": "Choose the tables it can read.",
+      "tablesNamed": "Choose the tables {name} can read.",
+      "tools": "Choose what it can do, and when it should ask first.",
+      "toolsNamed": "Choose what {name} can do, and when it should ask first.",
+      "files": "Choose the files it can read.",
+      "filesNamed": "Choose the files {name} can read.",
+      "instructions": "Tell it how you work. Write it, or let AI write it from your data.",
+      "instructionsNamed": "Tell {name} how you work. Write it, or let AI write it from your data.",
+      "summary": "Check it, share it, and create.",
+      "summaryNamed": "Check {name}, share it, and create."
+    },
+    "prop": {
+      "tables": "Tables",
+      "tools": "Tools",
+      "files": "Files"
     }
   }
 }
