@@ -2,8 +2,7 @@
   <!-- A short wizard: name it and pick what it works with, one step for each
        kind of thing picked (tables, tools, files), instructions, then a
        review to share and create from. -->
-  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
-  <div class="relative flex h-full min-h-0 w-full flex-col bg-surface text-ink" data-testid="agent-builder" @keydown.meta.enter.prevent="onShortcut" @keydown.ctrl.enter.prevent="onShortcut">
+  <div class="relative flex h-full min-h-0 w-full flex-col bg-surface text-ink" data-testid="agent-builder">
     <!-- What this is, and what this step is for -->
     <header v-show="!expanded" class="shrink-0 flex items-start gap-2.5 px-5 pt-4 pb-3">
       <div class="min-w-0 flex-1">
@@ -782,8 +781,11 @@ const primaryLabel = computed(() => {
 })
 // Cmd/Ctrl + Enter presses the forward button, wherever the focus is.
 const shortcutLabel = computed(() => (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘↵' : 'Ctrl ↵'))
-function onShortcut() {
-  if (celebrating.value || confirmingDiscard.value || expanded.value) return
+function onShortcut(e: KeyboardEvent) {
+  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
+  // Not while something is open on top of the wizard.
+  if (celebrating.value || confirmingDiscard.value || expanded.value || showAddConnection.value || showConnectionDetail.value || showGit.value) return
+  e.preventDefault()
   if (fromSummary.value) returnToSummary()
   else if (!(screen.value === 'instructions' && store.editing.value?.id)) onNext()
 }
@@ -875,7 +877,10 @@ async function begin() {
   }
 }
 
+// The shortcut works wherever the focus is while the wizard is open.
+onMounted(() => window.addEventListener('keydown', onShortcut))
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onShortcut)
   if (indexingTimer) clearInterval(indexingTimer)
 })
 
