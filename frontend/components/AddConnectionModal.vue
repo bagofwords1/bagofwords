@@ -405,6 +405,7 @@ function closeModal() {
 const { isLicensed } = useEnterprise()
 const { t } = useI18n()
 const toast = useToast()
+const { getErrorMessage } = useErrorMessage()
 
 // State
 // select → about → form → setup. `about` is skipped when the caller names the
@@ -977,12 +978,12 @@ async function loadTools() {
       const { data, error } = await useMyFetch(`/connections/${id}/tools`, { method: 'GET' })
       if (error.value) {
         const err: any = error.value
-        failure = String(err?.data?.detail || err?.data?.message || err?.message || t('data.requestFailed'))
+        failure = getErrorMessage(err, t('data.requestFailed'))
       } else {
         names = ((data.value as any[]) || []).map((tool: any) => tool?.name).filter(Boolean)
       }
     } catch (e: any) {
-      failure = String(e?.data?.detail || e?.message || t('data.requestFailed'))
+      failure = getErrorMessage(e, t('data.requestFailed'))
     }
     if (stale()) return
     if (failure) {
@@ -1069,7 +1070,7 @@ async function retryIndexing() {
     }
     startPolling()
   } catch (error: any) {
-    retryError.value = String(error?.data?.detail || error?.message || t('data.requestFailed'))
+    retryError.value = getErrorMessage(error, t('data.requestFailed'))
   } finally {
     retrying.value = false
   }
