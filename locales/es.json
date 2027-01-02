@@ -14446,8 +14446,10 @@
       "connectNew": "Conectar algo nuevo",
       "upload": "Subir archivos",
       "title": "Conexiones",
-      "searchAll": "Buscar conexiones…",
-      "connect": "Conectar"
+      "choose": "Elige conexiones…",
+      "addAnother": "Añadir otra…",
+      "mostUsed": "Más usadas",
+      "remove": "Quitar {name}"
     },
     "instructions": {
       "title": "Instrucciones",
@@ -14479,12 +14481,13 @@
       "statusPublished": "Publicada",
       "aiBadge": "IA",
       "selectHint": "Selecciona una instrucción para leerla.",
-      "inlinePlaceholder": "Añade instrucciones… definiciones, reglas, qué evitar",
+      "inlinePlaceholder": "Escribe una regla, una definición o qué evitar…",
       "addShort": "Añadir",
-      "generate": "Generar a partir de los datos",
-      "generateMore": "Generar más",
-      "generated": "Generado",
-      "undo": "Deshacer"
+      "generate": "Que aprenda de tus datos",
+      "generateMore": "Aprender más",
+      "generated": "Aprendido de tus datos",
+      "undo": "Deshacer",
+      "or": "o"
     },
     "errors": {
       "create": "No se pudo crear el agente.",
@@ -14509,7 +14512,7 @@
     "share": {
       "search": "Añadir personas o grupos",
       "searchPeople": "Añadir personas",
-      "access": "Acceso",
+      "access": "Quién puede usarlo",
       "onlyMe": "Solo yo"
     },
     "celebrate": {
@@ -14523,16 +14526,16 @@
     "nameLabel": "Nombre",
     "step": {
       "pick": "Ponle nombre y elige con qué trabaja.",
-      "tables": "Elige las tablas que puede leer.",
-      "tablesNamed": "Elige las tablas que {name} puede leer.",
-      "tools": "Elige qué puede hacer y cuándo debe preguntar antes.",
-      "toolsNamed": "Elige qué puede hacer {name} y cuándo debe preguntar antes.",
-      "files": "Elige los archivos que puede leer.",
-      "filesNamed": "Elige los archivos que {name} puede leer.",
-      "instructions": "Cuéntale cómo trabajas. Escríbelo o deja que la IA lo escriba a partir de tus datos.",
-      "instructionsNamed": "Cuéntale a {name} cómo trabajas. Escríbelo o deja que la IA lo escriba a partir de tus datos.",
-      "summary": "Revísalo, compártelo y créalo.",
-      "summaryNamed": "Revisa {name}, compártelo y créalo."
+      "tables": "Lo que puede leer.",
+      "tablesNamed": "Lo que {name} puede leer.",
+      "tools": "Lo que puede hacer y cuándo pregunta antes.",
+      "toolsNamed": "Lo que {name} puede hacer y cuándo pregunta antes.",
+      "files": "Los archivos que puede leer.",
+      "filesNamed": "Los archivos que {name} puede leer.",
+      "instructions": "Cómo debe entender tus datos.",
+      "instructionsNamed": "Cómo debe entender {name} tus datos.",
+      "summary": "Listo para crear.",
+      "summaryTodo": "Hay algo que revisar."
     },
     "prop": {
       "tables": "Tablas",

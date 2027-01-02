@@ -14442,8 +14442,10 @@
       "connectNew": "Etwas Neues verbinden",
       "upload": "Dateien hochladen",
       "title": "Verbindungen",
-      "searchAll": "Verbindungen suchen…",
-      "connect": "Verbinden"
+      "choose": "Verbindungen wählen…",
+      "addAnother": "Weitere hinzufügen…",
+      "mostUsed": "Am häufigsten genutzt",
+      "remove": "{name} entfernen"
     },
     "instructions": {
       "title": "Anweisungen",
@@ -14475,12 +14477,13 @@
       "statusPublished": "Veröffentlicht",
       "aiBadge": "KI",
       "selectHint": "Wähle eine Anweisung aus, um sie zu lesen.",
-      "inlinePlaceholder": "Anweisungen hinzufügen… Definitionen, Regeln, was zu vermeiden ist",
+      "inlinePlaceholder": "Schreiben Sie eine Regel, eine Definition oder was zu vermeiden ist…",
       "addShort": "Hinzufügen",
-      "generate": "Aus Daten generieren",
-      "generateMore": "Mehr generieren",
-      "generated": "Generiert",
-      "undo": "Rückgängig"
+      "generate": "Aus Ihren Daten lernen lassen",
+      "generateMore": "Mehr lernen",
+      "generated": "Aus Ihren Daten gelernt",
+      "undo": "Rückgängig",
+      "or": "oder"
     },
     "errors": {
       "create": "Der Agent konnte nicht erstellt werden.",
@@ -14505,7 +14508,7 @@
     "share": {
       "search": "Personen oder Gruppen hinzufügen",
       "searchPeople": "Personen hinzufügen",
-      "access": "Zugriff",
+      "access": "Wer ihn nutzen kann",
       "onlyMe": "Nur ich"
     },
     "celebrate": {
@@ -14519,16 +14522,16 @@
     "nameLabel": "Name",
     "step": {
       "pick": "Geben Sie ihm einen Namen und wählen Sie, womit er arbeitet.",
-      "tables": "Wählen Sie die Tabellen, die er lesen kann.",
-      "tablesNamed": "Wählen Sie die Tabellen, die {name} lesen kann.",
-      "tools": "Wählen Sie, was er tun kann und wann er zuerst fragen soll.",
-      "toolsNamed": "Wählen Sie, was {name} tun kann und wann er zuerst fragen soll.",
-      "files": "Wählen Sie die Dateien, die er lesen kann.",
-      "filesNamed": "Wählen Sie die Dateien, die {name} lesen kann.",
-      "instructions": "Erklären Sie ihm, wie Sie arbeiten. Schreiben Sie selbst oder lassen Sie die KI aus Ihren Daten schreiben.",
-      "instructionsNamed": "Erklären Sie {name}, wie Sie arbeiten. Schreiben Sie selbst oder lassen Sie die KI aus Ihren Daten schreiben.",
-      "summary": "Prüfen, teilen und erstellen.",
-      "summaryNamed": "{name} prüfen, teilen und erstellen."
+      "tables": "Was er lesen kann.",
+      "tablesNamed": "Was {name} lesen kann.",
+      "tools": "Was er tun kann und wann er zuerst fragt.",
+      "toolsNamed": "Was {name} tun kann und wann er zuerst fragt.",
+      "files": "Die Dateien, die er lesen kann.",
+      "filesNamed": "Die Dateien, die {name} lesen kann.",
+      "instructions": "Wie er Ihre Daten verstehen soll.",
+      "instructionsNamed": "Wie {name} Ihre Daten verstehen soll.",
+      "summary": "Bereit zum Erstellen.",
+      "summaryTodo": "Eine Sache braucht einen Blick."
     },
     "prop": {
       "tables": "Tabellen",

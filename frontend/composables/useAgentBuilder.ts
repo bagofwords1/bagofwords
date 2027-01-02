@@ -411,9 +411,15 @@ export function useAgentBuilder(opts: { mode: BuilderMode; folderId?: () => stri
       useMyFetch('/data_sources/demos', { method: 'GET' }),
     ])
     if (list.error.value) return false
-    const samples = new Set(((demos.data.value as any[]) || []).map(d => String(d.installed_data_source_id || '')))
+    // An installed sample is found by its connection, and an agent built on
+    // that same connection can be reported in its place: go by the sample's
+    // name as well, so the sample itself is never counted as the person's own.
+    const installed = ((demos.data.value as any[]) || []).filter(d => d.installed)
+    const sampleIds = new Set(installed.map(d => String(d.installed_data_source_id || '')))
+    const sampleNames = new Set(installed.map(d => String(d.name || '')))
     return !((list.data.value as any[]) || []).some(d =>
-      String(d.id) !== String(id) && String(d.owner_user_id || '') === me && d.publish_status !== 'draft' && d.kind !== 'connector' && !samples.has(String(d.id)))
+      String(d.id) !== String(id) && String(d.owner_user_id || '') === me && d.publish_status !== 'draft' && d.kind !== 'connector'
+      && !sampleIds.has(String(d.id)) && !sampleNames.has(String(d.name || '')))
   }
 
   async function publishAgent(isPublic: boolean): Promise<string | null> {

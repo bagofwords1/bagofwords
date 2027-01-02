@@ -14442,8 +14442,10 @@
       "connectNew": "Anslut något nytt",
       "upload": "Ladda upp filer",
       "title": "Anslutningar",
-      "searchAll": "Sök anslutningar…",
-      "connect": "Anslut"
+      "choose": "Välj anslutningar…",
+      "addAnother": "Lägg till en till…",
+      "mostUsed": "Mest använda",
+      "remove": "Ta bort {name}"
     },
     "instructions": {
       "title": "Instruktioner",
@@ -14475,12 +14477,13 @@
       "statusPublished": "Publicerad",
       "aiBadge": "AI",
       "selectHint": "Välj en instruktion för att läsa den.",
-      "inlinePlaceholder": "Lägg till instruktioner… definitioner, regler, vad som ska undvikas",
+      "inlinePlaceholder": "Skriv en regel, en definition eller vad som ska undvikas…",
       "addShort": "Lägg till",
-      "generate": "Generera från data",
-      "generateMore": "Generera fler",
-      "generated": "Genererat",
-      "undo": "Ångra"
+      "generate": "Låt den lära sig av dina data",
+      "generateMore": "Lär mer",
+      "generated": "Lärt av dina data",
+      "undo": "Ångra",
+      "or": "eller"
     },
     "errors": {
       "create": "Det gick inte att skapa agenten.",
@@ -14505,7 +14508,7 @@
     "share": {
       "search": "Lägg till personer eller grupper",
       "searchPeople": "Lägg till personer",
-      "access": "Åtkomst",
+      "access": "Vem kan använda den",
       "onlyMe": "Bara jag"
     },
     "celebrate": {
@@ -14519,16 +14522,16 @@
     "nameLabel": "Namn",
     "step": {
       "pick": "Ge den ett namn och välj vad den arbetar med.",
-      "tables": "Välj vilka tabeller den kan läsa.",
-      "tablesNamed": "Välj vilka tabeller {name} kan läsa.",
-      "tools": "Välj vad den kan göra och när den ska fråga först.",
-      "toolsNamed": "Välj vad {name} kan göra och när den ska fråga först.",
-      "files": "Välj vilka filer den kan läsa.",
-      "filesNamed": "Välj vilka filer {name} kan läsa.",
-      "instructions": "Berätta hur du arbetar. Skriv själv, eller låt AI skriva utifrån dina data.",
-      "instructionsNamed": "Berätta för {name} hur du arbetar. Skriv själv, eller låt AI skriva utifrån dina data.",
-      "summary": "Kontrollera, dela och skapa.",
-      "summaryNamed": "Kontrollera {name}, dela och skapa."
+      "tables": "Vad den kan läsa.",
+      "tablesNamed": "Vad {name} kan läsa.",
+      "tools": "Vad den kan göra och när den frågar först.",
+      "toolsNamed": "Vad {name} kan göra och när den frågar först.",
+      "files": "Filerna den kan läsa.",
+      "filesNamed": "Filerna {name} kan läsa.",
+      "instructions": "Hur den ska förstå dina data.",
+      "instructionsNamed": "Hur {name} ska förstå dina data.",
+      "summary": "Klar att skapas.",
+      "summaryTodo": "En sak behöver ses över."
     },
     "prop": {
       "tables": "Tabeller",
