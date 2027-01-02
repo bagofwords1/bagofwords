@@ -24,7 +24,7 @@
             <span v-if="index < steps.length - 1" class="w-6 h-px bg-line-strong" aria-hidden="true"></span>
           </li>
         </ol>
-        <button type="button" class="text-sm text-ink-muted hover:text-ink transition-colors" :disabled="leaving" @click="skipForNow">
+        <button v-if="!finished" type="button" class="text-sm text-ink-muted hover:text-ink transition-colors" :disabled="leaving" @click="skipForNow">
           {{ $t('onboarding.skip') }}
         </button>
       </header>
@@ -67,7 +67,7 @@ watch(() => props.section, () => { inPlace.value = null })
 const steps = computed(() => [
   { key: 'llm', title: t('onboarding.steps.llmTitle'), state: 'done' },
   { key: 'data', title: t('onboarding.steps.dataTitle'), state: current.value === 'data' ? 'current' : 'done' },
-  { key: 'instructions', title: t('onboarding.steps.instructionsTitle'), state: current.value === 'instructions' ? 'current' : 'pending' },
+  { key: 'instructions', title: t('onboarding.steps.instructionsTitle'), state: finished.value ? 'done' : current.value === 'instructions' ? 'current' : 'pending' },
 ])
 
 // Reading the state "from inside onboarding" keeps the backend from closing
@@ -89,7 +89,10 @@ function onDataDone() {
 // Sent as soon as the last step is done, before a first agent's celebration
 // asks where to go: closing the tab there must not reopen onboarding.
 let completed = false
+// Every step is done: the header shows it, and there is nothing left to skip.
+const finished = ref(false)
 async function completeOnboarding() {
+  finished.value = true
   if (completed) return
   completed = true
   try {
