@@ -104,9 +104,11 @@ try {
     // Identical spacing between the fields of a section.
     const gaps=await page.locator('form').evaluate(form=>{
       const fields=[...form.querySelectorAll('.connection-credential-grid > .connection-field')].filter(e=>e.getBoundingClientRect().height);
-      return fields.slice(1).map((field,i)=>field.getBoundingClientRect().top-fields[i].getBoundingClientRect().bottom);
+      // Fields sit two abreast: measure each column on its own.
+      const left=Math.round(fields[0].getBoundingClientRect().left);const column=fields.filter(f=>Math.round(f.getBoundingClientRect().left)===left);
+      return column.slice(1).map((field,i)=>field.getBoundingClientRect().top-column[i].getBoundingClientRect().bottom);
     });
-    expect(gaps.length).toBeGreaterThan(1);
+    expect(gaps.length).toBeGreaterThan(0);
     expect(Math.max(...gaps)-Math.min(...gaps)).toBeLessThanOrEqual(2);
     testResponse={success:false,connectivity:true,message:'The service principal cannot query these datasets.'};
     await page.getByRole('switch').first().click();

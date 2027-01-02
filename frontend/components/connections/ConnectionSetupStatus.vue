@@ -1,10 +1,10 @@
 <template>
   <div class="flex flex-col gap-3" data-testid="connection-setup-status">
     <!-- What was connected, in one line. -->
-    <div v-if="name || summaryParts.length" class="flex items-center gap-3 rounded-lg bg-surface-subtle px-4 py-3">
+    <div v-if="name || summaryParts.length" class="flex items-center gap-3 rounded-md bg-surface-subtle px-3 py-2">
       <div class="min-w-0 flex-1">
-        <div class="truncate text-sm font-medium text-ink">{{ name }}</div>
-        <div v-if="summaryParts.length" class="mt-0.5 break-words text-xs leading-5 text-ink-muted">{{ summaryParts.join(' · ') }}</div>
+        <div class="truncate text-xs font-medium text-ink">{{ name }}</div>
+        <div v-if="summaryParts.length" class="mt-0.5 break-words text-[11px] leading-4 text-ink-muted">{{ summaryParts.join(' · ') }}</div>
       </div>
       <UButton v-if="canEdit" color="gray" variant="ghost" size="xs" class="flex-none" data-testid="setup-edit" @click="$emit('edit')">{{ $t('data.setupEdit') }}</UButton>
     </div>
@@ -14,8 +14,8 @@
       <li class="setup-row" data-testid="setup-row-connected">
         <span class="setup-mark text-green-600"><UIcon name="i-heroicons-check" class="h-4 w-4" /></span>
         <div class="min-w-0 flex-1">
-          <div class="text-sm font-medium text-ink">{{ $t('data.setupConnected') }}</div>
-          <p v-if="connectedDetail" class="mt-0.5 whitespace-pre-wrap break-words text-xs leading-5 text-ink-muted">{{ connectedDetail }}</p>
+          <div class="text-xs font-medium leading-5 text-ink">{{ $t('data.setupConnected') }}</div>
+          <p v-if="connectedDetail" class="mt-0.5 whitespace-pre-wrap break-words text-[11px] leading-4 text-ink-muted">{{ connectedDetail }}</p>
           <p v-if="connectedWarning" role="status" class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-amber-700 dark:text-amber-400" data-testid="setup-connected-warning">{{ connectedWarning }}</p>
           <p v-if="retestResult" role="status" class="mt-1 whitespace-pre-wrap break-words text-xs leading-5" :class="retestResult.success ? 'text-green-700 dark:text-green-400' : 'text-red-600'">{{ retestResult.message }}</p>
         </div>
@@ -30,8 +30,8 @@
           <UIcon v-else name="i-heroicons-stop-circle" class="h-4 w-4" />
         </span>
         <div class="min-w-0 flex-1">
-          <div class="text-sm font-medium" :class="catalogState === 'failed' ? 'text-red-700 dark:text-red-400' : 'text-ink'">{{ catalogTitle }}</div>
-          <p v-if="catalogState === 'failed'" class="mt-0.5 text-xs leading-5 text-ink-muted">{{ $t('data.setupSavedDiscoveryFailed') }}</p>
+          <div class="text-xs font-medium leading-5" :class="catalogState === 'failed' ? 'text-red-700 dark:text-red-400' : 'text-ink'">{{ catalogTitle }}</div>
+          <p v-if="catalogState === 'failed'" class="mt-0.5 text-[11px] leading-4 text-ink-muted">{{ $t('data.setupSavedDiscoveryFailed') }}</p>
           <ConnectionIndexingProgress
             class="mt-1.5"
             :indexing="indexing"
@@ -58,8 +58,8 @@
           <UIcon v-else name="i-heroicons-minus" class="h-4 w-4" />
         </span>
         <div class="min-w-0 flex-1">
-          <div class="text-sm font-medium" :class="tools.state === 'error' ? 'text-red-700 dark:text-red-400' : 'text-ink'">{{ toolsTitle }}</div>
-          <p v-if="toolsDetail" class="mt-0.5 whitespace-pre-wrap break-words text-xs leading-5 text-ink-muted" data-testid="setup-tools-detail">{{ toolsDetail }}</p>
+          <div class="text-xs font-medium leading-5" :class="tools.state === 'error' ? 'text-red-700 dark:text-red-400' : 'text-ink'">{{ toolsTitle }}</div>
+          <p v-if="toolsDetail" class="mt-0.5 whitespace-pre-wrap break-words text-[11px] leading-4 text-ink-muted" data-testid="setup-tools-detail">{{ toolsDetail }}</p>
           <ToolChips v-if="tools.names.length" class="mt-2" :names="tools.names" />
           <div v-if="tools.state === 'error'" class="mt-2">
             <UButton color="white" size="xs" data-testid="setup-tools-retry" @click="$emit('retry-tools')">{{ $t('data.retry') }}</UButton>
@@ -163,7 +163,7 @@ const toolsDetail = computed(() => {
 </script>
 
 <style scoped>
-.setup-row { display: flex; gap: 0.75rem; padding: 0.875rem 0; }
+.setup-row { display: flex; gap: 0.625rem; padding: 0.625rem 0; }
 .setup-row:first-child { padding-top: 0.25rem; }
 .setup-mark { display: flex; height: 1.25rem; width: 1.25rem; flex: none; align-items: center; justify-content: center; }
 </style>

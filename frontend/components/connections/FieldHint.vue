@@ -1,5 +1,5 @@
 <template>
-  <p v-if="hint.lead" class="field-hint text-xs leading-5 text-ink-muted" :data-expanded="open || undefined">
+  <p v-if="hint.lead" class="field-hint text-[11px] leading-4 text-ink-muted" :data-expanded="open || undefined">
     <span>{{ open ? text : hint.lead }}</span>
     <button
       v-if="hint.rest"
