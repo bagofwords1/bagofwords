@@ -14274,15 +14274,17 @@
       "connectNew": "Conectar algo novo",
       "upload": "Enviar arquivos",
       "title": "Conexões",
-      "searchAll": "Pesquisar conexões…",
-      "connect": "Conectar"
+      "choose": "Escolha conexões…",
+      "addAnother": "Adicionar outra…",
+      "mostUsed": "Mais usadas",
+      "remove": "Remover {name}"
     },
     "instructions": {
       "title": "Instruções",
       "subtitle": "O que {name} deve saber sobre seus dados.",
       "add": "Adicionar instrução",
       "learn": "Aprender com IA",
-      "learning": "Gerando…",
+      "learning": "Aprendendo…",
       "suggested": "Sugeridas",
       "emptyTitle": "Nenhuma instrução ainda",
       "emptyBody": "Escreva as suas ou deixe a IA aprender com o que você adicionou. Ela roda quando você pressiona o botão e sugere instruções para você aprovar ou remover.",
@@ -14307,12 +14309,13 @@
       "statusPublished": "Publicada",
       "aiBadge": "IA",
       "selectHint": "Selecione uma instrução para lê-la.",
-      "inlinePlaceholder": "Adicione instruções… definições, regras, o que evitar",
+      "inlinePlaceholder": "Escreva uma regra, uma definição ou o que evitar…",
       "addShort": "Adicionar",
-      "generate": "Gerar a partir dos dados",
-      "generateMore": "Gerar mais",
-      "generated": "Gerado",
-      "undo": "Desfazer"
+      "generate": "Deixar aprender com seus dados",
+      "generateMore": "Aprender mais",
+      "generated": "Aprendido com seus dados",
+      "undo": "Desfazer",
+      "or": "ou"
     },
     "errors": {
       "create": "Não foi possível criar o agente.",
@@ -14337,7 +14340,7 @@
     "share": {
       "search": "Adicionar pessoas ou grupos",
       "searchPeople": "Adicionar pessoas",
-      "access": "Acesso",
+      "access": "Quem pode usar",
       "onlyMe": "Só eu"
     },
     "celebrate": {
@@ -14351,16 +14354,16 @@
     "nameLabel": "Nome",
     "step": {
       "pick": "Dê um nome e escolha com o que ele trabalha.",
-      "tables": "Escolha as tabelas que ele pode ler.",
-      "tablesNamed": "Escolha as tabelas que {name} pode ler.",
-      "tools": "Escolha o que ele pode fazer e quando deve perguntar antes.",
-      "toolsNamed": "Escolha o que {name} pode fazer e quando deve perguntar antes.",
-      "files": "Escolha os arquivos que ele pode ler.",
-      "filesNamed": "Escolha os arquivos que {name} pode ler.",
-      "instructions": "Conte como você trabalha. Escreva, ou deixe a IA escrever a partir dos seus dados.",
-      "instructionsNamed": "Conte a {name} como você trabalha. Escreva, ou deixe a IA escrever a partir dos seus dados.",
-      "summary": "Confira, compartilhe e crie.",
-      "summaryNamed": "Confira {name}, compartilhe e crie."
+      "tables": "O que ele pode ler.",
+      "tablesNamed": "O que {name} pode ler.",
+      "tools": "O que ele pode fazer e quando pergunta antes.",
+      "toolsNamed": "O que {name} pode fazer e quando pergunta antes.",
+      "files": "Os arquivos que ele pode ler.",
+      "filesNamed": "Os arquivos que {name} pode ler.",
+      "instructions": "Como ele deve entender seus dados.",
+      "instructionsNamed": "Como {name} deve entender seus dados.",
+      "summary": "Pronto para criar.",
+      "summaryTodo": "Uma coisa precisa de atenção."
     },
     "prop": {
       "tables": "Tabelas",

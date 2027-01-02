@@ -3,25 +3,26 @@
        kind of thing picked (tables, tools, files), instructions, then a
        review to share and create from. -->
   <div class="relative flex h-full min-h-0 w-full flex-col bg-surface text-ink" data-testid="agent-builder">
-    <!-- What this is, and what this step is for -->
+    <!-- The step's name, and a line saying what it is for -->
     <header v-show="!expanded" class="shrink-0 flex items-start gap-2.5 px-5 pt-4 pb-3">
       <div class="min-w-0 flex-1">
-        <h1 class="text-base font-semibold text-ink" data-testid="agent-builder-heading">{{ mode === 'onboarding' ? $t('agentBuilder.eyebrowOnboarding') : $t('agentBuilder.heading') }}</h1>
-        <p class="mt-0.5 text-sm text-ink-2" data-testid="agent-builder-title">{{ subHeader }}</p>
+        <h1 class="truncate text-sm font-semibold leading-5 text-ink" dir="auto" data-testid="agent-builder-heading">{{ heading }}</h1>
+        <p class="mt-0.5 text-xs leading-[18px]" :class="screen === 'summary' && emptyTableLines.length ? 'text-amber-700 dark:text-amber-300' : 'text-ink-muted'" data-testid="agent-builder-title">{{ subHeader }}</p>
       </div>
       <span v-if="folderName" class="mt-0.5 hidden sm:flex items-center gap-1 text-xs text-ink-muted" data-testid="wizard-folder">
         <UIcon name="i-heroicons-folder" class="size-3.5" />{{ $t('agentChart.creatingIn', { name: folderName }) }}
       </span>
-      <span v-if="steps.length > 1" class="mt-0.5 nums text-xs text-ink-muted" data-testid="agent-builder-progress">{{ $t('agentBuilder.progress', { n: stepIndex + 1, total: steps.length }) }}</span>
+      <!-- Where you are, for a screen reader; the layout itself stays quiet. -->
+      <span v-if="steps.length > 1" class="sr-only" data-testid="agent-builder-progress">{{ $t('agentBuilder.progress', { n: stepIndex + 1, total: steps.length }) }}</span>
       <button
         v-if="mode === 'create'"
         type="button"
-        class="-me-1.5 -mt-0.5 w-7 h-7 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
+        class="-me-1 -mt-1 flex h-8 w-8 flex-none items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle hover:text-ink"
         :aria-label="$t('agentBuilder.close')"
         data-testid="agent-builder-close"
         @click="requestClose"
       >
-        <UIcon name="i-heroicons-x-mark" class="w-4 h-4" />
+        <UIcon name="i-heroicons-x-mark" class="h-5 w-5" />
       </button>
     </header>
 
@@ -31,28 +32,27 @@
           <Spinner class="w-5 h-5 text-ink-muted" />
         </div>
 
-        <!-- 1. Name it, and pick what it works with -->
-        <div v-else-if="screen === 'pick'" key="pick" class="flex-1 min-h-0 flex flex-col">
-          <div class="shrink-0 px-5 pb-3">
-            <label for="agent-builder-name" class="mb-1 block text-xs font-medium text-ink-2">{{ $t('agentBuilder.nameLabel') }}</label>
-            <UInput
-              id="agent-builder-name"
-              ref="nameInput"
-              v-model="store.name.value"
-              dir="auto"
-              maxlength="120"
-              autocomplete="off"
-              :placeholder="$t('agentBuilder.namePlaceholder')"
-              :color="store.nameError.value ? 'red' : 'white'"
-              :aria-invalid="!!store.nameError.value"
-              data-testid="agent-builder-name"
-              @input="store.nameError.value = ''"
-              @blur="store.saveName()"
-              @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-            />
-            <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
-            <p class="mt-3 text-xs font-medium text-ink-2">{{ $t('agentBuilder.connections.title') }}</p>
-          </div>
+        <!-- 1. Two fields: its name, and what it works with -->
+        <div v-else-if="screen === 'pick'" key="pick" class="flex-1 min-h-0 px-5 pt-1">
+          <label for="agent-builder-name" class="ab-label">{{ $t('agentBuilder.nameLabel') }}</label>
+          <UInput
+            id="agent-builder-name"
+            ref="nameInput"
+            v-model="store.name.value"
+            dir="auto"
+            maxlength="120"
+            autocomplete="off"
+            :placeholder="$t('agentBuilder.namePlaceholder')"
+            :color="store.nameError.value ? 'red' : 'white'"
+            :aria-invalid="!!store.nameError.value"
+            :ui="FIELD_UI"
+            data-testid="agent-builder-name"
+            @input="store.nameError.value = ''"
+            @blur="store.saveName()"
+            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+          />
+          <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
+          <p class="ab-label mt-4">{{ $t('agentBuilder.connections.title') }}</p>
           <AgentBuilderConnections
             :connections="store.orgConnections.value"
             :linked-ids="picked"
@@ -135,7 +135,7 @@
             </button>
           </div>
 
-          <!-- Writing a new one: a plain page to type on. Continue saves it. -->
+          <!-- Writing one: a box to type in, or let the agent learn. Continue saves what was typed. -->
           <div v-if="composing" class="flex-1 min-h-0 flex flex-col px-5" data-testid="agent-builder-instructions-empty">
             <label for="agent-builder-first-instruction" class="sr-only">{{ $t('agentBuilder.instructions.add') }}</label>
             <textarea
@@ -146,25 +146,36 @@
               :placeholder="$t('agentBuilder.instructions.inlinePlaceholder')"
               data-testid="agent-builder-first-instruction"
             ></textarea>
+            <template v-if="!instructionRows.length">
+              <div class="flex items-center gap-3 py-2.5 text-xs text-ink-muted" aria-hidden="true"><span class="h-px flex-1 bg-line"></span>{{ $t('agentBuilder.instructions.or') }}<span class="h-px flex-1 bg-line"></span></div>
+              <UTooltip class="block" :text="store.linked.value.length ? '' : $t('agentBuilder.instructions.learnNeedsData')" :prevent="!!store.linked.value.length">
+                <UButton block color="white" :loading="store.learning.value" :disabled="!store.linked.value.length || store.learning.value" icon="i-heroicons-sparkles" data-testid="agent-builder-learn" @click="generate">
+                  {{ store.learning.value ? $t('agentBuilder.instructions.learning') : $t('agentBuilder.instructions.generate') }}
+                </UButton>
+              </UTooltip>
+            </template>
           </div>
           <!-- An existing one: read it, edit it, remove it. -->
           <AgentBuilderInstructions v-else :store="store" :agent-name="displayName" detail @empty="newInstruction" />
 
-          <div class="shrink-0 flex flex-wrap items-center gap-1.5 px-5 py-3">
-            <span v-if="store.learning.value" class="ab-chip" role="status" data-testid="agent-builder-learning">
-              <Spinner class="w-3 h-3" />{{ $t('agentBuilder.instructions.learning') }}
-            </span>
-            <template v-else>
-              <span v-if="generatedIds.length" class="ab-chip" role="status" data-testid="agent-builder-generated">
-                <UIcon name="i-heroicons-check-16-solid" class="w-3.5 h-3.5 text-green-600 dark:text-green-400" />{{ $t('agentBuilder.instructions.generated') }}
+          <div class="shrink-0 flex flex-wrap items-center gap-1.5 px-5 py-2.5">
+            <template v-if="instructionRows.length">
+              <span v-if="store.learning.value" class="ab-chip" role="status" data-testid="agent-builder-learning">
+                <Spinner class="w-3 h-3" />{{ $t('agentBuilder.instructions.learning') }}
               </span>
-              <button v-if="generatedIds.length" type="button" class="ab-chip" :disabled="undoing" data-testid="agent-builder-undo" @click="undoGenerated">{{ $t('agentBuilder.instructions.undo') }}</button>
-              <UTooltip :text="store.linked.value.length ? '' : $t('agentBuilder.instructions.learnNeedsData')" :prevent="!!store.linked.value.length">
-                <button type="button" class="ab-chip disabled:opacity-50" :disabled="!store.linked.value.length" data-testid="agent-builder-learn" @click="generate">
-                  <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />{{ generatedIds.length ? $t('agentBuilder.instructions.generateMore') : $t('agentBuilder.instructions.generate') }}
-                </button>
-              </UTooltip>
+              <template v-else>
+                <span v-if="generatedIds.length" class="ab-chip" role="status" data-testid="agent-builder-generated">
+                  <UIcon name="i-heroicons-check-16-solid" class="w-3.5 h-3.5 text-green-600 dark:text-green-400" />{{ $t('agentBuilder.instructions.generated') }}
+                </span>
+                <button v-if="generatedIds.length" type="button" class="ab-chip" :disabled="undoing" data-testid="agent-builder-undo" @click="undoGenerated">{{ $t('agentBuilder.instructions.undo') }}</button>
+                <UTooltip :text="store.linked.value.length ? '' : $t('agentBuilder.instructions.learnNeedsData')" :prevent="!!store.linked.value.length">
+                  <button type="button" class="ab-chip disabled:opacity-50" :disabled="!store.linked.value.length" data-testid="agent-builder-learn" @click="generate">
+                    <UIcon name="i-heroicons-sparkles" class="w-3.5 h-3.5" />{{ generatedIds.length ? $t('agentBuilder.instructions.generateMore') : $t('agentBuilder.instructions.generate') }}
+                  </button>
+                </UTooltip>
+              </template>
             </template>
+            <span v-else-if="store.learning.value" class="sr-only" role="status" data-testid="agent-builder-learning">{{ $t('agentBuilder.instructions.learning') }}</span>
             <button v-if="!store.agent.value?.git_repository" type="button" class="ab-chip" data-testid="agent-builder-git" @click="openGit">
               <GitBranchIcon class="w-3.5 h-3.5" />{{ $t('onboarding.context.integrateGit') }}
             </button>
@@ -172,68 +183,74 @@
           </div>
         </div>
 
-        <!-- 6. Review: what was built, and who gets it -->
-        <div v-else-if="screen === 'summary'" key="summary" class="flex-1 min-h-0 overflow-y-auto px-5" data-testid="agent-builder-summary">
-          <label for="agent-builder-name" class="mb-1 block text-xs font-medium text-ink-2">{{ $t('agentBuilder.nameLabel') }}</label>
-          <UInput
-            id="agent-builder-name"
-            ref="nameInput"
-            v-model="store.name.value"
-            dir="auto"
-            maxlength="120"
-            autocomplete="off"
-            :placeholder="$t('agentBuilder.namePlaceholder')"
-            :color="store.nameError.value ? 'red' : 'white'"
-            :aria-invalid="!!store.nameError.value"
-            data-testid="agent-builder-name"
-            @input="store.nameError.value = ''"
-            @blur="store.saveName()"
-            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-          />
-          <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
+        <!-- 6. Summary: what was built, and who gets it. Label on the left, value on the right. -->
+        <div v-else-if="screen === 'summary'" key="summary" class="flex-1 min-h-0 overflow-y-auto px-5 pt-1" data-testid="agent-builder-summary">
+          <dl class="space-y-2">
+            <div class="ab-prop">
+              <dt><label for="agent-builder-name" class="ab-label mb-0">{{ $t('agentBuilder.nameLabel') }}</label></dt>
+              <dd>
+                <UInput
+                  id="agent-builder-name"
+                  ref="nameInput"
+                  v-model="store.name.value"
+                  dir="auto"
+                  maxlength="120"
+                  autocomplete="off"
+                  :placeholder="$t('agentBuilder.namePlaceholder')"
+                  :color="store.nameError.value ? 'red' : 'white'"
+                  :aria-invalid="!!store.nameError.value"
+                  :ui="FIELD_UI"
+                  data-testid="agent-builder-name"
+                  @input="store.nameError.value = ''"
+                  @blur="store.saveName()"
+                  @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+                />
+                <p v-if="store.nameError.value" class="mt-1 text-xs text-red-600 dark:text-red-400" role="alert" data-testid="agent-builder-name-error">{{ store.nameError.value }}</p>
+              </dd>
+            </div>
 
-          <!-- One property per row; each opens the step it belongs to. -->
-          <dl class="mt-4">
-            <div v-for="prop in properties" :key="prop.key" class="flex min-h-[2.125rem] items-center" :data-testid="`agent-builder-line-${prop.key}`">
-              <dt class="w-28 shrink-0 text-sm text-ink-muted">{{ prop.label }}</dt>
-              <dd class="min-w-0">
-                <button type="button" class="ab-chip max-w-full" :class="prop.todo ? 'ab-chip-warn' : ''" :data-testid="`agent-builder-token-${prop.key}`" @click="editFromSummary(prop.key)">
+            <!-- One row per thing it has; each opens the step it belongs to. -->
+            <div v-for="prop in properties" :key="prop.key" class="ab-prop" :data-testid="`agent-builder-line-${prop.key}`">
+              <dt class="ab-label mb-0">{{ prop.label }}</dt>
+              <dd>
+                <button type="button" class="ab-value" :class="prop.todo ? 'ab-value-warn' : ''" :data-testid="`agent-builder-token-${prop.key}`" @click="editFromSummary(prop.key)">
                   <span v-if="prop.conns.length" class="flex shrink-0 items-center gap-1">
                     <DataSourceIcon v-for="conn in prop.conns.slice(0, 3)" :key="conn.id" :type="conn.type" :connector-key="conn.connector_key" class="h-3.5" />
                   </span>
-                  <UIcon v-else-if="prop.icon" :name="prop.icon" class="w-3.5 h-3.5 shrink-0" />
-                  <span class="truncate nums" :data-testid="`agent-builder-detail-${prop.key}`">{{ prop.text }}</span>
+                  <span class="min-w-0 flex-1 truncate text-start nums" :data-testid="`agent-builder-detail-${prop.key}`">{{ prop.text }}</span>
+                  <UIcon name="i-heroicons-chevron-right" class="h-3.5 w-3.5 shrink-0 text-ink-muted rtl:rotate-180" />
                 </button>
               </dd>
             </div>
 
-            <!-- Who can use it: one chip, opening a list to pick from. -->
-            <div class="flex min-h-[2.125rem] items-start pt-1" data-testid="agent-builder-invite" @focusout="onShareFocusOut">
-              <dt class="w-28 shrink-0 pt-1 text-sm text-ink-muted">{{ $t('agentBuilder.share.access') }}</dt>
-              <dd class="min-w-0 flex-1">
-                <button type="button" class="ab-chip max-w-full" :class="shareOpen ? 'ab-chip-focus' : ''" :aria-expanded="shareOpen" aria-controls="agent-builder-share-options" data-testid="agent-builder-access" @click="toggleShare">
-                  <UIcon :name="shareEveryone ? 'i-heroicons-globe-alt' : invited.length ? 'i-heroicons-user-group' : 'i-heroicons-lock-closed'" class="w-3.5 h-3.5 shrink-0" />
-                  <span class="truncate" dir="auto">{{ accessText }}</span>
+            <!-- Who can use it: a field that opens a list to pick from. -->
+            <div class="ab-prop" data-testid="agent-builder-invite" @focusout="onShareFocusOut">
+              <dt class="ab-label mb-0">{{ $t('agentBuilder.share.access') }}</dt>
+              <dd class="relative">
+                <button type="button" class="ab-value" :class="shareOpen ? 'ab-value-open' : ''" :aria-expanded="shareOpen" aria-controls="agent-builder-share-options" data-testid="agent-builder-access" @click="toggleShare">
+                  <UIcon :name="shareEveryone ? 'i-heroicons-globe-alt' : invited.length ? 'i-heroicons-user-group' : 'i-heroicons-lock-closed'" class="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                  <span class="min-w-0 flex-1 truncate text-start" dir="auto">{{ accessText }}</span>
+                  <UIcon name="i-heroicons-chevron-down" class="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                 </button>
-                <div v-if="shareOpen" id="agent-builder-share-options" ref="shareList" class="mt-1.5 mb-2 w-full max-w-xs overflow-hidden rounded-lg border border-line bg-surface-elevated shadow-lg" data-testid="agent-builder-share-options">
+                <div v-if="shareOpen" id="agent-builder-share-options" ref="shareList" class="mt-1 mb-2 overflow-hidden rounded-md border border-line bg-surface-elevated shadow-lg" data-testid="agent-builder-share-options">
                   <input
                     ref="shareInput"
                     v-model="inviteQuery"
                     type="text"
                     autocomplete="off"
-                    class="ab-share-input block h-9 w-full border-b border-line bg-transparent px-3 text-sm text-ink outline-none placeholder:text-ink-subtle"
+                    class="ab-share-input block h-8 w-full border-b border-line bg-transparent px-3 text-xs text-ink outline-none placeholder:text-ink-subtle"
                     :placeholder="sharePlaceholder"
                     :aria-label="sharePlaceholder"
                     data-testid="agent-builder-invite-search"
                     @keydown.esc="onShareEscape"
                   />
-                  <ul class="max-h-48 overflow-y-auto py-1">
+                  <ul class="max-h-44 overflow-y-auto py-1">
                     <li v-for="person in inviteMatches" :key="person.key">
-                      <button type="button" role="option" :aria-selected="isInvited(person)" class="mx-1 flex h-8 w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-2 text-start hover:bg-surface-subtle" :data-testid="`agent-builder-person-${person.id}`" @click="toggleInvite(person)">
-                        <UIcon :name="person.type === 'me' ? 'i-heroicons-lock-closed' : person.type === 'everyone' ? 'i-heroicons-globe-alt' : person.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user'" class="w-3.5 h-3.5 shrink-0 text-ink-muted" />
-                        <span class="min-w-0 flex-1 truncate text-sm text-ink" dir="auto">{{ person.name }}</span>
+                      <button type="button" role="option" :aria-selected="isInvited(person)" class="mx-1 flex h-8 w-[calc(100%-0.5rem)] items-center gap-2 rounded px-2 text-start hover:bg-surface-subtle" :data-testid="`agent-builder-person-${person.id}`" @click="toggleInvite(person)">
+                        <UIcon :name="person.type === 'me' ? 'i-heroicons-lock-closed' : person.type === 'everyone' ? 'i-heroicons-globe-alt' : person.type === 'group' ? 'i-heroicons-user-group' : 'i-heroicons-user'" class="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                        <span class="min-w-0 flex-1 truncate text-xs text-ink" dir="auto">{{ person.name }}</span>
                         <span class="shrink-0 truncate text-xs text-ink-muted">{{ person.sub }}</span>
-                        <UIcon v-if="isInvited(person)" name="i-heroicons-check-16-solid" class="w-3.5 h-3.5 shrink-0 text-ink" />
+                        <UIcon v-if="isInvited(person)" name="i-heroicons-check-16-solid" class="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
                       </button>
                     </li>
                     <li v-if="!inviteMatches.length" class="px-3 py-2 text-xs text-ink-muted">{{ $t('accessShare.noMatches') }}</li>
@@ -249,21 +266,18 @@
     </div>
 
     <!-- While an existing instruction is being edited its own Save / Cancel bar is the footer. -->
-    <footer v-show="!expanded && !(screen === 'instructions' && store.editing.value?.id)" class="shrink-0 flex items-center gap-2 h-[3.25rem] px-5 border-t border-line">
-      <!-- The review's footer says what is missing (and takes you to it). -->
+    <footer v-show="!expanded && !(screen === 'instructions' && store.editing.value?.id)" class="shrink-0 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line px-5 py-3">
+      <!-- The summary's footer says what is missing (and takes you to it). -->
       <p v-if="screen === 'summary' && emptyTableLines.length" class="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300" role="status" data-testid="agent-builder-not-ready">
         <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
         <button type="button" class="truncate hover:underline underline-offset-2" data-testid="agent-builder-choose-tables" @click="editFromSummary('tables')">{{ $t('agentBuilder.status.noTablesYet', emptyTableLines.length) }}</button>
       </p>
       <p v-else class="min-h-4 flex-1 min-w-0 truncate text-xs text-ink-muted" :data-testid="screen === 'summary' ? 'agent-builder-ready' : 'agent-builder-status'">{{ footerText }}</p>
-      <!-- Opened from the review: one button, straight back to it. -->
-      <UButton v-if="fromSummary" color="blue" size="sm" :loading="advancing" data-testid="agent-builder-return" @click="returnToSummary">{{ $t('agentBuilder.done') }}</UButton>
+      <!-- Opened from the summary: one button, straight back to it. -->
+      <UButton v-if="fromSummary" :loading="advancing" data-testid="agent-builder-return" @click="returnToSummary">{{ $t('agentBuilder.done') }}</UButton>
       <template v-else>
-        <UButton v-if="stepIndex > 0" color="white" size="sm" data-testid="agent-builder-prev" @click="goPrev">{{ $t('agentBuilder.back') }}</UButton>
-        <UButton color="blue" size="sm" :loading="primaryBusy" :disabled="primaryDisabled" :data-testid="isLast ? 'agent-builder-primary' : 'agent-builder-next'" @click="onNext">
-          {{ primaryLabel }}
-          <kbd class="hidden sm:inline-flex h-4 items-center rounded-sm bg-white/20 px-1 text-2xs font-medium" aria-hidden="true">{{ shortcutLabel }}</kbd>
-        </UButton>
+        <UButton v-if="stepIndex > 0" color="white" data-testid="agent-builder-prev" @click="goPrev">{{ $t('agentBuilder.back') }}</UButton>
+        <UButton :loading="primaryBusy" :disabled="primaryDisabled" :data-testid="isLast ? 'agent-builder-primary' : 'agent-builder-next'" @click="onNext">{{ primaryLabel }}</UButton>
       </template>
     </footer>
 
@@ -366,6 +380,8 @@ const { organization } = useOrganization()
 const { hasFeature } = useEnterprise()
 // Groups come with the custom-roles entitlement; without it the endpoint answers 402.
 const groupsAvailable = computed(() => hasFeature('custom_roles'))
+// Fields the size of the connection form's: 30px high, 12px text.
+const FIELD_UI = { size: { sm: 'text-xs' }, padding: { sm: 'px-2.5 py-[5px]' } }
 const store = useAgentBuilder({ mode: props.mode, folderId: () => props.folderId })
 
 // Confetti for a first agent: a fixed scatter across the top third, in the
@@ -454,11 +470,20 @@ const screen = computed(() => store.active.value)
 const stepIndex = computed(() => Math.max(0, steps.value.indexOf(screen.value)))
 const isLast = computed(() => stepIndex.value === steps.value.length - 1)
 
-// The line under the heading: what this step is for, with the agent's name
-// once it has one.
+// The heading names the step; the summary is headed by the agent itself.
+const heading = computed(() => {
+  if (screen.value === 'tables') return t('agentBuilder.prop.tables')
+  if (screen.value === 'tools') return t('agentBuilder.prop.tools')
+  if (screen.value === 'files') return t('agentBuilder.prop.files')
+  if (screen.value === 'instructions') return t('agentBuilder.instructions.title')
+  if (screen.value === 'summary') return displayName.value
+  return props.mode === 'onboarding' ? t('agentBuilder.eyebrowOnboarding') : t('agentBuilder.heading')
+})
+// The line under it: what the step is for, with the agent's name once it has one.
 const subHeader = computed(() => {
   const name = store.name.value.trim()
-  const key = ({ pick: 'pick', tables: 'tables', tools: 'tools', files: 'files', instructions: 'instructions', summary: 'summary' } as Record<string, string>)[screen.value] || 'pick'
+  if (screen.value === 'summary') return emptyTableLines.value.length ? t('agentBuilder.step.summaryTodo') : t('agentBuilder.step.summary')
+  const key = ['tables', 'tools', 'files', 'instructions'].includes(screen.value) ? screen.value : 'pick'
   return name && key !== 'pick' ? t(`agentBuilder.step.${key}Named`, { name }) : t(`agentBuilder.step.${key}`)
 })
 
@@ -780,7 +805,6 @@ const primaryLabel = computed(() => {
   return isLast.value ? t('agentBuilder.create') : t('agentBuilder.next')
 })
 // Cmd/Ctrl + Enter presses the forward button, wherever the focus is.
-const shortcutLabel = computed(() => (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘↵' : 'Ctrl ↵'))
 function onShortcut(e: KeyboardEvent) {
   if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
   // Not while something is open on top of the wizard.
@@ -888,19 +912,52 @@ defineExpose({ requestClose, saveTables, store })
 </script>
 
 <style scoped>
+.ab-label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  color: rgb(var(--bow-ink-2-rgb));
+}
 .ab-textarea {
   display: block;
   width: 100%;
   resize: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid rgb(var(--bow-line-strong-rgb));
+  border-radius: 0.375rem;
+  background: rgb(var(--bow-bg-rgb));
   box-shadow: none;
-  font-size: 0.875rem;
-  line-height: 1.5rem;
+  font-size: 0.75rem !important;
+  line-height: 1.125rem;
   color: rgb(var(--bow-ink-rgb));
-  outline: none;
+  outline: 3px solid transparent;
+  transition: border-color 120ms, outline-color 120ms;
 }
+.ab-textarea:focus { border-color: rgb(var(--bow-accent-500)); outline-color: rgb(var(--bow-accent-500) / 0.18); }
+/* The summary: a label column and a value column. */
+.ab-prop { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: start; column-gap: 0.75rem; }
+.ab-prop > dt { padding-top: 0.4375rem; }
+.ab-value {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.875rem;
+  padding: 0 0.625rem;
+  border: 1px solid rgb(var(--bow-line-strong-rgb));
+  border-radius: 0.375rem;
+  background: rgb(var(--bow-bg-rgb));
+  font-size: 0.75rem;
+  color: rgb(var(--bow-ink-rgb));
+  transition: border-color 120ms, background-color 120ms, outline-color 120ms;
+  outline: 3px solid transparent;
+}
+.ab-value:hover { background: rgb(var(--bow-bg-subtle-rgb)); }
+.ab-value-open { border-color: rgb(var(--bow-accent-500)); outline-color: rgb(var(--bow-accent-500) / 0.18); }
+.ab-value-warn { border-color: rgb(245 158 11 / 0.55); background: rgb(245 158 11 / 0.08); color: rgb(180 83 9); }
+.dark .ab-value-warn { color: rgb(252 211 77); }
 .ab-textarea::placeholder { color: rgb(var(--bow-ink-muted-rgb)); }
 
 /* The chip field's input must not grow a border or a ring of its own. */
@@ -924,9 +981,6 @@ defineExpose({ requestClose, saveTables, store })
 }
 button.ab-chip:hover { background: rgb(var(--bow-bg-subtle-rgb)); color: rgb(var(--bow-ink-rgb)); }
 .ab-chip-on { background: rgb(var(--bow-bg-muted-rgb)); color: rgb(var(--bow-ink-rgb)); }
-.ab-chip-focus { border-color: rgb(var(--bow-accent-500)); box-shadow: 0 0 0 2px rgb(var(--bow-accent-500) / 0.2); }
-.ab-chip-warn { border-color: rgb(245 158 11 / 0.5); background: rgb(245 158 11 / 0.08); color: rgb(180 83 9); }
-.dark .ab-chip-warn { color: rgb(252 211 77); }
 
 /* Rows are separated by space, not by boxes. */
 .ab-row {

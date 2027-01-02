@@ -14278,15 +14278,17 @@
       "connectNew": "Connect something new",
       "upload": "Upload files",
       "title": "Connections",
-      "searchAll": "Search connections…",
-      "connect": "Connect"
+      "choose": "Choose connections…",
+      "addAnother": "Add another…",
+      "mostUsed": "Most used",
+      "remove": "Remove {name}"
     },
     "instructions": {
       "title": "Instructions",
       "subtitle": "What {name} should know about your data.",
       "add": "Add instruction",
       "learn": "Learn with AI",
-      "learning": "Generating…",
+      "learning": "Learning…",
       "suggested": "Suggested",
       "emptyTitle": "No instructions yet",
       "emptyBody": "Write your own, or let AI learn from what you added. It runs when you press the button and suggests instructions for you to approve or remove.",
@@ -14311,12 +14313,13 @@
       "statusPublished": "Published",
       "aiBadge": "AI",
       "selectHint": "Select an instruction to read it.",
-      "inlinePlaceholder": "Add instructions… definitions, rules, what to avoid",
+      "inlinePlaceholder": "Write a rule, a definition, or what to avoid…",
       "addShort": "Add",
-      "generate": "Generate from data",
-      "generateMore": "Generate more",
-      "generated": "Generated",
-      "undo": "Undo"
+      "generate": "Let it learn from your data",
+      "generateMore": "Learn more",
+      "generated": "Learned from your data",
+      "undo": "Undo",
+      "or": "or"
     },
     "errors": {
       "create": "Couldn't create the agent.",
@@ -14341,7 +14344,7 @@
     "share": {
       "search": "Add people or groups",
       "searchPeople": "Add people",
-      "access": "Access",
+      "access": "Who can use it",
       "onlyMe": "Only me"
     },
     "celebrate": {
@@ -14355,16 +14358,16 @@
     "nameLabel": "Name",
     "step": {
       "pick": "Name it and choose what it works with.",
-      "tables": "Choose the tables it can read.",
-      "tablesNamed": "Choose the tables {name} can read.",
-      "tools": "Choose what it can do, and when it should ask first.",
-      "toolsNamed": "Choose what {name} can do, and when it should ask first.",
-      "files": "Choose the files it can read.",
-      "filesNamed": "Choose the files {name} can read.",
-      "instructions": "Tell it how you work. Write it, or let AI write it from your data.",
-      "instructionsNamed": "Tell {name} how you work. Write it, or let AI write it from your data.",
-      "summary": "Check it, share it, and create.",
-      "summaryNamed": "Check {name}, share it, and create."
+      "tables": "What it can read.",
+      "tablesNamed": "What {name} can read.",
+      "tools": "What it can do, and when it asks first.",
+      "toolsNamed": "What {name} can do, and when it asks first.",
+      "files": "The files it can read.",
+      "filesNamed": "The files {name} can read.",
+      "instructions": "How it should think about your data.",
+      "instructionsNamed": "How {name} should think about your data.",
+      "summary": "Ready to create.",
+      "summaryTodo": "One thing needs a look."
     },
     "prop": {
       "tables": "Tables",

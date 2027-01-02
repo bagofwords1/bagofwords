@@ -14271,18 +14271,20 @@
       "noneTitle": "Rien n'est encore connecté",
       "noneBody": "Connectez une base de données, un serveur MCP, une API ou une source de fichiers pour donner de la matière à cet agent. Ou créez-le avec des instructions seulement.",
       "noneNoPermission": "Demandez à un administrateur de connecter des données ou de vous autoriser à créer des agents sur une connexion. Vous pouvez tout de même créer un agent à partir d'instructions et de fichiers.",
-      "connectNew": "Connecter une nouvelle source",
+      "connectNew": "Connecter autre chose",
       "upload": "Importer des fichiers",
       "title": "Connexions",
-      "searchAll": "Rechercher des connexions…",
-      "connect": "Connecter"
+      "choose": "Choisir des connexions…",
+      "addAnother": "En ajouter une autre…",
+      "mostUsed": "Les plus utilisées",
+      "remove": "Retirer {name}"
     },
     "instructions": {
       "title": "Instructions",
       "subtitle": "Ce que {name} doit savoir sur vos données.",
       "add": "Ajouter une instruction",
       "learn": "Apprendre avec l'IA",
-      "learning": "Génération…",
+      "learning": "Apprentissage…",
       "suggested": "Suggérées",
       "emptyTitle": "Pas encore d'instructions",
       "emptyBody": "Écrivez les vôtres ou laissez l'IA apprendre de ce que vous avez ajouté. Elle s'exécute quand vous appuyez sur le bouton et propose des instructions à approuver ou à retirer.",
@@ -14307,12 +14309,13 @@
       "statusPublished": "Publiée",
       "aiBadge": "IA",
       "selectHint": "Sélectionnez une instruction pour la lire.",
-      "inlinePlaceholder": "Ajoutez des instructions… définitions, règles, ce qu'il faut éviter",
+      "inlinePlaceholder": "Écrivez une règle, une définition ou ce qu'il faut éviter…",
       "addShort": "Ajouter",
-      "generate": "Générer à partir des données",
-      "generateMore": "Générer davantage",
-      "generated": "Généré",
-      "undo": "Annuler"
+      "generate": "Le laisser apprendre de vos données",
+      "generateMore": "Apprendre davantage",
+      "generated": "Appris de vos données",
+      "undo": "Annuler",
+      "or": "ou"
     },
     "errors": {
       "create": "Impossible de créer l'agent.",
@@ -14337,7 +14340,7 @@
     "share": {
       "search": "Ajouter des personnes ou des groupes",
       "searchPeople": "Ajouter des personnes",
-      "access": "Accès",
+      "access": "Qui peut l'utiliser",
       "onlyMe": "Moi uniquement"
     },
     "celebrate": {
@@ -14351,16 +14354,16 @@
     "nameLabel": "Nom",
     "step": {
       "pick": "Nommez-le et choisissez avec quoi il travaille.",
-      "tables": "Choisissez les tables qu'il peut lire.",
-      "tablesNamed": "Choisissez les tables que {name} peut lire.",
-      "tools": "Choisissez ce qu'il peut faire, et quand il doit demander d'abord.",
-      "toolsNamed": "Choisissez ce que {name} peut faire, et quand il doit demander d'abord.",
-      "files": "Choisissez les fichiers qu'il peut lire.",
-      "filesNamed": "Choisissez les fichiers que {name} peut lire.",
-      "instructions": "Expliquez-lui votre façon de travailler. Écrivez-le, ou laissez l'IA l'écrire à partir de vos données.",
-      "instructionsNamed": "Expliquez à {name} votre façon de travailler. Écrivez-le, ou laissez l'IA l'écrire à partir de vos données.",
-      "summary": "Vérifiez, partagez et créez.",
-      "summaryNamed": "Vérifiez {name}, partagez-le et créez-le."
+      "tables": "Ce qu'il peut lire.",
+      "tablesNamed": "Ce que {name} peut lire.",
+      "tools": "Ce qu'il peut faire, et quand il demande d'abord.",
+      "toolsNamed": "Ce que {name} peut faire, et quand il demande d'abord.",
+      "files": "Les fichiers qu'il peut lire.",
+      "filesNamed": "Les fichiers que {name} peut lire.",
+      "instructions": "Comment il doit comprendre vos données.",
+      "instructionsNamed": "Comment {name} doit comprendre vos données.",
+      "summary": "Prêt à être créé.",
+      "summaryTodo": "Un point est à vérifier."
     },
     "prop": {
       "tables": "Tables",

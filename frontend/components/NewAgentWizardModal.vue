@@ -12,7 +12,7 @@
     <div class="flex justify-center" @click.self="onFrameClick">
       <div
         class="ab-card h-[calc(100dvh-2rem)] w-full overflow-hidden rounded-xl bg-surface shadow-xl"
-        :class="expanded ? 'sm:h-[min(52rem,calc(100dvh-2rem))] max-w-full' : 'sm:h-[min(35rem,calc(100dvh-2rem))] max-w-[38rem]'"
+        :class="expanded ? 'sm:h-[min(52rem,calc(100dvh-2rem))] max-w-full' : 'sm:h-[min(33rem,calc(100dvh-2rem))] max-w-[36rem]'"
         data-testid="new-agent-wizard"
       >
         <AgentBuilder

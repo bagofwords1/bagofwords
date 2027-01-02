@@ -14271,18 +14271,20 @@
       "noneTitle": "Ancora niente di connesso",
       "noneBody": "Collega un database, un server MCP, un'API o una sorgente di file per dare a questo agente qualcosa su cui lavorare. Oppure crealo solo con le istruzioni.",
       "noneNoPermission": "Chiedi a un amministratore di collegare dei dati o di permetterti di creare agenti su una connessione. Puoi comunque creare un agente da istruzioni e file.",
-      "connectNew": "Collega qualcosa di nuovo",
+      "connectNew": "Connetti qualcosa di nuovo",
       "upload": "Carica file",
       "title": "Connessioni",
-      "searchAll": "Cerca connessioni…",
-      "connect": "Connetti"
+      "choose": "Scegli le connessioni…",
+      "addAnother": "Aggiungine un'altra…",
+      "mostUsed": "Le più usate",
+      "remove": "Rimuovi {name}"
     },
     "instructions": {
       "title": "Istruzioni",
       "subtitle": "Ciò che {name} deve sapere sui tuoi dati.",
       "add": "Aggiungi istruzione",
       "learn": "Impara con l'IA",
-      "learning": "Generazione…",
+      "learning": "Sta imparando…",
       "suggested": "Suggerite",
       "emptyTitle": "Ancora nessuna istruzione",
       "emptyBody": "Scrivi le tue o lascia che l'IA impari da ciò che hai aggiunto. Parte quando premi il pulsante e suggerisce istruzioni da approvare o rimuovere.",
@@ -14307,12 +14309,13 @@
       "statusPublished": "Pubblicata",
       "aiBadge": "IA",
       "selectHint": "Seleziona un'istruzione per leggerla.",
-      "inlinePlaceholder": "Aggiungi istruzioni… definizioni, regole, cosa evitare",
+      "inlinePlaceholder": "Scrivi una regola, una definizione o cosa evitare…",
       "addShort": "Aggiungi",
-      "generate": "Genera dai dati",
-      "generateMore": "Genera altro",
-      "generated": "Generato",
-      "undo": "Annulla"
+      "generate": "Lascia che impari dai tuoi dati",
+      "generateMore": "Impara altro",
+      "generated": "Imparato dai tuoi dati",
+      "undo": "Annulla",
+      "or": "o"
     },
     "errors": {
       "create": "Impossibile creare l'agente.",
@@ -14337,7 +14340,7 @@
     "share": {
       "search": "Aggiungi persone o gruppi",
       "searchPeople": "Aggiungi persone",
-      "access": "Accesso",
+      "access": "Chi può usarlo",
       "onlyMe": "Solo io"
     },
     "celebrate": {
@@ -14351,16 +14354,16 @@
     "nameLabel": "Nome",
     "step": {
       "pick": "Dagli un nome e scegli con cosa lavora.",
-      "tables": "Scegli le tabelle che può leggere.",
-      "tablesNamed": "Scegli le tabelle che {name} può leggere.",
-      "tools": "Scegli cosa può fare e quando deve chiedere prima.",
-      "toolsNamed": "Scegli cosa può fare {name} e quando deve chiedere prima.",
-      "files": "Scegli i file che può leggere.",
-      "filesNamed": "Scegli i file che {name} può leggere.",
-      "instructions": "Spiegagli come lavori. Scrivilo, o lascia che l'IA lo scriva dai tuoi dati.",
-      "instructionsNamed": "Spiega a {name} come lavori. Scrivilo, o lascia che l'IA lo scriva dai tuoi dati.",
-      "summary": "Controlla, condividi e crea.",
-      "summaryNamed": "Controlla {name}, condividi e crea."
+      "tables": "Cosa può leggere.",
+      "tablesNamed": "Cosa può leggere {name}.",
+      "tools": "Cosa può fare e quando chiede prima.",
+      "toolsNamed": "Cosa può fare {name} e quando chiede prima.",
+      "files": "I file che può leggere.",
+      "filesNamed": "I file che {name} può leggere.",
+      "instructions": "Come deve interpretare i tuoi dati.",
+      "instructionsNamed": "Come {name} deve interpretare i tuoi dati.",
+      "summary": "Pronto per essere creato.",
+      "summaryTodo": "C'è una cosa da controllare."
     },
     "prop": {
       "tables": "Tabelle",
