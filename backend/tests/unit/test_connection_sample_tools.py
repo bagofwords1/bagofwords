@@ -50,3 +50,22 @@ def test_every_served_tool_list_is_names_without_repeats():
             continue
         assert tools and all(isinstance(name, str) and name for name in tools), row["type"]
         assert len(set(tools)) == len(tools), row["type"]
+
+
+def test_a_sign_in_method_that_changes_where_the_catalog_lives_is_listed():
+    """A drive's catalog is each member's own, except on a service account.
+    The dialog reads this to know whether a save starts a shared discovery."""
+    served = _served()
+    for type_, entry in REGISTRY.items():
+        if type_ not in served:
+            continue
+        overrides = {
+            name: variant.catalog_ownership
+            for name, variant in (entry.credentials_auth.by_auth or {}).items()
+            if variant.catalog_ownership
+        }
+        assert served[type_]["catalog_ownership_by_auth"] == overrides
+        assert served[type_]["default_auth"] == entry.credentials_auth.default
+    if "google_drive" in served:
+        assert served["google_drive"]["catalog_ownership"] == "per_user"
+        assert served["google_drive"]["catalog_ownership_by_auth"].get("service_account") == "shared"

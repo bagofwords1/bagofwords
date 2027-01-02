@@ -64,6 +64,8 @@ import { connectionHasFiles, connectionHasTables, connectionHasTools } from '~/c
  * added to the registry gets this screen without writing anything for it.
  */
 export interface AboutEntry {
+  // The registry's form for this connector ('integration', 'data_source', …).
+  uiForm?: string
   kind: 'ds' | 'preset' | 'custom_api_preset'
   type: string
   iconType: string
@@ -172,7 +174,12 @@ const signIn = computed(() => listOf(authVariants.value.map(v => v.title), 'disj
 const credentials = computed(() => {
   const variants = authVariants.value
   if (!variants.length) return ''
-  const shared = variants.some(v => v.scopes.includes('system'))
+  // A sign-in integration saves a method as each member's own whenever a
+  // member can use it, even though an admin registers the app first; it is
+  // shared only when no member can (a service account). Other connectors
+  // let the admin choose for a method that allows both.
+  const memberOnly = props.entry.uiForm === 'integration'
+  const shared = variants.some(v => memberOnly ? !v.scopes.includes('user') : v.scopes.includes('system'))
   const personal = variants.some(v => v.scopes.includes('user'))
   if (shared && personal) return t('data.aboutCredBoth')
   return personal ? t('data.aboutCredPersonal') : t('data.aboutCredShared')
