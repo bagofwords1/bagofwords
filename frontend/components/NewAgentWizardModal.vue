@@ -11,8 +11,8 @@
   >
     <div class="flex justify-center" @click.self="onFrameClick">
       <div
-        class="ab-card h-[calc(100dvh-2rem)] w-full overflow-hidden rounded-xl bg-surface shadow-xl"
-        :class="expanded ? 'sm:h-[min(52rem,calc(100dvh-2rem))] max-w-full' : 'sm:h-[min(33rem,calc(100dvh-2rem))] max-w-[36rem]'"
+        class="ab-card w-full rounded-xl bg-surface shadow-xl"
+        :class="expanded ? 'h-[calc(100dvh-2rem)] overflow-hidden sm:h-[min(52rem,calc(100dvh-2rem))] max-w-full' : compact ? 'max-w-[34rem] overflow-visible' : 'h-[calc(100dvh-2rem)] overflow-hidden sm:h-[min(33rem,calc(100dvh-2rem))] max-w-[36rem]'"
         data-testid="new-agent-wizard"
       >
         <AgentBuilder
@@ -23,6 +23,7 @@
           :folder-name="folderName"
           @dirty="dirty = $event"
           @expanded="expanded = $event"
+          @compact="compact = $event"
           @closed="isOpen = false"
           @created="onCreated"
         />
@@ -52,6 +53,9 @@ const builder = ref<InstanceType<typeof AgentBuilder> | null>(null)
 // builder asks whether to discard, as the connection modal does.
 const dirty = ref(false)
 const expanded = ref(false)
+// Step 1 and the last step are short: the card is only as tall as they are,
+// and lets the connections list hang below it.
+const compact = ref(false)
 const preventClose = computed(() => dirty.value || expanded.value)
 
 watch(isOpen, (open) => { if (open) dirty.value = false })

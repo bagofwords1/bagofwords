@@ -16,15 +16,17 @@
       </div>
     </div>
 
-    <!-- A field holding what was chosen; its list opens under it. -->
+    <!-- A field holding what was chosen. Its list opens under it, in the flow:
+         the card grows with it, so Continue is never covered. -->
     <template v-else>
     <div ref="root" class="relative" @focusout="onFocusOut">
       <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
       <div
-        class="ab-field flex min-h-[30px] cursor-text flex-wrap items-center gap-1 rounded-md border bg-surface px-1 py-[3px]"
+        class="ab-field flex min-h-[30px] cursor-text flex-wrap items-center gap-1 rounded-md border bg-surface px-1.5 py-[3px]"
         :class="open ? 'ab-field-open' : 'border-line-strong'"
         @click="focus"
       >
+        <UIcon v-if="!chosen.length" name="i-heroicons-magnifying-glass" class="ms-0.5 h-3.5 w-3.5 shrink-0 text-ink-subtle" />
         <span v-for="conn in chosen" :key="conn.id" class="inline-flex h-[22px] max-w-full items-center gap-1 rounded bg-surface-muted ps-1.5 pe-0.5 text-xs text-ink" :data-testid="`agent-builder-picked-${conn.id}`">
           <DataSourceIcon :type="conn.type" :connector-key="conn.connector_key" class="h-3.5 shrink-0" />
           <span class="truncate" dir="auto">{{ conn.name }}</span>
@@ -51,7 +53,7 @@
         <UIcon name="i-heroicons-chevron-down" class="me-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted" />
       </div>
 
-      <div v-if="open" id="agent-builder-connection-list" class="absolute inset-x-0 top-full z-dropdown mt-1 overflow-hidden rounded-md border border-line bg-surface-elevated shadow-lg" data-testid="agent-builder-connection-list">
+      <div v-if="open" id="agent-builder-connection-list" class="mt-1 overflow-hidden rounded-md border border-line bg-surface-elevated shadow-sm" data-testid="agent-builder-connection-list">
         <p v-if="!query.trim() && matches.length" class="px-3 pb-0.5 pt-2 text-2xs font-medium text-ink-muted">{{ $t('agentBuilder.connections.mostUsed') }}</p>
         <ul class="max-h-44 overflow-y-auto py-1">
           <li v-for="conn in shown" :key="conn.id">
@@ -84,13 +86,13 @@
       </div>
     </div>
     <!-- Other ways to give it something: outside the field, always in view. -->
-    <div class="mt-2 flex flex-wrap items-center gap-2">
-      <UButton v-if="canConnect" color="white" size="xs" icon="i-heroicons-plus" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
-        {{ $t('agentBuilder.connections.connectNew') }}
-      </UButton>
-      <UButton color="white" size="xs" icon="i-heroicons-arrow-up-tray" data-testid="agent-builder-upload" @click="$emit('upload')">
-        {{ uploadLabel }}
-      </UButton>
+    <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <button v-if="canConnect" type="button" class="ab-quiet" data-testid="agent-builder-connect-new" @click="$emit('connect-new')">
+        <UIcon name="i-heroicons-plus" class="h-3.5 w-3.5" />{{ $t('agentBuilder.connections.connectNew') }}
+      </button>
+      <button type="button" class="ab-quiet" data-testid="agent-builder-upload" @click="$emit('upload')">
+        <UIcon name="i-heroicons-arrow-up-tray" class="h-3.5 w-3.5" />{{ uploadLabel }}
+      </button>
     </div>
     </template>
   </div>
@@ -172,6 +174,10 @@ defineExpose({ close: () => { open.value = false } })
 <style scoped>
 .ab-field { transition: border-color 120ms, outline-color 120ms; }
 .ab-field-open { border-color: rgb(var(--bow-accent-500)); outline: 3px solid rgb(var(--bow-accent-500) / 0.18); }
+/* Other ways in: quiet text actions, not more boxes. */
+.ab-quiet { display: inline-flex; align-items: center; gap: 0.3125rem; font-size: 0.75rem; font-weight: 500; color: rgb(var(--bow-ink-2-rgb)); }
+.ab-quiet:hover { color: rgb(var(--bow-accent-700)); }
+.dark .ab-quiet:hover { color: rgb(var(--bow-accent-300)); }
 /* The input inside the field is bare: the field is the control. */
 .ab-bare { border: 0; box-shadow: none; padding-block: 0; }
 </style>

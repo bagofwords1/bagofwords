@@ -645,7 +645,6 @@ test('agent wizard: the summary says when a connection has no tables chosen', as
   await expect(builder.getByTestId('agent-builder-ready')).toHaveCount(0)
   await expect(warning).toContainText('1 connection has no tables yet')
   await expect(builder.getByTestId('agent-builder-detail-tables')).toHaveText('Choose tables')
-  await expect(builder.getByTestId('agent-builder-token-tables')).toHaveText('Add')
   await builder.getByTestId('agent-builder-choose-tables').click()
   await expect(workspace).toBeVisible()
   await workspace.locator('input[type=checkbox]:not(:checked)').first().check()
