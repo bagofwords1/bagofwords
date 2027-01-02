@@ -598,3 +598,18 @@ def test_identity_headers_reach_the_csrf_token_fetch():
     write = inst.request.call_args.kwargs["headers"]
     assert write["X-User-Email"] == "dana@example.com"
     assert write["X-CSRF-Token"] == "csrf-1"
+
+
+@pytest.mark.parametrize("base_url, path, url", [
+    ("http://localhost:8790", "cases", "http://localhost:8790/cases"),            # typed without the slash
+    ("http://localhost:8790/", "/cases", "http://localhost:8790/cases"),
+    ("https://api.example.com/v1", "orders/{order_id}", "https://api.example.com/v1/orders/42"),
+    ("https://api.example.com/v1", "/orders/{order_id}", "https://api.example.com/v1/orders/42"),
+])
+def test_base_url_and_path_join_with_exactly_one_slash(base_url, path, url):
+    client = CustomApiClient(base_url=base_url, endpoints=[{
+        "name": "t", "method": "GET", "path": path,
+        "parameters": [{"name": "order_id", "in": "path", "type": "string"}],
+    }])
+    _, request = _call(client, "t", {"order_id": "42"}, _mock_response(json_data={}))
+    assert request.call_args[0][1] == url

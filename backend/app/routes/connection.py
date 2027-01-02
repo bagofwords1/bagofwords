@@ -94,6 +94,8 @@ from app.services.member_identity import (
 )
 
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/connections", tags=["connections"])
 connection_service = ConnectionService()
 indexing_service = ConnectionIndexingService()

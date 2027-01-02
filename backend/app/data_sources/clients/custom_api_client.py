@@ -331,7 +331,9 @@ class CustomApiClient(ToolProviderClient):
             else:
                 query_params.update(leftovers)
 
-        url = f"{self.base_url}{path}"
+        # A path typed without its leading slash ("cases") would be glued to
+        # the host: http://host:8790cases, "Invalid port".
+        url = f"{self.base_url}/{str(path).lstrip('/')}" if path else self.base_url
         body = body_params if has_body else None
         return method, url, query_params, body, header_params
 
