@@ -9199,7 +9199,8 @@
       "instructionsTitle": "إضافة تعليمات",
       "instructionsDescription": "ساعد الذكاء الاصطناعي على فهم مصطلحاتك وقواعد عملك وتفضيلاتك",
       "instructionsButton": "السياق",
-      "continue": "متابعة"
+      "continue": "متابعة",
+      "doneTitle": "كل شيء جاهز"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14347,7 +14348,7 @@
     },
     "celebrate": {
       "first": "وكيلك الأول جاهز.",
-      "onboarding": "اكتمل كل شيء. وكيلك الأول جاهز.",
+      "onboarding": "وكيلك الأول جاهز.",
       "ready": "جاهز. جارٍ فتحه…",
       "ask": "اطرح سؤالًا",
       "open": "فتح الوكيل"

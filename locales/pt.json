@@ -9199,7 +9199,8 @@
       "instructionsTitle": "Adicionar instruções",
       "instructionsDescription": "Ajude a IA a entender sua terminologia, regras de negócio e preferências",
       "instructionsButton": "Contexto",
-      "continue": "Continuar"
+      "continue": "Continuar",
+      "doneTitle": "Tudo pronto"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14347,7 +14348,7 @@
     },
     "celebrate": {
       "first": "Seu primeiro agente está pronto.",
-      "onboarding": "Tudo pronto. Seu primeiro agente está preparado.",
+      "onboarding": "Seu primeiro agente está pronto.",
       "ready": "Pronto. Abrindo…",
       "ask": "Fazer uma pergunta",
       "open": "Abrir agente"

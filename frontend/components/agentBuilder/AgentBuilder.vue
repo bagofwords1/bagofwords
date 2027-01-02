@@ -2,10 +2,12 @@
   <!-- A short wizard: name it and pick what it works with, one step for each
        kind of thing picked (tables, tools, files), instructions, then a
        review to share and create from. -->
-  <div class="relative flex h-full min-h-0 w-full flex-col bg-surface text-ink" data-testid="agent-builder">
+  <div class="relative flex h-full min-h-0 w-full flex-col text-ink" :class="embedded ? 'ab-embedded' : 'bg-surface'" data-testid="agent-builder">
     <!-- Step 1 says what this is. After it the header is the agent: its icon
          (changeable, as on the agent's page), its name, and where you are. -->
-    <header v-show="!expanded" class="shrink-0 flex items-start gap-2.5 px-5 pt-4" :class="screen === 'summary' ? 'pb-0' : 'pb-3'">
+    <!-- Inside a host's own frame (onboarding) the host shows the title: here
+         the header is only for a screen reader. -->
+    <header v-show="!expanded" :class="embedded ? 'sr-only' : ['shrink-0 flex items-start gap-2.5 px-5 pt-4', screen === 'summary' ? 'pb-0' : 'pb-3']">
       <span v-if="screen !== 'pick' && screen !== 'summary'" class="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-md border border-line bg-surface" data-testid="agent-builder-icon">
         <AgentIconPicker v-if="store.agent.value" ref="iconPicker" :model-value="store.agent.value.icon" :icon-token="store.agent.value.icon_token" :type="store.agent.value.type" :connector-key="store.agent.value.connector_key" :connections="store.agent.value.connections || []" icon-only icon-class="h-4 w-4" @change="setIcon" @open-change="onIconOpen" />
         <!-- Nothing exists yet to give an icon to (no connection, nothing written). -->
@@ -88,7 +90,7 @@
               :ds-id="store.dsId.value"
               schema="full"
               fill
-              fullscreen-in-place
+              :fullscreen-in-place="!embedded"
               :can-update="true"
               :show-refresh="true"
               :show-save="false"
@@ -279,7 +281,7 @@
     </div>
 
     <!-- While an existing instruction is being edited its own Save / Cancel bar is the footer. -->
-    <footer v-show="!expanded && !(screen === 'instructions' && store.editing.value?.id)" class="shrink-0 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line px-5 py-3">
+    <footer v-show="!expanded && !(screen === 'instructions' && store.editing.value?.id)" class="shrink-0 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line px-5" :class="embedded ? 'pt-4' : 'py-3'">
       <!-- The summary's footer says what is missing (and takes you to it). -->
       <p v-if="screen === 'summary' && emptyTableLines.length" class="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300" role="status" data-testid="agent-builder-not-ready">
         <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true"></span>
@@ -289,8 +291,8 @@
       <!-- Opened from the summary: one button, straight back to it. -->
       <UButton v-if="fromSummary" size="xs" :loading="advancing" data-testid="agent-builder-return" @click="returnToSummary">{{ $t('agentBuilder.done') }}</UButton>
       <template v-else>
-        <UButton v-if="stepIndex > 0" color="white" size="xs" data-testid="agent-builder-prev" @click="goPrev">{{ $t('agentBuilder.back') }}</UButton>
-        <UButton size="xs" :loading="primaryBusy" :disabled="primaryDisabled" :data-testid="isLast ? 'agent-builder-primary' : 'agent-builder-next'" @click="onNext">{{ primaryLabel }}</UButton>
+        <UButton v-if="stepIndex > 0" color="white" :size="embedded ? 'sm' : 'xs'" data-testid="agent-builder-prev" @click="goPrev">{{ $t('agentBuilder.back') }}</UButton>
+        <UButton :size="embedded ? 'sm' : 'xs'" :loading="primaryBusy" :disabled="primaryDisabled" :data-testid="isLast ? 'agent-builder-primary' : 'agent-builder-next'" @click="onNext">{{ primaryLabel }}</UButton>
       </template>
     </footer>
 
@@ -311,7 +313,7 @@
     <!-- The moment it exists. A person's first agent gets a small celebration
          and a choice of where to go; every later one just opens. -->
     <Transition name="ab-done">
-      <div v-if="celebrating" class="absolute inset-0 z-overlay flex flex-col items-center justify-center overflow-hidden bg-surface px-6 pb-16 text-center" data-testid="agent-builder-done-mark" :data-first="firstAgent ? 'true' : 'false'" role="status">
+      <div v-if="celebrating" class="absolute inset-0 z-overlay flex flex-col items-center justify-center overflow-hidden px-6 pb-16 text-center" :class="embedded ? 'bg-white dark:bg-gray-900' : 'bg-surface'" data-testid="agent-builder-done-mark" :data-first="firstAgent ? 'true' : 'false'" role="status">
         <div v-if="firstAgent" class="ab-confetti" aria-hidden="true" data-testid="agent-builder-confetti">
           <span v-for="(piece, i) in CONFETTI" :key="i" :style="piece"></span>
         </div>
@@ -370,7 +372,10 @@ const props = withDefaults(defineProps<{
   section?: 'data' | 'instructions'
   folderId?: string | null
   folderName?: string
-}>(), { mode: 'create', dsId: '', section: 'data', folderId: null, folderName: '' })
+  // Shown inside a host's own frame (onboarding): no header of its own, no
+  // side padding, and the host's text size.
+  embedded?: boolean
+}>(), { mode: 'create', dsId: '', section: 'data', folderId: null, folderName: '', embedded: false })
 
 const emit = defineEmits<{
   // Create mode: the agent now exists and is published. `then` is where the
@@ -384,6 +389,8 @@ const emit = defineEmits<{
   (e: 'expanded', on: boolean): void
   // The step on screen is short: the host can let the card shrink to fit it.
   (e: 'compact', on: boolean): void
+  // Which step is on screen, and the agent it is about (for a host that shows its own title).
+  (e: 'step', step: { screen: string; name: string; connections: any[] }): void
   // Onboarding: this step is done.
   (e: 'next'): void
   // Onboarding: everything is done (sent before the celebration asks where to go).
@@ -937,6 +944,7 @@ watch(expanded, on => emit('expanded', on))
 // Step 1 and the last step hold little: no reason for a tall, mostly empty card.
 const compact = computed(() => ready.value && !store.loading.value && !celebrating.value && !expanded.value && (screen.value === 'pick' || screen.value === 'summary'))
 watch(compact, on => emit('compact', on), { immediate: true })
+watch([screen, displayName, () => store.linked.value], () => emit('step', { screen: screen.value, name: displayName.value, connections: store.linked.value }), { immediate: true })
 
 onMounted(async () => {
   try { await begin() } finally { ready.value = true }
@@ -988,6 +996,10 @@ defineExpose({ requestClose, saveTables, store })
   transition: border-color 120ms, outline-color 120ms;
 }
 .ab-textarea:focus { border-color: rgb(var(--bow-accent-500)); outline-color: rgb(var(--bow-accent-500) / 0.18); }
+/* Inside a host's frame: the host's padding and background, not a card's. */
+.ab-embedded .px-5 { padding-inline: 0; }
+/* The table list speaks in the size of what is around it: 12px in the dialog. */
+[data-testid='agent-builder']:not(.ab-embedded) [data-testid='agent-builder-workspace-tables'] :deep(.text-sm) { font-size: 0.75rem; line-height: 1.125rem; }
 /* The last step: one soft list; each line is a button. */
 .ab-line {
   display: flex;

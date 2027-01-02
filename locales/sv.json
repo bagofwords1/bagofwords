@@ -9199,7 +9199,8 @@
       "instructionsTitle": "Lägg till instruktioner",
       "instructionsDescription": "Hjälp AI:n att förstå er terminologi, era affärsregler och era preferenser",
       "instructionsButton": "Kontext",
-      "continue": "Fortsätt"
+      "continue": "Fortsätt",
+      "doneTitle": "Allt är klart"
     },
     "data": {
       "enterprise": "Enterprise",
@@ -14347,7 +14348,7 @@
     },
     "celebrate": {
       "first": "Din första agent är klar.",
-      "onboarding": "Allt är klart. Din första agent är redo.",
+      "onboarding": "Din första agent är klar.",
       "ready": "Klar. Öppnar den…",
       "ask": "Ställ en fråga",
       "open": "Öppna agenten"
