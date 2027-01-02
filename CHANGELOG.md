@@ -13,9 +13,19 @@
 - Added a choice when someone else changed the instruction you are editing (#2422)
 - Changed a new agent to stay a draft until "Create agent" (#2416) — closing the wizard asks, then discards it
 - Changed AI instructions in the new-agent wizard to run only from "Learn with AI" (#2416)
+- Added waiting for sub-agent turns to the completions API — `?wait=sub_agents` on `POST /reports/{id}/completions`
 - Changed the connection form to one column, with short help under each field and optional settings folded (#2425)
 - Changed eval runs to run on the server and finish when the page is reloaded or closed (#2421)
 - Changed an eval without checks to show "No checks" and not count as passed (#2421)
+- Fixed a saved query showing a reader's earlier rows after their row access changed
+- Fixed runs started through the API or MCP ending before their sub-agents had answered
+- Fixed an eval without checks counted as passed by API clients — results carry `unchecked`
+- Fixed moving a folder's eval through the API answering as if it had moved
+- Fixed two parameters of one name accepted on a global saved query
+- Fixed creating an agent in training losing its result when a connection's tools could not be read
+- Fixed refreshing the tools of a server that is down answering with a server error
+- Fixed a Custom API tool path without a leading slash
+- Fixed the Custom API tool editor and MCP identity mappings on phone screens
 - Fixed correct answers sometimes judged as failed in evals (#2421)
 - Fixed editing an eval dropping its files and mode (#2421)
 - Fixed eval results changing after Stop (#2421)

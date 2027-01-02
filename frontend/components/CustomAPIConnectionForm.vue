@@ -271,7 +271,7 @@
                 <div class="w-full flex items-center gap-2 px-2.5 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 select-none" :data-testid="`tool-row-${epIdx}`" @click="toggleExpand(epIdx)">
                   <UIcon name="heroicons-chevron-right" :class="['w-3.5 h-3.5 text-ink-muted transition-transform flex-shrink-0', expanded === epIdx ? 'rtl-own-transform rotate-90' : '']" />
                   <span :class="['text-2xs font-semibold px-1.5 py-0.5 rounded flex-shrink-0', methodChipClass(ep.method)]">{{ ep.method }}</span>
-                  <span class="text-xs font-mono text-gray-800 dark:text-gray-200 truncate">{{ ep.name || $t('data.untitledTool') }}</span>
+                  <span class="text-xs font-mono text-gray-800 dark:text-gray-200 truncate min-w-0">{{ ep.name || $t('data.untitledTool') }}</span>
                   <span class="text-2xs text-ink-muted font-mono truncate hidden sm:inline">{{ ep.path }}</span>
                   <span class="ms-auto flex items-center gap-1.5 flex-shrink-0">
                     <span :class="['text-2xs px-1.5 py-0.5 rounded', resolvedPolicy(ep) === 'ask' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400']">
@@ -289,7 +289,7 @@
                     <select v-model="ep.method" class="bg-white border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                       <option v-for="m in methodOptions" :key="m" :value="m">{{ m }}</option>
                     </select>
-                    <input v-model="ep.name" type="text" placeholder="tool_name" class="flex-1 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                    <input v-model="ep.name" type="text" placeholder="tool_name" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500" />
                   </div>
                   <input v-model="ep.path" type="text" placeholder="/customers/{id}" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500" />
                   <input v-model="ep.description" type="text" :placeholder="$t('data.endpointDescriptionPh')" class="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
@@ -299,8 +299,10 @@
                     <div class="text-2xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ $t('data.parameters') }}</div>
                     <div v-if="ep.parameters.length" class="space-y-1.5">
                       <div v-for="(p, pIdx) in ep.parameters" :key="pIdx" class="space-y-1">
-                        <div class="flex items-center gap-1.5">
-                          <input v-model="p.name" type="text" placeholder="name" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                        <!-- On a phone the name takes its own row: beside two selects and
+                             three controls it shrank to about 20px and could not be read. -->
+                        <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                          <input v-model="p.name" type="text" placeholder="name" :data-testid="`param-name-${epIdx}-${pIdx}`" class="w-full sm:w-auto sm:flex-1 min-w-0 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-gray-500 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                           <select v-model="p.in" class="bg-white border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded-md px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                             <option v-for="loc in inOptions" :key="loc" :value="loc">{{ loc }}</option>
                           </select>

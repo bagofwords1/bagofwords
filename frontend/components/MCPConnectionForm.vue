@@ -216,8 +216,10 @@
               <div>
                 <div class="text-2xs uppercase tracking-wide text-ink-muted mb-1.5">{{ $t('data.mcpHttpHeaders') }} <span class="normal-case tracking-normal">· {{ $t('data.mcpHttpHeadersHint') }}</span></div>
                 <div class="space-y-2">
-                  <div v-for="(r, i) in headerRules" :key="'h'+i" class="flex items-center gap-1.5" :data-test="'header-row-'+i">
-                    <input v-model="r.header" type="text" placeholder="Header-Name" data-test="header-name" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                  <!-- On a phone the name takes its own row; beside the source and its
+                       key it shrank to 18px and the row ran past the panel. -->
+                  <div v-for="(r, i) in headerRules" :key="'h'+i" class="flex flex-wrap sm:flex-nowrap items-center gap-1.5" :data-test="'header-row-'+i">
+                    <input v-model="r.header" type="text" placeholder="Header-Name" data-test="header-name" class="w-full sm:w-auto sm:flex-1 min-w-0 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                     <span class="text-ink-muted text-xs inline-block rtl-flip">←</span>
                     <select v-model="r.kind" data-test="header-source" class="bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                       <option v-for="s in SOURCE_KINDS" :key="s.value" :value="s.value">{{ s.label }}</option>
@@ -233,8 +235,8 @@
               <div>
                 <div class="text-2xs uppercase tracking-wide text-ink-muted mb-1.5">{{ $t('data.mcpToolMetadata') }} <span class="normal-case tracking-normal">· {{ $t('data.mcpToolMetadataHint', { key: metaArgKey }) }}</span></div>
                 <div class="space-y-2">
-                  <div v-for="(f, i) in metaFields" :key="'m'+i" class="flex items-center gap-1.5" :data-test="'meta-row-'+i">
-                    <input v-model="f.name" type="text" placeholder="field name" data-test="meta-name" class="flex-1 min-w-0 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                  <div v-for="(f, i) in metaFields" :key="'m'+i" class="flex flex-wrap sm:flex-nowrap items-center gap-1.5" :data-test="'meta-row-'+i">
+                    <input v-model="f.name" type="text" placeholder="field name" data-test="meta-name" class="w-full sm:w-auto sm:flex-1 min-w-0 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                     <span class="text-ink-muted text-xs inline-block rtl-flip">←</span>
                     <select v-model="f.kind" data-test="meta-source" class="bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
                       <option v-for="s in SOURCE_KINDS" :key="s.value" :value="s.value">{{ s.label }}</option>
