@@ -1,7 +1,7 @@
 # Release Notes
 
 ## Version 0.0.672 (January 1, 2027)
-- Added a step-by-step wizard for creating an agent, with a step for each connection, tool set and file upload picked (#2416)
+- Added a step-by-step wizard for creating an agent, with a step each for tables, tools and files (#2416)
 - Added sharing an agent with people, groups or everyone while creating it (#2416)
 - Added an About screen before a connection's form: what it provides, its tools, how people sign in and what to have ready (#2425)
 - Added a setup screen after connecting that lists what was found, with "Create an agent" as the next step (#2425)
@@ -12,7 +12,7 @@
 - Added a confirmation before giving a role to several members (#2422)
 - Added a choice when someone else changed the instruction you are editing (#2422)
 - Changed a new agent to stay a draft until "Create agent" (#2416) — closing the wizard asks, then discards it
-- Changed AI instructions in the new-agent wizard to run only from "Learn with AI" (#2416)
+- Changed AI instructions in the new-agent wizard to run only from "Generate from data" (#2416) — with Undo
 - Added waiting for sub-agent turns to the completions API — `?wait=sub_agents` on `POST /reports/{id}/completions`
 - Changed the connection form to one column, with short help under each field and optional settings folded (#2425)
 - Changed eval runs to run on the server and finish when the page is reloaded or closed (#2421)
