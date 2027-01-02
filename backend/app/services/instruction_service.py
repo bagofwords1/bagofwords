@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import selectinload, lazyload
 from sqlalchemy import and_, or_
+from sqlalchemy import inspect as sa_inspect
 from typing import List, Optional, Any, Dict
 from fastapi import HTTPException
 
@@ -1276,7 +1277,7 @@ class InstructionService:
             await self._after_finalize(db, await self.build_service.get_build(db, build_id), current_user, published)
 
         # Re-fetch instruction with proper eager loading to avoid lazy loading issues
-        fresh_instruction = await db.execute(
+        with_relationships = (
             select(Instruction)
             .options(
                 selectinload(Instruction.user),
@@ -1289,10 +1290,15 @@ class InstructionService:
                 selectinload(Instruction.labels),
             )
             .where(Instruction.id == instruction_id)
-            # The edit was made on another session.
-            .execution_options(populate_existing=True)
         )
+        # The edit was made on another session.
+        fresh_instruction = await db.execute(with_relationships.execution_options(populate_existing=True))
         instruction = fresh_instruction.scalar_one()
+        # When this is its agent's primary instruction, reading the agent reads this
+        # row a second time, bare, and that empties the relationships just loaded.
+        # A plain read fills what is missing and leaves the fresh values alone.
+        if {"user", "data_sources", "reviewed_by", "references", "labels"} & sa_inspect(instruction).unloaded:
+            instruction = (await db.execute(with_relationships)).scalar_one()
 
         # Audit log
         try:

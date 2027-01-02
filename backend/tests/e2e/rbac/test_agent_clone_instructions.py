@@ -828,3 +828,23 @@ def test_a_decision_about_the_mention_itself_stays_decided_on_the_clone(test_cli
     [copy_id] = _pending(test_client, w, clone["id"]).values()
     [on_clone] = _review(test_client, w, copy_id)["suggestions"]
     assert [(h["before"], h["after"]) for h in on_clone["hunks"]] == [("every", "each")]
+
+
+def test_editing_an_agents_primary_instruction_answers_with_the_instruction(test_client, world):
+    """The edit answers with the saved instruction when the instruction is its agent's primary one.
+
+    Reading the agent back reads its primary instruction, which is the row
+    being answered with; that second read must not leave it half loaded.
+    """
+    h = _h(world["admin"]["token"], world["org_id"])
+    made = _instr(test_client, world, "Round money to whole dollars.", [world["agent"]["id"]])
+    r = test_client.put(f"/api/data_sources/{world['agent']['id']}", json={"primary_instruction_id": made["id"]}, headers=h)
+    assert r.status_code == 200, r.text
+
+    r = test_client.put(f"/api/instructions/{made['id']}", json={
+        "title": "Written then edited", "text": "Round money to whole dollars.", "references": [],
+    }, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["title"] == "Written then edited"
+    assert [d["id"] for d in r.json()["data_sources"]] == [world["agent"]["id"]]
+    assert _get(test_client, world, made["id"])["title"] == "Written then edited"
