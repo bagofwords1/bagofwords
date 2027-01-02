@@ -91,3 +91,14 @@ def test_a_draft_can_be_renamed_and_discarded_by_its_creator(test_client, env):
     r = test_client.delete(f"/api/data_sources/{ds['id']}", headers=env["headers"])
     assert r.status_code == 200, r.text
     assert ds["id"] not in _listed_ids(test_client, env["headers"])
+
+
+def test_the_list_says_who_owns_each_agent(test_client, env):
+    """A client tells a person's own agents apart by `owner_user_id` (the
+    builder uses it to know when someone has created their first agent)."""
+    ds = _create(test_client, env["headers"]).json()
+    r = test_client.get("/api/data_sources", headers=env["headers"])
+    assert r.status_code == 200, r.text
+    mine = next(d for d in r.json() if d["id"] == ds["id"])
+    assert mine["owner_user_id"] == ds["owner_user_id"]
+    assert mine["owner_user_id"]

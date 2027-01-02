@@ -14284,15 +14284,15 @@
     "eyebrow": "Novo agente",
     "eyebrowOnboarding": "Seu primeiro agente",
     "close": "Fechar",
-    "namePlaceholder": "Dê um nome ao seu agente",
+    "namePlaceholder": "p. ex.: Vendas, Finanças, Suporte",
     "untitled": "Agente sem título",
     "nameTaken": "Já existe um agente com este nome.",
     "nameRequired": "Dê um nome para criá-lo.",
     "create": "Criar agente",
-    "created": "{name} está pronto",
     "token": {
       "tools": "{n} ferramenta | {n} ferramentas",
-      "files": "arquivos"
+      "files": "arquivos",
+      "tables": "{n} tabela | {n} tabelas"
     },
     "sub": {
       "learning": "A IA está aprendendo com seus dados. Você pode continuar trabalhando."
@@ -14300,7 +14300,10 @@
     "status": {
       "uploads": "{n} arquivo enviado | {n} arquivos enviados",
       "instructions": "{n} instrução | {n} instruções",
-      "noInstructions": "nenhuma instrução ainda"
+      "noInstructions": "nenhuma instrução ainda",
+      "noTablesYet": "{n} conexão ainda não tem tabelas | {n} conexões ainda não têm tabelas",
+      "sharedWith": "compartilhado com {n}",
+      "everyone": "todos"
     },
     "next": "Avançar",
     "tables": {
@@ -14383,7 +14386,7 @@
     "detail": {
       "tables": "{n} de {total} tabelas",
       "tools": "{n} de {total} ferramentas",
-      "noTables": "Nenhuma tabela escolhida ainda"
+      "noTables": "Ainda sem tabelas"
     },
     "progress": "{n} de {total}",
     "ask": {
@@ -14392,15 +14395,27 @@
       "tools": "Quais ferramentas?",
       "files": "Quais arquivos?",
       "instructions": "O que ele deve saber?",
-      "instructionsHint": "Definições e regras que o agente segue.",
-      "summary": "Pronto para criar.",
-      "noTables": "Ele ainda não poderá ler nenhuma tabela de {names}."
+      "instructionsHint": "Definições e regras que o agente segue."
     },
     "share": {
       "title": "Quem pode usar",
       "search": "Adicionar pessoas ou grupos",
       "remove": "Remover {name}",
-      "searchPeople": "Adicionar pessoas"
+      "searchPeople": "Adicionar pessoas",
+      "onlyYou": "Só você, até adicionar alguém.",
+      "hint": "Eles poderão fazer perguntas a este agente. Você pode mudar isso depois nas configurações dele.",
+      "everyoneHint": "Todos na organização podem fazer perguntas a este agente."
+    },
+    "section": {
+      "worksWith": "Trabalha com",
+      "knows": "Sabe"
+    },
+    "celebrate": {
+      "first": "Seu primeiro agente está pronto.",
+      "onboarding": "Tudo pronto. Seu primeiro agente está preparado.",
+      "ready": "Pronto. Abrindo…",
+      "ask": "Fazer uma pergunta",
+      "open": "Abrir agente"
     }
   }
 }

@@ -194,7 +194,13 @@
               <div class="text-sm font-semibold text-red-700 dark:text-red-300">{{ $t('data.connectionFailed') }}</div>
               <UButton color="white" size="2xs" class="flex-none" @click="copyError">{{ errorCopied ? $t('data.setupGuideCopied') : $t('data.setupGuideCopy') }}</UButton>
             </div>
-            <div class="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs leading-5 text-red-800 dark:text-red-200">{{ formState.error }}</div>
+            <!-- The source's own words. Where a provider answered with a JSON
+                 body, its sentence shows and the full answer stays one click away. -->
+            <div class="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-mono text-xs leading-5 text-red-800 dark:text-red-200" data-testid="connection-error">{{ shownError.summary }}</div>
+            <details v-if="shownError.details" class="mt-1.5 text-xs text-red-700 dark:text-red-300">
+              <summary class="cursor-pointer select-none">{{ $t('agentsPage.details') }}</summary>
+              <pre class="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-2xs leading-4 text-red-800 dark:text-red-200">{{ shownError.details }}</pre>
+            </details>
             <div v-if="!createdConnection" class="mt-1.5 text-xs text-red-700 dark:text-red-300">{{ $t('data.formNothingSaved') }}</div>
           </div>
           <div v-else-if="formState.warning" role="status" class="mb-5 whitespace-pre-wrap break-words rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="add-connection-warning">{{ formState.warning }}</div>
@@ -344,6 +350,7 @@
 </template>
 
 <script setup lang="ts">
+import { readableConnectionError } from '~/utils/connectionError'
 import Spinner from '~/components/Spinner.vue'
 import ConnectForm from '~/components/datasources/ConnectForm.vue'
 import MCPConnectionForm from '~/components/MCPConnectionForm.vue'
@@ -513,6 +520,8 @@ watch(() => formState.value.error || formState.value.warning, (text) => {
 const connectedDetail = ref('')
 // A warning the same check gave while still letting the connection be saved.
 const connectedWarning = ref('')
+// The sentence to read; a provider's raw answer stays behind "Details".
+const shownError = computed(() => readableConnectionError(formState.value.error))
 // Personal-connector types (registry `personal_connector`) with "each user
 // signs in" switched on: also create the org-wide connector for it.
 const createConnector = ref(true)
@@ -546,6 +555,10 @@ function primaryAction() {
 // Prefills alone don't mark dirty — only real user input does.
 const formDirty = ref(false)
 const showDiscardConfirm = ref(false)
+// The question "discard what you typed?" is only true while there is
+// something unsaved. If the save lands while it is being asked (the user
+// pressed Escape mid-connect), it no longer applies: take it away.
+watch(() => formDirty.value, (dirty) => { if (!dirty) showDiscardConfirm.value = false })
 let pollTimer: ReturnType<typeof setTimeout> | null = null
 const POLL_INTERVAL_MS = 2000
 

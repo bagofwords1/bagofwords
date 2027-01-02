@@ -38,6 +38,7 @@
           :section="current"
           @expanded="wide = $event"
           @next="onDataDone"
+          @complete="completeOnboarding"
           @finish="onFinish"
         />
       </div>
@@ -85,14 +86,26 @@ function onDataDone() {
   router.replace(pathFor('instructions'))
 }
 
-async function onFinish() {
+// Sent as soon as the last step is done, before a first agent's celebration
+// asks where to go: closing the tab there must not reopen onboarding.
+let completed = false
+async function completeOnboarding() {
+  if (completed) return
+  completed = true
   try {
     await updateOnboarding({ current_step: 'instructions_added' as any, completed: true as any, dismissed: false as any })
   } catch (e) {
+    completed = false
     console.warn('Failed to update onboarding:', e)
   }
+}
+
+async function onFinish(then?: 'ask' | 'open' | 'stay') {
+  await completeOnboarding()
   // Not awaited: route middleware can wait on the network and hang the click.
-  navigateTo({ path: '/', query: { setup: 'done' } })
+  if (then === 'ask') navigateTo({ path: '/reports/new', query: { agents: props.dsId } })
+  else if (then === 'open') navigateTo(`/agents/${props.dsId}`)
+  else navigateTo({ path: '/', query: { setup: 'done' } })
 }
 
 async function skipForNow() {
